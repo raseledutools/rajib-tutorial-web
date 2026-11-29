@@ -784,9 +784,10 @@ public class MainActivity extends Activity {
     private void buildMini() {
         mini = new LinearLayout(this);
         mini.setOrientation(LinearLayout.VERTICAL);
-        mini.setBackgroundColor(0xF2212121);
+        mini.setBackground(Ui.round(this, 0xF2212121, 16));   // floating rounded card
+        mini.setClipToOutline(true);
         mini.setVisibility(View.GONE);
-        mini.setElevation(dp(8));
+        mini.setElevation(dp(10));
 
         // thin red progress line on top, like the YouTube app's mini player
         miniProg = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -857,7 +858,10 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        root.addView(mini, new FrameLayout.LayoutParams(-1, dp(60), Gravity.BOTTOM));
+        FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(-1, dp(60), Gravity.BOTTOM);
+        miniLp.leftMargin = dp(8);
+        miniLp.rightMargin = dp(8);
+        root.addView(mini, miniLp);
     }
 
     /** swipe the mini player away: the bar slides out and the video stops */
@@ -939,6 +943,7 @@ public class MainActivity extends Activity {
             lb.setSingleLine(true);
             item.addView(ic, new LinearLayout.LayoutParams(-2, -2));
             item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
+            Ui.press(item);
             item.setOnClickListener(v -> {
                 if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                 String cur = web.getUrl();
@@ -958,6 +963,9 @@ public class MainActivity extends Activity {
             int c = i == sel ? Color.WHITE : 0xFF909090;
             navIcon[i].setTextColor(c);
             navLabel[i].setTextColor(c);
+            navLabel[i].setTypeface(null, i == sel ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            navIcon[i].setScaleX(i == sel ? 1.12f : 1f);
+            navIcon[i].setScaleY(i == sel ? 1.12f : 1f);
         }
     }
 

@@ -319,8 +319,8 @@ public class NativeWatchActivity extends Activity {
         descView.setTextSize(13);
         descView.setMaxLines(3);
         descView.setEllipsize(TextUtils.TruncateAt.END);
-        descView.setBackground(round(0xFF1F1F1F, 10));
-        descView.setPadding(dp(12), dp(10), dp(12), dp(10));
+        descView.setBackground(round(0xFF1F1F1F, 16));
+        descView.setPadding(dp(14), dp(12), dp(14), dp(12));
         descView.setOnClickListener(v -> {
             descOpen = !descOpen;
             descView.setMaxLines(descOpen ? 400 : 3);
@@ -332,9 +332,9 @@ public class NativeWatchActivity extends Activity {
         TextView up = new TextView(this);
         up.setText("Up next");
         up.setTextColor(Color.WHITE);
-        up.setTextSize(16);
+        up.setTextSize(17);
         up.setTypeface(null, android.graphics.Typeface.BOLD);
-        up.setPadding(0, dp(18), 0, dp(8));
+        up.setPadding(0, dp(20), 0, dp(8));
         col.addView(up, new LinearLayout.LayoutParams(-1, -2));
         relatedBox = new LinearLayout(this);
         relatedBox.setOrientation(LinearLayout.VERTICAL);
@@ -459,11 +459,13 @@ public class NativeWatchActivity extends Activity {
     private View row(final String vid, StreamInfoItem s) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setPadding(0, dp(6), 0, dp(6));
+        r.setPadding(0, dp(7), 0, dp(7));
+        Ui.press(r);
         FrameLayout th = new FrameLayout(this);
+        th.setBackground(round(0xFF222222, 12));      // rounded thumbnail
+        th.setClipToOutline(true);
         ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        img.setBackgroundColor(0xFF222222);
         th.addView(img, new FrameLayout.LayoutParams(-1, -1));
         long dur = s.getDuration();
         if (dur > 0) {
@@ -471,7 +473,7 @@ public class NativeWatchActivity extends Activity {
             t.setText(fmtTime(dur * 1000));
             t.setTextColor(Color.WHITE);
             t.setTextSize(11);
-            t.setBackground(round(0xCC000000, 4));
+            t.setBackground(round(0xCC000000, 6));
             t.setPadding(dp(4), dp(1), dp(4), dp(1));
             FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
             tp.setMargins(0, 0, dp(4), dp(4));
@@ -527,7 +529,8 @@ public class NativeWatchActivity extends Activity {
 
     private void buildControls() {
         controls = new FrameLayout(this);
-        controls.setBackgroundColor(0x66000000);
+        controls.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xB3000000, 0x26000000, 0x26000000, 0xB3000000}));   // soft top/bottom scrim
 
         TextView down = ctl("⌄", 24);
         down.setOnClickListener(v -> onBackPressed());
@@ -708,7 +711,8 @@ public class NativeWatchActivity extends Activity {
         v.setTextSize(13);
         v.setGravity(Gravity.CENTER);
         v.setBackground(round(0xFF272727, 19));
-        v.setPadding(dp(14), 0, dp(14), 0);
+        v.setPadding(dp(16), 0, dp(16), 0);
+        Ui.press(v);
         return v;
     }
 
