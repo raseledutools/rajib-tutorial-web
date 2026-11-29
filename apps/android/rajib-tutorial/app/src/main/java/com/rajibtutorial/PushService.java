@@ -72,15 +72,17 @@ public class PushService extends FirebaseMessagingService {
         String to = nz(m.getData().get("to"));
         if (me.isEmpty() || from.isEmpty() || from.equals(me) || (!to.isEmpty() && !to.equals(me))) return;
         if (MessengerActivity.ON_SCREEN) MessengerActivity.poke();                 // open: show it right now
-        if (MessengerActivity.ON_SCREEN && (MessengerActivity.CUR_PEER.isEmpty() || MessengerActivity.CUR_PEER.equals(from))) return;
+        String grpKey = nz(m.getData().get("room"));
+        final String target = grpKey.startsWith("g_") ? grpKey : from;        // a group message opens the group
+        if (MessengerActivity.ON_SCREEN && (MessengerActivity.CUR_PEER.isEmpty() || MessengerActivity.CUR_PEER.equals(target))) return;
         String name = nz(m.getData().get("senderName"));
         if (name.isEmpty()) name = from;
         String body = nz(m.getData().get("body"));
         PushManager.createChannel(this);
-        int nid = 0x4D000000 | (from.hashCode() & 0xFFFFFF);
+        int nid = 0x4D000000 | (target.hashCode() & 0xFFFFFF);
         Intent open = new Intent(this, MessengerActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(MessengerActivity.EXTRA_PEER, from);
+            .putExtra(MessengerActivity.EXTRA_PEER, target);
         PendingIntent pi = PendingIntent.getActivity(this, nid, open,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, PushManager.DM_CHANNEL)

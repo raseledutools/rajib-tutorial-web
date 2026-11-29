@@ -146,6 +146,16 @@ public class MessengerActivity extends Activity {
     private final Set<String> hidden = new HashSet<>();   // "delete for me" (this phone only)
     private final Set<String> pins = new HashSet<>();     // pinned chats (this phone only)
     private final Set<String> starred = new HashSet<>();  // starred messages (this phone only)
+    private static final String GROUP_PREFIX = "_tg_";
+    private final Map<String, Group> groups = new LinkedHashMap<>();   // "g_<id>" -> group I am in
+
+    private static final class Group {
+        String id = "", name = "", members = "", admin = "";
+        int count() { int n = 0; for (String x : members.split(",")) if (!x.isEmpty()) n++; return n; }
+        List<String> list() { List<String> l = new ArrayList<>(); for (String x : members.split(",")) if (!x.isEmpty()) l.add(x); return l; }
+    }
+
+    private static boolean isGroup(String p) { return p != null && p.startsWith("g_"); }
     private Msg replyTo = null;
     private LinearLayout replyBar;
     private TextView replyTv;
@@ -253,6 +263,7 @@ public class MessengerActivity extends Activity {
     /** Numbers that have joined Telephone (documents "_tel_<number>"). */
     private void loadContacts() {
         contactsAt = System.currentTimeMillis();
+        loadGroups();
         Store.async(() -> Fs.prefixAsc(USER_PREFIX, 500), (List<Fs.Doc> docs, Exception e) -> {
             if (released) return;
             if (e != null || docs == null) { setError(Fs.explain(e)); return; }
@@ -310,6 +321,14 @@ public class MessengerActivity extends Activity {
                 String n = us.optString(i);
                 if (!n.isEmpty() && !regUsers.contains(n)) regUsers.add(n);
             }
+            org.json.JSONArray gs = j.optJSONArray("groups");
+            if (gs != null) for (int i = 0; i < gs.length(); i++) {
+                org.json.JSONObject go = gs.optJSONObject(i);
+                if (go == null) continue;
+                Group g = new Group();
+                g.id = go.optString("id"); g.name = go.optString("name"); g.members = go.optString("members"); g.admin = go.optString("admin");
+                if (!g.id.isEmpty()) groups.put(g.id, g);
+            }
             org.json.JSONArray ds = j.optJSONArray("docs");
             if (ds != null) for (int i = 0; i < ds.length(); i++) {
                 org.json.JSONObject o = ds.optJSONObject(i);
@@ -335,7 +354,7 @@ public class MessengerActivity extends Activity {
         for (Fs.Doc d : cache.values()) {
             if (!d.id.startsWith(PREFIX)) continue;
             Msg m = toMsg(d);
-            if (!m.from.equals(meId) && !m.to.equals(meId)) continue;
+            if (!m.from.equals(meId) && !m.to.equals(meId) && !groups.containsKey(m.to)) continue;
             if (hidden.contains(m.id)) continue;
             list.add(m);
         }
@@ -353,6 +372,7 @@ public class MessengerActivity extends Activity {
         if (meId.isEmpty()) return;
         final List<Fs.Doc> docs = new ArrayList<>(cache.values());
         final List<String> us = new ArrayList<>(regUsers);
+        final List<Group> gl = new ArrayList<>(groups.values());
         final java.io.File f = cacheFile();
         new Thread(() -> {
             try {
@@ -366,7 +386,9 @@ public class MessengerActivity extends Activity {
                     }
                     ds.put(new org.json.JSONObject().put("id", docs.get(i).id).put("data", dj));
                 }
-                org.json.JSONObject j = new org.json.JSONObject().put("users", new org.json.JSONArray(us)).put("docs", ds);
+                org.json.JSONArray ga = new org.json.JSONArray();
+                for (Group g : gl) ga.put(new org.json.JSONObject().put("id", g.id).put("name", g.name).put("members", g.members).put("admin", g.admin));
+                org.json.JSONObject j = new org.json.JSONObject().put("users", new org.json.JSONArray(us)).put("groups", ga).put("docs", ds);
                 java.io.File tmp = new java.io.File(f.getPath() + ".tmp");
                 java.io.FileOutputStream out = new java.io.FileOutputStream(tmp);
                 try { out.write(j.toString().getBytes("UTF-8")); } finally { out.close(); }
@@ -556,6 +578,7 @@ public class MessengerActivity extends Activity {
             if (n.isEmpty() || n.equals(meId) || byId.containsKey(n)) continue;
             add(new Contact(n, n, "On Telephone"));
         }
+        for (Group g : groups.values()) add(new Contact(g.id, g.name, "Group · " + g.count() + " members"));
         Collections.sort(contacts, (x, y) -> x.name.compareTo(y.name));
     }
 
@@ -568,7 +591,7 @@ public class MessengerActivity extends Activity {
         return new Contact(id, n, id);
     }
 
-    private String peerOf(Msg m) { return m.from.equals(meId) ? m.to : m.from; }
+    private String peerOf(Msg m) { return isGroup(m.to) ? m.to : (m.from.equals(meId) ? m.to : m.from); }
 
     private String dayLabel(long ts) {
         Calendar now = Calendar.getInstance(), c = Calendar.getInstance();
@@ -656,11 +679,15 @@ public class MessengerActivity extends Activity {
         final long now = System.currentTimeMillis();
         final boolean full = lastFull == 0 || now - lastOk > 90000 || now - lastFull > 15 * 60 * 1000L;
         final String who = meId;
+        final List<String> gkeys = new ArrayList<>(groups.keySet());
         Store.async(() -> {
             List<Fs.Doc> out = new ArrayList<>();
             if (full) {
                 out.addAll(Fs.query("tutorial_courses", "from", "EQUAL", who, null, false, 0));
                 out.addAll(Fs.query("tutorial_courses", "to", "EQUAL", who, null, false, 0));
+                for (String gk : gkeys) {
+                    try { out.addAll(Fs.query("tutorial_courses", "to", "EQUAL", gk, null, false, 0)); } catch (Exception ignored) { }
+                }
             } else {
                 out.addAll(Fs.query("tutorial_courses", "up", "GREATER_THAN", Long.valueOf(now - 180000), null, false, 0));
             }
@@ -680,6 +707,7 @@ public class MessengerActivity extends Activity {
             if (dirty) scheduleSave();
             setError("");
             applyDocs(new ArrayList<>(cache.values()));
+            if (screen == S_CHAT && isGroup(curPeer)) markGroupSeen(curPeer);
         });
     }
 
@@ -736,7 +764,7 @@ public class MessengerActivity extends Activity {
         for (Fs.Doc d : docs) {
             if (!d.id.startsWith(PREFIX)) continue;
             Msg m = toMsg(d);
-            if (!m.from.equals(meId) && !m.to.equals(meId)) continue;
+            if (!m.from.equals(meId) && !m.to.equals(meId) && !groups.containsKey(m.to)) continue;
             if (hidden.contains(m.id)) continue;
             list.add(m);
             ids.add(m.id);
@@ -767,7 +795,7 @@ public class MessengerActivity extends Activity {
     private void ack() {
         final List<String[]> todo = new ArrayList<>();
         for (Msg m : all) {
-            if (m.from.equals(meId) || "call".equals(m.type) || pending.containsKey(m.id)) continue;
+            if (m.from.equals(meId) || isGroup(m.to) || "call".equals(m.type) || pending.containsKey(m.id)) continue;
             boolean open = screen == S_CHAT && m.from.equals(curPeer);
             if (open && !m.read && acked.add(m.id + "r")) todo.add(new String[]{m.id, "r"});
             else if (!open && !m.dl && !m.read && acked.add(m.id + "d")) todo.add(new String[]{m.id, "d"});
@@ -832,6 +860,17 @@ public class MessengerActivity extends Activity {
             } else {
                 fetch();
                 boolean call = "call".equals(pm.type);
+                if (isGroup(peer)) {
+                    Group g = groups.get(peer);
+                    if (g != null) {
+                        for (String mem : g.list()) {
+                            if (mem.equals(meId)) continue;
+                            try { new AdminBridge(getApplicationContext(), null).sendDmPush(mem, "dm", meId, meId + " • " + g.name, preview(pm), id, peer, false); }
+                            catch (Throwable ignored) { }
+                        }
+                    }
+                    return;
+                }
                 try {
                     new AdminBridge(getApplicationContext(), null).sendDmPush(peer, call ? "dmcall" : "dm", meId, meName,
                         preview(pm), id, pm.room, "video".equals(pm.text));
@@ -1147,6 +1186,7 @@ public class MessengerActivity extends Activity {
         for (Msg m : all) {
             if (m.from.equals(meId)) continue;
             if ("call".equals(m.type)) { if (m.ans != 1 && m.ts > seen) missed++; }
+            else if (isGroup(m.to)) { if (m.ts > groupSeen(m.to) && !archived.contains(m.to)) unreadChats.add(m.to); }
             else if (!m.read && !archived.contains(m.from)) unreadChats.add(m.from);
         }
         navBar.removeAllViews();
@@ -1190,6 +1230,7 @@ public class MessengerActivity extends Activity {
     private void homeMenu() {
         final Ui.Modal m = new Ui.Modal(this, "Telephone", "Your number: " + meId);
         m.col("✉  New chat", Ui.B_GHOST, v -> { m.dismiss(); screen = S_PICK; query = ""; render(); });
+        m.col("👥  New group", Ui.B_GHOST, v -> { m.dismiss(); newGroupDialog(); });
         m.col("⭐  Starred messages", Ui.B_GHOST, v -> { m.dismiss(); starredMenu(); });
         m.col("🔄  Refresh", Ui.B_GHOST, v -> { m.dismiss(); lastSig = ""; lastFull = 0; fetch(); loadContacts(); });
         m.col("🔗  Pair relay phone (Phone A)", Ui.B_GHOST, v -> { m.dismiss(); pairMenu(); });
@@ -1395,7 +1436,7 @@ public class MessengerActivity extends Activity {
         int unreadChats = 0, archivedCount = 0;
         for (String p : peers) {
             if (archived.contains(p)) archivedCount++;
-            else if (unreadIn(by.get(p), meId) > 0) unreadChats++;
+            else if ((isGroup(p) ? groupUnread(by.get(p), p) : unreadIn(by.get(p), meId)) > 0) unreadChats++;
         }
         if (!showArchived && q.isEmpty()) {
             listBox.addView(chips(unreadChats));
@@ -1406,9 +1447,9 @@ public class MessengerActivity extends Activity {
         for (final String p : peers) {
             List<Msg> l = by.get(p);
             Msg last = l.get(l.size() - 1);
-            String fn = last.from.equals(meId) ? last.toName : last.fromName;
+            String fn = isGroup(p) ? last.toName : (last.from.equals(meId) ? last.toName : last.fromName);
             final Contact c = contactOf(p, fn);
-            int unread = unreadIn(l, meId);
+            int unread = isGroup(p) ? groupUnread(l, p) : unreadIn(l, meId);
             if (!q.isEmpty()) {                     // search looks through every chat, archived ones too
                 if (!c.name.toLowerCase(Locale.getDefault()).contains(q) && !pretty(c.name).contains(q)
                         && !preview(last).toLowerCase(Locale.getDefault()).contains(q)) continue;
@@ -1525,9 +1566,9 @@ public class MessengerActivity extends Activity {
         sub.setOrientation(LinearLayout.HORIZONTAL);
         sub.setGravity(Gravity.CENTER_VERTICAL);
         if (!ty && last.from.equals(meId) && !last.del && !"call".equals(last.type))
-            sub.addView(icon(last.read || last.dl ? TelIcon.CHECK2 : TelIcon.CHECK, last.read ? C_TICK : C_SUB),
+            sub.addView(icon(!isGroup(c.id) && (last.read || last.dl) ? TelIcon.CHECK2 : TelIcon.CHECK, last.read ? C_TICK : C_SUB),
                 Ui.lpm(this, dp(19), dp(19), 0, 0, 4, 0));
-        sub.addView(Ui.ellipsized(this, ty ? "typing…" : preview(last), 15, ty ? C_GREEN : (unread > 0 ? C_TEXT : C_SUB), false, 1),
+        sub.addView(Ui.ellipsized(this, ty ? "typing…" : listPreview(c.id, last), 15, ty ? C_GREEN : (unread > 0 ? C_TEXT : C_SUB), false, 1),
             new LinearLayout.LayoutParams(0, WRAP, 1f));
         if (pins.contains(c.id)) sub.addView(icon(TelIcon.PIN, C_SUB), Ui.lpm(this, dp(17), dp(17), 8, 0, 0, 0));
         if (unread > 0) {
@@ -1685,6 +1726,7 @@ public class MessengerActivity extends Activity {
         screen = S_CHAT;
         query = "";
         peerSeenTs = 0; peerOn = false; typingFrom = ""; presFetchAt = 0;
+        if (isGroup(peer)) markGroupSeen(peer);
         render();
         renderMessages(true);
         fetch();
@@ -1711,8 +1753,12 @@ public class MessengerActivity extends Activity {
         peerSub = Ui.ellipsized(this, c.sub, 12, C_SUB, false, 1);
         meta.addView(peerSub);
         head.addView(meta, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        head.addView(ib(TelIcon.VIDEO, C_TEXT, 9, v -> startCall(true)), new LinearLayout.LayoutParams(dp(42), dp(42)));
-        head.addView(ib(TelIcon.PHONE, C_TEXT, 10, v -> startCall(false)), new LinearLayout.LayoutParams(dp(42), dp(42)));
+        if (isGroup(curPeer)) {
+            head.addView(iconBtn("ⓘ", v -> groupInfo(curPeer)), new LinearLayout.LayoutParams(dp(42), dp(42)));
+        } else {
+            head.addView(ib(TelIcon.VIDEO, C_TEXT, 9, v -> startCall(true)), new LinearLayout.LayoutParams(dp(42), dp(42)));
+            head.addView(ib(TelIcon.PHONE, C_TEXT, 10, v -> startCall(false)), new LinearLayout.LayoutParams(dp(42), dp(42)));
+        }
         head.addView(ib(TelIcon.MORE, C_TEXT, 10, v -> chatMenu(c)), new LinearLayout.LayoutParams(dp(36), dp(42)));
         root.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
 
@@ -1862,6 +1908,9 @@ public class MessengerActivity extends Activity {
         b.setPadding(dp(9), dp(6), dp(9), dp(5));
         b.setOnLongClickListener(v -> { msgMenu(m); return true; });
 
+        if (isGroup(m.to) && !mine && !m.del) {
+            b.addView(Ui.tv(this, contactOf(m.from, m.fromName).name, 12.5f, AV_COLORS[Math.abs(m.from.hashCode()) % AV_COLORS.length], true));
+        }
         if (m.fw && !m.del) b.addView(Ui.tv(this, "↪ Forwarded", 12, C_SUB, false));
 
         if (!m.rt.isEmpty() && !m.del) {                       // quoted reply
@@ -1931,7 +1980,7 @@ public class MessengerActivity extends Activity {
         if (mine) {
             boolean pend = pending.containsKey(m.id);
             if (pend) meta.addView(Ui.tv(this, " 🕓", 12, 0xFFC3BEEA, false));
-            else meta.addView(icon(m.read || m.dl ? TelIcon.CHECK2 : TelIcon.CHECK, m.read ? C_TICK : 0xFFC3BEEA),
+            else meta.addView(icon(!isGroup(m.to) && (m.read || m.dl) ? TelIcon.CHECK2 : TelIcon.CHECK, m.read ? C_TICK : 0xFFC3BEEA),
                 Ui.lpm(this, dp(16), dp(16), 3, 0, 0, 0));
         }
         b.addView(meta, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1945,6 +1994,238 @@ public class MessengerActivity extends Activity {
         }
         row.addView(colw, new LinearLayout.LayoutParams(WRAP, WRAP));
         return row;
+    }
+
+    // ── groups ───────────────────────────────────────────────
+    private void goHome() {
+        hideKeyboard();
+        screen = S_HOME;
+        curPeer = "";
+        CUR_PEER = "";
+        lastSig = "";
+        render();
+    }
+
+    private int groupUnread(List<Msg> l, String key) {
+        long seenAt = groupSeen(key);
+        int n = 0;
+        for (Msg m : l) if (!m.from.equals(meId) && m.ts > seenAt && !"call".equals(m.type)) n++;
+        return n;
+    }
+
+    private long groupSeen(String key) { return getSharedPreferences("rt_tel", MODE_PRIVATE).getLong("gseen_" + meId + "_" + key, 0); }
+
+    private void markGroupSeen(String key) {
+        getSharedPreferences("rt_tel", MODE_PRIVATE).edit().putLong("gseen_" + meId + "_" + key, System.currentTimeMillis()).apply();
+    }
+
+    private String listPreview(String peer, Msg last) {
+        String pv = preview(last);
+        if (isGroup(peer) && !last.from.equals(meId) && !last.del) {
+            String n = contactOf(last.from, last.fromName).name;
+            pv = (n.length() > 14 ? n.substring(0, 14) : n) + ": " + pv;
+        }
+        return pv;
+    }
+
+    private void loadGroups() {
+        if (meId.isEmpty()) return;
+        Store.async(() -> Fs.prefixAsc(GROUP_PREFIX, 300), (List<Fs.Doc> docs, Exception e) -> {
+            if (released || e != null || docs == null) return;
+            Map<String, Group> fresh = new LinkedHashMap<>();
+            for (Fs.Doc d : docs) {
+                String mem = str(d.data, "members");
+                if (!mem.contains("," + meId + ",")) continue;
+                Group g = new Group();
+                g.id = "g_" + d.id.substring(GROUP_PREFIX.length());
+                g.name = str(d.data, "name");
+                g.members = mem;
+                g.admin = str(d.data, "admin");
+                fresh.put(g.id, g);
+            }
+            groups.clear();
+            groups.putAll(fresh);
+            buildContacts();
+            scheduleSave();
+            if (screen == S_HOME) renderHomeList();
+            else if (screen == S_PICK) renderPickerList();
+            else if (screen == S_CHAT && isGroup(curPeer)) {
+                if (!groups.containsKey(curPeer)) { toast("You are no longer in this group"); goHome(); }
+                else if (peerSub != null) peerSub.setText(contactOf(curPeer, "").sub);
+            }
+        });
+    }
+
+    /** One row per contact with a checkbox. */
+    private LinearLayout memberChecklist(Set<String> exclude) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (Contact c : contacts) {
+            if (isGroup(c.id) || exclude.contains(c.id)) continue;
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setText(c.name);
+            cb.setTextColor(C_TEXT);
+            cb.setTextSize(15.5f);
+            cb.setTag(c.id);
+            cb.setPadding(dp(6), dp(8), dp(6), dp(8));
+            box.addView(cb);
+        }
+        if (box.getChildCount() == 0) box.addView(Ui.tv(this, "No contacts available.", 14, C_SUB, false));
+        return box;
+    }
+
+    private List<String> checked(LinearLayout box) {
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View v = box.getChildAt(i);
+            if (v instanceof android.widget.CheckBox && ((android.widget.CheckBox) v).isChecked()) ids.add((String) v.getTag());
+        }
+        return ids;
+    }
+
+    private EditText nameField(String hint, String value) {
+        EditText et = new EditText(this);
+        et.setHint(hint);
+        et.setText(value);
+        et.setTextColor(C_TEXT);
+        et.setHintTextColor(C_SUB);
+        et.setSingleLine(true);
+        return et;
+    }
+
+    private void newGroupDialog() {
+        final Ui.Modal d = new Ui.Modal(this, "New group", "Name the group and tick who to add");
+        final EditText nameEt = nameField("Group name", "");
+        d.add(nameEt);
+        final LinearLayout list = memberChecklist(new HashSet<String>());
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(list);
+        d.add(sv);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(MATCH, dp(280)));
+        d.col("Create group", Ui.B_PRIMARY, v -> {
+            String nm = nameEt.getText().toString().trim();
+            List<String> ids = checked(list);
+            if (nm.isEmpty()) { toast("Enter a group name"); return; }
+            if (ids.isEmpty()) { toast("Tick at least one person"); return; }
+            d.dismiss();
+            createGroup(nm, ids);
+        });
+        d.col("Cancel", Ui.B_OUTLINE, v -> d.dismiss());
+        d.show();
+    }
+
+    private void createGroup(final String name, List<String> ids) {
+        final String gid = Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
+        StringBuilder sb = new StringBuilder(",").append(meId).append(",");
+        for (String x : ids) if (!x.equals(meId)) sb.append(x).append(",");
+        final Group g = new Group();
+        g.id = "g_" + gid; g.name = name; g.members = sb.toString(); g.admin = meId;
+        final Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("appId", DiscussionScreen.SYNC_APP_ID);
+        doc.put("name", g.name);
+        doc.put("members", g.members);
+        doc.put("admin", meId);
+        doc.put("ts", Long.valueOf(System.currentTimeMillis()));
+        Store.async(() -> { Fs.set(GROUP_PREFIX + gid, doc); return Boolean.TRUE; }, (Boolean ok, Exception e) -> {
+            if (released) return;
+            if (e != null) { toast("Could not create the group: " + Fs.explain(e)); return; }
+            groups.put(g.id, g);
+            buildContacts();
+            scheduleSave();
+            openChat(g.id);
+            send("text", "👋 " + meId + " created the group “" + g.name + "”", "", "", null);
+        });
+    }
+
+    private void saveGroup(final Group g, final Map<String, Object> fields, final String doneMsg) {
+        final Map<String, Object> u = new LinkedHashMap<>(fields);
+        final String id = GROUP_PREFIX + g.id.substring(2);
+        Store.async(() -> { Fs.update(id, u); return Boolean.TRUE; }, (Boolean ok, Exception e) -> {
+            if (released) return;
+            if (e != null) { toast("Could not save: " + Fs.explain(e)); return; }
+            toast(doneMsg);
+            loadGroups();
+        });
+    }
+
+    private void groupInfo(final String key) {
+        final Group g = groups.get(key);
+        if (g == null) { toast("Group not found"); return; }
+        final Ui.Modal d = new Ui.Modal(this, g.name, g.count() + " members");
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (String mem : g.list()) {
+            Contact c = contactOf(mem, "");
+            String nm = mem.equals(meId) ? "You" : c.name;
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(4), dp(6), dp(4), dp(6));
+            r.addView(avatar(nm, mem, 36, 14), Ui.lpm(this, dp(36), dp(36), 0, 0, 12, 0));
+            r.addView(Ui.ellipsized(this, nm, 15, C_TEXT, false, 1), new LinearLayout.LayoutParams(0, WRAP, 1f));
+            if (mem.equals(g.admin)) r.addView(Ui.tv(this, "admin", 11.5f, C_GREEN, false));
+            box.addView(r);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        d.add(sv);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(MATCH, Math.min(dp(260), dp(50) * g.count() + dp(10))));
+        d.col("➕  Add people", Ui.B_PRIMARY, v -> { d.dismiss(); addToGroup(g); });
+        d.col("✏  Rename group", Ui.B_OUTLINE, v -> { d.dismiss(); renameGroup(g); });
+        d.col("🚪  Leave group", Ui.B_RED, v -> { d.dismiss(); leaveGroup(g); });
+        d.col("Close", Ui.B_GHOST, v -> d.dismiss());
+        d.show();
+    }
+
+    private void addToGroup(final Group g) {
+        final Ui.Modal d = new Ui.Modal(this, "Add people", g.name);
+        final LinearLayout list = memberChecklist(new HashSet<>(g.list()));
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(list);
+        d.add(sv);
+        sv.setLayoutParams(new LinearLayout.LayoutParams(MATCH, dp(300)));
+        d.col("Add", Ui.B_PRIMARY, v -> {
+            List<String> ids = checked(list);
+            if (ids.isEmpty()) { toast("Tick at least one person"); return; }
+            d.dismiss();
+            StringBuilder sb = new StringBuilder(g.members);
+            for (String x : ids) if (!g.members.contains("," + x + ",")) sb.append(x).append(",");
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("members", sb.toString());
+            saveGroup(g, f, "People added");
+        });
+        d.col("Cancel", Ui.B_OUTLINE, v -> d.dismiss());
+        d.show();
+    }
+
+    private void renameGroup(final Group g) {
+        final Ui.Modal d = new Ui.Modal(this, "Rename group", "");
+        final EditText et = nameField("Group name", g.name);
+        d.add(et);
+        d.col("Save", Ui.B_PRIMARY, v -> {
+            String nm = et.getText().toString().trim();
+            if (nm.isEmpty()) { toast("Enter a name"); return; }
+            d.dismiss();
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("name", nm);
+            saveGroup(g, f, "Group renamed");
+        });
+        d.col("Cancel", Ui.B_OUTLINE, v -> d.dismiss());
+        d.show();
+    }
+
+    private void leaveGroup(final Group g) {
+        final String rest = g.members.replace("," + meId + ",", ",");
+        Map<String, Object> f = new LinkedHashMap<>();
+        f.put("members", rest);
+        if (g.admin.equals(meId)) {
+            for (String x : rest.split(",")) if (!x.isEmpty()) { f.put("admin", x); break; }
+        }
+        groups.remove(g.id);
+        buildContacts();
+        scheduleSave();
+        saveGroup(g, f, "You left the group");
+        goHome();
     }
 
     // ── live signals: typing, online / last seen ─────────────
@@ -2268,6 +2549,7 @@ public class MessengerActivity extends Activity {
             toggle(archived, c.id);
             toast(arch ? "Chat unarchived" : "Chat archived");
         });
+        if (isGroup(c.id)) d.col("Group info", Ui.B_PRIMARY, v -> { d.dismiss(); groupInfo(c.id); });
         d.col("Cancel", Ui.B_OUTLINE, v -> d.dismiss());
         d.show();
     }
