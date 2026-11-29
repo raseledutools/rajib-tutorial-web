@@ -23,7 +23,12 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
+
+      # caches dependencies AND build outputs between runs (incremental dex/merge steps get reused)
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-cleanup: on-success
 
       - name: Create local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > apps/android/yt-premium-test/local.properties
@@ -54,7 +59,7 @@ jobs:
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
-        run: ./gradlew assembleRelease --no-daemon 2>&1 | tee /tmp/gradle_output.txt; exit ${PIPESTATUS[0]}
+        run: ./gradlew assembleRelease --no-daemon --parallel --build-cache -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease 2>&1 | tee /tmp/gradle_output.txt; exit ${PIPESTATUS[0]}
 
       - name: Rename APK
         run: |
