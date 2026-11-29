@@ -309,6 +309,16 @@ final class NativePlayer {
     static void pause() { if (exo != null) exo.setPlayWhenReady(false); }
     static void seekTo(long ms) { if (exo != null) exo.seekTo(Math.max(0, ms)); }
     static void prev() { if (exo != null) exo.seekTo(0); }
+    static boolean hasNext() { return nextId != null; }
+    /** notification / lock-screen Back 10 s / Forward 10 s */
+    static void seekBy(long deltaMs) {
+        if (exo == null) return;
+        long dur = exo.getDuration();
+        long t = exo.getCurrentPosition() + deltaMs;
+        if (dur > 0) t = Math.min(t, dur - 500);
+        exo.seekTo(Math.max(0, t));
+        if (appCtx != null) H.postDelayed(() -> MediaNotif.onChange(appCtx), 200);
+    }
     static void next() {
         if (appCtx == null || nextId == null) return;
         start(appCtx, nextId, nextTitle == null ? "" : nextTitle, () -> 0L, null);

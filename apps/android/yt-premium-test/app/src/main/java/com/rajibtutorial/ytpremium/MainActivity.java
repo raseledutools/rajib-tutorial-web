@@ -118,6 +118,14 @@ public class MainActivity extends Activity {
     private boolean leaving, stopped, resumeToWeb, slideIn, qualityBusy;
 
     /** Play/Pause button of the background-playback notification. */
+    /** Back / Forward from the notification: the native player seeks itself, the web page's <video> is driven through JS */
+    static void seekBy(final long deltaMs) {
+        if (NativePlayer.active()) { new Handler(Looper.getMainLooper()).post(() -> NativePlayer.seekBy(deltaMs)); return; }
+        final MainActivity a = LIVE == null ? null : LIVE.get();
+        if (a == null) return;
+        a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.__ytpSeek&&window.__ytpSeek(" + (deltaMs / 1000.0) + ")", null); });
+    }
+
     static void togglePlayback() {
         if (NativePlayer.active()) { new Handler(Looper.getMainLooper()).post(NativePlayer::toggle); return; }
         final MainActivity a = LIVE == null ? null : LIVE.get();

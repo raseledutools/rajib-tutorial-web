@@ -20,7 +20,8 @@
     css.textContent = '.video-ads,#player-ads,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,' +
       'ytm-companion-slot,ytm-ad-slot-renderer,ytd-ad-slot-renderer,ytm-brand-video-singleton-renderer,' +
       'ytm-statement-banner-renderer,ytm-mealbar-promo-renderer,.ytp-ad-overlay-container,.ytp-ad-text-overlay' +
-      '{display:none!important}';
+      '{display:none!important}' +
+      'ytm-pivot-bar-renderer,.pivot-bar-item-tab{display:none!important}';   // the app draws its own bottom tab bar: no double footer
     (document.head || document.documentElement).appendChild(css);
   } catch (e) {}
 
@@ -126,6 +127,12 @@
     }, true);
   });
   // notification Play/Pause button
+  window.__ytpSeek = function(d){
+    var v = document.querySelector('video'); if (!v) return;
+    var t = (v.currentTime || 0) + d;
+    if (isFinite(v.duration)) t = Math.min(t, v.duration - 0.5);
+    v.currentTime = Math.max(0, t);
+  };
   window.__ytpToggle = function(){
     var v = document.querySelector('video'); if (!v) return;
     if (v.paused) { window.__ytpUserPause = false; var p = v.play(); if (p && p.catch) p.catch(function(){}); }

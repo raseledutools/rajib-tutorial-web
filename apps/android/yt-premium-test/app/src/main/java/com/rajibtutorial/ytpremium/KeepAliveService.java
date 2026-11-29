@@ -26,6 +26,8 @@ public class KeepAliveService extends Service {
     static final String ACT_TOGGLE = "com.rajibtutorial.ytpremium.TOGGLE";
     static final String ACT_NEXT = "com.rajibtutorial.ytpremium.NEXT";
     static final String ACT_PREV = "com.rajibtutorial.ytpremium.PREV";
+    static final String ACT_BACK = "com.rajibtutorial.ytpremium.BACK10";
+    static final String ACT_FWD = "com.rajibtutorial.ytpremium.FWD10";
     static final int NOTIF_ID = 1;
     /** true while the foreground service (= the media notification) is up */
     static volatile boolean running;
@@ -48,6 +50,8 @@ public class KeepAliveService extends Service {
         if (ACT_TOGGLE.equals(act)) MainActivity.togglePlayback();
         else if (ACT_NEXT.equals(act)) main.post(NativePlayer::next);
         else if (ACT_PREV.equals(act)) main.post(NativePlayer::prev);
+        else if (ACT_BACK.equals(act)) MainActivity.seekBy(-10_000L);
+        else if (ACT_FWD.equals(act)) MainActivity.seekBy(10_000L);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             nm.createNotificationChannel(new NotificationChannel(CH, "Background playback", NotificationManager.IMPORTANCE_LOW));

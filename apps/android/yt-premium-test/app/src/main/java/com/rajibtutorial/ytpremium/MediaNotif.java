@@ -41,6 +41,8 @@ final class MediaNotif {
                 @Override public void onStop() { NativePlayer.pause(); }
                 @Override public void onSkipToNext() { NativePlayer.next(); }
                 @Override public void onSkipToPrevious() { NativePlayer.prev(); }
+                @Override public void onRewind() { MainActivity.seekBy(-10_000L); }
+                @Override public void onFastForward() { MainActivity.seekBy(10_000L); }
                 @Override public void onSeekTo(long pos) { NativePlayer.seekTo(pos); }
             }, H);
             ms.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
@@ -63,7 +65,8 @@ final class MediaNotif {
         long dur = p.getDuration();
         if (dur == C.TIME_UNSET || dur < 0) dur = -1;
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-            | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+            | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP
+            | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD;
         float speed = state == PlaybackState.STATE_PLAYING ? p.getPlaybackParameters().speed : 0f;
         s.setPlaybackState(new PlaybackState.Builder()
             .setActions(actions)
@@ -84,7 +87,15 @@ final class MediaNotif {
         artId = id;
         art = null;
         new Thread(() -> {
-            Bitmap b = Thumbs.fetch(Thumbs.of(id));
+            Bitmap b = null;
+            java.io.File f = new java.io.File(app.getCacheDir(), "ntf_" + id + ".jpg");
+            try { if (f.exists() && f.length() > 500) b = android.graphics.BitmapFactory.decodeFile(f.getPath()); } catch (Exception ignored) { }
+            if (b == null) {
+                b = Thumbs.fetch(Thumbs.of(id));
+                if (b != null) {
+                    try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 85, o); } catch (Exception ignored) { }
+                }
+            }
             if (b != null && id.equals(artId)) {
                 art = b;
                 H.post(() -> onChange(app));
@@ -133,15 +144,19 @@ final class MediaNotif {
             b.setContentTitle(t.isEmpty() ? "YouTube Premium Test" : t).setContentText(NativePlayer.uploader());
             Bitmap a = art;
             if (a != null && artId.equals(NativePlayer.id())) b.setLargeIcon(a);
-            b.addAction(act(c, android.R.drawable.ic_media_previous, "Previous", KeepAliveService.ACT_PREV, 2, pf));
+            b.addAction(act(c, android.R.drawable.ic_media_rew, "Back 10s", KeepAliveService.ACT_BACK, 2, pf));
             b.addAction(act(c, playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
                 playing ? "Pause" : "Play", KeepAliveService.ACT_TOGGLE, 1, pf));
-            b.addAction(act(c, android.R.drawable.ic_media_next, "Next", KeepAliveService.ACT_NEXT, 3, pf));
+            b.addAction(act(c, android.R.drawable.ic_media_ff, "Forward 10s", KeepAliveService.ACT_FWD, 3, pf));
+            if (NativePlayer.hasNext()) b.addAction(act(c, android.R.drawable.ic_media_next, "Next", KeepAliveService.ACT_NEXT, 5, pf));
             b.setStyle(new Notification.MediaStyle().setMediaSession(session(c).getSessionToken()).setShowActionsInCompactView(0, 1, 2));
             b.setVisibility(Notification.VISIBILITY_PUBLIC);
         } else {
             b.setContentTitle("YouTube Premium Test").setContentText("Playing in the background");
+            b.addAction(act(c, android.R.drawable.ic_media_rew, "Back 10s", KeepAliveService.ACT_BACK, 2, pf));
             b.addAction(act(c, android.R.drawable.ic_media_pause, "Play / Pause", KeepAliveService.ACT_TOGGLE, 1, pf));
+            b.addAction(act(c, android.R.drawable.ic_media_ff, "Forward 10s", KeepAliveService.ACT_FWD, 3, pf));
+            b.setStyle(new Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2));
         }
         return b.build();
     }
