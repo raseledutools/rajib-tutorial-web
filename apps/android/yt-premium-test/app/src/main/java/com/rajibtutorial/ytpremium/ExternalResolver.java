@@ -68,6 +68,20 @@ final class ExternalResolver {
         } catch (Exception e) { return false; }
     }
 
+    private static final Pattern LIST_ID = Pattern.compile("[?&]list=([A-Za-z0-9_-]{10,})");
+
+    /** a watch?v=..&list=.. link: one video that sits inside a playlist */
+    static boolean videoInPlaylist(String url) {
+        return isYoutube(url) && youtubeId(url) != null && LIST_ID.matcher(url).find() && !isPlaylist(url);
+    }
+
+    /** https://www.youtube.com/playlist?list=ID for any link that names a playlist, else null */
+    static String playlistUrl(String url) {
+        if (!isYoutube(url)) return null;
+        Matcher m = LIST_ID.matcher(url);
+        return m.find() ? "https://www.youtube.com/playlist?list=" + m.group(1) : null;
+    }
+
     /** links worth offering "Save this link?" for: YouTube video / playlist, Facebook, direct video file */
     static boolean looksSavable(String url) {
         if (url == null) return false;

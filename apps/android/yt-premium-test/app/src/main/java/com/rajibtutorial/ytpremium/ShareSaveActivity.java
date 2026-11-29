@@ -42,6 +42,10 @@ public class ShareSaveActivity extends Activity {
         Notifs.init(app);
         YtSaver.restore(app);
 
+        if (ExternalResolver.videoInPlaylist(url)) {            // watch?v=..&list=..: ask once - this video or the whole playlist
+            beginAsk(this, java.util.Collections.singletonList(url), this::finish);
+            return;
+        }
         String ytId = ExternalResolver.isYoutube(url) ? ExternalResolver.youtubeId(url) : null;
         boolean ask = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("shareAsk", false);
         if (ask && ytId != null && !ExternalResolver.isPlaylist(url) && YtSaver.find(app, ytId) == null && !YtSaver.isDownloading(ytId)) {
@@ -177,5 +181,28 @@ public class ShareSaveActivity extends Activity {
     static int beginMany(Context app, List<String> urls) {
         for (String u : urls) begin(app, u, urls.size() > 1);
         return urls.size();
+    }
+
+    /**
+     * Like beginMany, but when a link is a video inside a playlist (watch?v=..&list=..) it first asks:
+     * only this video, or the whole playlist. `onEnd` (may be null) runs when the question is over.
+     */
+    static void beginAsk(Activity a, final List<String> urls, final Runnable onEnd) {
+        final Context app = a.getApplicationContext();
+        boolean ask = false;
+        for (String u : urls) if (ExternalResolver.videoInPlaylist(u)) { ask = true; break; }
+        if (!ask) { beginMany(app, urls); if (onEnd != null) onEnd.run(); return; }
+        new AlertDialog.Builder(a).setTitle("This video is in a playlist")
+            .setItems(new String[]{"⬇  Only this video", "📚  The whole playlist"}, (d, w) -> {
+                java.util.List<String> out = new java.util.ArrayList<>();
+                for (String u : urls) {
+                    String pl = w == 1 && ExternalResolver.videoInPlaylist(u) ? ExternalResolver.playlistUrl(u) : null;
+                    String x = pl != null ? pl : u;
+                    if (!out.contains(x)) out.add(x);
+                }
+                beginMany(app, out);
+            })
+            .setOnDismissListener(d -> { if (onEnd != null) onEnd.run(); })
+            .show();
     }
 }

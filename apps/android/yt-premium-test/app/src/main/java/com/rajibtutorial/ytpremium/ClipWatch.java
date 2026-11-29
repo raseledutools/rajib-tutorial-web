@@ -35,7 +35,7 @@ final class ClipWatch {
             new AlertDialog.Builder(a)
                 .setTitle(ExternalResolver.isPlaylist(url) ? "Save this playlist?" : "Save this link?")
                 .setMessage(shown + "\n\nIt will be saved to the offline Library.")
-                .setPositiveButton("Save", (d, w) -> ShareSaveActivity.begin(a.getApplicationContext(), url))
+                .setPositiveButton("Save", (d, w) -> ShareSaveActivity.beginAsk(a, java.util.Collections.singletonList(url), null))
                 .setNegativeButton("Not now", null)
                 .show();
         } catch (Exception ignored) { }

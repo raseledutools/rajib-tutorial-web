@@ -14,3 +14,4 @@
 • Library: search by name, folder or tag; Storage manager (see sizes, delete the biggest in one tap)
 • Auto-delete watched videos after 1 / 3 / 7 / 30 days (Settings)
 • Facebook and link videos now have thumbnails in the Library
+• Playlist links: a video inside a playlist now asks "Only this video / The whole playlist"

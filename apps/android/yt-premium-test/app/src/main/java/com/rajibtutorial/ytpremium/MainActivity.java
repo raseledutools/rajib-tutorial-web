@@ -1244,7 +1244,7 @@ public class MainActivity extends Activity {
             if (us.isEmpty()) { Toast.makeText(this, "That is not a link — paste a full http(s) link", Toast.LENGTH_SHORT).show(); return; }
             d.dismiss();
             if (us.size() > 1) Toast.makeText(this, "Adding " + us.size() + " links to the queue…", Toast.LENGTH_SHORT).show();
-            ShareSaveActivity.beginMany(getApplicationContext(), us);
+            ShareSaveActivity.beginAsk(this, us, null);
         });
     }
 
