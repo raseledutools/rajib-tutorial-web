@@ -742,7 +742,7 @@ public class NativeHomeActivity extends AppCompatActivity {
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     swX = ev.getRawX(); swY = ev.getRawY();
-                    swTracking = swX <= Ui.dp(this, 32);          // must start at the left edge
+                    swTracking = swX <= Ui.dp(this, 48);          // must start at the left edge
                     swDone = false;
                     break;
                 case android.view.MotionEvent.ACTION_MOVE:

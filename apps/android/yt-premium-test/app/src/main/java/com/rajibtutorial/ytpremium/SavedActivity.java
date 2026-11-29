@@ -53,15 +53,7 @@ public class SavedActivity extends Activity {
         root.setBackgroundColor(BG);
         setContentView(root);
 
-        TextView top = new TextView(this);
-        top.setText("←   Library");
-        top.setTextColor(Color.WHITE);
-        top.setTextSize(19);
-        top.setTypeface(null, android.graphics.Typeface.BOLD);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(36), dp(16), dp(10));
-        top.setOnClickListener(v -> finish());
-        root.addView(top, new LinearLayout.LayoutParams(-1, dp(88)));
+        root.addView(Ui.topBar(this, "Library"), new LinearLayout.LayoutParams(-1, -2));
 
         summary = new TextView(this);
         summary.setTextColor(0xFFAAAAAA);
@@ -74,7 +66,8 @@ public class SavedActivity extends Activity {
         LinearLayout wifi = new LinearLayout(this);
         wifi.setOrientation(LinearLayout.HORIZONTAL);
         wifi.setGravity(Gravity.CENTER_VERTICAL);
-        wifi.setPadding(dp(18), dp(2), dp(18), dp(2));
+        wifi.setPadding(dp(16), dp(8), dp(16), dp(8));
+        wifi.setBackground(Ui.round(this, Ui.CARD, 16));
         TextView wt = new TextView(this);
         wt.setText("📶  Download only on Wi-Fi");
         wt.setTextColor(Color.WHITE);
@@ -89,7 +82,7 @@ public class SavedActivity extends Activity {
         });
         wifi.addView(sw, new LinearLayout.LayoutParams(-2, -2));
         wifi.setOnClickListener(v -> sw.toggle());
-        root.addView(wifi, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(wifi, Ui.cardLp(this));
 
         // filter chips: All / Videos / Audio / folders / tags
         HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -107,13 +100,14 @@ public class SavedActivity extends Activity {
         search.setTextColor(Color.WHITE);
         search.setTextSize(14);
         search.setSingleLine(true);
-        search.setPadding(dp(18), dp(8), dp(18), dp(8));
+        search.setBackground(Ui.round(this, Ui.CARD, 16));
+        search.setPadding(dp(16), dp(11), dp(16), dp(11));
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence c, int a, int b2, int d) { }
             @Override public void onTextChanged(CharSequence c, int a, int b2, int d) { }
             @Override public void afterTextChanged(android.text.Editable e) { query = e.toString().trim().toLowerCase(Locale.ROOT); reloadSaved(true); }
         });
-        root.addView(search, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(search, Ui.cardLp(this));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
@@ -179,10 +173,10 @@ public class SavedActivity extends Activity {
             final boolean audio = YtSaver.isAudioJob(id);
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.VERTICAL);
-            r.setPadding(dp(8), dp(8), dp(8), dp(8));
+            r.setPadding(dp(12), dp(12), dp(12), dp(12));
             GradientDrawable g = new GradientDrawable();
-            g.setColor(0xFF1B1B1B);
-            g.setCornerRadius(dp(10));
+            g.setColor(Ui.CARD);
+            g.setCornerRadius(dp(16));
             r.setBackground(g);
             String icon = st == YtSaver.ST_RUNNING ? "⏳" : st == YtSaver.ST_QUEUED ? "🕓" : st == YtSaver.ST_PAUSED ? "⏸" : "📶";
             TextView t = new TextView(this);
@@ -308,10 +302,10 @@ public class SavedActivity extends Activity {
         c.setText(label);
         c.setTextSize(13);
         c.setTextColor(selected ? Color.BLACK : Color.WHITE);
-        c.setPadding(dp(14), dp(7), dp(14), dp(7));
+        c.setPadding(dp(16), dp(8), dp(16), dp(8));
         GradientDrawable g = new GradientDrawable();
         g.setColor(selected ? 0xFFFFFFFF : 0xFF272727);
-        g.setCornerRadius(dp(16));
+        g.setCornerRadius(dp(20));
         c.setBackground(g);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.rightMargin = dp(8);
@@ -359,14 +353,16 @@ public class SavedActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(7), 0, dp(7));
+        r.setPadding(dp(8), dp(8), dp(8), dp(8));
+        r.setBackground(Ui.round(this, Ui.CARD, 16));
+        r.setLayoutParams(Ui.itemLp(this));
 
         FrameLayout th = new FrameLayout(this);
         ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         GradientDrawable g = new GradientDrawable();
         g.setColor(0xFF222222);
-        g.setCornerRadius(dp(8));
+        g.setCornerRadius(dp(10));
         img.setBackground(g);
         img.setClipToOutline(true);
         th.addView(img, new FrameLayout.LayoutParams(-1, -1));

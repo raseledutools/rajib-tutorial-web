@@ -78,7 +78,7 @@ public class PlaylistPickActivity extends Activity {
         saveBtn = new Button(this);
         saveBtn.setAllCaps(false);
         saveBtn.setTextColor(Color.WHITE);
-        saveBtn.setBackgroundColor(0xFFCC0000);
+        saveBtn.setBackground(Ui.round(this, 0xFFE53935, 16));
         saveBtn.setEnabled(false);
         saveBtn.setText("Save");
         saveBtn.setOnClickListener(v -> save());
@@ -121,7 +121,8 @@ public class PlaylistPickActivity extends Activity {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(0, dp(5), 0, dp(5));
+            r.setPadding(dp(8), dp(6), dp(8), dp(6));
+            r.setBackground(Ui.round(this, Ui.CARD, 16));
 
             final CheckBox cb = new CheckBox(this);
             cb.setChecked(true);
@@ -145,7 +146,7 @@ public class PlaylistPickActivity extends Activity {
             r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
 
             r.setOnClickListener(v -> cb.toggle());
-            list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            list.addView(r, Ui.itemLp(this));
         }
         refreshCount();
     }

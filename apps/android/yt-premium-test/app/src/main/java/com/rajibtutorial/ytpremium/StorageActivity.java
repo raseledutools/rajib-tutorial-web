@@ -38,15 +38,7 @@ public class StorageActivity extends Activity {
         root.setBackgroundColor(BG);
         setContentView(root);
 
-        TextView top = new TextView(this);
-        top.setText("←   Storage");
-        top.setTextColor(Color.WHITE);
-        top.setTextSize(19);
-        top.setTypeface(null, android.graphics.Typeface.BOLD);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(36), dp(16), dp(10));
-        top.setOnClickListener(v -> finish());
-        root.addView(top, new LinearLayout.LayoutParams(-1, dp(88)));
+        root.addView(Ui.topBar(this, "Storage"), new LinearLayout.LayoutParams(-1, -2));
 
         head = new TextView(this);
         head.setTextColor(0xFFDDDDDD);
@@ -71,9 +63,9 @@ public class StorageActivity extends Activity {
         delBtn.setTextColor(Color.WHITE);
         delBtn.setTextSize(15);
         delBtn.setGravity(Gravity.CENTER);
-        delBtn.setBackgroundColor(0xFFB71C1C);
+        delBtn.setBackground(Ui.round(this, 0xFFD32F2F, 16));
         delBtn.setOnClickListener(v -> confirmDelete());
-        root.addView(delBtn, new LinearLayout.LayoutParams(-1, dp(52)));
+        root.addView(delBtn, Ui.bottomBtnLp(this));
     }
 
     @Override protected void onResume() {
@@ -119,7 +111,8 @@ public class StorageActivity extends Activity {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(dp(6), dp(4), dp(6), dp(4));
+            r.setPadding(dp(12), dp(8), dp(12), dp(8));
+            r.setBackground(Ui.round(this, Ui.CARD, 16));
             final CheckBox cb = new CheckBox(this);
             cb.setChecked(picked.contains(it.file.getPath()));
             cb.setOnCheckedChangeListener((v, on) -> { if (on) picked.add(it.file.getPath()); else picked.remove(it.file.getPath()); refreshBar(); });
@@ -140,7 +133,7 @@ public class StorageActivity extends Activity {
             tx.addView(t2, new LinearLayout.LayoutParams(-1, -2));
             r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
             r.setOnClickListener(v -> cb.toggle());
-            list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            list.addView(r, Ui.itemLp(this));
         }
         picked.retainAll(alive);
         if (items.isEmpty()) {

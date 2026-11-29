@@ -53,13 +53,17 @@ public class SearchActivity extends Activity {
         back.setTextColor(Color.WHITE);
         back.setTextSize(22);
         back.setGravity(Gravity.CENTER);
+        back.setBackground(Ui.round(this, Ui.CARD2, 22));
         back.setOnClickListener(v -> finish());
+        Ui.press(back);
         top.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         input = new EditText(this);
         input.setHint("Search YouTube");
         input.setHintTextColor(0xFF888888);
         input.setTextColor(Color.WHITE);
         input.setSingleLine(true);
+        input.setBackground(Ui.round(this, Ui.CARD2, 22));
+        input.setPadding(Ui.dp(this, 18), Ui.dp(this, 10), Ui.dp(this, 18), Ui.dp(this, 10));
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setOnEditorActionListener((v, a, e) -> { go(input.getText().toString()); return true; });
         input.addTextChangedListener(new TextWatcher() {
@@ -67,7 +71,9 @@ public class SearchActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable e) { onType(e.toString()); }
         });
-        top.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        inLp.leftMargin = Ui.dp(this, 8);
+        top.addView(input, inLp);
         root.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         hint = new TextView(this);

@@ -525,7 +525,7 @@ public class MainActivity extends Activity {
     /** Swipe down on the playing video (finger starts inside the player) = same as Back. Handled natively and consumed, so neither YouTube nor the system sees it. */
     private final class SwipeWebView extends WebView {
         private float sx, sy;
-        private boolean armed, fired;
+        private boolean armed, fired, edgeArmed;
         SwipeWebView(Context c) { super(c); }
 
         @Override public boolean dispatchTouchEvent(MotionEvent e) {
@@ -535,9 +535,23 @@ public class MainActivity extends Activity {
                     sx = e.getX();
                     sy = e.getY();
                     armed = customView == null && onWatchPage() && webActive() && sy < getWidth() * 9f / 16f + dp(8);
+                    edgeArmed = customView == null && sx <= dp(48) && (drawer == null || drawer.getVisibility() != View.VISIBLE);
                     break;
                 case MotionEvent.ACTION_MOVE:
                     if (fired) return true;
+                    if (edgeArmed) {
+                        float ex = e.getX() - sx, ey = Math.abs(e.getY() - sy);
+                        if (ex > dp(56) && ex > ey * 1.5f) {
+                            fired = true;
+                            edgeArmed = false;
+                            MotionEvent c2 = MotionEvent.obtain(e);
+                            c2.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(c2);
+                            c2.recycle();
+                            ui.post(() -> openDrawer());
+                            return true;
+                        }
+                    }
                     if (armed) {
                         float dy = e.getY() - sy, dx = e.getX() - sx;
                         if (dy > dp(70) && Math.abs(dx) < dy * 0.6f) {
@@ -554,6 +568,7 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     armed = false;
+                    edgeArmed = false;
                     if (fired) { fired = false; return true; }
                     break;
                 default: break;
@@ -1130,9 +1145,7 @@ public class MainActivity extends Activity {
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
 
-        TextView menu = round("☰");
-        menu.setOnClickListener(v -> openDrawer());
-        bar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        // no menu button: swipe in from the left edge to open the sidebar
 
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         fp.setMargins(0, 0, dp(8), dp(96));
@@ -1145,9 +1158,12 @@ public class MainActivity extends Activity {
         t.setTextColor(Color.WHITE);
         t.setTextSize(16);
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(20), 0, dp(20), 0);
+        t.setPadding(dp(18), 0, dp(18), 0);
         t.setOnClickListener(v -> { if (closeAfter) closeDrawer(); l.onClick(v); });
-        panel.addView(t, new LinearLayout.LayoutParams(-1, dp(54)));
+        Ui.press(t);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(50));
+        ilp.setMargins(dp(10), dp(2), dp(10), dp(2));
+        panel.addView(t, ilp);
         return t;
     }
 
@@ -1160,14 +1176,14 @@ public class MainActivity extends Activity {
 
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(0xFF1B1B1B);
         panel.setClickable(true);                       // taps on the panel must not close it
 
         TextView head = new TextView(this);
         head.setText("YouTube Premium Test\nv1." + Updater.installedCode(this));
         head.setTextColor(Color.WHITE);
-        head.setTextSize(17);
-        head.setPadding(dp(20), dp(44), dp(20), dp(20));
+        head.setTextSize(18);
+        head.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.setPadding(dp(22), dp(46), dp(20), dp(22));
         panel.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
@@ -1196,7 +1212,22 @@ public class MainActivity extends Activity {
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
         panelScroll = new android.widget.ScrollView(this);
-        panelScroll.setBackgroundColor(0xFF1B1B1B);
+        {   // dark sidebar, rounded on the right edge
+            GradientDrawable pg = new GradientDrawable();
+            pg.setColor(0xFF1B1B1B);
+            float pr = dp(26);
+            pg.setCornerRadii(new float[]{0, 0, pr, pr, pr, pr, 0, 0});
+            panelScroll.setBackground(pg);
+        }
+        final float[] dn = new float[2];
+        panelScroll.setOnTouchListener((pv, ev) -> {          // swipe left on the sidebar closes it
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { dn[0] = ev.getRawX(); dn[1] = ev.getRawY(); }
+            else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                float ddx = ev.getRawX() - dn[0], ddy = Math.abs(ev.getRawY() - dn[1]);
+                if (ddx < -dp(60) && -ddx > ddy * 1.5f) { closeDrawer(); return true; }
+            }
+            return false;
+        });
         panelScroll.setVerticalScrollBarEnabled(false);
         panelScroll.setFillViewport(true);
         panelScroll.setClickable(true);                 // taps on the sidebar must not close it

@@ -33,15 +33,7 @@ public class HistoryActivity extends Activity {
         root.setBackgroundColor(BG);
         setContentView(root);
 
-        TextView top = new TextView(this);
-        top.setText("←   Watch history");
-        top.setTextColor(Color.WHITE);
-        top.setTextSize(19);
-        top.setTypeface(null, android.graphics.Typeface.BOLD);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(36), dp(16), dp(10));
-        top.setOnClickListener(v -> finish());
-        root.addView(top, new LinearLayout.LayoutParams(-1, dp(88)));
+        root.addView(Ui.topBar(this, "Watch history"), new LinearLayout.LayoutParams(-1, -2));
 
         empty = new TextView(this);
         empty.setText("Nothing watched yet.\nVideos you play show up here.");
@@ -76,7 +68,8 @@ public class HistoryActivity extends Activity {
         for (final History.Item it : items) {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
-            r.setPadding(0, dp(7), 0, dp(7));
+            r.setPadding(dp(8), dp(8), dp(8), dp(8));
+            r.setBackground(Ui.round(this, Ui.CARD, 16));
 
             FrameLayout th = new FrameLayout(this);
             ImageView img = new ImageView(this);
@@ -137,7 +130,7 @@ public class HistoryActivity extends Activity {
                     .setNegativeButton("Cancel", null).show();
                 return true;
             });
-            list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            list.addView(r, Ui.itemLp(this));
         }
     }
 }

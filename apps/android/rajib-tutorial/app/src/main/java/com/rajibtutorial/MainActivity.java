@@ -667,7 +667,7 @@ public class MainActivity extends AppCompatActivity {
             Object dragger = f.get(homeScreen);
             java.lang.reflect.Field e = dragger.getClass().getDeclaredField("mEdgeSize");
             e.setAccessible(true);
-            int wide = Math.round(36 * getResources().getDisplayMetrics().density);
+            int wide = Math.round(48 * getResources().getDisplayMetrics().density);
             e.setInt(dragger, Math.max(e.getInt(dragger), wide));
         } catch (Throwable ignored) { }
     }

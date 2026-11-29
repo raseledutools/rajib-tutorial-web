@@ -52,15 +52,7 @@ public class SettingsActivity extends Activity {
         root.setBackgroundColor(BG);
         setContentView(root);
 
-        TextView top = new TextView(this);
-        top.setText("←   Settings");
-        top.setTextColor(Color.WHITE);
-        top.setTextSize(19);
-        top.setTypeface(null, android.graphics.Typeface.BOLD);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(36), dp(16), dp(10));
-        top.setOnClickListener(v -> finish());
-        root.addView(top, new LinearLayout.LayoutParams(-1, dp(88)));
+        root.addView(Ui.topBar(this, "Settings"), new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView sv = new ScrollView(this);
         col = new LinearLayout(this);
@@ -166,7 +158,8 @@ public class SettingsActivity extends Activity {
         h.setTextColor(0xFFFF5252);
         h.setTextSize(12);
         h.setTypeface(null, android.graphics.Typeface.BOLD);
-        h.setPadding(dp(18), dp(22), dp(18), dp(6));
+        h.setLetterSpacing(0.08f);
+        h.setPadding(dp(22), dp(22), dp(18), dp(6));
         col.addView(h, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -174,7 +167,8 @@ public class SettingsActivity extends Activity {
     private TextView row(String title, String sub, View.OnClickListener l) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(dp(18), dp(12), dp(18), dp(12));
+        r.setPadding(dp(16), dp(14), dp(16), dp(14));
+        r.setBackground(Ui.round(this, Ui.CARD, 16));
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextColor(Color.WHITE);
@@ -188,11 +182,9 @@ public class SettingsActivity extends Activity {
         r.addView(s, new LinearLayout.LayoutParams(-1, -2));
         if (l != null) {
             r.setOnClickListener(l);
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(Color.TRANSPARENT);
-            r.setBackground(g);
+            Ui.press(r);
         }
-        col.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(r, Ui.cardLp(this));
         return s;
     }
 
@@ -200,7 +192,8 @@ public class SettingsActivity extends Activity {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(18), dp(12), dp(18), dp(12));
+        r.setPadding(dp(16), dp(14), dp(16), dp(14));
+        r.setBackground(Ui.round(this, Ui.CARD, 16));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
@@ -223,7 +216,8 @@ public class SettingsActivity extends Activity {
         });
         r.addView(sw, new LinearLayout.LayoutParams(-2, -2));
         r.setOnClickListener(v -> sw.toggle());
-        col.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        Ui.press(r);
+        col.addView(r, Ui.cardLp(this));
     }
 
     // ── actions ─────────────────────────────────────────────────────────────
