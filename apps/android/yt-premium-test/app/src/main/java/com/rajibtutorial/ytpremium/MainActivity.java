@@ -1310,19 +1310,11 @@ public class MainActivity extends Activity {
             pg.setCornerRadii(new float[]{0, 0, pr, pr, pr, pr, 0, 0});
             panelScroll.setBackground(pg);
         }
-        final float[] dn = new float[2];
-        panelScroll.setOnTouchListener((pv, ev) -> {          // swipe left on the sidebar closes it
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { dn[0] = ev.getRawX(); dn[1] = ev.getRawY(); }
-            else if (ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
-                float ddx = ev.getRawX() - dn[0], ddy = Math.abs(ev.getRawY() - dn[1]);
-                if (ddx < -dp(60) && -ddx > ddy * 1.5f) { closeDrawer(); return true; }
-            }
-            return false;
-        });
         panelScroll.setVerticalScrollBarEnabled(false);
         panelScroll.setFillViewport(true);
-        panelScroll.setClickable(true);                 // taps on the sidebar must not close it
-        panel.setPadding(0, 0, 0, dp(24));
+        panelScroll.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
+        panelScroll.setNestedScrollingEnabled(true);
+        panel.setPadding(0, 0, 0, dp(80));            // room under the last item so it can be scrolled clear of the screen edge
         panelScroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
         drawer.addView(panelScroll, new FrameLayout.LayoutParams(w, -1, Gravity.START));
     }
@@ -1467,7 +1459,7 @@ public class MainActivity extends Activity {
                 dgClaim = false;
             } else if (a == MotionEvent.ACTION_MOVE) {
                 float dx = ev.getRawX() - dgx, dy = Math.abs(ev.getRawY() - dgy);
-                if (!dgClaim && dx < -dp(18) && -dx > dy * 1.5f) {
+                if (!dgClaim && dx < -dp(36) && -dx > dy * 3f) {
                     dgClaim = true;
                     MotionEvent c = MotionEvent.obtain(ev);
                     c.setAction(MotionEvent.ACTION_CANCEL);
