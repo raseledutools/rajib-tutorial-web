@@ -9,7 +9,9 @@ Env:
 """
 import json, os, sys, datetime
 
-LOG = "fcm_push_log.txt"
+LOG = os.environ.get("FCM_LOG_FILE", "fcm_push_log.txt")
+TOPIC = os.environ.get("FCM_TOPIC", "app_update")
+CODE = os.environ.get("RELEASE_CODE", "")
 def log(msg):
     with open(LOG, "w") as f:
         f.write(f"{datetime.datetime.utcnow():%Y-%m-%d %H:%M:%S} UTC | {os.environ.get('RELEASE_TAG','')}\n{msg}\n")
@@ -31,8 +33,8 @@ creds.refresh(Request())
 session = AuthorizedSession(creds)
 
 body = {"message": {
-    "topic": "app_update",
-    "data": {"type": "app_update", "tag": tag},
+    "topic": TOPIC,
+    "data": {"type": "app_update", "tag": tag, "code": CODE},
     "android": {"priority": "HIGH", "ttl": "86400s"},
 }}
 r = session.post(

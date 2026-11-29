@@ -1,0 +1,70 @@
+name: Register YouTube Premium app in Firebase (one-time)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create Android app in Firebase + fetch google-services.json
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import json, os, sys, time, base64
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request, AuthorizedSession
+          PKG = "com.rajibtutorial.ytpremium"
+          OUT = "apps/android/yt-premium-test/app/google-services.json"
+          info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          creds = service_account.Credentials.from_service_account_info(
+              info, scopes=["https://www.googleapis.com/auth/cloud-platform"])
+          creds.refresh(Request())
+          s = AuthorizedSession(creds)
+          proj = info["project_id"]
+          base = f"https://firebase.googleapis.com/v1beta1/projects/{proj}/androidApps"
+          r = s.get(base, timeout=30)
+          print("list:", r.status_code, r.text[:300])
+          app_id = None
+          if r.ok:
+              for a in r.json().get("apps", []):
+                  if a.get("packageName") == PKG:
+                      app_id = a["appId"]
+          if not app_id:
+              r = s.post(base, json={"packageName": PKG, "displayName": "YouTube Premium Test"}, timeout=30)
+              print("create:", r.status_code, r.text[:400])
+              if not r.ok:
+                  print("::error::Could not create the Firebase app (service account lacks permission or Firebase Management API is off). Add the app manually in the Firebase console.")
+                  sys.exit(1)
+              op = r.json()["name"]
+              for _ in range(30):
+                  time.sleep(3)
+                  o = s.get(f"https://firebase.googleapis.com/v1beta1/{op}", timeout=30).json()
+                  if o.get("done"):
+                      app_id = o["response"]["appId"]
+                      break
+          if not app_id:
+              print("::error::App creation did not finish"); sys.exit(1)
+          r = s.get(f"https://firebase.googleapis.com/v1beta1/projects/{proj}/androidApps/{app_id}/config", timeout=30)
+          if not r.ok:
+              print("config:", r.status_code, r.text[:300]); sys.exit(1)
+          data = base64.b64decode(r.json()["configFileContents"])
+          json.loads(data)
+          open(OUT, "wb").write(data)
+          print("wrote", OUT, "for", app_id)
+          PY
+
+      - name: Commit google-services.json
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add apps/android/yt-premium-test/app/google-services.json
+          git diff --cached --quiet && echo "No change" || git commit -m "ytpremium: add Firebase google-services.json (FCM instant update push)"
+          git pull --rebase origin main || true
+          git push origin HEAD:main

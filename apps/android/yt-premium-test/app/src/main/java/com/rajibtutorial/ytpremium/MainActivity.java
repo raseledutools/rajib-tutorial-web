@@ -262,6 +262,7 @@ public class MainActivity extends Activity {
         }
 
         UpdateWorker.schedule(this);
+        YtpPushService.subscribe(this);              // instant update push (FCM topic)
         UpdateReceiver.schedule(this, 60 * 1000L);   // Doze-proof alarm chain (see UpdateReceiver)
         checkUpdate(false);
         new Thread(YtResolver::warmUp).start();
