@@ -275,6 +275,15 @@ public class SavedActivity extends Activity {
         chip("🎬 Videos", "video");
         chip("🎵 Audio", "audio");
         for (final String f : folders) chip("📁 " + f, "f:" + f);
+        if (filter.startsWith("f:")) {                  // a folder is open: one tap saves all its videos to the phone's Download folder
+            TextView dl = chipView("⬇ Save this folder to Downloads", false);
+            dl.setOnClickListener(v -> {
+                List<Lib.Item> in = new ArrayList<>();
+                for (Lib.Item x : all) if (filter.substring(2).equals(x.folder)) in.add(x);
+                exportItems(in);
+            });
+            chipBar.addView(dl);
+        }
         for (String t : Lib.allTags(all)) chip("# " + t, "t:" + t);
         TextView add = chipView("＋ Folder", false);
         add.setOnClickListener(v -> askText("New folder", "Folder name", "", name -> {
@@ -308,6 +317,30 @@ public class SavedActivity extends Activity {
         lp.rightMargin = dp(8);
         c.setLayoutParams(lp);
         return c;
+    }
+
+    /** copies the given Library items to Download/YT Premium[/folder] on the phone, in the background */
+    private void exportItems(final List<Lib.Item> items) {
+        if (items.isEmpty()) { Toast.makeText(this, "Nothing to save", Toast.LENGTH_SHORT).show(); return; }
+        if (android.os.Build.VERSION.SDK_INT >= 23 && android.os.Build.VERSION.SDK_INT < 29
+            && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 77);
+            Toast.makeText(this, "Allow storage access, then tap again", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final android.content.Context app = getApplicationContext();
+        final Handler ui = new Handler(Looper.getMainLooper());
+        Toast.makeText(this, "Saving " + items.size() + " file" + (items.size() == 1 ? "" : "s") + " to Downloads…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            int ok = 0, had = 0, bad = 0;
+            for (Lib.Item it : items) {
+                int r = Lib.exportToDownloads(app, it.file, it.folder);
+                if (r == 1) ok++; else if (r == 0) had++; else bad++;
+            }
+            final String msg = "Downloads/" + Lib.EXPORT_DIR + ": " + ok + " saved"
+                + (had > 0 ? ", " + had + " already there" : "") + (bad > 0 ? ", " + bad + " failed" : "");
+            ui.post(() -> Toast.makeText(app, msg, Toast.LENGTH_LONG).show());
+        }).start();
     }
 
     private void confirmDeleteFolder(final String folder) {
@@ -395,10 +428,11 @@ public class SavedActivity extends Activity {
     }
 
     private void menu(final Lib.Item it) {
-        String[] items = {"📁  Move to folder…", "#   Tags…", "🗑  Delete"};
+        String[] items = {"📁  Move to folder…", "#   Tags…", "⬇  Save to Downloads", "🗑  Delete"};
         new AlertDialog.Builder(this).setTitle(it.name).setItems(items, (d, w) -> {
             if (w == 0) pickFolder(it);
             else if (w == 1) editTags(it);
+            else if (w == 2) exportItems(java.util.Collections.singletonList(it));
             else confirmDelete(it);
         }).show();
     }

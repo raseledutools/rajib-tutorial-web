@@ -93,6 +93,70 @@ final class Lib {
         return f.renameTo(dst) ? dst : null;
     }
 
+    // ── export to the phone's public Download folder ─────────────────────────
+
+    static final String EXPORT_DIR = "YT Premium";
+
+    /**
+     * Copies a saved file to Download/YT Premium[/folder]/ so it shows in every file manager.
+     * Returns 1 = copied, 0 = already there, -1 = failed. Blocking: call off the main thread.
+     */
+    static int exportToDownloads(Context c, File f, String folder) {
+        String sub = EXPORT_DIR + (folder == null || folder.isEmpty() ? "" : "/" + folder);
+        String name = f.getName();
+        String mime = name.endsWith(".m4a") ? "audio/mp4" : "video/mp4";
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentResolver cr = c.getContentResolver();
+                android.net.Uri col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                String rel = "Download/" + sub + "/";
+                try (android.database.Cursor q = cr.query(col, new String[]{android.provider.MediaStore.MediaColumns._ID},
+                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + android.provider.MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                        new String[]{name, rel}, null)) {
+                    if (q != null && q.moveToFirst()) return 0;
+                }
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, rel);
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                android.net.Uri u = cr.insert(col, v);
+                if (u == null) return -1;
+                try (java.io.InputStream in = new java.io.FileInputStream(f);
+                     java.io.OutputStream out = cr.openOutputStream(u)) {
+                    if (out == null) { cr.delete(u, null, null); return -1; }
+                    copy(in, out);
+                } catch (Exception e) {
+                    cr.delete(u, null, null);
+                    return -1;
+                }
+                v.clear();
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                cr.update(u, v, null, null);
+                return 1;
+            }
+            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), sub);
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            File dst = new File(dir, name);
+            if (dst.exists() && dst.length() == f.length()) return 0;
+            try (java.io.InputStream in = new java.io.FileInputStream(f); java.io.OutputStream out = new java.io.FileOutputStream(dst)) {
+                copy(in, out);
+            }
+            android.media.MediaScannerConnection.scanFile(c, new String[]{dst.getPath()}, new String[]{mime}, null);
+            return 1;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static void copy(java.io.InputStream in, java.io.OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[256 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        out.flush();
+    }
+
     // ── scanning ────────────────────────────────────────────────────────────
 
     static List<Item> scan(Context c) {

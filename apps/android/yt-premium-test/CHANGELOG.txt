@@ -1,3 +1,4 @@
+• Library: "Save to Downloads" - copy a video (long-press) or a whole folder to the phone's Download/YT Premium folder, so it shows in any file manager
 • Sidebar: new "Playlist link paste" - paste a YouTube playlist link, then Open it in the app, or Choose: see every video with tick boxes (Select all / Clear all) and save only the ticked ones
 • Background saver: when the floating window is minimized to a bubble, or the screen is off, only the audio plays (less data, less battery)
 • Downloads now go through a queue, and you can Pause / Resume each one
