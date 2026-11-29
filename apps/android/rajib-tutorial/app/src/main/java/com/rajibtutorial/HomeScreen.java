@@ -57,8 +57,8 @@ final class HomeScreen extends Screen {
     private TextView chip(String text, boolean on, View.OnClickListener l) {
         TextView c = Ui.tv(a, text, 13, on ? Ui.ACCENT2 : Ui.TEXT, true);
         c.setGravity(Gravity.CENTER);
-        c.setBackground(Ui.bg(a, on ? Ui.ACCENT_SOFT : Ui.BG, 18, on ? Ui.ACCENT : 0x33000000));
-        c.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
+        c.setBackground(Ui.bg(a, on ? Ui.ACCENT_SOFT : Ui.BG, 20, on ? Ui.ACCENT : 0x33000000));
+        c.setPadding(Ui.dp(a, 16), Ui.dp(a, 9), Ui.dp(a, 16), Ui.dp(a, 9));
         Ui.pressFx(c);
         c.setOnClickListener(l);
         return c;
@@ -93,7 +93,8 @@ final class HomeScreen extends Screen {
         LinearLayout hero = new LinearLayout(a);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setBackground(Ui.bg(a, Ui.WHITE, 18, Ui.LINE));       // white framed card, like the website hero
-        hero.setPadding(Ui.dp(a, 18), Ui.dp(a, 22), Ui.dp(a, 18), Ui.dp(a, 20));
+        hero.setPadding(Ui.dp(a, 20), Ui.dp(a, 24), Ui.dp(a, 20), Ui.dp(a, 22));
+        hero.setElevation(Ui.dp(a, 2));
         root.addView(hero, Ui.lpm(a, MATCH, WRAP, 12, 12, 12, 0));
 
         hero.addView(badge("Diploma in EEE"), new LinearLayout.LayoutParams(WRAP, WRAP));
@@ -102,7 +103,9 @@ final class HomeScreen extends Screen {
         SpannableString ss = new SpannableString(full);
         int s0 = full.indexOf(hl);
         ss.setSpan(new ForegroundColorSpan(Ui.ACCENT), s0, s0 + hl.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        hero.addView(Ui.tv(a, ss, 28, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 0, 12, 0, 0));
+        TextView heroTitle = Ui.tv(a, ss, 27, Ui.TEXT, true);
+        heroTitle.setLineSpacing(0, 1.08f);
+        hero.addView(heroTitle, Ui.lpm(a, MATCH, WRAP, 0, 14, 0, 0));
         TextView p = Ui.tv(a, "Video lessons, live classes and exams, a question bank and MCQ practice — complete preparation for all 8 semesters, right at your fingertips.", 14, Ui.SUB, false);
         p.setLineSpacing(0, 1.2f);
         hero.addView(p, Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 16));
@@ -111,7 +114,8 @@ final class HomeScreen extends Screen {
 
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Ui.bg(a, Ui.TEAL, 14, 0));
+        box.setBackground(Ui.grad(a, Ui.TEAL, Ui.TEAL2, 18));
+        box.setElevation(Ui.dp(a, 3));
         box.setPadding(Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16));
         LinearLayout brandRow = new LinearLayout(a);
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -155,7 +159,8 @@ final class HomeScreen extends Screen {
         // ── Course catalog ──
         LinearLayout sec = new LinearLayout(a);
         sec.setOrientation(LinearLayout.VERTICAL);
-        sec.setBackground(Ui.bg(a, Ui.WHITE, 18, Ui.LINE));        // white framed courses card (.hm-courses)
+        sec.setBackground(Ui.bg(a, Ui.WHITE, 20, Ui.LINE));        // white framed courses card (.hm-courses)
+        sec.setElevation(Ui.dp(a, 2));
         sec.setPadding(Ui.dp(a, 14), Ui.dp(a, 18), Ui.dp(a, 14), Ui.dp(a, 18));
         root.addView(sec, Ui.lpm(a, MATCH, WRAP, 12, 18, 12, 0));
         anchor = sec;
@@ -169,8 +174,10 @@ final class HomeScreen extends Screen {
         search.setTextColor(Ui.TEXT);
         search.setHintTextColor(0xFFA39C93);
         search.setSingleLine(true);
-        search.setBackground(Ui.bg(a, Ui.BG, 12, 0x33000000));
-        search.setPadding(Ui.dp(a, 14), Ui.dp(a, 11), Ui.dp(a, 14), Ui.dp(a, 11));
+        search.setBackground(Ui.bg(a, 0xFFF5F7F9, 14, Ui.LINE));
+        search.setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 16), Ui.dp(a, 12));
+        search.setOnFocusChangeListener((v, has) ->
+            v.setBackground(Ui.bg(a, has ? 0xFFF4FBFB : 0xFFF5F7F9, 14, has ? Ui.ACCENT : Ui.LINE)));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence x, int st, int c, int af) {}
             @Override public void onTextChanged(CharSequence x, int st, int b, int c) {}
@@ -253,7 +260,8 @@ final class HomeScreen extends Screen {
     private View liveCard(final boolean exam) {
         LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Ui.bg(a, Ui.BG, 14, Ui.LINE));
+        c.setBackground(Ui.bg(a, Ui.BG, 16, Ui.LINE));
+        c.setElevation(Ui.dp(a, 2));
         LinearLayout head = new LinearLayout(a);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -525,7 +533,8 @@ final class HomeScreen extends Screen {
         String[] k = Store.catOf(c.category);
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.bg(a, Ui.BG, 16, 0x26000000));
+        card.setBackground(Ui.bg(a, Ui.BG, 18, 0x1A000000));
+        card.setElevation(Ui.dp(a, 2));
         Ui.pressFx(card);
         card.setOnClickListener(v -> a.openCourse(c.id));
 

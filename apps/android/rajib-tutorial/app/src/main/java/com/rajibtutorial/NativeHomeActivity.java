@@ -693,8 +693,11 @@ public class NativeHomeActivity extends AppCompatActivity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 11), Ui.dp(this, 16), Ui.dp(this, 11));
-        if (active) row.setBackgroundColor(Ui.WHITE);
+        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
+        if (active) row.setBackground(Ui.bg(this, Ui.WHITE, 14, 0));      // rounded pill for the active row
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        rlp.setMargins(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 2));
+        row.setLayoutParams(rlp);
         TextView t = Ui.tv(this, text, 13.5f, active ? Ui.TEAL2 : Ui.WHITE, active);
         row.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
         if (dot) {
@@ -774,7 +777,13 @@ public class NativeHomeActivity extends AppCompatActivity {
         drawer = d;
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setBackgroundColor(Ui.TEAL2);                  // solid dark teal sidebar
+        {                                                  // dark-teal gradient sidebar, rounded on the right
+            float r = Ui.dp(this, 26);
+            android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Ui.TEAL2, 0xFF006670});
+            gd.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+            col.setBackground(gd);
+        }
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);

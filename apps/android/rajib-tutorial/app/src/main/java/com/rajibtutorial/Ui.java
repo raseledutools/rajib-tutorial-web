@@ -47,6 +47,19 @@ final class Ui {
         return g;
     }
 
+    /** Vertical teal gradient fill with rounded corners. */
+    static GradientDrawable grad(Context c, int top, int bottom, float radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
+        g.setCornerRadius(dp(c, radiusDp));
+        return g;
+    }
+
+    /** Soft shadow lift for cards / buttons. */
+    static <T extends View> T lift(T v, float elevDp) {
+        v.setElevation(dp(v.getContext(), elevDp));
+        return v;
+    }
+
     static GradientDrawable circle(int fill) {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
@@ -77,8 +90,13 @@ final class Ui {
         v.setClickable(true);
         v.setOnTouchListener((x, e) -> {
             int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) x.setAlpha(0.7f);
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) x.setAlpha(1f);
+            if (a == MotionEvent.ACTION_DOWN) {
+                x.setAlpha(0.78f);
+                x.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                x.setAlpha(1f);
+                x.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
+            }
             return false;
         });
     }
@@ -113,7 +131,8 @@ final class Ui {
                 break;
             default:
                 b.setTextColor(WHITE);
-                b.setBackground(bg(c, ACCENT, 12, 0));
+                b.setBackground(grad(c, TEAL3, TEAL2, 14));
+                b.setElevation(dp(c, 3));
         }
         pressFx(b);
         if (l != null) b.setOnClickListener(l);
@@ -124,7 +143,7 @@ final class Ui {
         TextView b = tv(c, text, 12.5f, color, true);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));
-        b.setBackground(bg(c, color == ACCENT ? ACCENT_SOFT : CARD2, 10, 0));
+        b.setBackground(bg(c, color == ACCENT ? ACCENT_SOFT : CARD2, 12, 0));
         pressFx(b);
         b.setOnClickListener(l);
         return b;
@@ -173,8 +192,9 @@ final class Ui {
         et.setTextColor(TEXT);
         et.setHintTextColor(0xFFA39C93);
         et.setInputType(inputType);
-        et.setBackground(bg(c, BG, 10, 0x33000000));
-        et.setPadding(dp(c, 12), dp(c, 11), dp(c, 12), dp(c, 11));
+        et.setBackground(bg(c, BG, 12, 0x33000000));
+        et.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+        et.setOnFocusChangeListener((v, has) -> v.setBackground(bg(c, has ? 0xFFF4FBFB : BG, 12, has ? ACCENT : 0x33000000)));
         if ((inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) {
             et.setMinLines(3);
             et.setGravity(Gravity.TOP | Gravity.START);
@@ -231,7 +251,8 @@ final class Ui {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(dp(c, 22), dp(c, 22), dp(c, 22), dp(c, 18));
             ScrollView sv = new ScrollView(c);
-            sv.setBackground(bg(c, BG, 22, 0));
+            sv.setBackground(bg(c, BG, 24, 0));
+            sv.setElevation(dp(c, 8));
             sv.addView(box, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             FrameLayout wrap = new FrameLayout(c);
             wrap.setPadding(dp(c, 14), dp(c, 24), dp(c, 14), dp(c, 24));
@@ -242,9 +263,11 @@ final class Ui {
                 w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                w.setWindowAnimations(android.R.style.Animation_Dialog);
+                w.setDimAmount(0.5f);
             }
             if (title != null) {
-                TextView t = tv(c, title, 19, TEXT, true);
+                TextView t = tv(c, title, 20, TEXT, true);
                 box.addView(t, lpm(c, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 6));
             }
             if (sub != null && !sub.isEmpty()) {
