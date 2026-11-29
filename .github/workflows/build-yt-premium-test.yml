@@ -59,7 +59,7 @@ jobs:
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
-        run: ./gradlew assembleRelease --no-daemon --parallel --build-cache -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease 2>&1 | tee /tmp/gradle_output.txt; exit ${PIPESTATUS[0]}
+        run: ./gradlew assembleRelease --no-daemon --parallel --build-cache 2>&1 | tee /tmp/gradle_output.txt; exit ${PIPESTATUS[0]}
 
       - name: Rename APK
         run: |
