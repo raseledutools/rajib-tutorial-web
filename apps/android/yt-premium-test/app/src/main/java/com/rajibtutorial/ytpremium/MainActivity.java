@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
 
     private FrameLayout drawer;
     private LinearLayout panel;
+    private android.widget.ScrollView panelScroll;     // the sidebar scrolls when the items do not fit the screen
     private TextView updItem, floatItem, battItem, adultItem, playerItem, adItem;
     private String adsJs = "";
     private boolean docStartAds;
@@ -1194,7 +1195,14 @@ public class MainActivity extends Activity {
 
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
-        drawer.addView(panel, new FrameLayout.LayoutParams(w, -1, Gravity.START));
+        panelScroll = new android.widget.ScrollView(this);
+        panelScroll.setBackgroundColor(0xFF1B1B1B);
+        panelScroll.setVerticalScrollBarEnabled(false);
+        panelScroll.setFillViewport(true);
+        panelScroll.setClickable(true);                 // taps on the sidebar must not close it
+        panel.setPadding(0, 0, 0, dp(24));
+        panelScroll.addView(panel, new android.widget.ScrollView.LayoutParams(-1, -2));
+        drawer.addView(panelScroll, new FrameLayout.LayoutParams(w, -1, Gravity.START));
     }
 
     /** sidebar: paste a YouTube playlist link - open it inside the app, or save the whole playlist offline */
@@ -1318,14 +1326,15 @@ public class MainActivity extends Activity {
         updateAdItem();
         floatItem.setText(FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: tap to allow");
         battItem.setText(batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
-        panel.setTranslationX(-dp(300));
+        panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
-        panel.animate().translationX(0).setDuration(180).start();
+        panelScroll.scrollTo(0, 0);
+        panelScroll.animate().translationX(0).setDuration(180).start();
     }
 
     private void closeDrawer() {
         if (drawer == null || drawer.getVisibility() != View.VISIBLE) return;
-        panel.animate().translationX(-dp(300)).setDuration(150).withEndAction(() -> drawer.setVisibility(View.GONE)).start();
+        panelScroll.animate().translationX(-dp(300)).setDuration(150).withEndAction(() -> drawer.setVisibility(View.GONE)).start();
     }
 
     // ── updates ─────────────────────────────────────────────────────────────
