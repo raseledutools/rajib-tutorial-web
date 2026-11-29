@@ -1137,9 +1137,12 @@ public class NativeWatchActivity extends Activity {
         }
     }
 
+    private boolean leftByHome;
+
+    /** Home from the watch screen: no automatic Picture-in-Picture any more; the Floating window switch decides (the PiP button still works) */
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (NativePlayer.isPlaying() && !isFinishing()) enterPip();
+        leftByHome = true;
     }
 
     @Override public void onPictureInPictureModeChanged(boolean in, Configuration c) {
@@ -1151,6 +1154,7 @@ public class NativeWatchActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        leftByHome = false;
         KeepAliveService.start(this);
         FloatingWindow.hide();
         attach();
@@ -1164,7 +1168,12 @@ public class NativeWatchActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         // Settings > Background play OFF: playback stops when the screen is left (Picture-in-Picture keeps it)
-        if (!pip && !isChangingConfigurations() && !getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("bgPlay", true)) NativePlayer.pause();
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean bg = sp.getBoolean("bgPlay", true), fl = sp.getBoolean("floatOn", false);
+        android.os.PowerManager pwr = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        boolean off = pwr != null && !pwr.isInteractive();
+        if (!pip && !isChangingConfigurations() && !bg && !fl && (leftByHome || off)) { NativePlayer.pause(); return; }
+        if (leftByHome && fl && !pip && !isFinishing() && NativePlayer.active() && FloatingWindow.can(this)) FloatingWindow.show(getApplicationContext());
     }
 
     @Override protected void onDestroy() {

@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     private FrameLayout drawer;
     private LinearLayout panel;
     private android.widget.ScrollView panelScroll;     // the sidebar scrolls when the items do not fit the screen
-    private TextView updItem, floatItem, battItem, adultItem, playerItem, adItem;
+    private TextView updItem, floatItem, bgAudioItem, battItem, adultItem, playerItem, adItem;
     private String adsJs = "";
     private boolean docStartAds;
     private long nativeAt;
@@ -703,8 +703,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ── two independent switches (sidebar) ──────────────────────────────────
+    //  Background audio ON  : audio keeps playing on Home and with the screen locked, no floating window
+    //  Floating window ON   : Home shows the floating window with the audio playing (needs "Display over other apps")
+    //  both OFF             : the video pauses when you press Home or lock the screen
+    boolean bgAudioOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("bgPlay", true); }
+    boolean floatOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("floatOn", false); }
+
+    private void updateAudioFloatItems() {
+        if (bgAudioItem != null) bgAudioItem.setText(bgAudioOn() ? "🎧   Background audio: ON" : "🎧   Background audio: OFF");
+        if (floatItem != null) {
+            boolean on = floatOn();
+            floatItem.setText(!on ? "🪟   Floating window: OFF" : (FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: allow permission"));
+        }
+    }
+
+    private void toggleBgAudio() {
+        boolean now = !bgAudioOn();
+        getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("bgPlay", now).apply();
+        updateAudioFloatItems();
+        Toast.makeText(this, now ? "Background audio ON — keeps playing on Home and when locked, no floating window"
+            : (floatOn() ? "Background audio OFF — audio still plays while the floating window is on" : "Background audio OFF — the video pauses when you leave"), Toast.LENGTH_LONG).show();
+    }
+
+    private void toggleFloat() {
+        boolean now = !floatOn();
+        getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("floatOn", now).apply();
+        updateAudioFloatItems();
+        if (now && !FloatingWindow.can(this)) { openOverlaySettings(); return; }
+        Toast.makeText(this, now ? "Floating window ON — press Home while a video plays (audio keeps playing)" : "Floating window OFF", Toast.LENGTH_LONG).show();
+    }
+
+    /** the screen is off / locked */
+    private boolean screenOff() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        return pm != null && !pm.isInteractive();
+    }
+
+    /** both switches OFF: stop the sound when the app is left (Home) or the screen locks */
+    private void pauseForLeave() {
+        if (NativePlayer.active()) NativePlayer.pause();
+        else if (web != null) web.evaluateJavascript("(function(){window.__ytpUserPause=true;var v=document.querySelector('video');if(v)v.pause();})()", null);
+    }
+
     private void showFloat() {
-        if (!NativePlayer.active() || !FloatingWindow.can(this)) return;
+        if (!floatOn() || !NativePlayer.active() || !FloatingWindow.can(this)) return;
         hideMini();
         FloatingWindow.show(getApplicationContext());
     }
@@ -1206,10 +1249,9 @@ public class MainActivity extends Activity {
         adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
         updateAdItem();
         updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
-        floatItem = drawerItem("🪟   Floating window", v -> {
-            if (FloatingWindow.can(this)) Toast.makeText(this, "Floating window is ON — press Home while a video plays", Toast.LENGTH_LONG).show();
-            else openOverlaySettings();
-        }, true);
+        bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
+        floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
+        updateAudioFloatItems();
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
             else BatteryGuide.request(this);
@@ -1363,7 +1405,7 @@ public class MainActivity extends Activity {
         updateAdultItem();
         updatePlayerItem();
         updateAdItem();
-        floatItem.setText(FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: tap to allow");
+        updateAudioFloatItems();
         battItem.setText(batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
@@ -1495,6 +1537,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         stopped = true;
+        if (!bgAudioOn() && !floatOn() && !isChangingConfigurations() && (leaving || screenOff())) { pauseForLeave(); return; }
         setBg(true);
         web.onResume();
         web.resumeTimers();
