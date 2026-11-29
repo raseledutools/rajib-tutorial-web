@@ -1,4 +1,4 @@
-• Sidebar: new "Playlist link paste" - paste a YouTube playlist link, then Open it in the app or Save the whole playlist offline
+• Sidebar: new "Playlist link paste" - paste a YouTube playlist link, then Open it in the app, or Choose: see every video with tick boxes (Select all / Clear all) and save only the ticked ones
 • Background saver: when the floating window is minimized to a bubble, or the screen is off, only the audio plays (less data, less battery)
 • Downloads now go through a queue, and you can Pause / Resume each one
 • New "Download only on Wi-Fi" option (Settings and Library)

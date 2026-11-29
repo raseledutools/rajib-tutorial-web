@@ -157,8 +157,25 @@ public class ShareSaveActivity extends Activity {
                 if (pl.items.isEmpty()) { toast(app, "This playlist is empty or private"); return; }
                 String folder = Lib.clean(pl.name);
                 if (folder.isEmpty()) folder = null;
+                saveItems(app, folder, pl.items, pl.items.size() >= PLAYLIST_MAX);
+            } catch (Exception e) {
+                String m = e.getMessage() == null ? "Could not read the playlist" : e.getMessage();
+                toast(app, m);
+                Notifs.note(app, "Could not read the playlist", m);
+            } finally {
+                DlService.PENDING.decrementAndGet();
+            }
+        }).start();
+    }
+
+    /** puts the given {videoId, title} videos into the download queue (already saved ones are skipped) and tells how many */
+    static void saveItems(final Context app, final String folder, final List<String[]> items, final boolean capped) {
+        DlService.PENDING.incrementAndGet();
+        DlService.start(app);
+        new Thread(() -> {
+            try {
                 int added = 0, skipped = 0;
-                for (String[] it : pl.items) {
+                for (String[] it : items) {
                     String id = it[0];
                     if (YtSaver.find(app, id) != null || YtSaver.isDownloading(id)) { skipped++; continue; }
                     YtSaver.start(app, id, it[1], null, false, 0, folder, null);
@@ -166,11 +183,7 @@ public class ShareSaveActivity extends Activity {
                 }
                 toast(app, "Playlist" + (folder != null ? " “" + folder + "”" : "") + ": " + added + " video" + (added == 1 ? "" : "s")
                     + " added to the queue" + (skipped > 0 ? " (" + skipped + " already saved)" : "")
-                    + (pl.items.size() >= PLAYLIST_MAX ? " — first " + PLAYLIST_MAX + " only" : ""));
-            } catch (Exception e) {
-                String m = e.getMessage() == null ? "Could not read the playlist" : e.getMessage();
-                toast(app, m);
-                Notifs.note(app, "Could not read the playlist", m);
+                    + (capped ? " — first " + PLAYLIST_MAX + " only" : ""));
             } finally {
                 DlService.PENDING.decrementAndGet();
             }

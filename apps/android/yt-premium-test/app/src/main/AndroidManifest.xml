@@ -82,6 +82,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".PlaylistPickActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".StorageActivity"
             android:exported="false" />
 

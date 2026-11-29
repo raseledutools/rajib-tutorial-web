@@ -1218,11 +1218,11 @@ public class MainActivity extends Activity {
         box.addView(et, new FrameLayout.LayoutParams(-1, -2));
         final AlertDialog d = new AlertDialog.Builder(this)
             .setTitle("Playlist link paste")
-            .setMessage("Paste a YouTube playlist link. Open plays it here in the app; Save puts every video in the offline Library.")
+            .setMessage("Paste a YouTube playlist link. Open plays it here in the app; Choose lists every video so you can tick the ones to save offline.")
             .setView(box)
             .setPositiveButton("Open", null)
             .setNeutralButton("Paste", null)
-            .setNegativeButton("Save", null)
+            .setNegativeButton("Choose", null)
             .create();
         d.show();
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {       // stays open so the pasted link can be checked
@@ -1245,7 +1245,7 @@ public class MainActivity extends Activity {
             String pl = firstPlaylistUrl(et.getText().toString());
             if (pl == null) { Toast.makeText(this, "That is not a YouTube playlist link", Toast.LENGTH_SHORT).show(); return; }
             d.dismiss();
-            ShareSaveActivity.beginPlaylist(getApplicationContext(), pl);
+            startActivity(new Intent(this, PlaylistPickActivity.class).putExtra(PlaylistPickActivity.EXTRA_URL, pl));
         });
     }
 
