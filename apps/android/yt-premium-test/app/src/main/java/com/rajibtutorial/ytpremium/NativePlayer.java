@@ -9,7 +9,10 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.ResolvingDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
@@ -81,7 +84,16 @@ final class NativePlayer {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000);
-        return new ProgressiveMediaSource.Factory(f).createMediaSource(MediaItem.fromUri(url));
+        // YouTube throttles a plain open-ended download; asking for an explicit range ("bytes=0-") is served at full speed
+        ResolvingDataSource.Factory rf = new ResolvingDataSource.Factory(f, spec -> {
+            if (spec.position == 0 && spec.length == C.LENGTH_UNSET && spec.httpRequestHeaders.get("Range") == null) {
+                Map<String, String> h = new HashMap<>(spec.httpRequestHeaders);
+                h.put("Range", "bytes=0-");
+                return spec.withRequestHeaders(h);
+            }
+            return spec;
+        });
+        return new ProgressiveMediaSource.Factory(rf).createMediaSource(MediaItem.fromUri(url));
     }
 
     static ExoPlayer player() { return exo; }
@@ -90,6 +102,8 @@ final class NativePlayer {
         if (exo == null) {
             appCtx = app;
             exo = new ExoPlayer.Builder(app)
+                // start after 1 s of data (default 2.5 s), keep up to 60 s ahead so a slow moment does not stall the picture
+                .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(20000, 60000, 1000, 2000).build())
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)

@@ -288,6 +288,7 @@ public class NativeWatchActivity extends Activity {
             n++;
             related.add(new String[]{vid, s.getName()});
             relatedBox.addView(row(vid, s));
+            if (n <= 3) { YtResolver.prefetchInfo(vid); NativePlayer.prefetch(vid); }   // tap on one of the first "Up next" = instant start
         }
     }
 

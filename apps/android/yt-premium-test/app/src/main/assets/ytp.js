@@ -16,6 +16,7 @@
   // ── ad slots ──
   try {
     var css = document.createElement('style');
+    css.id = 'ytp-adcss';
     css.textContent = '.video-ads,#player-ads,ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,' +
       'ytm-companion-slot,ytm-ad-slot-renderer,ytd-ad-slot-renderer,ytm-brand-video-singleton-renderer,' +
       'ytm-statement-banner-renderer,ytm-mealbar-promo-renderer,.ytp-ad-overlay-container,.ytp-ad-text-overlay' +
@@ -158,12 +159,16 @@
 
   // ── video ads: skip button, otherwise mute + jump to the end of the ad ──
   var muted = false;
+  function adsOn() { try { return !B || !B.adBlock || B.adBlock(); } catch (e) { return true; } }
   function ads() {
     try {
+      var on = adsOn(), ac = document.getElementById('ytp-adcss');
+      if (ac) ac.disabled = !on;
+      if (!on) { if (muted) { var v0 = document.querySelector('video'); if (v0) { v0.muted = false; v0.playbackRate = 1; } muted = false; } return; }
       var v = document.querySelector('video'), p = document.querySelector('.html5-video-player');
-      var sk = document.querySelector('.ytp-ad-skip-button,.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-overlay-close-button');
+      var sk = document.querySelector('.ytp-ad-skip-button,.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button-container button,.ytp-ad-skip-button-slot button,.ytp-ad-overlay-close-button,.ytp-ad-survey-skip-button');
       if (sk) sk.click();
-      var ad = (p && p.classList.contains('ad-showing')) || document.querySelector('.ad-showing');
+      var ad = (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) || document.querySelector('.ad-showing,.ad-interrupting');
       if (ad && v) {
         muted = true; v.muted = true; v.playbackRate = 16;
         if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration;

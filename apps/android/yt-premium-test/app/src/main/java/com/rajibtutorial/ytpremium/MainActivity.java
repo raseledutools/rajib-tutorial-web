@@ -40,6 +40,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -62,8 +65,11 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://m.youtube.com/";
     private static final String[] AD_HOSTS = {
         "googlesyndication.com", "doubleclick.net", "googleadservices.com", "adservice.google.com",
-        "imasdk.googleapis.com", "googletagservices.com", "2mdn.net"
+        "imasdk.googleapis.com", "googletagservices.com", "2mdn.net", "adsafeprotected.com", "moatads.com"
     };
+    /** YouTube's own ad / ad-tracking endpoints (same host as the site, so they can only be told apart by path) */
+    private static final String[] AD_PATHS = { "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/pcs/activeview" };
+    static volatile boolean AD_ON = true;
 
     static volatile boolean ALIVE;
     /** set by the native watch screen's "Open in web": the next watch page is not taken over by the native player */
@@ -82,7 +88,9 @@ public class MainActivity extends Activity {
 
     private FrameLayout drawer;
     private LinearLayout panel;
-    private TextView updItem, floatItem, battItem, adultItem, playerItem;
+    private TextView updItem, floatItem, battItem, adultItem, playerItem, adItem;
+    private String adsJs = "";
+    private boolean docStartAds;
     private long nativeAt;
 
     private LinearLayout mini;
@@ -122,6 +130,8 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Notifs.init(this);
         pageJs = readAsset("ytp.js");
+        adsJs = readAsset("ytp-ads.js");
+        AD_ON = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("adBlock", true);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
@@ -149,14 +159,18 @@ public class MainActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
         web.addJavascriptInterface(new Bridge(), "YTP");
+        try {   // the ad-data cleaner must run before YouTube's own scripts
+            if (!adsJs.isEmpty() && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(web, adsJs, new java.util.HashSet<>(java.util.Arrays.asList(
+                    "https://m.youtube.com", "https://www.youtube.com", "https://youtube.com")));
+                docStartAds = true;
+            }
+        } catch (Throwable ignored) { }
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                String host = r.getUrl().getHost();
-                if (host != null) for (String h : AD_HOSTS) {
-                    if (host.endsWith(h)) return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
-                }
+                if (AD_ON && isAdRequest(r.getUrl())) return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
                 return null;
             }
 
@@ -238,6 +252,18 @@ public class MainActivity extends Activity {
         handleIntent(in);
     }
 
+    private static boolean isAdRequest(Uri u) {
+        String host = u.getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        for (String h : AD_HOSTS) if (host.endsWith(h)) return true;
+        if (host.equals("youtube.com") || host.endsWith(".youtube.com")) {
+            String p = u.getPath() == null ? "" : u.getPath();
+            for (String a : AD_PATHS) if (p.contains(a)) return true;
+        }
+        return false;
+    }
+
     private String readAsset(String name) {
         try (InputStream in = getAssets().open(name)) {
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -251,6 +277,7 @@ public class MainActivity extends Activity {
     }
 
     private void inject() {
+        if (!docStartAds && !adsJs.isEmpty()) web.evaluateJavascript(adsJs, null);   // fallback on WebViews without document-start scripts
         if (!pageJs.isEmpty()) web.evaluateJavascript(pageJs, null);
     }
 
@@ -271,6 +298,9 @@ public class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @JavascriptInterface
+        public boolean adBlock() { return AD_ON; }
+
         @JavascriptInterface
         public String state(String id) {
             if (!idOk(id)) return "idle";
@@ -551,6 +581,18 @@ public class MainActivity extends Activity {
 
     private void updatePlayerItem() {
         if (playerItem != null) playerItem.setText(nativeMode() ? "🎬   Player: Native" : "🌐   Player: WebView");
+    }
+
+    private void updateAdItem() {
+        if (adItem != null) adItem.setText(AD_ON ? "🛡   Ad block: ON" : "🛡   Ad block: OFF");
+    }
+
+    /** one switch for both players: network-level blocking of ad requests + ad data removal + auto Skip button */
+    private void toggleAdBlock() {
+        AD_ON = !AD_ON;
+        getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("adBlock", AD_ON).apply();
+        updateAdItem();
+        Toast.makeText(this, AD_ON ? "Ad block ON" : "Ad block OFF — reload the page to see ads again", Toast.LENGTH_SHORT).show();
     }
 
     private void togglePlayerMode() {
@@ -986,6 +1028,8 @@ public class MainActivity extends Activity {
         drawerItem("📁   Saved videos", v -> startActivity(new Intent(this, SavedActivity.class)), true);
         playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
         updatePlayerItem();
+        adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
+        updateAdItem();
         updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
         floatItem = drawerItem("🪟   Floating window", v -> {
             if (FloatingWindow.can(this)) Toast.makeText(this, "Floating window is ON — press Home while a video plays", Toast.LENGTH_LONG).show();
@@ -1007,6 +1051,7 @@ public class MainActivity extends Activity {
         if (drawer == null || drawer.getVisibility() == View.VISIBLE) return;
         updateAdultItem();
         updatePlayerItem();
+        updateAdItem();
         floatItem.setText(FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: tap to allow");
         battItem.setText(batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panel.setTranslationX(-dp(300));
