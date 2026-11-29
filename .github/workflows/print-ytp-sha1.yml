@@ -1,0 +1,16 @@
+name: Print YT Premium signing SHA-1
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sha1:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show release key SHA-1 (public fingerprint, needed for the Google OAuth Android client)
+        env:
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 -d > ks.jks
+          keytool -list -v -keystore ks.jks -storepass "$STORE_PASS" -alias "$KEY_ALIAS" 2>&1 | grep -E "SHA1|SHA-1|Alias" | sed 's/^ *//'
