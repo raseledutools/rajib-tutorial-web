@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     };
 
     static volatile boolean ALIVE;
+    /** set by the native watch screen's "Open in web": the next watch page is not taken over by the native player */
+    static volatile long bypassNativeUntil;
     private static WeakReference<MainActivity> LIVE;
 
     private WebView web;
@@ -80,7 +82,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout drawer;
     private LinearLayout panel;
-    private TextView updItem, floatItem, battItem, adultItem;
+    private TextView updItem, floatItem, battItem, adultItem, playerItem;
+    private long nativeAt;
 
     private LinearLayout mini;
     private LinearLayout nav;
@@ -169,10 +172,10 @@ public class MainActivity extends Activity {
                 return !ok;                                    // links that leave YouTube are not followed
             }
 
-            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
             @Override public void onPageFinished(WebView v, String url) { inject(); }
             // YouTube is a single-page app: video -> video and search navigation only fire this
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
             @SuppressWarnings("deprecation")
             @Override
@@ -306,7 +309,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(MainActivity.this::askOverlayOnce);
             }
             // a different video started on the web page: the mini player's video is obsolete
-            if (ok && p && NativePlayer.active() && !id.equals(NativePlayer.id()) && now - handoffAt > 3000) {
+            if (ok && p && NativePlayer.active() && !id.equals(NativePlayer.id()) && now - handoffAt > 3000 && now - nativeAt > 6000) {
                 runOnUiThread(() -> {
                     if (stopped || !NativePlayer.active() || webId == null || webId.equals(NativePlayer.id())) return;
                     NativePlayer.stop();
@@ -542,7 +545,62 @@ public class MainActivity extends Activity {
     }
 
     /** mini player or floating window tapped: back to the full YouTube page of that video */
+    // ── Player setting: Native (own ExoPlayer screen) or WebView (YouTube's own web player) ──
+
+    private boolean nativeMode() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("nativePlayer", true); }
+
+    private void updatePlayerItem() {
+        if (playerItem != null) playerItem.setText(nativeMode() ? "🎬   Player: Native" : "🌐   Player: WebView");
+    }
+
+    private void togglePlayerMode() {
+        boolean now = !nativeMode();
+        getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("nativePlayer", now).apply();
+        updatePlayerItem();
+        Toast.makeText(this, now ? "Videos open in the native player" : "Videos open in the WebView player", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Native mode: a tap on a video (the page goes to /watch) opens the native watch screen instead; the page goes back to the list. */
+    private boolean interceptWatch(String url) {
+        if (url == null || !nativeMode()) return false;
+        long now = System.currentTimeMillis();
+        if (now < bypassNativeUntil) return false;
+        Uri u;
+        try { u = Uri.parse(url); } catch (Exception e) { return false; }
+        String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+        if (!(h.equals("youtube.com") || h.endsWith(".youtube.com")) || !"/watch".equals(u.getPath())) return false;
+        String id = u.getQueryParameter("v");
+        if (!idOk(id)) return false;
+        if (now - nativeAt < 1500) return true;          // the same navigation reported twice
+        nativeAt = now;
+        long t = 0;
+        try {
+            String ts = u.getQueryParameter("t");
+            if (ts != null) t = Long.parseLong(ts.replaceAll("[^0-9]", "")) * 1000;
+        } catch (Exception ignored) { }
+        final String vid = id;
+        final long start = t;
+        // the web page must not start (or keep) playing, and must not be taken over by the hand-over logic
+        webId = null;
+        webPlaying = false;
+        web.stopLoading();
+        web.evaluateJavascript("(function(){window.__ytpUserPause=true;var v=document.querySelector('video');if(v)v.pause();})()", null);
+        ui.post(() -> {
+            if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME);
+            NativeWatchActivity.open(MainActivity.this, vid, "", start);
+        });
+        return true;
+    }
+
     private void expand() {
+        if (nativeMode() && NativePlayer.active()) {                 // mini player tapped: back to the native watch screen, same second
+            String nid = NativePlayer.id();
+            long npos = NativePlayer.posMs();
+            hideMini();
+            FloatingWindow.hide();
+            NativeWatchActivity.open(this, nid, NativePlayer.title(), npos);
+            return;
+        }
         String id = NativePlayer.id();
         long pos = NativePlayer.posMs();
         NativePlayer.stop();
@@ -926,6 +984,8 @@ public class MainActivity extends Activity {
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Saved videos", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
+        updatePlayerItem();
         updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
         floatItem = drawerItem("🪟   Floating window", v -> {
             if (FloatingWindow.can(this)) Toast.makeText(this, "Floating window is ON — press Home while a video plays", Toast.LENGTH_LONG).show();
@@ -946,6 +1006,7 @@ public class MainActivity extends Activity {
     private void openDrawer() {
         if (drawer == null || drawer.getVisibility() == View.VISIBLE) return;
         updateAdultItem();
+        updatePlayerItem();
         floatItem.setText(FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: tap to allow");
         battItem.setText(batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panel.setTranslationX(-dp(300));

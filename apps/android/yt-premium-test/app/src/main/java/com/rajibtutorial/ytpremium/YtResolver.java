@@ -86,6 +86,11 @@ final class YtResolver {
         }
     }
 
+    /** Title, uploader, description and related videos (cached, shared with Save / mini player). Background thread only. */
+    static StreamInfo streamInfo(String videoId) throws Exception {
+        return info("https://www.youtube.com/watch?v=" + videoId);
+    }
+
     /** Fetch the stream info of a video in the background so Save opens the quality list instantly. */
     static void prefetchInfo(final String videoId) {
         if (videoId == null) return;

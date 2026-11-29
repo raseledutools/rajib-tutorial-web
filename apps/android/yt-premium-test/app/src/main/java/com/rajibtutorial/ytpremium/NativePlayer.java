@@ -138,6 +138,21 @@ final class NativePlayer {
         }).start();
     }
 
+    /** Main thread: play an already chosen stream pair (quality picker) from `posMs`. */
+    static void play(Context c, String vid, String ttl, YtResolver.Res r, long posMs) {
+        ExoPlayer p = ensure(c.getApplicationContext());
+        MediaSource s = src(r.url);
+        if (r.audioUrl != null) s = new MergingMediaSource(s, src(r.audioUrl));
+        p.setMediaSource(s, Math.max(0L, posMs));
+        p.prepare();
+        p.setPlayWhenReady(true);
+        boolean again = vid.equals(id);
+        id = vid; title = ttl;
+        if (!again) retried = false;
+    }
+
+    static void setTitle(String t) { if (id != null && t != null && !t.isEmpty()) title = t; }
+
     static boolean active() { return exo != null && id != null; }
     static String id() { return id; }
     static String title() { return title == null ? "" : title; }
