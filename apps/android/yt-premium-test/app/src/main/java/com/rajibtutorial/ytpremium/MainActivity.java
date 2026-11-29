@@ -253,6 +253,7 @@ public class MainActivity extends Activity {
         }
 
         UpdateWorker.schedule(this);
+        UpdateReceiver.schedule(this, 60 * 1000L);   // Doze-proof alarm chain (see UpdateReceiver)
         checkUpdate(false);
         new Thread(YtResolver::warmUp).start();
 

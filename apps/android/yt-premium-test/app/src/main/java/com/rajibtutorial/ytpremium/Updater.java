@@ -134,6 +134,8 @@ final class Updater {
             if (l.code <= installedCode(c)) return true;
             SharedPreferences p = c.getSharedPreferences("ytp_update", Context.MODE_PRIVATE);
             if (p.getInt("notified", 0) >= l.code) return true;
+            // notifications blocked (Android 13+ permission / app setting): do NOT mark it as shown, try again later
+            if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) return true;
             Notifs.update(c, l.tag, l.code, l.url);
             p.edit().putInt("notified", l.code).apply();
             return true;
