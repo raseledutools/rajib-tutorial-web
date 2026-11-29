@@ -26,7 +26,7 @@ public class SettingsActivity extends Activity {
     private static final int[] QUALITIES = {360, 480, 720, 1080};
     private SharedPreferences sp;
     private LinearLayout col;
-    private TextView qualSub, cacheSub;
+    private TextView qualSub, cacheSub, battSub;
 
     /** picture height the automatic quality may use */
     static int maxHeight(Context c) {
@@ -87,7 +87,18 @@ public class SettingsActivity extends Activity {
         section("Ads");
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
 
+        section("Background reliability");
+        battSub = row("Battery optimisation", "", v -> {
+            if (BatteryGuide.isFree(this)) BatteryGuide.openAppInfo(this); else BatteryGuide.request(this);
+        });
+        refreshBatt();
+
         section("Library");
+        row("Search", "Recent searches and offline suggestions", v -> startActivity(new Intent(this, SearchActivity.class)));
+        row("Clear search history", "Removes the recent searches list", v ->
+            new AlertDialog.Builder(this).setTitle("Clear search history?")
+                .setPositiveButton("Clear", (d, w) -> { SearchHistory.clear(this); Toast.makeText(this, "Search history cleared", Toast.LENGTH_SHORT).show(); })
+                .setNegativeButton("Cancel", null).show());
         row("Watch history", "Continue watching, resume where you stopped", v -> startActivity(new Intent(this, HistoryActivity.class)));
         row("Saved videos", "Downloads, offline playback", v -> startActivity(new Intent(this, SavedActivity.class)));
         row("Clear watch history", "Removes the list and the resume positions", v ->
@@ -105,6 +116,18 @@ public class SettingsActivity extends Activity {
 
         section("About");
         row("YouTube Premium Test", "Version 1." + Updater.installedCode(this), null);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshBatt();
+    }
+
+    private void refreshBatt() {
+        if (battSub == null) return;
+        battSub.setText(BatteryGuide.isFree(this)
+            ? "Unrestricted — update notifications and background play are reliable (tap for App info)"
+            : "Restricted — update notifications may arrive late. Tap to allow");
     }
 
     // ── building blocks ─────────────────────────────────────────────────────

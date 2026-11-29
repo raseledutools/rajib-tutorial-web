@@ -4,3 +4,5 @@
 • Library: sort saved videos into folders and add tags
 • Save audio only (M4A) for songs
 • The update notification now shows what's new
+• First launch: a guided prompt to allow background running, so update notifications and background play stay reliable
+• Search: recent searches and suggestions that also work offline (☰ → Search and history)

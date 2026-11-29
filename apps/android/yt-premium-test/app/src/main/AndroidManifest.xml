@@ -70,6 +70,11 @@
             android:name=".HistoryActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".SearchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <service
             android:name=".KeepAliveService"
             android:exported="false"

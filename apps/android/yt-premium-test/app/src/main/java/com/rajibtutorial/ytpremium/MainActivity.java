@@ -204,10 +204,10 @@ public class MainActivity extends Activity {
                 return !ok;                                    // links that leave YouTube are not followed
             }
 
-            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
             @Override public void onPageFinished(WebView v, String url) { inject(); hideSkeleton(); if (!loadFailed) showOffline(false); }
             // YouTube is a single-page app: video -> video and search navigation only fire this
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { if (!isReload) recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
             @SuppressWarnings("deprecation")
             @Override
@@ -258,7 +258,9 @@ public class MainActivity extends Activity {
         buildMini();
         buildDrawer();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);      // the battery guide follows in onRequestPermissionsResult
+        } else {
+            ui.postDelayed(() -> BatteryGuide.maybeShow(this), 2500);                         // first launch: guided battery prompt
         }
 
         UpdateWorker.schedule(this);
@@ -272,6 +274,25 @@ public class MainActivity extends Activity {
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
         web.loadUrl(start);
         handleIntent(in);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 1) ui.postDelayed(() -> BatteryGuide.maybeShow(this), 800);
+    }
+
+    /** remember every YouTube search (for the native Search screen's history / offline suggestions) */
+    private void recordSearch(String url) {
+        if (url == null || !url.contains("/results")) return;
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            if (!(h.equals("youtube.com") || h.endsWith(".youtube.com"))) return;
+            if (u.getPath() == null || !u.getPath().startsWith("/results")) return;
+            String q = u.getQueryParameter("search_query");
+            if (q != null && !q.trim().isEmpty() && !isAdultQuery(q)) SearchHistory.add(getApplicationContext(), q);
+        } catch (Exception ignored) { }
     }
 
     private static boolean isAdRequest(Uri u) {
@@ -1141,6 +1162,7 @@ public class MainActivity extends Activity {
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
         drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
         playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
@@ -1154,7 +1176,7 @@ public class MainActivity extends Activity {
         }, true);
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
-            else openBatterySettings();
+            else BatteryGuide.request(this);
         }, true);
         adultItem = drawerItem("🔞   Adult block: OFF", v -> toggleAdult(), false);   // stays open so the ON/OFF change is visible
         updateAdultItem();
