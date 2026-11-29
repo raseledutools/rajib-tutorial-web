@@ -234,9 +234,27 @@ final class LessonPlayerView extends FrameLayout {
     int getCurrentPosition() { try { return mp != null && prepared ? mp.getCurrentPosition() : resumeAt; } catch (Exception e) { return 0; } }
     void seekTo(int ms) { try { if (mp != null && prepared) mp.seekTo(ms); else resumeAt = ms; } catch (Exception ignored) { } }
 
+    int getDurationMs() { try { return mp != null && prepared ? mp.getDuration() : 0; } catch (Exception e) { return 0; } }
+
+    private PlayerNotif.Ctl notifCtl;
+
+    /** Lets the notification-shade / lock-screen controls drive this player (play, pause, +-10 s, seek). */
+    PlayerNotif.Ctl ctl() {
+        if (notifCtl == null) notifCtl = new PlayerNotif.Ctl() {
+            @Override public boolean isPlaying() { return LessonPlayerView.this.isPlaying(); }
+            @Override public long position() { return getCurrentPosition(); }
+            @Override public long duration() { return getDurationMs(); }
+            @Override public void play() { start(); }
+            @Override public void pause() { LessonPlayerView.this.pause(); }
+            @Override public void seekTo(long ms) { if (ended && ms > 0) ended = false; LessonPlayerView.this.seekTo((int) ms); }
+        };
+        return notifCtl;
+    }
+
     /** Stops and frees everything (also closes the decrypting source). */
     void stopPlayback() {
         h.removeCallbacksAndMessages(null);
+        PlayerNotif.detach(notifCtl);
         releasePlayer();
     }
 

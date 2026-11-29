@@ -40,6 +40,7 @@ public class PlayerActivity extends Activity {
             web = Media.newPlayerWebView(this);
             root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             Media.load(web, embed);
+            PlayerNotif.attach(this, Media.webCtl(web), getIntent().getStringExtra("title"), PlayerNotif.ytThumb(url), String.valueOf(url));
         } else if (url != null && !url.isEmpty()) {
             video = new LessonPlayerView(this);
             root.addView(video, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -49,6 +50,7 @@ public class PlayerActivity extends Activity {
             String vid = getIntent().getStringExtra("vid");
             if (vid != null && !vid.isEmpty() && VideoCache.getLocalPath(this, vid) != null) video.playLocal(vid, true);
             else video.playUrl(url, true);
+            PlayerNotif.attach(this, video.ctl(), getIntent().getStringExtra("title"), PlayerNotif.ytThumb(url), String.valueOf(url));
         }
 
         TextView close = new TextView(this);

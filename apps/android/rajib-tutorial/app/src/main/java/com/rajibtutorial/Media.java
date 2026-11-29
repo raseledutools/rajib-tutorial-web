@@ -378,8 +378,61 @@ final class Media {
         w.loadDataWithBaseURL(Store.EMBED_ORIGIN, html, "text/html", "utf-8", null);
     }
 
+    // ── notification-shade controls for the WebView (YouTube page) player ───────────────────────────
+    private static final java.util.WeakHashMap<WebView, WebCtl> CTLS = new java.util.WeakHashMap<>();
+
+    /** Controller that drives the page's <video> through JS and mirrors its state (polled once a second). */
+    static PlayerNotif.Ctl webCtl(WebView w) {
+        WebCtl c = CTLS.get(w);
+        if (c == null) { c = new WebCtl(w); CTLS.put(w, c); }
+        return c;
+    }
+
+    private static final class WebCtl implements PlayerNotif.Ctl {
+        private static final String Q = "var v=document.querySelector('video');";
+        private final WebView w;
+        private final Handler h = new Handler(Looper.getMainLooper());
+        private volatile boolean playing;
+        private volatile long pos, dur;
+        private boolean dead;
+
+        private final Runnable poll = new Runnable() {
+            @Override public void run() {
+                if (dead) return;
+                try {
+                    w.evaluateJavascript("(function(){" + Q + "if(!v)return '';return (v.paused?0:1)+'|'+v.currentTime+'|'+(isFinite(v.duration)?v.duration:0)})()", r -> {
+                        try {
+                            String t = r == null ? "" : r.replace("\"", "");
+                            String[] p = t.split("\\|");
+                            if (p.length == 3) {
+                                playing = "1".equals(p[0]);
+                                pos = (long) (Double.parseDouble(p[1]) * 1000);
+                                dur = (long) (Double.parseDouble(p[2]) * 1000);
+                            }
+                        } catch (Exception ignored) { }
+                    });
+                } catch (Exception ignored) { }
+                h.postDelayed(this, 1000);
+            }
+        };
+
+        WebCtl(WebView w) { this.w = w; h.post(poll); }
+
+        void stop() { dead = true; h.removeCallbacksAndMessages(null); }
+        private void js(String code) { try { w.evaluateJavascript("(function(){" + Q + "if(v){" + code + "}})()", null); } catch (Exception ignored) { } }
+
+        @Override public boolean isPlaying() { return playing; }
+        @Override public long position() { return pos; }
+        @Override public long duration() { return dur; }
+        @Override public void play() { playing = true; js("v.play()"); }
+        @Override public void pause() { playing = false; js("v.pause()"); }
+        @Override public void seekTo(long ms) { pos = ms; js("v.currentTime=" + (ms / 1000.0)); }
+    }
+
     static void destroy(WebView w) {
         if (w == null) return;
+        WebCtl wc = CTLS.remove(w);
+        if (wc != null) { PlayerNotif.detach(wc); wc.stop(); }
         try {
             w.stopLoading();
             w.loadUrl("about:blank");

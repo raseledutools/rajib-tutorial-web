@@ -275,6 +275,7 @@ final class CourseScreen extends Screen {
             playerFrame.addView(web, new FrameLayout.LayoutParams(MATCH, MATCH));
             Media.setFullscreenHandler(web, this::openFullscreen);   // exe-style fullscreen button inside the player bar
             Media.load(web, embed);
+            PlayerNotif.attach(a, Media.webCtl(web), v.title, PlayerNotif.ytThumb(v.url), v.id);
         } else if (!v.url.isEmpty()) {
             // Direct video (or a saved YouTube lesson) — encrypted offline copy if available, else stream + auto-cache
             video = new LessonPlayerView(a);
@@ -283,6 +284,7 @@ final class CourseScreen extends Screen {
             video.setOnError(() -> a.toast(video != null ? video.lastError() : "Could not play this video"));
             if (haveLocal) video.playLocal(v.id, autoplay);
             else video.playUrl(v.url, autoplay);
+            PlayerNotif.attach(a, video.ctl(), v.title, PlayerNotif.ytThumb(v.url), v.id);
 
             // Auto-cache: if not downloaded yet, start downloading in background
             if (!ps && !haveLocal && !VideoCache.isDownloaded(a, v.id) && !VideoCache.isDownloading(v.id) && OfflineCrypto.supported()) {
