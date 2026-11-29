@@ -1754,7 +1754,7 @@ public class MessengerActivity extends Activity {
         meta.addView(peerSub);
         head.addView(meta, new LinearLayout.LayoutParams(0, WRAP, 1f));
         if (isGroup(curPeer)) {
-            head.addView(iconBtn("ⓘ", v -> groupInfo(curPeer)), new LinearLayout.LayoutParams(dp(42), dp(42)));
+            head.addView(ib(TelIcon.PEOPLE, C_TEXT, 10, v -> groupInfo(curPeer)), new LinearLayout.LayoutParams(dp(42), dp(42)));
         } else {
             head.addView(ib(TelIcon.VIDEO, C_TEXT, 9, v -> startCall(true)), new LinearLayout.LayoutParams(dp(42), dp(42)));
             head.addView(ib(TelIcon.PHONE, C_TEXT, 10, v -> startCall(false)), new LinearLayout.LayoutParams(dp(42), dp(42)));
