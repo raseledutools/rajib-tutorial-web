@@ -83,6 +83,10 @@ public class MainActivity extends Activity {
     private TextView updItem, floatItem, battItem, adultItem;
 
     private LinearLayout mini;
+    private LinearLayout nav;
+    private TextView[] navIcon, navLabel;
+    private boolean navOn = true, miniOn;
+    private static final int BG = 0xFF0F0F0F;
     private TextureView miniTv;
     private TextView miniTitle, miniPlay;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -117,11 +121,13 @@ public class MainActivity extends Activity {
         pageJs = readAsset("ytp.js");
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(BG);
         setContentView(root);
+        try { getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG); } catch (Exception ignored) { }
 
         crashReporter();
         web = new SwipeWebView(this);
+        web.setBackgroundColor(BG);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         fsBox = new SwipeFrame(this);
         fsBox.setBackgroundColor(Color.BLACK);
@@ -163,10 +169,10 @@ public class MainActivity extends Activity {
                 return !ok;                                    // links that leave YouTube are not followed
             }
 
-            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { if (!blockIfAdult(v, url)) inject(); }
+            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { updateNav(url); if (!blockIfAdult(v, url)) inject(); }
             @Override public void onPageFinished(WebView v, String url) { inject(); }
             // YouTube is a single-page app: video -> video and search navigation only fire this
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { if (!blockIfAdult(v, url)) inject(); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
             @SuppressWarnings("deprecation")
             @Override
@@ -189,6 +195,7 @@ public class MainActivity extends Activity {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                 if (bar != null) bar.setVisibility(View.GONE);
                 if (mini != null) mini.setVisibility(View.GONE);
+                if (nav != null) nav.setVisibility(View.GONE);
             }
 
             @Override
@@ -203,11 +210,13 @@ public class MainActivity extends Activity {
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                 if (bar != null) bar.setVisibility(View.VISIBLE);
+                updateNav(web.getUrl());
                 if (NativePlayer.active() && !resumeToWeb) showMini();
             }
         };
         web.setWebChromeClient(chrome);
 
+        buildNav();
         buildButtons();
         buildMini();
         buildDrawer();
@@ -618,13 +627,99 @@ public class MainActivity extends Activity {
     };
 
     private void layoutForMini(boolean on) {
+        miniOn = on;
+        relayout();
+    }
+
+    /** web page, mini player and the round ☰ button all sit above the bottom tab bar (when it is shown) */
+    private void relayout() {
+        if (web == null) return;
+        int navH = (navOn && nav != null && customView == null) ? dp(56) : 0;
+        int miniH = miniOn ? dp(60) : 0;
         FrameLayout.LayoutParams wp = (FrameLayout.LayoutParams) web.getLayoutParams();
-        wp.bottomMargin = on ? dp(60) : 0;
+        wp.bottomMargin = navH + miniH;
         web.setLayoutParams(wp);
+        if (mini != null) {
+            FrameLayout.LayoutParams mp = (FrameLayout.LayoutParams) mini.getLayoutParams();
+            mp.bottomMargin = navH;
+            mini.setLayoutParams(mp);
+        }
         if (bar != null) {
             FrameLayout.LayoutParams bp = (FrameLayout.LayoutParams) bar.getLayoutParams();
-            bp.bottomMargin = dp(96) + (on ? dp(60) : 0);
+            bp.bottomMargin = dp(40) + navH + miniH;
             bar.setLayoutParams(bp);
+        }
+    }
+
+    // ── bottom tab bar (Home / Shorts / Subscriptions / You), like the native YouTube app ──
+
+    private static final String[] TAB_ICON = {"⌂", "▶", "☰", "◉"};
+    private static final String[] TAB_NAME = {"Home", "Shorts", "Subscriptions", "You"};
+    private static final String[] TAB_URL = {HOME, HOME + "shorts", HOME + "feed/subscriptions", HOME + "feed/you"};
+
+    private void buildNav() {
+        nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(BG);
+        nav.setElevation(dp(6));
+        navIcon = new TextView[4];
+        navLabel = new TextView[4];
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            TextView ic = new TextView(this);
+            ic.setText(TAB_ICON[i]);
+            ic.setTextSize(20);
+            ic.setGravity(Gravity.CENTER);
+            TextView lb = new TextView(this);
+            lb.setText(TAB_NAME[i]);
+            lb.setTextSize(10);
+            lb.setGravity(Gravity.CENTER);
+            lb.setSingleLine(true);
+            item.addView(ic, new LinearLayout.LayoutParams(-2, -2));
+            item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
+            item.setOnClickListener(v -> {
+                if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
+                String cur = web.getUrl();
+                if (cur != null && cur.equals(TAB_URL[idx])) web.scrollTo(0, 0); else web.loadUrl(TAB_URL[idx]);
+            });
+            navIcon[i] = ic;
+            navLabel[i] = lb;
+            nav.addView(item, new LinearLayout.LayoutParams(0, -1, 1f));
+        }
+        root.addView(nav, new FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM));
+        highlightTab(0);
+    }
+
+    private void highlightTab(int sel) {
+        if (navIcon == null) return;
+        for (int i = 0; i < 4; i++) {
+            int c = i == sel ? Color.WHITE : 0xFF909090;
+            navIcon[i].setTextColor(c);
+            navLabel[i].setTextColor(c);
+        }
+    }
+
+    /** show the tab bar everywhere except on the watch page (the player owns the screen there) and in fullscreen */
+    private void updateNav(String url) {
+        if (nav == null || url == null) return;
+        String u = url.toLowerCase(Locale.ROOT);
+        int q = u.indexOf('?');
+        String path = u.replaceFirst("^https?://[^/]+", "");
+        if (q >= 0) path = path.substring(0, Math.max(0, path.indexOf('?')));
+        boolean watch = path.startsWith("/watch");
+        int sel = path.startsWith("/shorts") ? 1
+            : path.startsWith("/feed/subscriptions") ? 2
+            : (path.startsWith("/feed/you") || path.startsWith("/feed/library") || path.startsWith("/playlist") || path.startsWith("/feed/history")) ? 3
+            : 0;
+        highlightTab(sel);
+        boolean show = !watch && customView == null;
+        if (show != navOn || nav.getVisibility() != (show ? View.VISIBLE : View.GONE)) {
+            navOn = show;
+            nav.setVisibility(show ? View.VISIBLE : View.GONE);
+            relayout();
         }
     }
 
@@ -915,6 +1010,13 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent in) {
         if (in == null) return;
+        if (Intent.ACTION_SEND.equals(in.getAction())) {            // Share -> "YouTube Premium Test"
+            String t = in.getStringExtra(Intent.EXTRA_TEXT);
+            if (t != null) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://(?:www\\.|m\\.)?(?:youtube\\.com|youtu\\.be)/\\S+").matcher(t);
+                if (m.find()) web.loadUrl(m.group());
+            }
+        }
         String apk = in.getStringExtra(Notifs.EXTRA_APK_URL);
         if (apk != null && apk.startsWith("https://")) {
             String v = in.getStringExtra(Notifs.EXTRA_VERSION);
@@ -926,6 +1028,9 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent in) {
         super.onNewIntent(in);
         setIntent(in);
+        Uri d = in == null ? null : in.getData();
+        if (d != null && "https".equals(d.getScheme()) && d.getHost() != null
+            && (d.getHost().endsWith("youtube.com") || d.getHost().equals("youtu.be"))) web.loadUrl(d.toString());
         handleIntent(in);
     }
 
