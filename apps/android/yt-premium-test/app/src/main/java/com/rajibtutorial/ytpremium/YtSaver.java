@@ -69,6 +69,7 @@ final class YtSaver {
         final boolean audio;
         final int height;                   // wanted picture height (to pick the same quality again after a restart), 0 = best
         volatile YtResolver.Res res;        // the chosen streams (null = resolve when it starts)
+        volatile String src;                // page link of a non-YouTube video (Facebook ...), null for YouTube
         volatile int state = ST_QUEUED, pct;
         volatile boolean cancel, pauseReq, auto, resumed, retried;
         /** finished 2 MB pieces (file index << 48 | piece number): what a resume does not download again */
@@ -172,6 +173,25 @@ final class YtSaver {
         pump();
     }
 
+    /** Queue a video from a shared page link that is not YouTube (Facebook ...). `res` = its direct file link. */
+    static void startExternal(Context ctx, String id, String title, String src, YtResolver.Res res, Listener l) {
+        sApp = ctx.getApplicationContext();
+        if (l != null) sListeners.put(id, l);
+        if (find(sApp, id) != null) { notifyL(id, title, 100); return; }
+        Job j = new Job(id, title, false, 0, null);
+        j.res = res;
+        j.src = src;
+        synchronized (JOBS) {
+            if (JOBS.containsKey(id)) return;
+            JOBS.put(id, j);
+        }
+        sError.remove(id);
+        watchNetwork(sApp);
+        persist();
+        notifyState(j);
+        pump();
+    }
+
     static void pause(String id) {
         Job j = job(id);
         if (j == null) return;
@@ -233,6 +253,8 @@ final class YtSaver {
                     Job j = new Job(o.getString("id"), o.optString("title", "video"), o.optBoolean("audio"), o.optInt("h"), folder.isEmpty() ? null : folder);
                     if (JOBS.containsKey(j.id)) continue;
                     j.resumed = true;
+                    String src = o.optString("src", "");
+                    if (!src.isEmpty()) j.src = src;
                     if (o.optBoolean("paused")) j.state = ST_PAUSED;
                     JOBS.put(j.id, j);
                 }
@@ -327,6 +349,7 @@ final class YtSaver {
                     o.put("audio", j.audio);
                     o.put("h", j.height);
                     if (j.folder != null) o.put("folder", j.folder);
+                    if (j.src != null) o.put("src", j.src);
                     o.put("paused", j.state == ST_PAUSED);
                     arr.put(o);
                 }
@@ -343,6 +366,7 @@ final class YtSaver {
     // ── one download ────────────────────────────────────────────────────────
 
     private static YtResolver.Res resolveFor(Job j) throws Exception {
+        if (j.src != null) return ExternalResolver.resolve(j.src).res;      // shared Facebook / web link: look the file up again
         String url = "https://www.youtube.com/watch?v=" + j.id;
         if (j.audio) {
             YtResolver.Opt o = YtResolver.audioOption(url);

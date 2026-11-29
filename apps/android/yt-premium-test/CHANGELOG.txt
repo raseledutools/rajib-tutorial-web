@@ -6,3 +6,4 @@
 • The update notification now shows what's new
 • First launch: a guided prompt to allow background running, so update notifications and background play stay reliable
 • Search: recent searches and suggestions that also work offline (☰ → Search and history)
+• Share any video link (Facebook, YouTube ...) → pick "Save offline" → it goes straight into your Library, no extra taps

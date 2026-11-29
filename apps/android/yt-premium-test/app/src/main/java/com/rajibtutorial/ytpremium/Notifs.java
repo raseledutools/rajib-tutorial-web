@@ -114,4 +114,18 @@ final class Notifs {
             try { NotificationManagerCompat.from(c).cancel(id); } catch (Exception ignored) { }
         }
     }
+
+    /** a plain one-off message (e.g. a shared link that could not be saved) */
+    static void note(Context c, String title, String text) {
+        if (c == null) return;
+        init(c);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_SAVE)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(open(c, SavedActivity.class, 23));
+        post(c, 4000 + (int) (System.currentTimeMillis() % 1000), b.build());
+    }
 }
