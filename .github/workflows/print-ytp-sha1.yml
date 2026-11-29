@@ -6,11 +6,22 @@ on:
 jobs:
   sha1:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Show release key SHA-1 (public fingerprint, needed for the Google OAuth Android client)
+      - uses: actions/checkout@v4
+      - name: Save release key SHA-1 (public fingerprint, needed for the Google OAuth Android client)
         env:
           STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
           echo "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 -d > ks.jks
-          keytool -list -v -keystore ks.jks -storepass "$STORE_PASS" -alias "$KEY_ALIAS" 2>&1 | grep -E "SHA1|SHA-1|Alias" | sed 's/^ *//'
+          keytool -list -v -keystore ks.jks -storepass "$STORE_PASS" -alias "$KEY_ALIAS" 2>&1 | grep -E "SHA1|SHA-1" | sed 's/^ *//' > ytp-sha1.txt || true
+          [ -s ytp-sha1.txt ] || echo "keytool gave no fingerprint (check keystore secrets)" > ytp-sha1.txt
+          rm -f ks.jks
+          git config user.email "ci@github.com"
+          git config user.name "GitHub CI"
+          git add ytp-sha1.txt
+          git commit -m "ci: ytp release SHA-1 [skip ci]" || exit 0
+          git pull --rebase origin main || true
+          git push origin HEAD:main
