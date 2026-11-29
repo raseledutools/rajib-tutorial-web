@@ -49,7 +49,7 @@ final class Ui {
     /** layout params for a list item (margins top/bottom only; the list already has side padding) */
     static LinearLayout.LayoutParams itemLp(Context c) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(4), 0, dp(4));
+        lp.setMargins(0, dp(c, 4), 0, dp(c, 4));
         return lp;
     }
 
