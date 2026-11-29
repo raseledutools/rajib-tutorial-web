@@ -166,11 +166,21 @@ public class PlaylistPickActivity extends Activity {
         for (CheckBox c : boxes) c.setChecked(on);
     }
 
+    private static final String[] Q_LABELS = {"Best available", "1080p", "720p", "480p", "360p", "\uD83C\uDFB5  Audio only (M4A)"};
+    private static final int[] Q_HEIGHT = {0, 1080, 720, 480, 360, 0};
+
     private void save() {
-        List<String[]> pick = new ArrayList<>();
+        final List<String[]> pick = new ArrayList<>();
         for (int i = 0; i < boxes.size(); i++) if (boxes.get(i).isChecked()) pick.add(items.get(i));
         if (pick.isEmpty()) { Toast.makeText(this, "Tick at least one video", Toast.LENGTH_SHORT).show(); return; }
-        ShareSaveActivity.saveItems(getApplicationContext(), folder, pick, false);
-        finish();
+        new android.app.AlertDialog.Builder(this).setTitle("Quality for " + pick.size() + " video" + (pick.size() == 1 ? "" : "s"))
+            .setItems(Q_LABELS, (d, w) -> {
+                final boolean audio = w == Q_LABELS.length - 1;
+                final int height = Q_HEIGHT[w];
+                FolderPick.ask(this, folder, f -> {
+                    ShareSaveActivity.saveItems(getApplicationContext(), f, pick, false, audio, height);
+                    finish();
+                }, null);
+            }).setNegativeButton("Cancel", null).show();
     }
 }

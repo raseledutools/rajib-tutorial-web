@@ -1,3 +1,4 @@
+• Save now asks which Library folder to use (remembers the last one); saving a playlist lets you pick the quality (Best / 1080p / 720p / 480p / 360p / Audio only) and the folder, and every playlist link opens the tick-list first
 • Sidebar now scrolls, so every item is reachable on small screens
 • Library: "Save to Downloads" - copy a video (long-press) or a whole folder to the phone's Download/YT Premium folder, so it shows in any file manager
 • Sidebar: new "Playlist link paste" - paste a YouTube playlist link, then Open it in the app, or Choose: see every video with tick boxes (Select all / Clear all) and save only the ticked ones

@@ -146,30 +146,22 @@ public class ShareSaveActivity extends Activity {
         }).start();
     }
 
-    /** a whole YouTube playlist: every video goes into the queue, saved in a Library folder named like the playlist */
+    /** a YouTube playlist: opens the list (tick the videos, choose quality and folder) instead of saving everything blindly */
     static void beginPlaylist(final Context app, final String url) {
-        toast(app, "Reading the playlist…");
-        DlService.PENDING.incrementAndGet();
-        DlService.start(app);
-        new Thread(() -> {
-            try {
-                YtResolver.Pl pl = YtResolver.playlist(url, PLAYLIST_MAX);
-                if (pl.items.isEmpty()) { toast(app, "This playlist is empty or private"); return; }
-                String folder = Lib.clean(pl.name);
-                if (folder.isEmpty()) folder = null;
-                saveItems(app, folder, pl.items, pl.items.size() >= PLAYLIST_MAX);
-            } catch (Exception e) {
-                String m = e.getMessage() == null ? "Could not read the playlist" : e.getMessage();
-                toast(app, m);
-                Notifs.note(app, "Could not read the playlist", m);
-            } finally {
-                DlService.PENDING.decrementAndGet();
-            }
-        }).start();
+        try {
+            app.startActivity(new Intent(app, PlaylistPickActivity.class)
+                .putExtra(PlaylistPickActivity.EXTRA_URL, url)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            toast(app, "Could not open the playlist");
+        }
     }
 
-    /** puts the given {videoId, title} videos into the download queue (already saved ones are skipped) and tells how many */
-    static void saveItems(final Context app, final String folder, final List<String[]> items, final boolean capped) {
+    /**
+     * puts the given {videoId, title} videos into the download queue (already saved ones are skipped) and tells how many.
+     * `audio` = M4A only; `height` = wanted picture height (the best stream up to it is taken), 0 = best available.
+     */
+    static void saveItems(final Context app, final String folder, final List<String[]> items, final boolean capped, final boolean audio, final int height) {
         DlService.PENDING.incrementAndGet();
         DlService.start(app);
         new Thread(() -> {
@@ -177,11 +169,11 @@ public class ShareSaveActivity extends Activity {
                 int added = 0, skipped = 0;
                 for (String[] it : items) {
                     String id = it[0];
-                    if (YtSaver.find(app, id) != null || YtSaver.isDownloading(id)) { skipped++; continue; }
-                    YtSaver.start(app, id, it[1], null, false, 0, folder, null);
+                    if ((audio ? YtSaver.findAudio(app, id) : YtSaver.find(app, id)) != null || YtSaver.isDownloading(id)) { skipped++; continue; }
+                    YtSaver.start(app, id, it[1], null, audio, audio ? 0 : height, folder, null);
                     added++;
                 }
-                toast(app, "Playlist" + (folder != null ? " “" + folder + "”" : "") + ": " + added + " video" + (added == 1 ? "" : "s")
+                toast(app, "Playlist" + (folder != null ? " “" + folder + "”" : "") + ": " + added + (audio ? " audio" : " video") + (added == 1 ? "" : "s")
                     + " added to the queue" + (skipped > 0 ? " (" + skipped + " already saved)" : "")
                     + (capped ? " — first " + PLAYLIST_MAX + " only" : ""));
             } finally {

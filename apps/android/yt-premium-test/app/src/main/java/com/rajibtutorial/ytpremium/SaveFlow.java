@@ -70,17 +70,22 @@ final class SaveFlow {
         if (labels.isEmpty()) { a.startActivity(new Intent(a, SavedActivity.class)); if (onEnd != null) onEnd.run(); return; }
         String title = hasVideo ? "Video is saved — save the audio" : "Save — choose quality";
         if (YtSaver.wifiOnly(a) && !YtSaver.onWifi(a)) title += "\n(Wi-Fi only is on: it starts when you are on Wi-Fi)";
+        final boolean[] next = {false};                 // a quality was picked: the folder question follows, so the flow is not over yet
         new AlertDialog.Builder(a).setTitle(title).setItems(labels.toArray(new String[0]), (d, which) -> {
-            YtResolver.Opt o = picks.get(which);
-            boolean au = isAudio.get(which);
-            final Context app = a.getApplicationContext();
-            YtSaver.start(app, id, ttl, o.res, au, au ? 0 : o.height(), null, (vid, pct) -> {
-                if (pct == 100) Toast.makeText(app, (au ? "Audio saved ✓" : "Saved ✓") + " — open ☰ → Library", Toast.LENGTH_SHORT).show();
-                else if (pct == -1) Toast.makeText(app, YtSaver.lastError(vid), Toast.LENGTH_LONG).show();
-            });
-            int st = YtSaver.state(id);
-            Toast.makeText(app, st == YtSaver.ST_WIFI ? "Waiting for Wi-Fi…" : st == YtSaver.ST_QUEUED ? "Added to the download queue" : (au ? "Saving audio…" : "Saving " + o.label + "…"), Toast.LENGTH_SHORT).show();
-        }).setNegativeButton("Cancel", null).setOnDismissListener(dd -> { if (onEnd != null) onEnd.run(); }).show();
+            next[0] = true;
+            final YtResolver.Opt o = picks.get(which);
+            final boolean au = isAudio.get(which);
+            FolderPick.ask(a, null, folder -> {
+                final Context app = a.getApplicationContext();
+                YtSaver.start(app, id, ttl, o.res, au, au ? 0 : o.height(), folder, (vid, pct) -> {
+                    if (pct == 100) Toast.makeText(app, (au ? "Audio saved ✓" : "Saved ✓") + " — open ☰ → Library", Toast.LENGTH_SHORT).show();
+                    else if (pct == -1) Toast.makeText(app, YtSaver.lastError(vid), Toast.LENGTH_LONG).show();
+                });
+                int st = YtSaver.state(id);
+                Toast.makeText(app, st == YtSaver.ST_WIFI ? "Waiting for Wi-Fi…" : st == YtSaver.ST_QUEUED ? "Added to the download queue" : (au ? "Saving audio…" : "Saving " + o.label + "…"), Toast.LENGTH_SHORT).show();
+                if (onEnd != null) onEnd.run();
+            }, onEnd);
+        }).setNegativeButton("Cancel", null).setOnDismissListener(dd -> { if (!next[0] && onEnd != null) onEnd.run(); }).show();
     }
 
     /** the Save button while this video is in the queue */
