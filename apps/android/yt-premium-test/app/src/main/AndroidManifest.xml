@@ -23,6 +23,8 @@
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true">
 
+        <activity android:name=".AccountActivity" android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

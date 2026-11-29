@@ -61,6 +61,9 @@ public class SettingsActivity extends Activity {
         sv.addView(col, new ScrollView.LayoutParams(-1, -2));
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        section("Account");
+        row("Google account", "Sign in with Google: your subscriptions and playlists", v -> startActivity(new Intent(this, AccountActivity.class)));
+
         section("Playback");
         toggle("Native player", "Videos open in the fast native player (off = the YouTube web player)", "nativePlayer", true, null);
         toggle("Background play", "Keep playing when you leave the app or lock the screen", "bgPlay", true, null);

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">YouTube Premium Test</string>
+    <!-- Google Cloud → Credentials → OAuth client of type "Web application" (its client ID) -->
+    <string name="google_web_client_id">PASTE_WEB_CLIENT_ID_HERE</string>
 </resources>
