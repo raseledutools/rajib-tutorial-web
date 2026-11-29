@@ -268,6 +268,10 @@ public class MainActivity extends Activity {
         UpdateReceiver.schedule(this, 60 * 1000L);   // Doze-proof alarm chain (see UpdateReceiver)
         checkUpdate(false);
         new Thread(YtResolver::warmUp).start();
+        new Thread(() -> {                                   // Settings -> Auto-delete watched
+            long freed = AutoClean.run(getApplicationContext());
+            if (freed > 0) ui.post(() -> Toast.makeText(this, String.format(Locale.US, "Cleaned watched videos — freed %.1f MB", freed / 1048576.0), Toast.LENGTH_LONG).show());
+        }).start();
 
         String start = HOME;
         Intent in = getIntent();
@@ -293,6 +297,11 @@ public class MainActivity extends Activity {
             String q = u.getQueryParameter("search_query");
             if (q != null && !q.trim().isEmpty() && !isAdultQuery(q)) SearchHistory.add(getApplicationContext(), q);
         } catch (Exception ignored) { }
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && !stopped) ui.postDelayed(() -> { if (!isFinishing()) ClipWatch.check(this); }, 700);   // "Save this link?" for a copied link
     }
 
     private static boolean isAdRequest(Uri u) {
@@ -1190,16 +1199,20 @@ public class MainActivity extends Activity {
     /** sidebar: paste any video link (YouTube, Facebook ...) and save it straight to the offline Library */
     private void showPasteDialog() {
         final android.widget.EditText et = new android.widget.EditText(this);
-        et.setHint("Paste a video link");
-        et.setSingleLine(true);
+        et.setHint("Paste one or many links");
+        et.setSingleLine(false);
+        et.setMinLines(3);
+        et.setMaxLines(6);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        et.setGravity(Gravity.TOP | Gravity.START);
         et.setTextColor(Color.WHITE);
         et.setHintTextColor(0xFF888888);
         try {                                           // a link that was just copied is filled in already
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
                 CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-                String u = ExternalResolver.firstUrl(t == null ? null : t.toString());
-                if (u != null) et.setText(u);
+                java.util.List<String> us = ExternalResolver.allUrls(t == null ? null : t.toString());
+                if (!us.isEmpty()) et.setText(android.text.TextUtils.join("\n", us));
             }
         } catch (Exception ignored) { }
         FrameLayout box = new FrameLayout(this);
@@ -1207,7 +1220,7 @@ public class MainActivity extends Activity {
         box.addView(et, new FrameLayout.LayoutParams(-1, -2));
         final AlertDialog d = new AlertDialog.Builder(this)
             .setTitle("Paste link and save")
-            .setMessage("YouTube, Facebook or a direct video link. It is saved to the offline Library.")
+            .setMessage("YouTube (video or playlist), Facebook or a direct video link. Several links: one per line. All go to the offline Library.")
             .setView(box)
             .setPositiveButton("Save", null)
             .setNeutralButton("Paste", null)
@@ -1219,16 +1232,19 @@ public class MainActivity extends Activity {
                 ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                 CharSequence t = cm != null && cm.hasPrimaryClip() ? cm.getPrimaryClip().getItemAt(0).coerceToText(this) : null;
                 if (t == null || t.length() == 0) { Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show(); return; }
-                String u = ExternalResolver.firstUrl(t.toString());
-                et.setText(u != null ? u : t.toString());
+                java.util.List<String> us = ExternalResolver.allUrls(t.toString());
+                String add = us.isEmpty() ? t.toString() : android.text.TextUtils.join("\n", us);
+                String cur = et.getText().toString().trim();
+                et.setText(cur.isEmpty() ? add : cur + "\n" + add);
                 et.setSelection(et.getText().length());
             } catch (Exception e) { Toast.makeText(this, "Could not read the clipboard", Toast.LENGTH_SHORT).show(); }
         });
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String u = ExternalResolver.firstUrl(et.getText().toString());
-            if (u == null) { Toast.makeText(this, "That is not a link — paste a full http(s) link", Toast.LENGTH_SHORT).show(); return; }
+            java.util.List<String> us = ExternalResolver.allUrls(et.getText().toString());
+            if (us.isEmpty()) { Toast.makeText(this, "That is not a link — paste a full http(s) link", Toast.LENGTH_SHORT).show(); return; }
             d.dismiss();
-            ShareSaveActivity.begin(getApplicationContext(), u);
+            if (us.size() > 1) Toast.makeText(this, "Adding " + us.size() + " links to the queue…", Toast.LENGTH_SHORT).show();
+            ShareSaveActivity.beginMany(getApplicationContext(), us);
         });
     }
 

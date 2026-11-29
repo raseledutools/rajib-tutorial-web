@@ -91,6 +91,39 @@ final class YtResolver {
         }
     }
 
+    /** a YouTube playlist: its name and {videoId, title} of the videos (at most `max`) */
+    static final class Pl {
+        String name = "";
+        final List<String[]> items = new ArrayList<>();
+    }
+
+    static Pl playlist(String url, int max) throws Exception {
+        init();
+        org.schabi.newpipe.extractor.StreamingService yt = org.schabi.newpipe.extractor.ServiceList.YouTube;
+        org.schabi.newpipe.extractor.playlist.PlaylistInfo pi = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(yt, url);
+        Pl out = new Pl();
+        out.name = pi.getName() == null ? "" : pi.getName();
+        addItems(out, pi.getRelatedItems(), max);
+        org.schabi.newpipe.extractor.Page next = pi.getNextPage();
+        int guard = 0;
+        while (next != null && out.items.size() < max && guard++ < 10) {
+            org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage<org.schabi.newpipe.extractor.stream.StreamInfoItem> pg =
+                org.schabi.newpipe.extractor.playlist.PlaylistInfo.getMoreItems(yt, url, next);
+            addItems(out, pg.getItems(), max);
+            next = pg.hasNextPage() ? pg.getNextPage() : null;
+        }
+        return out;
+    }
+
+    private static void addItems(Pl out, List<org.schabi.newpipe.extractor.stream.StreamInfoItem> l, int max) {
+        if (l == null) return;
+        for (org.schabi.newpipe.extractor.stream.StreamInfoItem it : l) {
+            if (out.items.size() >= max) return;
+            String id = ExternalResolver.youtubeId(it.getUrl());
+            if (id != null) out.items.add(new String[]{id, it.getName() == null ? "" : it.getName()});
+        }
+    }
+
     /** Title, uploader, description and related videos (cached, shared with Save / mini player). Background thread only. */
     static StreamInfo streamInfo(String videoId) throws Exception {
         return info("https://www.youtube.com/watch?v=" + videoId);

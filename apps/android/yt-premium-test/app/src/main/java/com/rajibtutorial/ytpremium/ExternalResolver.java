@@ -46,6 +46,39 @@ final class ExternalResolver {
         return u;
     }
 
+    /** every http(s) link in a pasted text (one per line or separated by spaces), without duplicates */
+    static java.util.List<String> allUrls(String text) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (text == null) return out;
+        Matcher m = URL_IN_TEXT.matcher(text);
+        while (m.find()) {
+            String u = m.group();
+            while (u.length() > 8 && ".,;:!?)]}".indexOf(u.charAt(u.length() - 1)) >= 0) u = u.substring(0, u.length() - 1);
+            if (!out.contains(u)) out.add(u);
+        }
+        return out;
+    }
+
+    /** a YouTube playlist page (/playlist?list=...); a watch?v=..&list=.. link counts as the single video */
+    static boolean isPlaylist(String url) {
+        if (!isYoutube(url) || !url.contains("list=")) return false;
+        try {
+            String p = new URL(url).getPath();
+            return p.startsWith("/playlist") || youtubeId(url) == null;
+        } catch (Exception e) { return false; }
+    }
+
+    /** links worth offering "Save this link?" for: YouTube video / playlist, Facebook, direct video file */
+    static boolean looksSavable(String url) {
+        if (url == null) return false;
+        try {
+            String h = new URL(url).getHost().toLowerCase(Locale.ROOT), p = new URL(url).getPath().toLowerCase(Locale.ROOT);
+            if (isYoutube(url)) return youtubeId(url) != null || isPlaylist(url);
+            if (h.equals("fb.watch") || h.equals("fb.com") || h.endsWith("facebook.com")) return p.length() > 3;
+            return p.matches(".*\\.(mp4|m4v|mov|webm)$");
+        } catch (Exception e) { return false; }
+    }
+
     static boolean isYoutube(String url) {
         try {
             String h = new URL(url).getHost().toLowerCase(Locale.ROOT);

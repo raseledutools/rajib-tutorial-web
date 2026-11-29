@@ -26,7 +26,7 @@ public class SettingsActivity extends Activity {
     private static final int[] QUALITIES = {360, 480, 720, 1080};
     private SharedPreferences sp;
     private LinearLayout col;
-    private TextView qualSub, cacheSub, battSub;
+    private TextView qualSub, cacheSub, battSub, autoDelSub;
 
     /** picture height the automatic quality may use */
     static int maxHeight(Context c) {
@@ -84,6 +84,12 @@ public class SettingsActivity extends Activity {
         section("Downloads");
         toggle("Download only on Wi-Fi", "Saves wait (and running ones pause) while you are on mobile data", "wifiOnly", false, YtSaver::pump);
 
+        toggle("Detect copied links", "When you open the app and a video link is copied, ask “Save this link?”", "clipDetect", true, null);
+        toggle("Share asks quality / audio", "Share → Save offline shows a small menu: best, choose quality, or audio only (off = saves best quality at once)", "shareAsk", false, null);
+        autoDelSub = row("Auto-delete watched", "", v -> pickAutoDelete());
+        refreshAutoDel();
+        row("Storage manager", "See what uses space, delete the biggest videos", v -> startActivity(new Intent(this, StorageActivity.class)));
+
         section("Ads");
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
 
@@ -121,6 +127,26 @@ public class SettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refreshBatt();
+    }
+
+    private static final int[] DEL_DAYS = {0, 1, 3, 7, 30};
+
+    private void refreshAutoDel() {
+        int d = AutoClean.days(this);
+        autoDelSub.setText(d <= 0 ? "Off — saved videos are kept until you delete them"
+            : "Videos you watched to the end are deleted " + d + " day" + (d == 1 ? "" : "s") + " later");
+    }
+
+    private void pickAutoDelete() {
+        String[] items = {"Off", "1 day after watching", "3 days after watching", "7 days after watching", "30 days after watching"};
+        int cur = 0;
+        for (int i = 0; i < DEL_DAYS.length; i++) if (DEL_DAYS[i] == AutoClean.days(this)) cur = i;
+        new AlertDialog.Builder(this).setTitle("Auto-delete watched")
+            .setSingleChoiceItems(items, cur, (d, w) -> {
+                sp.edit().putInt("autoDelDays", DEL_DAYS[w]).apply();
+                refreshAutoDel();
+                d.dismiss();
+            }).show();
     }
 
     private void refreshBatt() {

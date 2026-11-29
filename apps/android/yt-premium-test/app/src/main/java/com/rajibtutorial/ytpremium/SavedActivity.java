@@ -41,6 +41,7 @@ public class SavedActivity extends Activity {
     private LinearLayout activeBox, savedBox, chipBar;
     private TextView summary, empty;
     private String signature = "";
+    private String query = "";
     private String filter = "all";            // all | video | audio | f:<folder> | t:<tag>
 
     @Override
@@ -66,6 +67,7 @@ public class SavedActivity extends Activity {
         summary.setTextColor(0xFFAAAAAA);
         summary.setTextSize(13);
         summary.setPadding(dp(18), 0, dp(18), dp(4));
+        summary.setOnClickListener(v -> startActivity(new android.content.Intent(this, StorageActivity.class)));
         root.addView(summary, new LinearLayout.LayoutParams(-1, -2));
 
         // Wi-Fi only (same setting as in Settings)
@@ -97,6 +99,21 @@ public class SavedActivity extends Activity {
         chipBar.setPadding(dp(12), dp(6), dp(12), dp(6));
         hs.addView(chipBar, new HorizontalScrollView.LayoutParams(-2, -2));
         root.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+
+        // search: name, folder or tag
+        final EditText search = new EditText(this);
+        search.setHint("🔍  Search saved videos");
+        search.setHintTextColor(0xFF888888);
+        search.setTextColor(Color.WHITE);
+        search.setTextSize(14);
+        search.setSingleLine(true);
+        search.setPadding(dp(18), dp(8), dp(18), dp(8));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b2, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b2, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) { query = e.toString().trim().toLowerCase(Locale.ROOT); reloadSaved(true); }
+        });
+        root.addView(search, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
@@ -214,8 +231,8 @@ public class SavedActivity extends Activity {
             total += it.size;
         }
         for (String f : folders) sig.append('/').append(f);
-        sig.append('|').append(filter);
-        summary.setText(String.format(Locale.US, "%d item%s  •  %.1f MB used", now.size(), now.size() == 1 ? "" : "s", total / 1048576.0));
+        sig.append('|').append(filter).append('|').append(query);
+        summary.setText(String.format(Locale.US, "%d item%s  •  %.1f MB used  •  tap for storage", now.size(), now.size() == 1 ? "" : "s", total / 1048576.0));
         all.clear();
         all.addAll(now);
         empty.setVisibility(now.isEmpty() && YtSaver.active().isEmpty() ? View.VISIBLE : View.GONE);
@@ -231,7 +248,7 @@ public class SavedActivity extends Activity {
         }
         if (shown == 0 && !all.isEmpty()) {
             TextView none = new TextView(this);
-            none.setText("Nothing here yet.\nUse ⋮ on a video to move it here or give it this tag.");
+            none.setText(query.isEmpty() ? "Nothing here yet.\nUse ⋮ on a video to move it here or give it this tag." : "No saved video matches “" + query + "”.");
             none.setTextColor(0xFFAAAAAA);
             none.setPadding(dp(6), dp(20), dp(6), dp(20));
             savedBox.addView(none);
@@ -239,6 +256,11 @@ public class SavedActivity extends Activity {
     }
 
     private boolean matches(Lib.Item it) {
+        if (!query.isEmpty()) {
+            boolean hit = it.name.toLowerCase(Locale.ROOT).contains(query) || (it.folder != null && it.folder.toLowerCase(Locale.ROOT).contains(query));
+            for (String t : it.tags) if (t.contains(query)) hit = true;
+            if (!hit) return false;
+        }
         if (filter.equals("all")) return true;
         if (filter.equals("video")) return !it.audio;
         if (filter.equals("audio")) return it.audio;
@@ -325,7 +347,9 @@ public class SavedActivity extends Activity {
             th.addView(note, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
         }
         r.addView(th, new LinearLayout.LayoutParams(dp(140), dp(79)));
-        if (!it.id.isEmpty()) Thumbs.load(img, Thumbs.of(it.id));
+        boolean own = it.id.isEmpty() || it.id.startsWith("ext_");           // Facebook / link videos: a frame of the file itself
+        if (own) { if (!it.audio) Thumbs.loadFile(this, img, it.file); }
+        else Thumbs.loadWithFallback(this, img, Thumbs.of(it.id), it.audio ? null : it.file);
 
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);

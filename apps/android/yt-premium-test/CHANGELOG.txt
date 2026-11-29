@@ -7,3 +7,10 @@
 • First launch: a guided prompt to allow background running, so update notifications and background play stay reliable
 • Search: recent searches and suggestions that also work offline (☰ → Search and history)
 • Share any video link (Facebook, YouTube ...) → pick "Save offline" → it goes straight into your Library, no extra taps
+• Sidebar: "Paste link and save" — paste a YouTube / Facebook link and save it offline
+• Copied link? Open the app and tap "Save" on the "Save this link?" prompt
+• Paste many links at once (one per line); YouTube playlists save whole, into a folder named after the playlist
+• Optional: Share asks "best / choose quality / audio only" (Settings)
+• Library: search by name, folder or tag; Storage manager (see sizes, delete the biggest in one tap)
+• Auto-delete watched videos after 1 / 3 / 7 / 30 days (Settings)
+• Facebook and link videos now have thumbnails in the Library

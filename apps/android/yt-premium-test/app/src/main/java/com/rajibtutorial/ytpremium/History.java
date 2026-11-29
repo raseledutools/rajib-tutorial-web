@@ -18,7 +18,7 @@ final class History {
         long pos, dur, ts;
     }
 
-    private static final String PREF = "ytp_hist", KEY = "items";
+    private static final String PREF = "ytp_hist", KEY = "items", WATCHED = "ytp_watched";
     private static final int MAX = 100;
 
     private static SharedPreferences sp(Context c) {
@@ -77,6 +77,8 @@ final class History {
         it.dur = dur > 0 ? dur : 0;
         it.ts = System.currentTimeMillis();
         it.pos = (dur > 0 && pos > dur - 10000) ? 0 : pos;
+        if (dur > 0 && pos > dur - 10000) c.getApplicationContext().getSharedPreferences(WATCHED, Context.MODE_PRIVATE)
+            .edit().putLong(id, it.ts).apply();                      // finished: Settings -> Auto-delete watched uses this
         l.add(0, it);
         while (l.size() > MAX) l.remove(l.size() - 1);
         write(c, l);
@@ -97,5 +99,17 @@ final class History {
 
     static synchronized void clear(Context c) {
         sp(c).edit().remove(KEY).apply();
+    }
+
+    /** video id -> time (ms) it was last watched to the end */
+    static java.util.Map<String, Long> watched(Context c) {
+        java.util.Map<String, Long> out = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, ?> e : c.getApplicationContext().getSharedPreferences(WATCHED, Context.MODE_PRIVATE).getAll().entrySet())
+            if (e.getValue() instanceof Long) out.put(e.getKey(), (Long) e.getValue());
+        return out;
+    }
+
+    static void unmarkWatched(Context c, String id) {
+        c.getApplicationContext().getSharedPreferences(WATCHED, Context.MODE_PRIVATE).edit().remove(id).apply();
     }
 }

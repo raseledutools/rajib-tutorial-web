@@ -22,18 +22,24 @@ final class SaveFlow {
         return String.format(Locale.US, "%.1f MB", b / 1048576.0);
     }
 
-    static void show(final Activity a, final String id, String rawTitle) {
-        if (id == null || id.isEmpty()) return;
-        if (YtSaver.isDownloading(id)) { manage(a, id); return; }
+    static void show(final Activity a, final String id, String rawTitle) { show(a, id, rawTitle, null); }
+
+    /** `onEnd` (may be null) runs when the whole flow is over (dialog closed / failed) - used by the Share chooser to close its window */
+    static void show(final Activity a, final String id, String rawTitle, final Runnable onEnd) {
+        if (id == null || id.isEmpty()) { if (onEnd != null) onEnd.run(); return; }
+        if (YtSaver.isDownloading(id)) { manage(a, id); if (onEnd != null) onEnd.run(); return; }
         final boolean hasVideo = YtSaver.find(a, id) != null, hasAudio = YtSaver.findAudio(a, id) != null;
-        if (hasVideo && hasAudio) { a.startActivity(new Intent(a, SavedActivity.class)); return; }
-        if (busy) return;
+        if (hasVideo && hasAudio) { a.startActivity(new Intent(a, SavedActivity.class)); if (onEnd != null) onEnd.run(); return; }
+        if (busy) { if (onEnd != null) onEnd.run(); return; }
         busy = true;
-        final String ttl = rawTitle == null ? "" : rawTitle.replaceAll("\\s*-\\s*YouTube\\s*$", "");
+        final String ttl0 = rawTitle == null ? "" : rawTitle.replaceAll("\\s*-\\s*YouTube\\s*$", "");
         final AlertDialog wait = new AlertDialog.Builder(a).setTitle("Save").setMessage("Getting qualities…").setCancelable(false).show();
         new Thread(() -> {
             try {
                 final String url = "https://www.youtube.com/watch?v=" + id;
+                String tt = ttl0;
+                if (tt.isEmpty()) { try { tt = YtResolver.streamInfo(id).getName(); } catch (Exception ignored) { } }
+                final String ttl = tt == null ? "" : tt;
                 final List<YtResolver.Opt> opts = hasVideo ? new ArrayList<YtResolver.Opt>() : YtResolver.options(url);
                 YtResolver.Opt au = null;
                 if (!hasAudio) { try { au = YtResolver.audioOption(url); } catch (Exception ignored) { } }
@@ -42,25 +48,26 @@ final class SaveFlow {
                     busy = false;
                     try { wait.dismiss(); } catch (Exception ignored) { }
                     if (a.isFinishing()) return;
-                    choose(a, id, ttl, opts, audio, hasVideo);
+                    choose(a, id, ttl, opts, audio, hasVideo, onEnd);
                 });
             } catch (final Exception e) {
                 a.runOnUiThread(() -> {
                     busy = false;
                     try { wait.dismiss(); } catch (Exception ignored) { }
                     Toast.makeText(a, "Could not get qualities: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    if (onEnd != null) onEnd.run();
                 });
             }
         }).start();
     }
 
-    private static void choose(final Activity a, final String id, final String ttl, final List<YtResolver.Opt> opts, final YtResolver.Opt audio, boolean hasVideo) {
+    private static void choose(final Activity a, final String id, final String ttl, final List<YtResolver.Opt> opts, final YtResolver.Opt audio, boolean hasVideo, final Runnable onEnd) {
         final List<String> labels = new ArrayList<>();
         final List<YtResolver.Opt> picks = new ArrayList<>();
         final List<Boolean> isAudio = new ArrayList<>();
         for (YtResolver.Opt o : opts) { labels.add(o.label + "     •     " + fmtSize(o.bytes)); picks.add(o); isAudio.add(false); }
         if (audio != null) { labels.add("🎵  " + audio.label + "     •     " + fmtSize(audio.bytes)); picks.add(audio); isAudio.add(true); }
-        if (labels.isEmpty()) { a.startActivity(new Intent(a, SavedActivity.class)); return; }
+        if (labels.isEmpty()) { a.startActivity(new Intent(a, SavedActivity.class)); if (onEnd != null) onEnd.run(); return; }
         String title = hasVideo ? "Video is saved — save the audio" : "Save — choose quality";
         if (YtSaver.wifiOnly(a) && !YtSaver.onWifi(a)) title += "\n(Wi-Fi only is on: it starts when you are on Wi-Fi)";
         new AlertDialog.Builder(a).setTitle(title).setItems(labels.toArray(new String[0]), (d, which) -> {
@@ -73,7 +80,7 @@ final class SaveFlow {
             });
             int st = YtSaver.state(id);
             Toast.makeText(app, st == YtSaver.ST_WIFI ? "Waiting for Wi-Fi…" : st == YtSaver.ST_QUEUED ? "Added to the download queue" : (au ? "Saving audio…" : "Saving " + o.label + "…"), Toast.LENGTH_SHORT).show();
-        }).setNegativeButton("Cancel", null).show();
+        }).setNegativeButton("Cancel", null).setOnDismissListener(dd -> { if (onEnd != null) onEnd.run(); }).show();
     }
 
     /** the Save button while this video is in the queue */
