@@ -17,6 +17,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,10 +28,12 @@ import android.util.LruCache;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -43,18 +46,27 @@ import androidx.core.text.HtmlCompat;
 import androidx.media3.common.C;
 import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
+import androidx.media3.common.text.Cue;
+import androidx.media3.common.text.CueGroup;
 import androidx.media3.exoplayer.ExoPlayer;
 
 import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.MediaFormat;
+import org.schabi.newpipe.extractor.stream.AudioStream;
+import org.schabi.newpipe.extractor.stream.DeliveryMethod;
+import org.schabi.newpipe.extractor.stream.SubtitlesStream;
 import org.schabi.newpipe.extractor.stream.Description;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 
+import java.io.File;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -105,12 +117,31 @@ public class NativeWatchActivity extends Activity {
     private int vw, vh, bw, bh;
     private final List<String[]> related = new ArrayList<>();   // {id, title}
     private GestureDetector gd;
+    private ScaleGestureDetector sgd;
+    private AudioManager am;
+    private TextView capView, audioBtn, errView;
+    private LinearLayout errBox;
+    private int gType;                          // 0 none, 1 brightness, 2 volume, 3 seek
+    private float volBase, volAcc, seekAcc, scaleAcc = 1f;
+    private boolean longSpeed, fill;
+    /** captions: the player's cues are drawn in our own text view */
+    private final Player.Listener capL = new Player.Listener() {
+        @Override public void onCues(CueGroup g) {
+            if (capView == null) return;
+            StringBuilder sb = new StringBuilder();
+            for (Cue c : g.cues) if (c.text != null && c.text.length() > 0) sb.append(c.text).append('\n');
+            String t = sb.toString().trim();
+            capView.setText(t);
+            capView.setVisibility(t.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+    };
 
     @SuppressLint("ClickableViewAccessibility")
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        NativePlayer.watchAlive = true;
         try { getWindow().setStatusBarColor(Color.BLACK); getWindow().setNavigationBarColor(BG); } catch (Exception ignored) { }
 
         page = new LinearLayout(this);
@@ -135,9 +166,21 @@ public class NativeWatchActivity extends Activity {
         seekHint.setPadding(dp(14), dp(6), dp(14), dp(6));
         seekHint.setVisibility(View.GONE);
         videoBox.addView(seekHint, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        capView = new TextView(this);
+        capView.setTextColor(Color.WHITE);
+        capView.setTextSize(14);
+        capView.setGravity(Gravity.CENTER);
+        capView.setBackground(round(0xAA000000, 4));
+        capView.setPadding(dp(8), dp(3), dp(8), dp(3));
+        capView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        cp.bottomMargin = dp(50);
+        videoBox.addView(capView, cp);
         buildControls();
+        buildErrorBox();
         page.addView(videoBox, new LinearLayout.LayoutParams(-1, portraitH()));
 
+        am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onSingleTapConfirmed(MotionEvent e) { toggleControls(); return true; }
             @Override public boolean onDoubleTap(MotionEvent e) {
@@ -145,8 +188,76 @@ public class NativeWatchActivity extends Activity {
                 return true;
             }
             @Override public boolean onDown(MotionEvent e) { return true; }
+
+            /** hold = 2x speed while the finger stays down */
+            @Override public void onLongPress(MotionEvent e) {
+                ExoPlayer p = NativePlayer.player();
+                if (p != null && NativePlayer.isPlaying() && gType == 0) {
+                    longSpeed = true;
+                    p.setPlaybackSpeed(2f);
+                    hint("⏩  2x speed");
+                }
+            }
+
+            /** fullscreen: left half up/down = brightness, right half = volume; any size: sideways = seek */
+            @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
+                if (e1 == null || longSpeed) return false;
+                if (gType == 0) {
+                    float adx = Math.abs(e2.getX() - e1.getX()), ady = Math.abs(e2.getY() - e1.getY());
+                    if (adx < dp(10) && ady < dp(10)) return false;
+                    if (adx > ady) gType = 3;
+                    else if (full) {
+                        gType = e1.getX() < videoBox.getWidth() / 2f ? 1 : 2;
+                        volBase = am == null ? 0 : am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                        volAcc = 0;
+                    } else return false;                  // portrait: a swipe up is "go fullscreen" (see onFling)
+                }
+                int h = Math.max(1, videoBox.getHeight());
+                if (gType == 1) {
+                    WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    float cur = lp.screenBrightness < 0 ? 0.5f : lp.screenBrightness;
+                    cur = Math.max(0.02f, Math.min(1f, cur + dy / (h * 0.8f)));
+                    lp.screenBrightness = cur;
+                    getWindow().setAttributes(lp);
+                    hint("🔆  " + Math.round(cur * 100) + "%");
+                } else if (gType == 2 && am != null) {
+                    int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+                    volAcc += dy / (h * 0.8f) * max;
+                    int nv = Math.max(0, Math.min(max, Math.round(volBase + volAcc)));
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0);
+                    hint("🔊  " + (nv * 100 / max) + "%");
+                } else if (gType == 3) {
+                    seekAcc += -dx / Math.max(1, videoBox.getWidth()) * 90000f;
+                    hint((seekAcc < 0 ? "⏪  " : "⏩  ") + Math.round(Math.abs(seekAcc) / 1000f) + " s");
+                }
+                return true;
+            }
+
+            /** portrait: fast swipe up = fullscreen */
+            @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                if (e1 == null || gType != 0 || pip) return false;
+                if (Math.abs(vy) < 1800 || Math.abs(vy) < Math.abs(vx) * 2) return false;
+                if (!full && vy < 0) { toggleFull(); return true; }
+                if (full && vy > 0) { toggleFull(); return true; }
+                return false;
+            }
         });
-        videoBox.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
+        /** pinch = zoom to fill the screen / back to the original fit */
+        sgd = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override public boolean onScaleBegin(ScaleGestureDetector d) { scaleAcc = 1f; return true; }
+            @Override public boolean onScale(ScaleGestureDetector d) { scaleAcc *= d.getScaleFactor(); return true; }
+            @Override public void onScaleEnd(ScaleGestureDetector d) {
+                if (scaleAcc > 1.1f && !fill) { fill = true; vw = 0; hint("⤢  Zoom to fill"); }
+                else if (scaleAcc < 0.92f && fill) { fill = false; vw = 0; hint("⤡  Original"); }
+            }
+        });
+        videoBox.setOnTouchListener((v, e) -> {
+            sgd.onTouchEvent(e);
+            if (!sgd.isInProgress()) gd.onTouchEvent(e);
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) endGesture();
+            return true;
+        });
 
         // ── info + up next ──
         scroll = new ScrollView(this);
@@ -182,7 +293,25 @@ public class NativeWatchActivity extends Activity {
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, dp(38));
         pl.leftMargin = dp(8);
         actions.addView(pipBtn, pl);
-        col.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        audioBtn = pill(NativePlayer.audioOnly ? "🎧  Audio only: ON" : "🎧  Audio only");
+        audioBtn.setOnClickListener(v -> toggleAudioOnly());
+        addAction(actions, audioBtn);
+        TextView ccBtn = pill("💬  Captions");
+        ccBtn.setOnClickListener(v -> pickCaptions());
+        addAction(actions, ccBtn);
+        TextView trkBtn = pill("🔊  Audio track");
+        trkBtn.setOnClickListener(v -> pickAudioTrack());
+        addAction(actions, trkBtn);
+        TextView histBtn = pill("🕘  History");
+        histBtn.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
+        addAction(actions, histBtn);
+        TextView setBtn = pill("⚙  Settings");
+        setBtn.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        addAction(actions, setBtn);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(actions, new FrameLayout.LayoutParams(-2, -2));
+        col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
 
         descView = new TextView(this);
         descView.setTextColor(0xFFDDDDDD);
@@ -245,7 +374,8 @@ public class NativeWatchActivity extends Activity {
         saveBtn.setText("⬇  Save");
         if (NativePlayer.active() && id.equals(NativePlayer.id()) && NativePlayer.player() != null) {
             starting = false;
-            poster.setVisibility(View.GONE);
+            poster.setVisibility(NativePlayer.audioOnly ? View.VISIBLE : View.GONE);
+            if (NativePlayer.audioOnly) loadThumb(poster, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
             attach();
             if (pos > 3000 && Math.abs(NativePlayer.posMs() - pos) > 4000) NativePlayer.player().seekTo(pos);
         } else {
@@ -255,13 +385,21 @@ public class NativeWatchActivity extends Activity {
             poster.setImageBitmap(null);
             poster.setVisibility(View.VISIBLE);
             loadThumb(poster, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
-            NativePlayer.start(getApplicationContext(), id, curTitle, () -> pos, (ok, err) -> {
-                if (isFinishing() || isDestroyed()) return;
-                if (!ok) {
-                    starting = false;
-                    Toast.makeText(this, "Cannot play: " + err, Toast.LENGTH_LONG).show();
-                } else attach();
-            });
+            errBox.setVisibility(View.GONE);
+            final long startPos = pos > 0 ? pos : History.resume(this, id);     // continue where you stopped
+            final File saved = YtSaver.find(this, id);
+            if (saved != null) {                                                  // downloaded: plays offline, instantly
+                NativePlayer.playFile(getApplicationContext(), id, curTitle, saved, startPos);
+                attach();
+            } else {
+                NativePlayer.start(getApplicationContext(), id, curTitle, () -> startPos, (ok, err) -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!ok) {
+                        starting = false;
+                        showError(online() ? "Can't play this video right now.\n" + err : "No internet connection.");
+                    } else attach();
+                });
+            }
         }
         new Thread(() -> {
             try {
@@ -277,6 +415,8 @@ public class NativeWatchActivity extends Activity {
         p.setVideoTextureView(tv);
         p.removeListener(frameL);
         p.addListener(frameL);
+        p.removeListener(capL);
+        p.addListener(capL);
         p.setPlaybackSpeed(SPEEDS[speedIdx]);
     }
 
@@ -646,11 +786,13 @@ public class NativeWatchActivity extends Activity {
                 runOnUiThread(() -> {
                     qualityBusy = false;
                     if (isFinishing() || !id.equals(curId)) return;
-                    String[] items = new String[opts.size()];
-                    for (int i = 0; i < items.length; i++) items[i] = opts.get(i).label;
+                    String[] items = new String[opts.size() + 1];
+                    items[0] = "Auto  (best up to " + YtResolver.maxH + "p)";
+                    for (int i = 1; i < items.length; i++) items[i] = opts.get(i - 1).label;
                     new AlertDialog.Builder(this).setTitle("Quality").setItems(items, (d, w) -> {
-                        YtResolver.Opt o = opts.get(w);
                         long pos = NativePlayer.posMs();
+                        if (w == 0) { setAuto(id, pos); return; }
+                        YtResolver.Opt o = opts.get(w - 1);
                         NativePlayer.play(getApplicationContext(), id, curTitle, o.res, pos);
                         attach();
                         qualBtn.setText(o.label);
@@ -724,6 +866,11 @@ public class NativeWatchActivity extends Activity {
     private void update() {
         ExoPlayer p = NativePlayer.player();
         boolean same = p != null && NativePlayer.active() && curId.equals(NativePlayer.id());
+        String er = same ? NativePlayer.error() : null;
+        if (er != null) {
+            starting = false;
+            if (errBox.getVisibility() != View.VISIBLE) showError(online() ? "Can't play this video.\n" + er : "No internet connection.");
+        }
         int st = same ? p.getPlaybackState() : Player.STATE_IDLE;
         if (starting && same && st == Player.STATE_READY) starting = false;
         boolean loading = starting || (same && st == Player.STATE_BUFFERING);
@@ -748,11 +895,11 @@ public class NativeWatchActivity extends Activity {
             : YtSaver.find(this, curId) != null ? "✓  Saved" : "⬇  Save");
         if (controlsOn && playing && !loading && !seeking && System.currentTimeMillis() - lastTouch > 3500) showControls(false);
         if (!same) return;
-        if (!starting && st == Player.STATE_READY && playing && pos > 250 && poster.getVisibility() == View.VISIBLE) poster.setVisibility(View.GONE);
+        if (!starting && st == Player.STATE_READY && playing && pos > 250 && !NativePlayer.audioOnly && poster.getVisibility() == View.VISIBLE) poster.setVisibility(View.GONE);
         fit(p);
         if (ended && !endedHandled) {
             endedHandled = true;
-            if (!related.isEmpty()) { String[] n = related.get(0); load(n[0], n[1], 0); }   // autoplay next
+            if (!related.isEmpty() && NativePlayer.autoNext(this)) { String[] n = related.get(0); load(n[0], n[1], 0); }   // autoplay next
             else poke();
         }
     }
@@ -766,8 +913,208 @@ public class NativeWatchActivity extends Activity {
         vw = v.width; vh = v.height; bw = w; bh = h;
         float ar = v.width * v.pixelWidthHeightRatio / v.height;
         int tw = w, th = (int) (w / ar);
-        if (th > h) { th = h; tw = (int) (h * ar); }
+        if (fill) { if (th < h) { th = h; tw = (int) (h * ar); } }          // pinch: cover the whole box (edges cropped)
+        else if (th > h) { th = h; tw = (int) (h * ar); }
         tv.setLayoutParams(new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));
+    }
+
+    // ── gestures, audio-only, captions, audio tracks, errors ────────────────
+
+    private void addAction(LinearLayout row, TextView t) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
+        lp.leftMargin = dp(8);
+        row.addView(t, lp);
+    }
+
+    private void hint(String t) {
+        seekHint.setText(t);
+        seekHint.setVisibility(View.VISIBLE);
+        ui.removeCallbacks(hideHint);
+        ui.postDelayed(hideHint, 700);
+    }
+
+    private void endGesture() {
+        ExoPlayer p = NativePlayer.player();
+        if (gType == 3 && p != null && seekAcc != 0) {
+            long d = p.getDuration();
+            long t = Math.max(0, p.getCurrentPosition() + (long) seekAcc);
+            if (d > 0 && d != C.TIME_UNSET) t = Math.min(t, d - 500);
+            p.seekTo(t);
+        }
+        if (longSpeed) {
+            longSpeed = false;
+            if (p != null) p.setPlaybackSpeed(SPEEDS[speedIdx]);
+            seekHint.setVisibility(View.GONE);
+        }
+        gType = 0;
+        seekAcc = 0;
+        volAcc = 0;
+    }
+
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private void buildErrorBox() {
+        errBox = new LinearLayout(this);
+        errBox.setOrientation(LinearLayout.VERTICAL);
+        errBox.setGravity(Gravity.CENTER);
+        errBox.setBackgroundColor(0xE6000000);
+        errBox.setPadding(dp(20), dp(10), dp(20), dp(10));
+        errBox.setVisibility(View.GONE);
+        errBox.setClickable(true);
+        errView = new TextView(this);
+        errView.setTextColor(Color.WHITE);
+        errView.setTextSize(14);
+        errView.setGravity(Gravity.CENTER);
+        errView.setMaxLines(4);
+        errView.setEllipsize(TextUtils.TruncateAt.END);
+        errBox.addView(errView, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout eb = new LinearLayout(this);
+        eb.setOrientation(LinearLayout.HORIZONTAL);
+        eb.setGravity(Gravity.CENTER);
+        eb.setPadding(0, dp(12), 0, 0);
+        TextView retry = pill("↻  Retry");
+        retry.setOnClickListener(v -> retryPlayback());
+        eb.addView(retry, new LinearLayout.LayoutParams(-2, dp(38)));
+        TextView web2 = pill("🌐  Open in web");
+        web2.setOnClickListener(v -> openInWeb());
+        addAction(eb, web2);
+        errBox.addView(eb, new LinearLayout.LayoutParams(-2, -2));
+        videoBox.addView(errBox, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void showError(String msg) {
+        errView.setText(msg);
+        errBox.setVisibility(View.VISIBLE);
+    }
+
+    private void retryPlayback() {
+        long pos = NativePlayer.posMs();
+        errBox.setVisibility(View.GONE);
+        NativePlayer.stop();
+        load(curId, curTitle, pos);
+    }
+
+    private void toggleAudioOnly() {
+        boolean on = !NativePlayer.audioOnly;
+        NativePlayer.setAudioOnly(on);
+        audioBtn.setText(on ? "🎧  Audio only: ON" : "🎧  Audio only");
+        if (on) {
+            poster.setVisibility(View.VISIBLE);
+            loadThumb(poster, "https://i.ytimg.com/vi/" + curId + "/mqdefault.jpg");
+            Toast.makeText(this, "Audio only — uses less data, keeps playing with the screen off", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** YouTube's caption link, forced to WebVTT */
+    private static String vtt(String u) {
+        String x = u.replaceAll("[&?]fmt=[^&]*", "");
+        return x + (x.contains("?") ? "&" : "?") + "fmt=vtt";
+    }
+
+    private void pickCaptions() {
+        final String id = curId;
+        if (id.isEmpty()) return;
+        Toast.makeText(this, "Getting captions…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                StreamInfo si = YtResolver.streamInfo(id);
+                final List<SubtitlesStream> subs = new ArrayList<SubtitlesStream>();
+                if (si.getSubtitles() != null) for (SubtitlesStream x : si.getSubtitles()) if (x.isUrl()) subs.add(x);
+                runOnUiThread(() -> {
+                    if (isFinishing() || !id.equals(curId)) return;
+                    if (subs.isEmpty()) { Toast.makeText(this, "This video has no captions", Toast.LENGTH_SHORT).show(); return; }
+                    String[] items = new String[subs.size() + 1];
+                    items[0] = "Off";
+                    for (int i = 0; i < subs.size(); i++) {
+                        SubtitlesStream x = subs.get(i);
+                        items[i + 1] = x.getDisplayLanguageName() + (x.isAutoGenerated() ? "  (auto-generated)" : "");
+                    }
+                    new AlertDialog.Builder(this).setTitle("Captions").setItems(items, (d, w) -> {
+                        if (w == 0) {
+                            NativePlayer.setSubtitle(null, null);
+                            capView.setVisibility(View.GONE);
+                            return;
+                        }
+                        SubtitlesStream x = subs.get(w - 1);
+                        NativePlayer.setSubtitle(vtt(x.getContent()), x.getLanguageTag());
+                        attach();
+                        starting = true;
+                    }).show();
+                });
+            } catch (final Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Could not get captions: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void pickAudioTrack() {
+        final String id = curId;
+        if (id.isEmpty()) return;
+        YtResolver.Res cur = NativePlayer.res();
+        if (cur == null || cur.audioUrl == null) {
+            Toast.makeText(this, "Audio tracks are not available for this video / quality", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, "Getting audio tracks…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                StreamInfo si = YtResolver.streamInfo(id);
+                final Map<String, AudioStream> best = new LinkedHashMap<String, AudioStream>();
+                if (si.getAudioStreams() != null) {
+                    for (AudioStream a : si.getAudioStreams()) {
+                        if (!a.isUrl() || a.getDeliveryMethod() != DeliveryMethod.PROGRESSIVE_HTTP || a.getFormat() != MediaFormat.M4A) continue;
+                        String n = a.getAudioTrackName();
+                        if (n == null || n.isEmpty()) n = "Original";
+                        AudioStream o = best.get(n);
+                        if (o == null || a.getAverageBitrate() > o.getAverageBitrate()) best.put(n, a);
+                    }
+                }
+                final List<String> names = new ArrayList<String>(best.keySet());
+                runOnUiThread(() -> {
+                    if (isFinishing() || !id.equals(curId)) return;
+                    if (names.size() < 2) { Toast.makeText(this, "This video has only one audio track", Toast.LENGTH_SHORT).show(); return; }
+                    new AlertDialog.Builder(this).setTitle("Audio track").setItems(names.toArray(new String[0]), (d, w) -> {
+                        AudioStream a = best.get(names.get(w));
+                        YtResolver.Res r = NativePlayer.res();
+                        if (a == null || r == null) return;
+                        NativePlayer.play(getApplicationContext(), id, curTitle, new YtResolver.Res(r.url, a.getContent()), NativePlayer.posMs());
+                        attach();
+                        starting = true;
+                    }).show();
+                });
+            } catch (final Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "Could not get audio tracks: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    /** "Auto" quality: the best stream up to the Max quality of Settings */
+    private void setAuto(final String id, final long pos) {
+        starting = true;
+        new Thread(() -> {
+            try {
+                final YtResolver.Res r = YtResolver.resolve("https://www.youtube.com/watch?v=" + id);
+                runOnUiThread(() -> {
+                    if (isFinishing() || !id.equals(curId)) return;
+                    NativePlayer.play(getApplicationContext(), id, curTitle, r, pos);
+                    attach();
+                    qualBtn.setText("Auto");
+                });
+            } catch (final Exception e) {
+                runOnUiThread(() -> {
+                    starting = false;
+                    Toast.makeText(this, "Could not switch quality: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            }
+        }).start();
     }
 
     // ── fullscreen / PiP / lifecycle ────────────────────────────────────────
@@ -836,7 +1183,14 @@ public class NativeWatchActivity extends Activity {
         finish();            // the video goes on in the mini player of the main screen
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        // Settings > Background play OFF: playback stops when the screen is left (Picture-in-Picture keeps it)
+        if (!pip && !isChangingConfigurations() && !getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("bgPlay", true)) NativePlayer.pause();
+    }
+
     @Override protected void onDestroy() {
+        NativePlayer.watchAlive = false;
         ui.removeCallbacksAndMessages(null);
         ExoPlayer p = NativePlayer.player();
         if (p != null) p.clearVideoTextureView(tv);

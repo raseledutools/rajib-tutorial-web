@@ -95,6 +95,9 @@ public class MainActivity extends Activity {
     private volatile String tapId = "", tapTitle = "";
 
     private LinearLayout mini;
+    private View skeleton, offlineBox;
+    private android.widget.ProgressBar miniProg;
+    private boolean loadFailed;
     private LinearLayout nav;
     private TextView[] navIcon, navLabel;
     private boolean navOn = true, miniOn;
@@ -133,6 +136,7 @@ public class MainActivity extends Activity {
         pageJs = readAsset("ytp.js");
         adsJs = readAsset("ytp-ads.js");
         AD_ON = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("adBlock", true);
+        SettingsActivity.apply(this);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
@@ -147,6 +151,10 @@ public class MainActivity extends Activity {
         fsBox.setBackgroundColor(Color.BLACK);
         fsBox.setVisibility(View.GONE);
         root.addView(fsBox, new FrameLayout.LayoutParams(-1, -1));
+        skeleton = new SkeletonView(this);                    // shimmering placeholder instead of a blank page while YouTube loads
+        root.addView(skeleton, new FrameLayout.LayoutParams(-1, -1));
+        buildOffline();
+        ui.postDelayed(this::hideSkeleton, 9000);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -187,8 +195,8 @@ public class MainActivity extends Activity {
                 return !ok;                                    // links that leave YouTube are not followed
             }
 
-            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
-            @Override public void onPageFinished(WebView v, String url) { inject(); }
+            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void onPageFinished(WebView v, String url) { inject(); hideSkeleton(); if (!loadFailed) showOffline(false); }
             // YouTube is a single-page app: video -> video and search navigation only fire this
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
@@ -196,7 +204,9 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
                 // only main-frame errors reach this overload on Android 6+
-                Toast.makeText(MainActivity.this, "Page error: " + desc, Toast.LENGTH_LONG).show();
+                boolean net = code == ERROR_HOST_LOOKUP || code == ERROR_CONNECT || code == ERROR_TIMEOUT || code == ERROR_IO;
+                if (net) { loadFailed = true; showOffline(true); }
+                else Toast.makeText(MainActivity.this, "Page error: " + desc, Toast.LENGTH_LONG).show();
             }
         });
 
@@ -691,19 +701,99 @@ public class MainActivity extends Activity {
         FloatingWindow.show(getApplicationContext());
     }
 
+    // ── loading skeleton and "no connection" screen ─────────────────────────
+
+    private void hideSkeleton() {
+        if (skeleton == null) return;
+        final View sk = skeleton;
+        skeleton = null;
+        sk.animate().alpha(0f).setDuration(220).withEndAction(() -> root.removeView(sk)).start();
+    }
+
+    private void buildOffline() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(BG);
+        box.setVisibility(View.GONE);
+        box.setClickable(true);
+        TextView t = new TextView(this);
+        t.setText("📡\nNo connection");
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(20);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t, new LinearLayout.LayoutParams(-2, -2));
+        TextView sub = new TextView(this);
+        sub.setText("Check your internet and try again.\nSaved videos still play offline.");
+        sub.setTextColor(0xFFAAAAAA);
+        sub.setTextSize(14);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(8), 0, dp(18));
+        box.addView(sub, new LinearLayout.LayoutParams(-2, -2));
+        TextView retry = new TextView(this);
+        retry.setText("↻   Retry");
+        retry.setTextColor(Color.WHITE);
+        retry.setTextSize(15);
+        retry.setGravity(Gravity.CENTER);
+        retry.setPadding(dp(26), 0, dp(26), 0);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFFCC0000);
+        g.setCornerRadius(dp(22));
+        retry.setBackground(g);
+        retry.setOnClickListener(v -> {
+            showOffline(false);
+            loadFailed = false;
+            String u = web.getUrl();
+            if (u == null || u.startsWith("about:")) web.loadUrl(HOME); else web.reload();
+        });
+        box.addView(retry, new LinearLayout.LayoutParams(-2, dp(44)));
+        TextView saved = new TextView(this);
+        saved.setText("📁   Saved videos");
+        saved.setTextColor(0xFFDDDDDD);
+        saved.setTextSize(14);
+        saved.setGravity(Gravity.CENTER);
+        saved.setOnClickListener(v -> startActivity(new Intent(this, SavedActivity.class)));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, dp(44));
+        sp.topMargin = dp(8);
+        box.addView(saved, sp);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+        lp.bottomMargin = dp(56);
+        root.addView(box, lp);
+        offlineBox = box;
+    }
+
+    private void showOffline(boolean on) {
+        if (offlineBox == null) return;
+        offlineBox.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) hideSkeleton();
+    }
+
     // ── mini player bar (bottom, like the native YouTube app) ───────────────
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
+    @SuppressLint("ClickableViewAccessibility")
     private void buildMini() {
         mini = new LinearLayout(this);
-        mini.setOrientation(LinearLayout.HORIZONTAL);
-        mini.setGravity(Gravity.CENTER_VERTICAL);
+        mini.setOrientation(LinearLayout.VERTICAL);
         mini.setBackgroundColor(0xF2212121);
         mini.setVisibility(View.GONE);
+        mini.setElevation(dp(8));
+
+        // thin red progress line on top, like the YouTube app's mini player
+        miniProg = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        miniProg.setMax(1000);
+        miniProg.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF0000));
+        miniProg.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33FFFFFF));
+        mini.addView(miniProg, new LinearLayout.LayoutParams(-1, dp(2)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        mini.addView(row, new LinearLayout.LayoutParams(-1, dp(58)));
 
         miniTv = new TextureView(this);
-        mini.addView(miniTv, new LinearLayout.LayoutParams(dp(107), dp(60)));
+        row.addView(miniTv, new LinearLayout.LayoutParams(dp(103), dp(58)));
 
         miniTitle = new TextView(this);
         miniTitle.setTextColor(Color.WHITE);
@@ -711,7 +801,7 @@ public class MainActivity extends Activity {
         miniTitle.setMaxLines(2);
         miniTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         miniTitle.setPadding(dp(10), 0, dp(6), 0);
-        mini.addView(miniTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(miniTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
         miniPlay = new TextView(this);
         miniPlay.setText("⏸");
@@ -719,7 +809,7 @@ public class MainActivity extends Activity {
         miniPlay.setTextSize(20);
         miniPlay.setGravity(Gravity.CENTER);
         miniPlay.setOnClickListener(v -> { NativePlayer.toggle(); miniPlay.setText(NativePlayer.isPlaying() ? "⏸" : "▶"); });
-        mini.addView(miniPlay, new LinearLayout.LayoutParams(dp(48), dp(60)));
+        row.addView(miniPlay, new LinearLayout.LayoutParams(dp(48), dp(58)));
 
         TextView close = new TextView(this);
         close.setText("✕");
@@ -727,10 +817,50 @@ public class MainActivity extends Activity {
         close.setTextSize(18);
         close.setGravity(Gravity.CENTER);
         close.setOnClickListener(v -> { NativePlayer.stop(); resumeToWeb = false; hideMini(); });
-        mini.addView(close, new LinearLayout.LayoutParams(dp(48), dp(60)));
+        row.addView(close, new LinearLayout.LayoutParams(dp(48), dp(58)));
 
-        mini.setOnClickListener(v -> expand());
+        // tap = open, swipe up = open, swipe left / right = dismiss (the bar follows the finger)
+        final float[] st = new float[2];
+        final int[] mode = new int[1];
+        mini.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) { st[0] = e.getRawX(); st[1] = e.getRawY(); mode[0] = 0; return true; }
+            float dx = e.getRawX() - st[0], dy = e.getRawY() - st[1];
+            if (a == MotionEvent.ACTION_MOVE) {
+                if (mode[0] == 0) {
+                    if (Math.abs(dx) > dp(12) && Math.abs(dx) > Math.abs(dy)) mode[0] = 1;
+                    else if (Math.abs(dy) > dp(12)) mode[0] = 2;
+                }
+                if (mode[0] == 1) {
+                    mini.setTranslationX(dx);
+                    mini.setAlpha(Math.max(0.2f, 1f - Math.abs(dx) / Math.max(1, mini.getWidth())));
+                } else if (mode[0] == 2) {
+                    mini.setTranslationY(Math.max(-dp(40), Math.min(0, dy)));
+                }
+                return true;
+            }
+            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                boolean up = a == MotionEvent.ACTION_UP;
+                if (mode[0] == 1 && Math.abs(dx) > mini.getWidth() * 0.35f) { dismissMini(dx > 0); return true; }
+                mini.animate().translationX(0).translationY(0).alpha(1f).setDuration(120).start();
+                if (up && mode[0] == 2 && dy < -dp(40)) expand();
+                else if (up && mode[0] == 0) expand();
+                return true;
+            }
+            return true;
+        });
         root.addView(mini, new FrameLayout.LayoutParams(-1, dp(60), Gravity.BOTTOM));
+    }
+
+    /** swipe the mini player away: the bar slides out and the video stops */
+    private void dismissMini(boolean right) {
+        mini.animate().translationX(right ? mini.getWidth() : -mini.getWidth()).alpha(0f).setDuration(160).withEndAction(() -> {
+            NativePlayer.stop();
+            resumeToWeb = false;
+            hideMini();
+            mini.setTranslationX(0);
+            mini.setAlpha(1f);
+        }).start();
     }
 
     private final Runnable miniTick = new Runnable() {
@@ -738,6 +868,11 @@ public class MainActivity extends Activity {
             if (mini == null || mini.getVisibility() != View.VISIBLE) return;
             if (!NativePlayer.active()) { hideMini(); return; }
             miniPlay.setText(NativePlayer.isPlaying() ? "⏸" : "▶");
+            androidx.media3.exoplayer.ExoPlayer pl = NativePlayer.player();
+            if (pl != null && miniProg != null) {
+                long d = pl.getDuration();
+                if (d > 0) miniProg.setProgress((int) Math.min(1000, pl.getCurrentPosition() * 1000 / d));
+            }
             ui.postDelayed(this, 500);
         }
     };
@@ -843,6 +978,8 @@ public class MainActivity extends Activity {
         if (mini == null || !NativePlayer.active() || customView != null) return;
         miniTitle.setText(NativePlayer.title());
         mini.setVisibility(View.VISIBLE);
+        mini.setTranslationX(0);
+        mini.setAlpha(1f);
         layoutForMini(true);
         if (slideIn) {
             slideIn = false;
@@ -1041,7 +1178,9 @@ public class MainActivity extends Activity {
         panel.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
-        drawerItem("📁   Saved videos", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
+        drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
         playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
         updatePlayerItem();
         adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
@@ -1166,6 +1305,9 @@ public class MainActivity extends Activity {
         super.onResume();
         stopped = false;
         leaving = false;
+        SettingsActivity.apply(this);          // Settings may have changed Ad block / quality limit
+        updateAdItem();
+        updatePlayerItem();
         setBg(false);
         web.onResume();
         web.resumeTimers();

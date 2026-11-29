@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.net.wifi.WifiManager;
 import android.os.PowerManager;
@@ -19,6 +21,11 @@ public class KeepAliveService extends Service {
     private PowerManager.WakeLock wl;
     private WifiManager.WifiLock wfl;
     static final String ACT_TOGGLE = "com.rajibtutorial.ytpremium.TOGGLE";
+    static final String ACT_NEXT = "com.rajibtutorial.ytpremium.NEXT";
+    static final String ACT_PREV = "com.rajibtutorial.ytpremium.PREV";
+    static final int NOTIF_ID = 1;
+    /** true while the foreground service (= the media notification) is up */
+    static volatile boolean running;
 
     static void start(Context c) {
         Intent i = new Intent(c, KeepAliveService.class);
@@ -33,27 +40,20 @@ public class KeepAliveService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACT_TOGGLE.equals(intent.getAction())) MainActivity.togglePlayback();
+        String act = intent == null ? null : intent.getAction();
+        final Handler main = new Handler(Looper.getMainLooper());
+        if (ACT_TOGGLE.equals(act)) MainActivity.togglePlayback();
+        else if (ACT_NEXT.equals(act)) main.post(NativePlayer::next);
+        else if (ACT_PREV.equals(act)) main.post(NativePlayer::prev);
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             nm.createNotificationChannel(new NotificationChannel(CH, "Background playback", NotificationManager.IMPORTANCE_LOW));
         }
-        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        int pf = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
-        PendingIntent pi = PendingIntent.getActivity(this, 0, open, pf);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.ic_media_play)
-         .setContentTitle("YouTube Premium Test")
-         .setContentText("Playing in the background")
-         .setContentIntent(pi)
-         .setOngoing(true);
-        Intent tg = new Intent(this, KeepAliveService.class).setAction(ACT_TOGGLE);
-        PendingIntent tpi = PendingIntent.getService(this, 1, tg, pf | PendingIntent.FLAG_UPDATE_CURRENT);
-        b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, "Play / Pause", tpi).build());
-        Notification n = b.build();
+        Notification n = MediaNotif.build(this);
         try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-            else startForeground(1, n);
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(NOTIF_ID, n);
+            running = true;
         } catch (Exception e) {
             stopSelf();
             return START_NOT_STICKY;
@@ -81,6 +81,7 @@ public class KeepAliveService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         try { if (wfl != null && wfl.isHeld()) wfl.release(); } catch (Exception ignored) { }
         wfl = null;
         if (wl != null && wl.isHeld()) wl.release();

@@ -1,0 +1,225 @@
+package com.rajibtutorial.ytpremium;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.Locale;
+
+/** One native Settings screen for everything that used to live only in the sidebar. */
+public class SettingsActivity extends Activity {
+
+    private static final int BG = 0xFF0F0F0F;
+    private static final int[] QUALITIES = {360, 480, 720, 1080};
+    private SharedPreferences sp;
+    private LinearLayout col;
+    private TextView qualSub, cacheSub;
+
+    /** picture height the automatic quality may use */
+    static int maxHeight(Context c) {
+        SharedPreferences p = c.getSharedPreferences("ytp", Context.MODE_PRIVATE);
+        if (p.getBoolean("dataSaver", false)) return 360;
+        return p.getInt("maxQ", 720);
+    }
+
+    /** push the saved settings into the running parts of the app */
+    static void apply(Context c) {
+        YtResolver.maxH = maxHeight(c);
+        MainActivity.AD_ON = c.getSharedPreferences("ytp", Context.MODE_PRIVATE).getBoolean("adBlock", true);
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        try { getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG); } catch (Exception ignored) { }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        setContentView(root);
+
+        TextView top = new TextView(this);
+        top.setText("←   Settings");
+        top.setTextColor(Color.WHITE);
+        top.setTextSize(19);
+        top.setTypeface(null, android.graphics.Typeface.BOLD);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(16), dp(36), dp(16), dp(10));
+        top.setOnClickListener(v -> finish());
+        root.addView(top, new LinearLayout.LayoutParams(-1, dp(88)));
+
+        ScrollView sv = new ScrollView(this);
+        col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, 0, 0, dp(30));
+        sv.addView(col, new ScrollView.LayoutParams(-1, -2));
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        section("Playback");
+        toggle("Native player", "Videos open in the fast native player (off = the YouTube web player)", "nativePlayer", true, null);
+        toggle("Background play", "Keep playing when you leave the app or lock the screen", "bgPlay", true, null);
+        toggle("Autoplay next", "When a video ends, play the first \"Up next\" video", "autoNext", true, null);
+
+        section("Quality and data");
+        toggle("Data saver", "Automatic quality stays at 360p", "dataSaver", false, () -> { apply(this); NativePlayer.clearCache(); refreshQual(); });
+        qualSub = row("Max quality", "", v -> pickQuality());
+        refreshQual();
+
+        section("Ads");
+        toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
+
+        section("Library");
+        row("Watch history", "Continue watching, resume where you stopped", v -> startActivity(new Intent(this, HistoryActivity.class)));
+        row("Saved videos", "Downloads, offline playback", v -> startActivity(new Intent(this, SavedActivity.class)));
+        row("Clear watch history", "Removes the list and the resume positions", v ->
+            new AlertDialog.Builder(this).setTitle("Clear watch history?")
+                .setPositiveButton("Clear", (d, w) -> { History.clear(this); Toast.makeText(this, "History cleared", Toast.LENGTH_SHORT).show(); })
+                .setNegativeButton("Cancel", null).show());
+
+        section("Storage");
+        cacheSub = row("Clear cache", "", v -> {
+            clearCache();
+            refreshCache();
+            Toast.makeText(this, "Cache cleared", Toast.LENGTH_SHORT).show();
+        });
+        refreshCache();
+
+        section("About");
+        row("YouTube Premium Test", "Version 1." + Updater.installedCode(this), null);
+    }
+
+    // ── building blocks ─────────────────────────────────────────────────────
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private void section(String t) {
+        TextView h = new TextView(this);
+        h.setText(t.toUpperCase(Locale.ROOT));
+        h.setTextColor(0xFFFF5252);
+        h.setTextSize(12);
+        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        h.setPadding(dp(18), dp(22), dp(18), dp(6));
+        col.addView(h, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** a tappable row; returns the subtitle TextView so it can be updated */
+    private TextView row(String title, String sub, View.OnClickListener l) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(dp(18), dp(12), dp(18), dp(12));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(16);
+        r.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextColor(0xFFAAAAAA);
+        s.setTextSize(13);
+        s.setPadding(0, dp(2), 0, 0);
+        r.addView(s, new LinearLayout.LayoutParams(-1, -2));
+        if (l != null) {
+            r.setOnClickListener(l);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Color.TRANSPARENT);
+            r.setBackground(g);
+        }
+        col.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return s;
+    }
+
+    private void toggle(String title, String sub, final String key, boolean def, final Runnable after) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(18), dp(12), dp(18), dp(12));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(16);
+        tx.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextColor(0xFFAAAAAA);
+        s.setTextSize(13);
+        s.setPadding(0, dp(2), 0, 0);
+        tx.addView(s, new LinearLayout.LayoutParams(-1, -2));
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        final Switch sw = new Switch(this);
+        sw.setChecked(sp.getBoolean(key, def));
+        sw.setOnCheckedChangeListener((v, on) -> {
+            sp.edit().putBoolean(key, on).apply();
+            if (after != null) after.run();
+        });
+        r.addView(sw, new LinearLayout.LayoutParams(-2, -2));
+        r.setOnClickListener(v -> sw.toggle());
+        col.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    // ── actions ─────────────────────────────────────────────────────────────
+
+    private void refreshQual() {
+        boolean saver = sp.getBoolean("dataSaver", false);
+        qualSub.setText(saver ? "360p (Data saver is on)" : sp.getInt("maxQ", 720) + "p  —  the picture height \"Auto\" may use");
+    }
+
+    private void pickQuality() {
+        String[] items = new String[QUALITIES.length];
+        int cur = 2;
+        for (int i = 0; i < items.length; i++) {
+            items[i] = QUALITIES[i] + "p";
+            if (QUALITIES[i] == sp.getInt("maxQ", 720)) cur = i;
+        }
+        new AlertDialog.Builder(this).setTitle("Max quality")
+            .setSingleChoiceItems(items, cur, (d, w) -> {
+                sp.edit().putInt("maxQ", QUALITIES[w]).apply();
+                apply(this);
+                NativePlayer.clearCache();
+                refreshQual();
+                d.dismiss();
+            }).show();
+    }
+
+    private static long size(File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        long n = 0;
+        File[] fs = f.listFiles();
+        if (fs != null) for (File c : fs) n += size(c);
+        return n;
+    }
+
+    private static void wipe(File f) {
+        if (f == null || !f.exists()) return;
+        File[] fs = f.listFiles();
+        if (fs != null) for (File c : fs) { if (c.isDirectory()) wipe(c); //noinspection ResultOfMethodCallIgnored
+            c.delete(); }
+    }
+
+    private void refreshCache() {
+        long n = size(getCacheDir()) + size(getExternalCacheDir());
+        cacheSub.setText(String.format(Locale.US, "%.1f MB of temporary data", n / 1048576.0));
+    }
+
+    private void clearCache() {
+        wipe(getCacheDir());
+        wipe(getExternalCacheDir());
+        NativePlayer.clearCache();
+    }
+}

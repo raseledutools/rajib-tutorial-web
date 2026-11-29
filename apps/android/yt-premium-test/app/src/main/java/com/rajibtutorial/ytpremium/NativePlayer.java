@@ -1,15 +1,18 @@
 package com.rajibtutorial.ytpremium;
 
 import android.content.Context;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
@@ -17,9 +20,17 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.MergingMediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.source.SingleSampleMediaSource;
+
+import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+
+import java.io.File;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -47,6 +58,12 @@ final class NativePlayer {
     private static Context appCtx;
     private static String id, title;
     private static boolean retried;
+    private static YtResolver.Res lastRes;                 // the streams now playing (rebuilt when captions / audio track change)
+    private static String subUrl, subLang, uploader = "", nextId, nextTitle, error;
+    /** audio-only mode: the video track is switched off (saves data, screen can stay on the poster) */
+    static volatile boolean audioOnly;
+    /** true while a NativeWatchActivity exists (it autoplays the next video itself) */
+    static volatile boolean watchAlive;
 
     // ── stream links (resolved ahead of time while the web player plays, so a hand-over is instant) ──
 
@@ -105,6 +122,13 @@ final class NativePlayer {
 
     static ExoPlayer player() { return exo; }
 
+    private static final Runnable SAVER = new Runnable() {
+        @Override public void run() {
+            if (exo != null && exo.isPlaying()) saveHistory();
+            H.postDelayed(this, 5000);
+        }
+    };
+
     private static ExoPlayer ensure(Context app) {
         if (exo == null) {
             appCtx = app;
@@ -115,20 +139,120 @@ final class NativePlayer {
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
+            if (audioOnly) setAudioOnly(true);
             exo.addListener(new Player.Listener() {
                 @Override public void onPlayerError(PlaybackException e) {
                     // expired link: resolve again once and continue where it stopped
-                    if (!retried && id != null && appCtx != null) {
+                    if (!retried && id != null && appCtx != null && lastRes != null) {
                         retried = true;
                         final String v = id, t = title;
                         final long pos = exo.getCurrentPosition();
                         synchronized (CACHE) { CACHE.remove(v); }
                         start(appCtx, v, t, () -> pos, null);
+                    } else {
+                        String m = e.getMessage();
+                        error = (m == null || m.isEmpty()) ? "Playback error" : m;
+                        changed();
                     }
                 }
+                @Override public void onPlaybackStateChanged(int st) {
+                    // nobody is looking at the watch screen (screen off / mini player): go on with the next video
+                    if (st == Player.STATE_ENDED && !watchAlive && nextId != null && appCtx != null && autoNext(appCtx)) next();
+                    changed();
+                }
+                @Override public void onIsPlayingChanged(boolean playing) { changed(); }
+                @Override public void onPlayWhenReadyChanged(boolean pw, int reason) { changed(); }
             });
+            H.postDelayed(SAVER, 5000);
         }
         return exo;
+    }
+
+    static boolean autoNext(Context c) {
+        return c.getApplicationContext().getSharedPreferences("ytp", Context.MODE_PRIVATE).getBoolean("autoNext", true);
+    }
+
+    private static void saveHistory() {
+        if (exo == null || id == null || appCtx == null) return;
+        if (exo.getPlaybackState() == Player.STATE_IDLE) return;
+        long pos = Math.max(0, exo.getCurrentPosition()), d = exo.getDuration();
+        if (pos < 3000 && !exo.isPlaying()) return;
+        History.save(appCtx, id, title, pos, d == C.TIME_UNSET ? 0 : d);
+    }
+
+    /** player state changed: history, lock-screen session and notification follow */
+    private static void changed() {
+        if (appCtx == null) return;
+        saveHistory();
+        MediaNotif.onChange(appCtx);
+    }
+
+    /** uploader + the first "Up next" video (for the notification's Next button and background autoplay) */
+    static void learn(String vid, StreamInfo si) {
+        if (vid == null || si == null || !vid.equals(id)) return;
+        uploader = si.getUploaderName() == null ? "" : si.getUploaderName();
+        nextId = null;
+        nextTitle = null;
+        List<InfoItem> items = si.getRelatedItems();
+        if (items != null) {
+            for (InfoItem it : items) {
+                if (!(it instanceof StreamInfoItem)) continue;
+                String n = NativeWatchActivity.idOf(it.getUrl());
+                if (n == null) continue;
+                nextId = n;
+                nextTitle = it.getName();
+                break;
+            }
+        }
+        final Context c = appCtx;
+        if (c != null) H.post(() -> MediaNotif.onChange(c));
+    }
+
+    private static void learnAsync(final String vid) {
+        new Thread(() -> {
+            try { learn(vid, YtResolver.streamInfo(vid)); } catch (Exception ignored) { }
+        }).start();
+    }
+
+    /** a fresh video (not the same one again): forget the previous video's captions / next / error */
+    private static void begin(String vid, String ttl) {
+        boolean again = vid.equals(id);
+        id = vid;
+        title = ttl;
+        error = null;
+        if (!again) {
+            retried = false;
+            subUrl = null;
+            subLang = null;
+            uploader = "";
+            nextId = null;
+            nextTitle = null;
+        }
+    }
+
+    private static MediaSource build(YtResolver.Res r) {
+        MediaSource s = src(r.url);
+        if (r.audioUrl != null) s = new MergingMediaSource(s, src(r.audioUrl));
+        if (subUrl != null) {
+            DefaultHttpDataSource.Factory f = new DefaultHttpDataSource.Factory()
+                .setUserAgent(YtResolver.userAgentFor(subUrl)).setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
+            MediaItem.SubtitleConfiguration sc = new MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrl))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(subLang == null ? "en" : subLang)
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build();
+            MediaSource sub = new SingleSampleMediaSource.Factory(f).createMediaSource(sc, C.TIME_UNSET);
+            s = new MergingMediaSource(s, sub);
+        }
+        return s;
+    }
+
+    private static void apply(YtResolver.Res r, long posMs) {
+        lastRes = r;
+        ExoPlayer p = exo;
+        p.setMediaSource(build(r), Math.max(0L, posMs));
+        p.prepare();
+        p.setPlayWhenReady(true);
     }
 
     /** Resolve (usually instant, see prefetch) and start playing. `pos` is asked right before playback starts. */
@@ -139,37 +263,86 @@ final class NativePlayer {
                 final YtResolver.Res r = resolve(vid);
                 H.post(() -> {
                     try {
-                        ExoPlayer p = ensure(app);
-                        MediaSource s = src(r.url);
-                        if (r.audioUrl != null) s = new MergingMediaSource(s, src(r.audioUrl));
-                        p.setMediaSource(s, Math.max(0L, pos.ms()));
-                        p.prepare();
-                        p.setPlayWhenReady(true);
-                        boolean again = vid.equals(id);
-                        id = vid; title = ttl;
-                        if (!again) retried = false;
+                        ensure(app);
+                        begin(vid, ttl);
+                        apply(r, pos.ms());
+                        learnAsync(vid);
                         if (cb != null) cb.done(true, null);
                     } catch (Exception e) {
                         if (cb != null) cb.done(false, String.valueOf(e.getMessage()));
                     }
                 });
             } catch (final Exception e) {
-                H.post(() -> { if (cb != null) cb.done(false, String.valueOf(e.getMessage())); });
+                H.post(() -> {
+                    error = String.valueOf(e.getMessage());
+                    if (cb != null) cb.done(false, String.valueOf(e.getMessage()));
+                });
             }
         }).start();
     }
 
-    /** Main thread: play an already chosen stream pair (quality picker) from `posMs`. */
+    /** Main thread: play an already chosen stream pair (quality picker / audio track) from `posMs`. */
     static void play(Context c, String vid, String ttl, YtResolver.Res r, long posMs) {
-        ExoPlayer p = ensure(c.getApplicationContext());
-        MediaSource s = src(r.url);
-        if (r.audioUrl != null) s = new MergingMediaSource(s, src(r.audioUrl));
+        ensure(c.getApplicationContext());
+        begin(vid, ttl);
+        apply(r, posMs);
+        learnAsync(vid);
+    }
+
+    /** Main thread: play a saved (offline) file. */
+    static void playFile(Context c, String vid, String ttl, File f, long posMs) {
+        Context app = c.getApplicationContext();
+        ExoPlayer p = ensure(app);
+        begin(vid, ttl);
+        lastRes = null;
+        MediaSource s = new ProgressiveMediaSource.Factory(new DefaultDataSource.Factory(app))
+            .createMediaSource(MediaItem.fromUri(Uri.fromFile(f)));
         p.setMediaSource(s, Math.max(0L, posMs));
         p.prepare();
         p.setPlayWhenReady(true);
-        boolean again = vid.equals(id);
-        id = vid; title = ttl;
-        if (!again) retried = false;
+        learnAsync(vid);
+    }
+
+    // ── remote controls (notification, lock screen, headset) ──
+
+    static void resume() { if (exo != null && id != null) { if (exo.getPlaybackState() == Player.STATE_ENDED) exo.seekTo(0); exo.setPlayWhenReady(true); } }
+    static void pause() { if (exo != null) exo.setPlayWhenReady(false); }
+    static void seekTo(long ms) { if (exo != null) exo.seekTo(Math.max(0, ms)); }
+    static void prev() { if (exo != null) exo.seekTo(0); }
+    static void next() {
+        if (appCtx == null || nextId == null) return;
+        start(appCtx, nextId, nextTitle == null ? "" : nextTitle, () -> 0L, null);
+    }
+
+    // ── audio only / captions / misc ──
+
+    static void setAudioOnly(boolean on) {
+        audioOnly = on;
+        if (exo != null) {
+            exo.setTrackSelectionParameters(exo.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build());
+        }
+    }
+
+    /** Captions on (a WebVTT link) or off (null); the picture keeps its position. */
+    static void setSubtitle(String url, String lang) {
+        subUrl = url;
+        subLang = lang;
+        if (exo != null && lastRes != null) {
+            long pos = exo.getCurrentPosition();
+            boolean pw = exo.getPlayWhenReady();
+            exo.setMediaSource(build(lastRes), Math.max(0L, pos));
+            exo.prepare();
+            exo.setPlayWhenReady(pw);
+        }
+    }
+
+    static boolean captionsOn() { return subUrl != null; }
+    static YtResolver.Res res() { return lastRes; }
+    static String uploader() { return uploader == null ? "" : uploader; }
+    static String error() { return error; }
+
+    static void clearCache() {
+        synchronized (CACHE) { CACHE.clear(); }
     }
 
     static void setTitle(String t) { if (id != null && t != null && !t.isEmpty()) title = t; }
@@ -190,7 +363,8 @@ final class NativePlayer {
     }
 
     static void stop() {
-        if (exo != null) { exo.stop(); exo.clearMediaItems(); }
-        id = null; title = null;
+        if (exo != null) { saveHistory(); exo.stop(); exo.clearMediaItems(); }
+        id = null; title = null; error = null; lastRes = null; nextId = null;
+        if (appCtx != null) MediaNotif.onChange(appCtx);
     }
 }

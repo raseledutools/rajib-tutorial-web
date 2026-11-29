@@ -105,6 +105,9 @@ final class YtResolver {
     }
 
     /** What to download: `url` alone is a ready video+audio file; with `audioUrl` the two must be merged on the phone. */
+    /** highest picture height the automatic quality may choose (Settings: Max quality / Data saver) */
+    static volatile int maxH = 720;
+
     static final class Res {
         final String url, audioUrl;
         Res(String url, String audioUrl) { this.url = url; this.audioUrl = audioUrl; }
@@ -194,7 +197,7 @@ final class YtResolver {
             String cd = s.getCodec();
             if (cd != null && !cd.toLowerCase().startsWith("avc1")) continue;
             int h = height(s);
-            if (h <= 0 || h > 720) continue;
+            if (h <= 0 || h > maxH) continue;
             if (best == null || h > height(best)) best = s;
         }
         return best;

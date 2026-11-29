@@ -73,6 +73,9 @@ final class YtSaver {
     static boolean isDownloading(String id) { return sProgress.containsKey(id); }
     static int progress(String id) { Integer p = sProgress.get(id); return p == null ? -1 : p; }
     static boolean anyRunning() { return !sProgress.isEmpty(); }
+    /** ids of the downloads running now */
+    static java.util.List<String> active() { return new java.util.ArrayList<>(sProgress.keySet()); }
+    static String titleOf(String id) { String t = sTitle.get(id); return t == null ? id : t; }
     static String lastError(String id) { String e = sError.get(id); return e == null ? "Download failed" : e; }
     static void cancel(String id) { sCancel.put(id, Boolean.TRUE); }
     static void setListener(String id, Listener l) { if (l == null) sListeners.remove(id); else sListeners.put(id, l); }
