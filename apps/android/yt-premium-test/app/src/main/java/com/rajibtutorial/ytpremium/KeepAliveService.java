@@ -6,7 +6,9 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
+import android.content.BroadcastReceiver;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
@@ -20,6 +22,7 @@ public class KeepAliveService extends Service {
     private static final String CH = "ytp_bg";
     private PowerManager.WakeLock wl;
     private WifiManager.WifiLock wfl;
+    private BroadcastReceiver screenRx;
     static final String ACT_TOGGLE = "com.rajibtutorial.ytpremium.TOGGLE";
     static final String ACT_NEXT = "com.rajibtutorial.ytpremium.NEXT";
     static final String ACT_PREV = "com.rajibtutorial.ytpremium.PREV";
@@ -76,12 +79,34 @@ public class KeepAliveService extends Service {
                 }
             } catch (Exception ignored) { }
         }
+        watchScreen();
         return START_NOT_STICKY;
+    }
+
+    /** Screen off: the video track is switched off (data + battery saver), the sound goes on. Screen on: the picture is back. */
+    private void watchScreen() {
+        if (screenRx != null) return;
+        screenRx = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                boolean off = Intent.ACTION_SCREEN_OFF.equals(i.getAction());
+                NativePlayer.setAutoAudio(NativePlayer.AUTO_SCREEN, off && NativePlayer.autoAudioEnabled(c));
+            }
+        };
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        try { registerReceiver(screenRx, f); } catch (Exception e) { screenRx = null; return; }
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && !pm.isInteractive() && NativePlayer.autoAudioEnabled(this)) NativePlayer.setAutoAudio(NativePlayer.AUTO_SCREEN, true);
     }
 
     @Override
     public void onDestroy() {
         running = false;
+        if (screenRx != null) {
+            try { unregisterReceiver(screenRx); } catch (Exception ignored) { }
+            screenRx = null;
+            NativePlayer.setAutoAudio(NativePlayer.AUTO_SCREEN, false);
+        }
         try { if (wfl != null && wfl.isHeld()) wfl.release(); } catch (Exception ignored) { }
         wfl = null;
         if (wl != null && wl.isHeld()) wl.release();

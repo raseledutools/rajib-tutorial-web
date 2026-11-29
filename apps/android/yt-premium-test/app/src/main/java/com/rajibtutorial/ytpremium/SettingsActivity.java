@@ -78,6 +78,11 @@ public class SettingsActivity extends Activity {
         toggle("Data saver", "Automatic quality stays at 360p", "dataSaver", false, () -> { apply(this); NativePlayer.clearCache(); refreshQual(); });
         qualSub = row("Max quality", "", v -> pickQuality());
         refreshQual();
+        toggle("Auto audio-only in background", "Turns the picture off (saves data and battery) while the floating window is a bubble or the screen is off", "autoAudioBg", true,
+            () -> { if (!sp.getBoolean("autoAudioBg", true)) { NativePlayer.setAutoAudio(NativePlayer.AUTO_BUBBLE, false); NativePlayer.setAutoAudio(NativePlayer.AUTO_SCREEN, false); } });
+
+        section("Downloads");
+        toggle("Download only on Wi-Fi", "Saves wait (and running ones pause) while you are on mobile data", "wifiOnly", false, YtSaver::pump);
 
         section("Ads");
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));

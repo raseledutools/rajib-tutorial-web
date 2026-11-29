@@ -294,6 +294,8 @@ final class FloatingWindow {
             try { wm.addView(view, lp); NativePlayer.player().setVideoTextureView(tv); } catch (Exception ignored) { }
             return;
         }
+        // nobody sees the picture now: stop loading the video (saves data + battery), the sound goes on
+        if (NativePlayer.autoAudioEnabled(c)) NativePlayer.setAutoAudio(NativePlayer.AUTO_BUBBLE, true);
         refreshPlay();
     }
 
@@ -307,6 +309,7 @@ final class FloatingWindow {
             lp.y = blp.y;
         }
         removeBubble();
+        NativePlayer.setAutoAudio(NativePlayer.AUTO_BUBBLE, false);        // the picture comes back
         try {
             wm.addView(view, lp);
         } catch (Exception e) {
@@ -326,6 +329,7 @@ final class FloatingWindow {
 
     static void hide() {
         H.removeCallbacks(HIDE_CTL);
+        NativePlayer.setAutoAudio(NativePlayer.AUTO_BUBBLE, false);
         try {
             if (NativePlayer.player() != null) {
                 if (lis != null) NativePlayer.player().removeListener(lis);

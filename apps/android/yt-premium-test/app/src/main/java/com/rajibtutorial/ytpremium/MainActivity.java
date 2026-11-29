@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
         LIVE = new WeakReference<>(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Notifs.init(this);
+        YtSaver.restore(getApplicationContext());       // the download queue of the last run carries on
         pageJs = readAsset("ytp.js");
         adsJs = readAsset("ytp-ads.js");
         AD_ON = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("adBlock", true);
@@ -384,62 +385,13 @@ public class MainActivity extends Activity {
     }
 
     private void doSave(final String id, String title) {
-        if (YtSaver.isDownloading(id)) {
-            YtSaver.cancel(id);
-            Toast.makeText(this, "Cancelling…", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (YtSaver.find(this, id) != null) {
-            startActivity(new Intent(this, SavedActivity.class));
-            return;
-        }
-        if (qualityBusy) return;
-        final String ttl = title == null ? "" : title.replaceAll("\\s*-\\s*YouTube\\s*$", "");
-        qualityBusy = true;
-        final AlertDialog wait = new AlertDialog.Builder(this)
-            .setTitle("Save")
-            .setMessage("Getting qualities…")
-            .setCancelable(false)
-            .show();
-        new Thread(() -> {
-            try {
-                final List<YtResolver.Opt> opts = YtResolver.options("https://www.youtube.com/watch?v=" + id);
-                runOnUiThread(() -> {
-                    qualityBusy = false;
-                    try { wait.dismiss(); } catch (Exception ignored) { }
-                    if (!isFinishing()) showQualityDialog(id, ttl, opts);
-                });
-            } catch (final Exception e) {
-                runOnUiThread(() -> {
-                    qualityBusy = false;
-                    try { wait.dismiss(); } catch (Exception ignored) { }
-                    Toast.makeText(this, "Could not get qualities: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                });
-            }
-        }).start();
+        SaveFlow.show(this, id, title);
     }
 
     private static String fmtSize(long b) {
         if (b <= 0) return "size unknown";
         if (b >= 1024L * 1024 * 1024) return String.format(Locale.US, "%.2f GB", b / 1073741824.0);
         return String.format(Locale.US, "%.1f MB", b / 1048576.0);
-    }
-
-    private void showQualityDialog(final String id, final String ttl, final List<YtResolver.Opt> opts) {
-        String[] items = new String[opts.size()];
-        for (int i = 0; i < items.length; i++) items[i] = opts.get(i).label + "     •     " + fmtSize(opts.get(i).bytes);
-        new AlertDialog.Builder(this)
-            .setTitle("Save — choose quality")
-            .setItems(items, (d, which) -> {
-                YtResolver.Opt o = opts.get(which);
-                Toast.makeText(this, "Saving " + o.label + "…", Toast.LENGTH_SHORT).show();
-                YtSaver.start(this, id, ttl, o.res, (vid, pct) -> {
-                    if (pct == 100) Toast.makeText(this, "Saved ✓ — open the sidebar ☰ → Saved videos", Toast.LENGTH_SHORT).show();
-                    else if (pct == -1) Toast.makeText(this, YtSaver.lastError(vid), Toast.LENGTH_LONG).show();
-                });
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
     }
 
     // ── web player <-> native player ────────────────────────────────────────
@@ -1231,7 +1183,7 @@ public class MainActivity extends Activity {
                     if (isFinishing()) return;
                     if (updItem != null) updItem.setText(l.code > mine ? "⟳   Apps update  •  new 1." + l.code : "⟳   Apps update");
                     if (l.code > mine) {
-                        if (manual || !updateShown) { updateShown = true; showUpdateDialog(l.versionName(), l.url); }
+                        if (manual || !updateShown) { updateShown = true; showUpdateDialog(l.versionName(), l.url, l.changelog); }
                     } else if (manual) {
                         Toast.makeText(this, "Up to date (1." + mine + ")", Toast.LENGTH_SHORT).show();
                     }
@@ -1242,10 +1194,12 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void showUpdateDialog(final String ver, final String url) {
+    private void showUpdateDialog(final String ver, final String url, String changelog) {
+        String msg = "YouTube Premium Test " + ver + " is ready.";
+        if (changelog != null && !changelog.isEmpty()) msg += "\n\nWhat's new:\n" + changelog;
         new AlertDialog.Builder(this)
             .setTitle("Update available")
-            .setMessage("YouTube Premium Test " + ver + " is ready.")
+            .setMessage(msg)
             .setPositiveButton("Update now", (d, w) -> startUpdate(url, ver))
             .setNegativeButton("Later", null)
             .show();

@@ -91,6 +91,7 @@ public class NativeWatchActivity extends Activity {
         c.startActivity(i);
     }
 
+    private boolean audioFile;                       // the video being played is a saved .m4a
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static final ExecutorService IMG = Executors.newFixedThreadPool(3);
     private static final LruCache<String, Bitmap> BMP = new LruCache<>(40);
@@ -374,8 +375,8 @@ public class NativeWatchActivity extends Activity {
         saveBtn.setText("⬇  Save");
         if (NativePlayer.active() && id.equals(NativePlayer.id()) && NativePlayer.player() != null) {
             starting = false;
-            poster.setVisibility(NativePlayer.audioOnly ? View.VISIBLE : View.GONE);
-            if (NativePlayer.audioOnly) loadThumb(poster, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
+            poster.setVisibility(NativePlayer.audioOnly || audioFile ? View.VISIBLE : View.GONE);
+            if (NativePlayer.audioOnly || audioFile) loadThumb(poster, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
             attach();
             if (pos > 3000 && Math.abs(NativePlayer.posMs() - pos) > 4000) NativePlayer.player().seekTo(pos);
         } else {
@@ -387,7 +388,8 @@ public class NativeWatchActivity extends Activity {
             loadThumb(poster, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
             errBox.setVisibility(View.GONE);
             final long startPos = pos > 0 ? pos : History.resume(this, id);     // continue where you stopped
-            final File saved = YtSaver.find(this, id);
+            final File saved = YtSaver.findPlayable(this, id);
+            audioFile = saved != null && saved.getName().endsWith(".m4a");      // a saved song: keep the thumbnail, there is no picture
             if (saved != null) {                                                  // downloaded: plays offline, instantly
                 NativePlayer.playFile(getApplicationContext(), id, curTitle, saved, startPos);
                 attach();
@@ -809,35 +811,7 @@ public class NativeWatchActivity extends Activity {
     }
 
     private void save() {
-        final String id = curId;
-        if (id.isEmpty()) return;
-        if (YtSaver.isDownloading(id)) { YtSaver.cancel(id); Toast.makeText(this, "Cancelling…", Toast.LENGTH_SHORT).show(); return; }
-        if (YtSaver.find(this, id) != null) { startActivity(new Intent(this, SavedActivity.class)); return; }
-        Toast.makeText(this, "Getting qualities…", Toast.LENGTH_SHORT).show();
-        final String ttl = curTitle;
-        new Thread(() -> {
-            try {
-                final List<YtResolver.Opt> opts = YtResolver.options("https://www.youtube.com/watch?v=" + id);
-                runOnUiThread(() -> {
-                    if (isFinishing()) return;
-                    String[] items = new String[opts.size()];
-                    for (int i = 0; i < items.length; i++) {
-                        long by = opts.get(i).bytes;
-                        items[i] = opts.get(i).label + "     •     " + (by > 0 ? String.format(Locale.US, "%.1f MB", by / 1048576.0) : "size unknown");
-                    }
-                    new AlertDialog.Builder(this).setTitle("Save — choose quality").setItems(items, (d, w) -> {
-                        YtResolver.Opt o = opts.get(w);
-                        Toast.makeText(this, "Saving " + o.label + "…", Toast.LENGTH_SHORT).show();
-                        YtSaver.start(getApplicationContext(), id, ttl, o.res, (vid, pct) -> {
-                            if (pct == 100) Toast.makeText(getApplicationContext(), "Saved ✓", Toast.LENGTH_SHORT).show();
-                            else if (pct == -1) Toast.makeText(getApplicationContext(), YtSaver.lastError(vid), Toast.LENGTH_LONG).show();
-                        });
-                    }).setNegativeButton("Cancel", null).show();
-                });
-            } catch (final Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "Could not get qualities: " + e.getMessage(), Toast.LENGTH_LONG).show());
-            }
-        }).start();
+        SaveFlow.show(this, curId, curTitle);
     }
 
     /** the same video, in the WebView player (the main screen skips the native player once) */
@@ -891,11 +865,11 @@ public class NativeWatchActivity extends Activity {
         durView.setText(fmtTime(dur));
         icoPlay.set(loading ? Ico.LOAD : ended ? Ico.REPLAY : playing ? Ico.PAUSE : Ico.PLAY);
         refreshCenter(loading);
-        saveBtn.setText(YtSaver.isDownloading(curId) ? "⏳  " + Math.max(0, YtSaver.progress(curId)) + "%  (cancel)"
-            : YtSaver.find(this, curId) != null ? "✓  Saved" : "⬇  Save");
+        String dl = YtSaver.label(curId);
+        saveBtn.setText(dl != null ? dl : YtSaver.find(this, curId) != null ? "✓  Saved" : YtSaver.findAudio(this, curId) != null ? "🎵  Audio saved" : "⬇  Save");
         if (controlsOn && playing && !loading && !seeking && System.currentTimeMillis() - lastTouch > 3500) showControls(false);
         if (!same) return;
-        if (!starting && st == Player.STATE_READY && playing && pos > 250 && !NativePlayer.audioOnly && poster.getVisibility() == View.VISIBLE) poster.setVisibility(View.GONE);
+        if (!starting && st == Player.STATE_READY && playing && pos > 250 && !NativePlayer.audioOnly && !audioFile && poster.getVisibility() == View.VISIBLE) poster.setVisibility(View.GONE);
         fit(p);
         if (ended && !endedHandled) {
             endedHandled = true;

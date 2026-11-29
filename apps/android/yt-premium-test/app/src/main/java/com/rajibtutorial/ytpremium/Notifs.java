@@ -41,7 +41,7 @@ final class Notifs {
     }
 
     // ── update available (tap -> app downloads it in-app with a progress bar, then the install prompt) ──
-    static void update(Context c, String tag, int code, String apkUrl) {
+    static void update(Context c, String tag, int code, String apkUrl, String changelog) {
         init(c);
         String vName = "1." + code;
         Intent i = new Intent(c, MainActivity.class)
@@ -49,11 +49,19 @@ final class Notifs {
             .putExtra(EXTRA_APK_URL, apkUrl)
             .putExtra(EXTRA_VERSION, vName);
         PendingIntent pi = PendingIntent.getActivity(c, 10, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        boolean hasLog = changelog != null && !changelog.trim().isEmpty();
+        String first = "Tap to download and install the new version";
+        String big = "A new version (" + vName + ") is ready.\nTap to download and install it.";
+        if (hasLog) {
+            String line = changelog.trim().split("\\n")[0].trim();
+            first = "What's new: " + line;
+            big = "What's new in " + vName + ":\n" + changelog.trim() + "\n\nTap to download and install it.";
+        }
         Notification n = new NotificationCompat.Builder(c, CH_UPDATE)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("YouTube Premium Test " + vName + " is available")
-            .setContentText("Tap to download and install the new version")
-            .setStyle(new NotificationCompat.BigTextStyle().bigText("A new version (" + vName + ") is ready.\nTap to download and install it."))
+            .setContentText(first)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(big))
             .addAction(android.R.drawable.stat_sys_download, "Update now", pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -93,6 +101,14 @@ final class Notifs {
              .setProgress(0, 0, false)
              .setAutoCancel(true)
              .setContentIntent(open(c, MainActivity.class, 22));
+            post(c, id, b.build());
+        } else if (pct == -3 || pct == -4 || pct == -5) {          // queued / paused / waiting for Wi-Fi
+            b.setSmallIcon(pct == -4 ? android.R.drawable.ic_media_pause : android.R.drawable.stat_sys_download)
+             .setContentText(pct == -3 ? "Waiting in the queue" : pct == -4 ? "Paused" : "Waiting for Wi-Fi")
+             .setProgress(0, 0, false)
+             .setOngoing(true)
+             .setOnlyAlertOnce(true)
+             .setContentIntent(open(c, SavedActivity.class, 21));
             post(c, id, b.build());
         } else {
             try { NotificationManagerCompat.from(c).cancel(id); } catch (Exception ignored) { }

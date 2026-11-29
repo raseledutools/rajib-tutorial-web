@@ -2,43 +2,46 @@ package com.rajibtutorial.ytpremium;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Library: running downloads (live progress bar + cancel) and saved videos (thumbnail, size, tap = offline play in the
- * native player, long-press / bin = delete).
+ * Library: the download queue (live progress, pause / resume / cancel, Wi-Fi only) and the saved videos and songs,
+ * sorted into folders and tags (filter chips on top). Tap = offline play in the native player, ⋮ = move / tags / delete.
  */
 public class SavedActivity extends Activity {
 
     private static final int BG = 0xFF0F0F0F;
-    private static final Pattern ID = Pattern.compile("\\[([A-Za-z0-9_-]{6,20})\\]\\.mp4$");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final List<File> files = new ArrayList<>();
-    private LinearLayout activeBox, savedBox;
+    private final List<Lib.Item> all = new ArrayList<>();
+    private LinearLayout activeBox, savedBox, chipBar;
     private TextView summary, empty;
     private String signature = "";
+    private String filter = "all";            // all | video | audio | f:<folder> | t:<tag>
 
     @Override
     protected void onCreate(Bundle b) {
@@ -62,8 +65,38 @@ public class SavedActivity extends Activity {
         summary = new TextView(this);
         summary.setTextColor(0xFFAAAAAA);
         summary.setTextSize(13);
-        summary.setPadding(dp(18), 0, dp(18), dp(8));
+        summary.setPadding(dp(18), 0, dp(18), dp(4));
         root.addView(summary, new LinearLayout.LayoutParams(-1, -2));
+
+        // Wi-Fi only (same setting as in Settings)
+        LinearLayout wifi = new LinearLayout(this);
+        wifi.setOrientation(LinearLayout.HORIZONTAL);
+        wifi.setGravity(Gravity.CENTER_VERTICAL);
+        wifi.setPadding(dp(18), dp(2), dp(18), dp(2));
+        TextView wt = new TextView(this);
+        wt.setText("📶  Download only on Wi-Fi");
+        wt.setTextColor(Color.WHITE);
+        wt.setTextSize(14);
+        wifi.addView(wt, new LinearLayout.LayoutParams(0, -2, 1f));
+        final SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        final Switch sw = new Switch(this);
+        sw.setChecked(sp.getBoolean("wifiOnly", false));
+        sw.setOnCheckedChangeListener((v, on) -> {
+            sp.edit().putBoolean("wifiOnly", on).apply();
+            YtSaver.pump();
+        });
+        wifi.addView(sw, new LinearLayout.LayoutParams(-2, -2));
+        wifi.setOnClickListener(v -> sw.toggle());
+        root.addView(wifi, new LinearLayout.LayoutParams(-1, -2));
+
+        // filter chips: All / Videos / Audio / folders / tags
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        chipBar = new LinearLayout(this);
+        chipBar.setOrientation(LinearLayout.HORIZONTAL);
+        chipBar.setPadding(dp(12), dp(6), dp(12), dp(6));
+        hs.addView(chipBar, new HorizontalScrollView.LayoutParams(-2, -2));
+        root.addView(hs, new LinearLayout.LayoutParams(-1, -2));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
@@ -89,17 +122,6 @@ public class SavedActivity extends Activity {
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    private static String idOf(File f) {
-        Matcher m = ID.matcher(f.getName());
-        return m.find() ? m.group(1) : "";
-    }
-
-    private static String nameOf(File f) {
-        String n = f.getName();
-        int i = n.lastIndexOf(" [");
-        return i > 0 ? n.substring(0, i) : n;
-    }
-
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refreshActive();
@@ -119,10 +141,25 @@ public class SavedActivity extends Activity {
         ui.removeCallbacks(tick);
     }
 
-    /** the running downloads, with a live progress bar */
+    // ── the queue ───────────────────────────────────────────────────────────
+
+    private TextView textBtn(String t, int color, View.OnClickListener l) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextColor(color);
+        v.setTextSize(13);
+        v.setPadding(dp(8), dp(6), dp(8), dp(6));
+        v.setOnClickListener(l);
+        return v;
+    }
+
+    /** the downloads in the queue: running (live bar), waiting, paused, waiting for Wi-Fi */
     private void refreshActive() {
         activeBox.removeAllViews();
         for (final String id : YtSaver.active()) {
+            final int st = YtSaver.state(id);
+            if (st < 0) continue;
+            final boolean audio = YtSaver.isAudioJob(id);
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.VERTICAL);
             r.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -130,8 +167,9 @@ public class SavedActivity extends Activity {
             g.setColor(0xFF1B1B1B);
             g.setCornerRadius(dp(10));
             r.setBackground(g);
+            String icon = st == YtSaver.ST_RUNNING ? "⏳" : st == YtSaver.ST_QUEUED ? "🕓" : st == YtSaver.ST_PAUSED ? "⏸" : "📶";
             TextView t = new TextView(this);
-            t.setText("⏳  " + YtSaver.titleOf(id));
+            t.setText(icon + "  " + (audio ? "🎵 " : "") + YtSaver.titleOf(id));
             t.setTextColor(Color.WHITE);
             t.setTextSize(14);
             t.setMaxLines(2);
@@ -143,56 +181,126 @@ public class SavedActivity extends Activity {
             ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             pb.setMax(100);
             pb.setProgress(Math.max(0, YtSaver.progress(id)));
-            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF0000));
+            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(st == YtSaver.ST_RUNNING ? 0xFFFF0000 : 0xFF888888));
             pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x44FFFFFF));
             line.addView(pb, new LinearLayout.LayoutParams(0, dp(6), 1f));
             TextView pct = new TextView(this);
-            pct.setText(Math.max(0, YtSaver.progress(id)) + "%");
+            pct.setText(st == YtSaver.ST_RUNNING ? Math.max(0, YtSaver.progress(id)) + "%"
+                : st == YtSaver.ST_QUEUED ? "Queued" : st == YtSaver.ST_PAUSED ? "Paused" : "Wi-Fi…");
             pct.setTextColor(0xFFAAAAAA);
             pct.setTextSize(12);
-            pct.setPadding(dp(8), 0, dp(8), 0);
+            pct.setPadding(dp(8), 0, dp(4), 0);
             line.addView(pct, new LinearLayout.LayoutParams(-2, -2));
-            TextView cancel = new TextView(this);
-            cancel.setText("Cancel");
-            cancel.setTextColor(0xFFFF5252);
-            cancel.setTextSize(13);
-            cancel.setPadding(dp(6), dp(6), dp(6), dp(6));
-            cancel.setOnClickListener(v -> YtSaver.cancel(id));
-            line.addView(cancel, new LinearLayout.LayoutParams(-2, -2));
+            if (st == YtSaver.ST_PAUSED) line.addView(textBtn("▶ Resume", 0xFF4FC3F7, v -> { YtSaver.resume(id); refreshActive(); }));
+            else line.addView(textBtn("⏸ Pause", 0xFF4FC3F7, v -> { YtSaver.pause(id); refreshActive(); }));
+            line.addView(textBtn("Cancel", 0xFFFF5252, v -> { YtSaver.cancel(id); refreshActive(); }));
             r.addView(line, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.bottomMargin = dp(8);
             activeBox.addView(r, lp);
         }
+        empty.setVisibility(all.isEmpty() && YtSaver.active().isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    /** the finished videos (rebuilt only when the folder changed) */
+    // ── saved files, folders, tags ──────────────────────────────────────────
+
     private void reloadSaved(boolean force) {
-        File[] fs = YtSaver.dir(this).listFiles();
-        List<File> now = new ArrayList<>();
+        List<Lib.Item> now = Lib.scan(this);
+        List<String> folders = Lib.folders(this);
         StringBuilder sig = new StringBuilder();
-        if (fs != null) {
-            for (File f : fs) {
-                if (f.getName().endsWith(".mp4") && !f.getName().startsWith(".tmp_") && f.length() > 0) {
-                    now.add(f);
-                }
-            }
-        }
-        Collections.sort(now, (a, c) -> Long.compare(c.lastModified(), a.lastModified()));
         long total = 0;
-        for (File f : now) { sig.append(f.getName()).append(f.length()).append(';'); total += f.length(); }
-        summary.setText(String.format(Locale.US, "%d video%s  •  %.1f MB used", now.size(), now.size() == 1 ? "" : "s", total / 1048576.0));
+        for (Lib.Item it : now) {
+            sig.append(it.file.getPath()).append(it.size).append(Lib.joinTags(it.tags)).append(';');
+            total += it.size;
+        }
+        for (String f : folders) sig.append('/').append(f);
+        sig.append('|').append(filter);
+        summary.setText(String.format(Locale.US, "%d item%s  •  %.1f MB used", now.size(), now.size() == 1 ? "" : "s", total / 1048576.0));
+        all.clear();
+        all.addAll(now);
         empty.setVisibility(now.isEmpty() && YtSaver.active().isEmpty() ? View.VISIBLE : View.GONE);
         if (!force && sig.toString().equals(signature)) return;
         signature = sig.toString();
-        files.clear();
-        files.addAll(now);
+        buildChips(folders);
         savedBox.removeAllViews();
-        for (final File f : files) savedBox.addView(row(f));
+        int shown = 0;
+        for (final Lib.Item it : all) {
+            if (!matches(it)) continue;
+            savedBox.addView(row(it));
+            shown++;
+        }
+        if (shown == 0 && !all.isEmpty()) {
+            TextView none = new TextView(this);
+            none.setText("Nothing here yet.\nUse ⋮ on a video to move it here or give it this tag.");
+            none.setTextColor(0xFFAAAAAA);
+            none.setPadding(dp(6), dp(20), dp(6), dp(20));
+            savedBox.addView(none);
+        }
     }
 
-    private View row(final File f) {
-        final String id = idOf(f);
+    private boolean matches(Lib.Item it) {
+        if (filter.equals("all")) return true;
+        if (filter.equals("video")) return !it.audio;
+        if (filter.equals("audio")) return it.audio;
+        if (filter.startsWith("f:")) return filter.substring(2).equals(it.folder);
+        if (filter.startsWith("t:")) return it.tags.contains(filter.substring(2));
+        return true;
+    }
+
+    private void buildChips(List<String> folders) {
+        chipBar.removeAllViews();
+        chip("All", "all");
+        chip("🎬 Videos", "video");
+        chip("🎵 Audio", "audio");
+        for (final String f : folders) chip("📁 " + f, "f:" + f);
+        for (String t : Lib.allTags(all)) chip("# " + t, "t:" + t);
+        TextView add = chipView("＋ Folder", false);
+        add.setOnClickListener(v -> askText("New folder", "Folder name", "", name -> {
+            if (Lib.createFolder(this, name)) { filter = "f:" + Lib.clean(name); reloadSaved(true); }
+            else Toast.makeText(this, "Could not create that folder", Toast.LENGTH_SHORT).show();
+        }));
+        chipBar.addView(add);
+    }
+
+    private void chip(String label, final String key) {
+        TextView c = chipView(label, filter.equals(key));
+        c.setOnClickListener(v -> { filter = key; reloadSaved(true); });
+        if (key.startsWith("f:")) {
+            final String folder = key.substring(2);
+            c.setOnLongClickListener(v -> { confirmDeleteFolder(folder); return true; });
+        }
+        chipBar.addView(c);
+    }
+
+    private TextView chipView(String label, boolean selected) {
+        TextView c = new TextView(this);
+        c.setText(label);
+        c.setTextSize(13);
+        c.setTextColor(selected ? Color.BLACK : Color.WHITE);
+        c.setPadding(dp(14), dp(7), dp(14), dp(7));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(selected ? 0xFFFFFFFF : 0xFF272727);
+        g.setCornerRadius(dp(16));
+        c.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(8);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private void confirmDeleteFolder(final String folder) {
+        new AlertDialog.Builder(this)
+            .setTitle("Delete folder “" + folder + "”?")
+            .setMessage("Only an empty folder can be deleted. Move its videos out first.")
+            .setPositiveButton("Delete", (d, w) -> {
+                if (Lib.deleteFolder(this, folder)) { if (filter.equals("f:" + folder)) filter = "all"; reloadSaved(true); }
+                else Toast.makeText(this, "The folder is not empty", Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private View row(final Lib.Item it) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
@@ -207,46 +315,132 @@ public class SavedActivity extends Activity {
         img.setBackground(g);
         img.setClipToOutline(true);
         th.addView(img, new FrameLayout.LayoutParams(-1, -1));
+        if (it.audio) {
+            TextView note = new TextView(this);
+            note.setText("🎵");
+            note.setTextSize(13);
+            note.setGravity(Gravity.CENTER);
+            note.setBackgroundColor(0xAA000000);
+            note.setPadding(dp(5), dp(2), dp(5), dp(2));
+            th.addView(note, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
+        }
         r.addView(th, new LinearLayout.LayoutParams(dp(140), dp(79)));
-        if (!id.isEmpty()) Thumbs.load(img, Thumbs.of(id));
+        if (!it.id.isEmpty()) Thumbs.load(img, Thumbs.of(it.id));
 
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(dp(10), 0, dp(4), 0);
         TextView t1 = new TextView(this);
-        t1.setText(nameOf(f));
+        t1.setText(it.name);
         t1.setTextColor(Color.WHITE);
         t1.setTextSize(14);
         t1.setMaxLines(3);
         t1.setEllipsize(TextUtils.TruncateAt.END);
         tx.addView(t1, new LinearLayout.LayoutParams(-1, -2));
         TextView t2 = new TextView(this);
-        t2.setText(String.format(Locale.US, "%.1f MB  •  offline", f.length() / 1048576.0));
+        t2.setText(String.format(Locale.US, "%.1f MB  •  %s", it.size / 1048576.0, it.audio ? "audio" : "offline")
+            + (it.folder != null ? "  •  📁 " + it.folder : ""));
         t2.setTextColor(0xFFAAAAAA);
         t2.setTextSize(12);
         t2.setPadding(0, dp(3), 0, 0);
         tx.addView(t2, new LinearLayout.LayoutParams(-1, -2));
+        if (!it.tags.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (String t : it.tags) sb.append('#').append(t.replace(' ', '_')).append("  ");
+            TextView t3 = new TextView(this);
+            t3.setText(sb.toString().trim());
+            t3.setTextColor(0xFF4FC3F7);
+            t3.setTextSize(12);
+            t3.setMaxLines(1);
+            t3.setEllipsize(TextUtils.TruncateAt.END);
+            tx.addView(t3, new LinearLayout.LayoutParams(-1, -2));
+        }
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView bin = new TextView(this);
-        bin.setText("🗑");
-        bin.setTextSize(18);
-        bin.setGravity(Gravity.CENTER);
-        bin.setOnClickListener(v -> confirmDelete(f));
-        r.addView(bin, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView more = new TextView(this);
+        more.setText("⋮");
+        more.setTextColor(Color.WHITE);
+        more.setTextSize(22);
+        more.setGravity(Gravity.CENTER);
+        more.setOnClickListener(v -> menu(it));
+        r.addView(more, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
-        r.setOnClickListener(v -> { if (!id.isEmpty()) NativeWatchActivity.open(this, id, nameOf(f), 0); });
-        r.setOnLongClickListener(v -> { confirmDelete(f); return true; });
+        r.setOnClickListener(v -> { if (!it.id.isEmpty()) NativeWatchActivity.open(this, it.id, it.name, 0); });
+        r.setOnLongClickListener(v -> { menu(it); return true; });
         return r;
     }
 
-    private void confirmDelete(final File f) {
+    private void menu(final Lib.Item it) {
+        String[] items = {"📁  Move to folder…", "#   Tags…", "🗑  Delete"};
+        new AlertDialog.Builder(this).setTitle(it.name).setItems(items, (d, w) -> {
+            if (w == 0) pickFolder(it);
+            else if (w == 1) editTags(it);
+            else confirmDelete(it);
+        }).show();
+    }
+
+    private void pickFolder(final Lib.Item it) {
+        final List<String> folders = Lib.folders(this);
+        final List<String> labels = new ArrayList<>();
+        labels.add("(no folder)");
+        labels.addAll(folders);
+        labels.add("＋  New folder…");
+        int cur = it.folder == null ? 0 : Math.max(0, folders.indexOf(it.folder) + 1);
+        new AlertDialog.Builder(this).setTitle("Move to folder")
+            .setSingleChoiceItems(labels.toArray(new String[0]), cur, (d, w) -> {
+                d.dismiss();
+                if (w == labels.size() - 1) {
+                    askText("New folder", "Folder name", "", name -> {
+                        String clean = Lib.clean(name);
+                        if (clean.isEmpty() || !Lib.createFolder(this, clean)) { Toast.makeText(this, "Could not create that folder", Toast.LENGTH_SHORT).show(); return; }
+                        moveTo(it, clean);
+                    });
+                } else {
+                    moveTo(it, w == 0 ? null : folders.get(w - 1));
+                }
+            }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void moveTo(Lib.Item it, String folder) {
+        if (Lib.move(this, it.file, folder) == null) Toast.makeText(this, "Could not move it (a file with this name is already there)", Toast.LENGTH_LONG).show();
+        reloadSaved(true);
+    }
+
+    private void editTags(final Lib.Item it) {
+        askText("Tags", "e.g. physics, lecture 3, music", Lib.joinTags(it.tags), text -> {
+            Lib.setTags(this, it.key(), text);
+            reloadSaved(true);
+        });
+    }
+
+    private interface TextCb { void got(String text); }
+
+    private void askText(String title, String hint, String initial, final TextCb cb) {
+        final EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setText(initial);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT);
+        e.setSelection(e.getText().length());
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(e, new FrameLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("OK", (d, w) -> cb.got(e.getText().toString()))
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void confirmDelete(final Lib.Item it) {
         new AlertDialog.Builder(this)
-            .setTitle("Delete this video?")
-            .setMessage(nameOf(f))
+            .setTitle(it.audio ? "Delete this audio?" : "Delete this video?")
+            .setMessage(it.name)
             .setPositiveButton("Delete", (d, w) -> {
                 //noinspection ResultOfMethodCallIgnored
-                f.delete();
+                it.file.delete();
+                boolean other = false;
+                for (Lib.Item x : all) if (x != it && x.key().equals(it.key())) other = true;
+                if (!other) Lib.setTags(this, it.key(), "");
                 reloadSaved(true);
             })
             .setNegativeButton("Cancel", null)

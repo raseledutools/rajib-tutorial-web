@@ -40,8 +40,9 @@ final class Updater {
     private static final Pattern TAG = Pattern.compile("ytp-v(\\d+)");
 
     static final class Latest {
-        final int code; final String tag, url;
-        Latest(int code, String tag, String url) { this.code = code; this.tag = tag; this.url = url; }
+        final int code; final String tag, url, changelog;      // changelog: "what's new" lines, or null
+        Latest(int code, String tag, String url) { this(code, tag, url, null); }
+        Latest(int code, String tag, String url, String changelog) { this.code = code; this.tag = tag; this.url = url; this.changelog = changelog; }
         String versionName() { return "1." + code; }
     }
 
@@ -71,7 +72,7 @@ final class Updater {
             if (c.getResponseCode() == 200) {
                 int n = Integer.parseInt(read(c.getInputStream()).trim());
                 c.disconnect();
-                return new Latest(n, "ytp-v" + n, base + ASSET);
+                return new Latest(n, "ytp-v" + n, base + ASSET, changelog(base + "changelog.txt"));
             }
             c.disconnect();
         } catch (Exception ignored) { }
@@ -127,6 +128,31 @@ final class Updater {
         throw new Exception(why);
     }
 
+    /** "What's new" of the newest build (changelog.txt next to the APK, written by the build from CHANGELOG.txt). Best effort: null when missing. */
+    private static String changelog(String url) {
+        try {
+            HttpURLConnection c = open(url);
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            if (c.getResponseCode() != 200) { c.disconnect(); return null; }
+            String t = read(c.getInputStream()).trim();
+            c.disconnect();
+            if (t.isEmpty()) return null;
+            String[] lines = t.split("\\n");
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < lines.length && i < 12; i++) {
+                String l = lines[i].trim();
+                if (l.isEmpty()) continue;
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(l.length() > 160 ? l.substring(0, 160) + "…" : l);
+            }
+            return sb.length() == 0 ? null : sb.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Background check (UpdateWorker): notifies once per new release. false = network failed, retry later. */
     static boolean checkAndNotify(Context c) {
         try {
@@ -136,7 +162,7 @@ final class Updater {
             if (p.getInt("notified", 0) >= l.code) return true;
             // notifications blocked (Android 13+ permission / app setting): do NOT mark it as shown, try again later
             if (!androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()) return true;
-            Notifs.update(c, l.tag, l.code, l.url);
+            Notifs.update(c, l.tag, l.code, l.url, l.changelog);
             p.edit().putInt("notified", l.code).apply();
             return true;
         } catch (Exception e) {

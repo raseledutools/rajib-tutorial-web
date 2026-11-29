@@ -135,7 +135,7 @@ final class YtResolver {
         final long bytes;
         final Res res;
         Opt(String label, long bytes, Res res) { this.label = label; this.bytes = bytes; this.res = res; }
-        int height() { try { return Integer.parseInt(label.replaceAll("[^0-9]", "")); } catch (Exception e) { return 0; } }
+        int height() { if (label.startsWith("Audio")) return 0; try { return Integer.parseInt(label.replaceAll("[^0-9]", "")); } catch (Exception e) { return 0; } }
     }
 
     /** Every quality that can be saved (H.264 mp4 up to 1080p + AAC audio, or a ready 360p file), biggest first, with sizes. */
@@ -170,6 +170,14 @@ final class YtResolver {
             @Override public int compare(Opt a, Opt b) { return b.height() - a.height(); }
         });
         return out;
+    }
+
+    /** The sound alone (best AAC / M4A stream) for "Save as audio"; null when the video has none. YouTube gives AAC, not MP3, so the file is .m4a. */
+    static Opt audioOption(String watchUrl) throws Exception {
+        StreamInfo info = info(watchUrl);
+        AudioStream au = bestAudio(info.getAudioStreams());
+        if (au == null) return null;
+        return new Opt("Audio only (M4A)", contentLength(au.getContent()), new Res(au.getContent(), null));
     }
 
     private static int size(List<?> l) { return l == null ? 0 : l.size(); }

@@ -139,7 +139,7 @@ final class NativePlayer {
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
-            if (audioOnly) setAudioOnly(true);
+            applyVideoTrack();
             exo.addListener(new Player.Listener() {
                 @Override public void onPlayerError(PlaybackException e) {
                     // expired link: resolve again once and continue where it stopped
@@ -318,9 +318,31 @@ final class NativePlayer {
 
     static void setAudioOnly(boolean on) {
         audioOnly = on;
-        if (exo != null) {
-            exo.setTrackSelectionParameters(exo.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build());
-        }
+        applyVideoTrack();
+    }
+
+    /**
+     * Reasons, besides the user's own "Audio only" button, to switch the picture off (nobody is looking at it, so its data and
+     * battery are saved; ExoPlayer stops loading the video file while its track is off): the floating window is minimized to a
+     * bubble, or the screen is off. Settings > "Auto audio-only in background" turns this off.
+     */
+    static final int AUTO_BUBBLE = 1, AUTO_SCREEN = 2;
+    private static int autoMask;
+
+    static boolean autoAudioEnabled(Context c) {
+        return c.getApplicationContext().getSharedPreferences("ytp", Context.MODE_PRIVATE).getBoolean("autoAudioBg", true);
+    }
+
+    /** Main thread. */
+    static void setAutoAudio(int reason, boolean on) {
+        if (on) autoMask |= reason; else autoMask &= ~reason;
+        applyVideoTrack();
+    }
+
+    private static void applyVideoTrack() {
+        if (exo == null) return;
+        boolean off = audioOnly || autoMask != 0;
+        exo.setTrackSelectionParameters(exo.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off).build());
     }
 
     /** Captions on (a WebVTT link) or off (null); the picture keeps its position. */
