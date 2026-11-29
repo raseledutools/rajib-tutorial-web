@@ -125,8 +125,7 @@ public class MainActivity extends AppCompatActivity {
 
         // ── Header ☰ + sidebar ──
         getWindow().setStatusBarColor(0xFF7B2FF7);
-        findViewById(R.id.btnMenu).setOnClickListener(v ->
-            homeScreen.openDrawer(android.view.Gravity.START));
+        widenDrawerEdge();   // swipe from the left edge opens the sidebar (no menu button)
         findViewById(R.id.drawerHome).setOnClickListener(v -> homeScreen.closeDrawers());
         findViewById(R.id.drawerWeb).setOnClickListener(v -> {
             homeScreen.closeDrawers();
@@ -658,5 +657,18 @@ public class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         webView.saveState(out);
+    }
+
+    /** Makes the left-edge swipe zone of the DrawerLayout wider (default ~20dp is hard to hit). */
+    private void widenDrawerEdge() {
+        try {
+            java.lang.reflect.Field f = homeScreen.getClass().getDeclaredField("mLeftDragger");
+            f.setAccessible(true);
+            Object dragger = f.get(homeScreen);
+            java.lang.reflect.Field e = dragger.getClass().getDeclaredField("mEdgeSize");
+            e.setAccessible(true);
+            int wide = Math.round(36 * getResources().getDisplayMetrics().density);
+            e.setInt(dragger, Math.max(e.getInt(dragger), wide));
+        } catch (Throwable ignored) { }
     }
 }

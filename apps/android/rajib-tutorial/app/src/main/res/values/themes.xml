@@ -17,4 +17,10 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Sidebar: slides in/out from the left edge -->
+    <style name="DrawerAnim" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/drawer_in</item>
+        <item name="android:windowExitAnimation">@anim/drawer_out</item>
+    </style>
 </resources>

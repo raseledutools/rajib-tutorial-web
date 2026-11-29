@@ -106,13 +106,9 @@ public class NativeHomeActivity extends AppCompatActivity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(Ui.TEAL);                      // teal header like the website
-        bar.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 10), 0);
-        TextView burger = Ui.tv(this, "☰", 18, Ui.WHITE, false);
-        burger.setGravity(Gravity.CENTER);
-        burger.setBackground(Ui.bg(this, 0x29FFFFFF, 9, 0));
-        Ui.pressFx(burger);
-        burger.setOnClickListener(v -> showDrawer());
-        bar.addView(burger, Ui.lpm(this, Ui.dp(this, 34), Ui.dp(this, 34), 0, 0, 10, 0));
+        bar.setElevation(Ui.dp(this, 4));
+                // No menu button: the sidebar opens with a swipe from the left edge (see dispatchTouchEvent)
+        bar.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 10), 0);
         titleTv = Ui.ellipsized(this, "Rajib Tutorial", 17f, Ui.WHITE, true, 1);
         bar.addView(titleTv, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
@@ -732,6 +728,45 @@ public class NativeHomeActivity extends AppCompatActivity {
         return b;
     }
 
+    // ── Edge-swipe gesture: swipe right from the left edge opens the sidebar ──
+    private float swX, swY;
+    private boolean swTracking, swDone;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        boolean barShown = topBar != null && topBar.getVisibility() == View.VISIBLE;
+        if (barShown && drawer == null) {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    swX = ev.getRawX(); swY = ev.getRawY();
+                    swTracking = swX <= Ui.dp(this, 32);          // must start at the left edge
+                    swDone = false;
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (swTracking && !swDone) {
+                        float dx = ev.getRawX() - swX, dy = Math.abs(ev.getRawY() - swY);
+                        if (dx > Ui.dp(this, 56) && dx > dy * 1.5f) {
+                            swDone = true;
+                            android.view.MotionEvent cancel = android.view.MotionEvent.obtain(ev);
+                            cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                            showDrawer();
+                            return true;
+                        }
+                    }
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    swTracking = false;
+                    break;
+                default: break;
+            }
+            if (swDone) return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
     void showDrawer() {
         closeDrawer();
         final Dialog d = new Dialog(this);
@@ -850,6 +885,16 @@ public class NativeHomeActivity extends AppCompatActivity {
             w.setLayout(width, MATCH);
             w.setDimAmount(0.45f);
         }
+        if (w != null) w.setWindowAnimations(R.style.DrawerAnim);
+        final float[] dn = new float[2];
+        col.setOnTouchListener((v, e) -> {                       // swipe left on the sidebar closes it
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { dn[0] = e.getRawX(); dn[1] = e.getRawY(); }
+            else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = e.getRawX() - dn[0], dy = Math.abs(e.getRawY() - dn[1]);
+                if (dx < -Ui.dp(this, 60) && -dx > dy * 1.5f) { closeDrawer(); return true; }
+            }
+            return false;
+        });
         d.setCanceledOnTouchOutside(true);
         d.setOnDismissListener(x -> { if (drawer == d) drawer = null; });
         d.show();

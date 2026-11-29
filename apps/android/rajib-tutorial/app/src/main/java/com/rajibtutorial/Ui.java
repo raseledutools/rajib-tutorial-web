@@ -91,7 +91,8 @@ final class Ui {
         b.setTextSize(14);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setGravity(Gravity.CENTER);
-        b.setMinHeight(dp(c, 46));
+        b.setMinHeight(dp(c, 48));
+        b.setLetterSpacing(0.01f);
         b.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
         switch (style) {
             case B_OUTLINE:
@@ -132,8 +133,9 @@ final class Ui {
     static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(bg(c, BG, 16, BORDER));
-        l.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
+        l.setBackground(bg(c, BG, 18, BORDER));
+        l.setElevation(dp(c, 2));                                  // soft lift
+        l.setPadding(dp(c, 16), dp(c, 16), dp(c, 16), dp(c, 16));
         return l;
     }
 
