@@ -49,6 +49,8 @@ final class YtAuth {
     static boolean signedIn(Context c) { return !sp(c).getString("gEmail", "").isEmpty(); }
     static String email(Context c) { return sp(c).getString("gEmail", ""); }
     static String name(Context c) { return sp(c).getString("gName", ""); }
+    static String photo(Context c) { return sp(c).getString("gPhoto", ""); }
+    static void setPhoto(Context c, String url) { sp(c).edit().putString("gPhoto", url == null ? "" : url).apply(); }
 
     /** shows Google's account sheet and stores the chosen account */
     static void signIn(final Activity a, final Cb<String> cb) {
@@ -63,8 +65,10 @@ final class YtAuth {
                         if (c instanceof CustomCredential
                             && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(c.getType())) {
                             GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(c.getData());
+                            android.net.Uri pic = g.getProfilePictureUri();
                             sp(a).edit().putString("gEmail", g.getId())
-                                .putString("gName", g.getDisplayName() == null ? "" : g.getDisplayName()).apply();
+                                .putString("gName", g.getDisplayName() == null ? "" : g.getDisplayName())
+                                .putString("gPhoto", pic == null ? "" : pic.toString()).apply();
                             cb.ok(g.getId());
                         } else cb.fail("Unexpected account type");
                     }
@@ -75,7 +79,7 @@ final class YtAuth {
 
     /** forget the account on this device */
     static void signOut(Activity a) {
-        sp(a).edit().remove("gEmail").remove("gName").apply();
+        sp(a).edit().remove("gEmail").remove("gName").remove("gPhoto").apply();
         try {
             CredentialManager.create(a).clearCredentialStateAsync(new ClearCredentialStateRequest(), new CancellationSignal(), ContextCompat.getMainExecutor(a),
                 new CredentialManagerCallback<Void, ClearCredentialException>() {

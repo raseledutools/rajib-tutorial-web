@@ -5,7 +5,15 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.Outline;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -58,6 +66,53 @@ final class Ui {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(c, 52));
         lp.setMargins(dp(c, 14), dp(c, 6), dp(c, 14), dp(c, 14));
         return lp;
+    }
+
+    /** rounded picture: the image from url when there is one, else a coloured tile with the first letter (shows while loading / offline too) */
+    static View thumb(Context c, int wDp, int hDp, final float radiusDp, String name, String url) {
+        final Context ctx = c;
+        FrameLayout f = new FrameLayout(c);
+        int w = dp(c, wDp), h = dp(c, hDp);
+        TextView t = new TextView(c);
+        t.setText((name == null || name.trim().isEmpty()) ? "?" : name.trim().substring(0, 1).toUpperCase());
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(Math.min(wDp, hDp) * 0.38f);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(round(c, 0xFF3A3A3A, radiusDp));
+        f.addView(t, new FrameLayout.LayoutParams(w, h));
+        if (url != null && !url.isEmpty()) {
+            ImageView iv = new ImageView(c);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setClipToOutline(true);
+            iv.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(ctx, radiusDp)); }
+            });
+            f.addView(iv, new FrameLayout.LayoutParams(w, h));
+            Thumbs.load(iv, url);
+        }
+        return f;
+    }
+
+    /** round profile picture */
+    static View avatar(Context c, int sizeDp, String name, String url) {
+        return thumb(c, sizeDp, sizeDp, sizeDp / 2f, name, url);
+    }
+
+    /** sets the text and colours a trailing "ON" green / "OFF" grey / "OK" green */
+    static void state(TextView t, String text) {
+        SpannableString s = new SpannableString(text);
+        String[] keys = {": ON", ": OFF", ": OK", ": Native", ": WebView"};
+        int[] cols = {0xFF4CD964, 0xFF8A8A8A, 0xFF4CD964, 0xFF4CD964, 0xFFFFB74D};
+        for (int i = 0; i < keys.length; i++) {
+            int p = text.lastIndexOf(keys[i]);
+            if (p >= 0) {
+                s.setSpan(new ForegroundColorSpan(cols[i]), p + 2, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                s.setSpan(new StyleSpan(Typeface.BOLD), p + 2, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                break;
+            }
+        }
+        t.setText(s);
     }
 
     /** top app bar: round back button + title */

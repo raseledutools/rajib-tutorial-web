@@ -614,11 +614,11 @@ public class MainActivity extends Activity {
     private boolean nativeMode() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("nativePlayer", true); }
 
     private void updatePlayerItem() {
-        if (playerItem != null) playerItem.setText(nativeMode() ? "🎬   Player: Native" : "🌐   Player: WebView");
+        if (playerItem != null) Ui.state(playerItem, nativeMode() ? "🎬   Player: Native" : "🌐   Player: WebView");
     }
 
     private void updateAdItem() {
-        if (adItem != null) adItem.setText(AD_ON ? "🛡   Ad block: ON" : "🛡   Ad block: OFF");
+        if (adItem != null) Ui.state(adItem, AD_ON ? "🛡   Ad block: ON" : "🛡   Ad block: OFF");
     }
 
     /** one switch for both players: network-level blocking of ad requests + ad data removal + auto Skip button */
@@ -711,10 +711,10 @@ public class MainActivity extends Activity {
     boolean floatOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("floatOn", false); }
 
     private void updateAudioFloatItems() {
-        if (bgAudioItem != null) bgAudioItem.setText(bgAudioOn() ? "🎧   Background audio: ON" : "🎧   Background audio: OFF");
+        if (bgAudioItem != null) Ui.state(bgAudioItem, bgAudioOn() ? "🎧   Background audio: ON" : "🎧   Background audio: OFF");
         if (floatItem != null) {
             boolean on = floatOn();
-            floatItem.setText(!on ? "🪟   Floating window: OFF" : (FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: allow permission"));
+            Ui.state(floatItem, !on ? "🪟   Floating window: OFF" : (FloatingWindow.can(this) ? "🪟   Floating window: ON" : "🪟   Floating window: allow permission"));
         }
     }
 
@@ -1166,7 +1166,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateAdultItem() {
-        if (adultItem != null) adultItem.setText(adultOn() ? "🔞   Adult block: ON" : "🔞   Adult block: OFF");
+        if (adultItem != null) Ui.state(adultItem, adultOn() ? "🔞   Adult block: ON" : "🔞   Adult block: OFF");
     }
 
     private void toggleAdult() {
@@ -1211,11 +1211,44 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(18), 0, dp(18), 0);
         t.setOnClickListener(v -> { if (closeAfter) closeDrawer(); l.onClick(v); });
+        t.setBackground(Ui.round(this, 0xFF232323, 14));
+        t.setSingleLine(true);
         Ui.press(t);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(50));
-        ilp.setMargins(dp(10), dp(2), dp(10), dp(2));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, dp(48));
+        ilp.setMargins(dp(10), dp(3), dp(10), dp(3));
         panel.addView(t, ilp);
         return t;
+    }
+
+    private LinearLayout headBox;
+
+    /** sidebar top: Google profile picture + name / e-mail (tap = account screen), or "Sign in with Google" */
+    private void refreshHead() {
+        if (headBox == null) return;
+        headBox.removeAllViews();
+        boolean in = YtAuth.signedIn(this);
+        String nm = in ? (YtAuth.name(this).isEmpty() ? YtAuth.email(this) : YtAuth.name(this)) : "Sign in with Google";
+        headBox.addView(Ui.avatar(this, 54, in ? nm : "G", in ? YtAuth.photo(this) : ""), new LinearLayout.LayoutParams(dp(54), dp(54)));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        TextView a = new TextView(this);
+        a.setText(nm);
+        a.setTextColor(Color.WHITE);
+        a.setTextSize(17);
+        a.setTypeface(null, android.graphics.Typeface.BOLD);
+        a.setSingleLine(true);
+        a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tx.addView(a, new LinearLayout.LayoutParams(-1, -2));
+        TextView b = new TextView(this);
+        b.setText(in ? YtAuth.email(this) : "YouTube Premium Test  ·  v1." + Updater.installedCode(this));
+        b.setTextColor(0xFF9A9A9A);
+        b.setTextSize(12);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tx.addView(b, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tl.leftMargin = dp(14);
+        headBox.addView(tx, tl);
     }
 
     private void buildDrawer() {
@@ -1229,13 +1262,19 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);                       // taps on the panel must not close it
 
-        TextView head = new TextView(this);
-        head.setText("YouTube Premium Test\nv1." + Updater.installedCode(this));
-        head.setTextColor(Color.WHITE);
-        head.setTextSize(18);
-        head.setTypeface(null, android.graphics.Typeface.BOLD);
-        head.setPadding(dp(22), dp(46), dp(20), dp(22));
-        panel.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        headBox = new LinearLayout(this);
+        headBox.setOrientation(LinearLayout.HORIZONTAL);
+        headBox.setGravity(Gravity.CENTER_VERTICAL);
+        headBox.setPadding(dp(18), dp(44), dp(16), dp(18));
+        headBox.setOnClickListener(v -> { closeDrawer(); startActivity(new Intent(this, AccountActivity.class)); });
+        Ui.press(headBox);
+        refreshHead();
+        panel.addView(headBox, new LinearLayout.LayoutParams(-1, -2));
+        View hdiv = new View(this);
+        hdiv.setBackgroundColor(0xFF2C2C2C);
+        LinearLayout.LayoutParams hdl = new LinearLayout.LayoutParams(-1, dp(1));
+        hdl.setMargins(dp(16), 0, dp(16), dp(8));
+        panel.addView(hdiv, hdl);
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
@@ -1406,7 +1445,8 @@ public class MainActivity extends Activity {
         updatePlayerItem();
         updateAdItem();
         updateAudioFloatItems();
-        battItem.setText(batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
+        refreshHead();
+        Ui.state(battItem, batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
         panelScroll.scrollTo(0, 0);
