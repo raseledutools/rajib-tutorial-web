@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable;
 final class TelIcon extends Drawable {
     static final int BACK = 0, SEARCH = 1, MORE = 2, PHONE = 3, VIDEO = 4, CHAT = 5, CHAT_PLUS = 6, ARCHIVE = 7,
         PEOPLE = 8, SETTINGS = 9, PIN = 10, CLIP = 11, SMILE = 12, MIC = 13, SEND = 14, CLOSE = 15, CHECK = 16,
-        CHECK2 = 17, PERSON = 18, TRASH = 19;
+        CHECK2 = 17, PERSON = 18, TRASH = 19, STATUS = 20;
 
     private final int kind;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -43,6 +43,7 @@ final class TelIcon extends Drawable {
         c.scale(s, s);
         p.setStyle(Paint.Style.STROKE);
         switch (kind) {
+            case STATUS: c.drawCircle(12, 12, 8.5f, p); c.drawCircle(12, 12, 3.4f, p); break;
             case BACK: line(c, 20, 12, 5, 12); line(c, 11, 6, 5, 12, 11, 18); break;
             case SEARCH: c.drawCircle(10.5f, 10.5f, 6, p); line(c, 15, 15, 20, 20); break;
             case MORE:

@@ -146,6 +146,15 @@ public class MessengerActivity extends Activity {
     private final Set<String> hidden = new HashSet<>();   // "delete for me" (this phone only)
     private final Set<String> pins = new HashSet<>();     // pinned chats (this phone only)
     private final Set<String> starred = new HashSet<>();  // starred messages (this phone only)
+    private static final String STATUS_PREFIX = "_ts_";
+    private static final int REQ_STATUS = 4103;
+    private static final class Story {
+        String id = "", from = "", name = "", type = "text", text = "", url = "";
+        long bg = 0xFF1F7AEC, ts = 0;
+    }
+    private final Map<String, List<Story>> stories = new LinkedHashMap<>();   // person -> their live statuses (24 h)
+    private final Set<String> storySeen = new HashSet<>();
+    private long statusAt = 0;
     private static final String GROUP_PREFIX = "_tg_";
     private final Map<String, Group> groups = new LinkedHashMap<>();   // "g_<id>" -> group I am in
 
@@ -264,6 +273,7 @@ public class MessengerActivity extends Activity {
     private void loadContacts() {
         contactsAt = System.currentTimeMillis();
         loadGroups();
+        if (contactsAt - statusAt > 120000) loadStatuses();
         Store.async(() -> Fs.prefixAsc(USER_PREFIX, 500), (List<Fs.Doc> docs, Exception e) -> {
             if (released) return;
             if (e != null || docs == null) { setError(Fs.explain(e)); return; }
@@ -294,6 +304,8 @@ public class MessengerActivity extends Activity {
         favs.addAll(sp.getStringSet("favs_" + meId, new HashSet<String>()));
         archived.clear();
         archived.addAll(sp.getStringSet("arch_" + meId, new HashSet<String>()));
+        storySeen.clear();
+        storySeen.addAll(sp.getStringSet("stseen_" + meId, new HashSet<String>()));
     }
 
     private void saveLocalSets() {
@@ -302,6 +314,7 @@ public class MessengerActivity extends Activity {
             .putStringSet("hidden_" + meId, new HashSet<>(hidden))
             .putStringSet("stars_" + meId, new HashSet<>(starred))
             .putStringSet("favs_" + meId, new HashSet<>(favs))
+            .putStringSet("stseen_" + meId, new HashSet<>(storySeen))
             .putStringSet("arch_" + meId, new HashSet<>(archived)).apply();
     }
 
@@ -1110,7 +1123,7 @@ public class MessengerActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(16), dp(10), dp(6), dp(10));
         if (showArchived) top.addView(ib(TelIcon.BACK, C_TEXT, 8, v -> onBackPressed()), Ui.lpm(this, dp(40), dp(44), -8, 0, 8, 0));
-        String name = showArchived ? "Archived" : tab == 0 ? "Telephone" : tab == 1 ? "Calls" : "Contacts";
+        String name = showArchived ? "Archived" : tab == 0 ? "Telephone" : tab == 1 ? "Calls" : tab == 3 ? "Status" : "Contacts";
         top.addView(Ui.tv(this, name, tab == 0 && !showArchived ? 26 : 22, C_TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         top.addView(ib(TelIcon.MORE, C_TEXT, 11, v -> homeMenu()), new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1164,7 +1177,7 @@ public class MessengerActivity extends Activity {
         wrap.addView(root, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         ImageView fab = ib(tab == 1 ? TelIcon.PHONE : TelIcon.CHAT_PLUS, C_BG, 18,
-            v -> { screen = S_PICK; query = ""; render(); });
+            v -> { if (tab == 3) composeStatus(); else { screen = S_PICK; query = ""; render(); } });
         fab.setBackground(Ui.bg(this, C_GREEN, 20, 0));
         fab.setElevation(dp(4));
         FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.BOTTOM | Gravity.END);
@@ -1191,6 +1204,7 @@ public class MessengerActivity extends Activity {
         }
         navBar.removeAllViews();
         navBar.addView(navItem(TelIcon.CHAT, "Chats", 0, unreadChats.size()), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        navBar.addView(navItem(TelIcon.STATUS, "Status", 3, unseenStatusPeople()), new LinearLayout.LayoutParams(0, WRAP, 1f));
         navBar.addView(navItem(TelIcon.PHONE, "Calls", 1, missed), new LinearLayout.LayoutParams(0, WRAP, 1f));
         navBar.addView(navItem(TelIcon.PEOPLE, "Contacts", 2, 0), new LinearLayout.LayoutParams(0, WRAP, 1f));
         navBar.addView(navItem(TelIcon.SETTINGS, "Settings", -1, 0), new LinearLayout.LayoutParams(0, WRAP, 1f));
@@ -1406,7 +1420,7 @@ public class MessengerActivity extends Activity {
         if (listBox == null || screen != S_HOME) return;
         listBox.removeAllViews();
         if (!netError.isEmpty()) listBox.addView(errorBanner());
-        if (tab == 0) renderChatRows(); else if (tab == 1) renderCallRows(); else renderContactRows();
+        if (tab == 0) renderChatRows(); else if (tab == 1) renderCallRows(); else if (tab == 3) renderStatusRows(); else renderContactRows();
         renderNav();
     }
 
@@ -1994,6 +2008,248 @@ public class MessengerActivity extends Activity {
         }
         row.addView(colw, new LinearLayout.LayoutParams(WRAP, WRAP));
         return row;
+    }
+
+    // ── status (stories that disappear after 24 hours) ───────
+    private int unseenStatusPeople() {
+        int n = 0;
+        for (Map.Entry<String, List<Story>> en : stories.entrySet()) {
+            if (en.getKey().equals(meId)) continue;
+            for (Story st : en.getValue()) if (!storySeen.contains(st.id)) { n++; break; }
+        }
+        return n;
+    }
+
+    private void loadStatuses() {
+        if (meId.isEmpty()) return;
+        statusAt = System.currentTimeMillis();
+        Store.async(() -> Fs.prefixAsc(STATUS_PREFIX, 500), (List<Fs.Doc> docs, Exception e) -> {
+            if (released || e != null || docs == null) return;
+            long now = System.currentTimeMillis();
+            Map<String, List<Story>> fresh = new LinkedHashMap<>();
+            for (Fs.Doc d : docs) {
+                long ts = num(d.data, "ts");
+                String from = str(d.data, "from");
+                if (from.isEmpty()) continue;
+                if (now - ts > 24L * 3600 * 1000) {                       // expired: the owner cleans it up
+                    if (from.equals(meId)) { final String did = d.id; Store.async(() -> { Fs.delete(did); return Boolean.TRUE; }, null); }
+                    continue;
+                }
+                Story st = new Story();
+                st.id = d.id; st.from = from; st.name = str(d.data, "fromName"); st.type = str(d.data, "type");
+                st.text = str(d.data, "text"); st.url = str(d.data, "url"); st.bg = num(d.data, "bg"); st.ts = ts;
+                List<Story> l = fresh.get(from);
+                if (l == null) { l = new ArrayList<>(); fresh.put(from, l); }
+                l.add(st);
+            }
+            for (List<Story> l : fresh.values()) Collections.sort(l, (a, b) -> Long.compare(a.ts, b.ts));
+            stories.clear();
+            stories.putAll(fresh);
+            if (screen == S_HOME && tab == 3) renderHomeList(); else renderNav();
+        });
+    }
+
+    private void renderStatusRows() {
+        if (System.currentTimeMillis() - statusAt > 20000) loadStatuses();
+        List<Story> mine = stories.get(meId);
+        boolean has = mine != null && !mine.isEmpty();
+        listBox.addView(statusRow(meId, "My status",
+            has ? mine.size() + (mine.size() > 1 ? " updates · " : " update · ") + listTime(mine.get(mine.size() - 1).ts) : "Tap to add a status update",
+            has, false));
+        List<String> who = new ArrayList<>();
+        for (Map.Entry<String, List<Story>> en : stories.entrySet()) if (!en.getKey().equals(meId) && !en.getValue().isEmpty()) who.add(en.getKey());
+        Collections.sort(who, (x, y) -> Long.compare(stories.get(y).get(stories.get(y).size() - 1).ts, stories.get(x).get(stories.get(x).size() - 1).ts));
+        listBox.addView(Ui.tv(this, "Recent updates", 13.5f, C_SUB, true), Ui.lpm(this, WRAP, WRAP, 18, 16, 0, 6));
+        if (who.isEmpty()) {
+            listBox.addView(Ui.tv(this, "No updates yet. When someone shares a status it appears here for 24 hours.", 14, C_SUB, false), Ui.lpm(this, MATCH, WRAP, 18, 8, 18, 0));
+        }
+        for (String w : who) {
+            List<Story> l = stories.get(w);
+            boolean unseen = false;
+            for (Story st : l) if (!storySeen.contains(st.id)) { unseen = true; break; }
+            Story last = l.get(l.size() - 1);
+            listBox.addView(statusRow(w, contactOf(w, last.name).name, listTime(last.ts), true, unseen));
+        }
+    }
+
+    private View statusRow(final String who, String name, String sub, boolean has, boolean unseen) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(9), dp(16), dp(9));
+        LinearLayout ring = new LinearLayout(this);
+        ring.setPadding(dp(3), dp(3), dp(3), dp(3));
+        if (has) ring.setBackground(Ui.circle(unseen ? C_GREEN : C_SUB));
+        ring.addView(avatar(name, who, 50, 20), new LinearLayout.LayoutParams(dp(50), dp(50)));
+        row.addView(ring, Ui.lpm(this, dp(56), dp(56), 0, 0, 14, 0));
+        LinearLayout mid = new LinearLayout(this);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.addView(Ui.ellipsized(this, pretty(name), 16.5f, C_TEXT, true, 1));
+        mid.addView(Ui.ellipsized(this, sub, 14, C_SUB, false, 1), Ui.lpm(this, MATCH, WRAP, 0, 2, 0, 0));
+        row.addView(mid, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        Ui.pressFx(row);
+        row.setOnClickListener(v -> {
+            if (who.equals(meId) && !has) composeStatus(); else viewStories(who);
+        });
+        if (who.equals(meId)) row.setOnLongClickListener(v -> { composeStatus(); return true; });
+        return row;
+    }
+
+    private void composeStatus() {
+        final Ui.Modal d = new Ui.Modal(this, "New status", "Disappears after 24 hours");
+        final EditText et = nameField("What's on your mind?", "");
+        et.setSingleLine(false);
+        et.setMinLines(3);
+        et.setGravity(Gravity.TOP);
+        final int[] cols = {0xFF1F7AEC, 0xFFB0368A, 0xFF8E5BD6, 0xFFD6663A, 0xFF00A884, 0xFF2E2E2E};
+        final int[] sel = {0};
+        final TextView[] sw = new TextView[cols.length];
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        for (int i = 0; i < cols.length; i++) {
+            final int ci = i;
+            TextView t = Ui.tv(this, i == 0 ? "✓" : "", 16, Color.WHITE, true);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(Ui.circle(cols[i]));
+            t.setOnClickListener(v -> { sel[0] = ci; for (int k = 0; k < sw.length; k++) sw[k].setText(k == ci ? "✓" : ""); });
+            sw[i] = t;
+            row.addView(t, Ui.lpm(this, dp(38), dp(38), 4, 8, 4, 8));
+        }
+        d.add(et);
+        d.add(row);
+        d.col("Post status", Ui.B_PRIMARY, v -> {
+            String tx = et.getText().toString().trim();
+            if (tx.isEmpty()) { toast("Write something first"); return; }
+            d.dismiss();
+            postStatus("text", tx, "", cols[sel[0]]);
+        });
+        d.col("📷  Photo status", Ui.B_OUTLINE, v -> {
+            d.dismiss();
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.setType("image/*");
+            try { startActivityForResult(Intent.createChooser(i, "Choose a photo"), REQ_STATUS); }
+            catch (Exception ex) { toast("No gallery app found"); }
+        });
+        d.col("Cancel", Ui.B_GHOST, v -> d.dismiss());
+        d.show();
+    }
+
+    private void uploadStatusPhoto(final Uri uri) {
+        final Cloud.Meta meta = Cloud.meta(this, uri);
+        if (meta.size > Cloud.MAX_BYTES) { toast("File is too large"); return; }
+        toast("Uploading status…");
+        Store.async(() -> Cloud.upload(this, uri, meta, pct -> { }), (Cloud.Result r, Exception e) -> {
+            if (released) return;
+            if (e != null || r == null) { toast("Upload failed. Try again."); return; }
+            postStatus("image", "", r.url, 0xFF000000L);
+        });
+    }
+
+    private void postStatus(String type, String text, String url, long bg) {
+        final long now = System.currentTimeMillis();
+        final String id = STATUS_PREFIX + meId + "_" + now;
+        final Map<String, Object> d = new LinkedHashMap<>();
+        d.put("appId", DiscussionScreen.SYNC_APP_ID);
+        d.put("from", meId);
+        d.put("fromName", meName);
+        d.put("type", type);
+        d.put("text", text);
+        d.put("url", url);
+        d.put("bg", Long.valueOf(bg));
+        d.put("ts", Long.valueOf(now));
+        Store.async(() -> { Fs.set(id, d); return Boolean.TRUE; }, (Boolean ok, Exception e) -> {
+            if (released) return;
+            if (e != null) { toast("Could not post status: " + Fs.explain(e)); return; }
+            toast("Status posted");
+            loadStatuses();
+        });
+    }
+
+    /** Full-screen status viewer: tap right / left for next / previous, auto-advances every 5 seconds. */
+    private void viewStories(final String who) {
+        final List<Story> list = stories.get(who);
+        if (list == null || list.isEmpty()) return;
+        int first = 0;
+        for (int i = 0; i < list.size(); i++) if (!storySeen.contains(list.get(i).id)) { first = i; break; }
+        final int[] idx = {first};
+        final Dialog d = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final FrameLayout fl = new FrameLayout(this);
+        final ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        fl.addView(img, new FrameLayout.LayoutParams(MATCH, MATCH));
+        final TextView body = Ui.tv(this, "", 26, Color.WHITE, true);
+        body.setGravity(Gravity.CENTER);
+        body.setPadding(dp(28), dp(90), dp(28), dp(60));
+        fl.addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
+        LinearLayout tap = new LinearLayout(this);
+        tap.setOrientation(LinearLayout.HORIZONTAL);
+        final View left = new View(this), right = new View(this);
+        tap.addView(left, new LinearLayout.LayoutParams(0, MATCH, 1f));
+        tap.addView(right, new LinearLayout.LayoutParams(0, MATCH, 2f));
+        fl.addView(tap, new FrameLayout.LayoutParams(MATCH, MATCH));
+        final LinearLayout bars = new LinearLayout(this);
+        bars.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < list.size(); i++) {
+            View b = new View(this);
+            bars.addView(b, Ui.lpm(this, 0, dp(3), 2, 0, 2, 0));
+            ((LinearLayout.LayoutParams) b.getLayoutParams()).weight = 1f;
+        }
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP);
+        bl.setMargins(dp(8), dp(12), dp(8), 0);
+        fl.addView(bars, bl);
+        final TextView title = Ui.tv(this, "", 15, Color.WHITE, true);
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.START);
+        tl.setMargins(dp(14), dp(30), 0, 0);
+        fl.addView(title, tl);
+        TextView close = Ui.tv(this, "✕", 22, Color.WHITE, true);
+        close.setPadding(dp(18), dp(24), dp(18), dp(14));
+        close.setOnClickListener(v -> d.dismiss());
+        fl.addView(close, new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END));
+        final TextView del = Ui.tv(this, "🗑", 20, Color.WHITE, false);
+        del.setPadding(dp(18), dp(24), dp(18), dp(14));
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.END);
+        dl.rightMargin = dp(52);
+        if (who.equals(meId)) fl.addView(del, dl);
+
+        final Runnable[] show = new Runnable[1];
+        final Runnable[] next = new Runnable[1];
+        show[0] = () -> {
+            if (idx[0] < 0) idx[0] = 0;
+            if (idx[0] >= list.size()) { d.dismiss(); return; }
+            Story st = list.get(idx[0]);
+            storySeen.add(st.id);
+            boolean isText = "text".equals(st.type);
+            fl.setBackgroundColor(isText ? (int) st.bg : Color.BLACK);
+            body.setVisibility(isText ? View.VISIBLE : View.GONE);
+            body.setText(st.text);
+            img.setVisibility(isText ? View.GONE : View.VISIBLE);
+            img.setImageDrawable(null);
+            if (!isText) loadBitmap(cdn(st.url, "w_1200,q_auto,f_jpg", false), img);
+            title.setText((who.equals(meId) ? "My status" : pretty(contactOf(who, st.name).name)) + "  ·  " + listTime(st.ts));
+            for (int i = 0; i < bars.getChildCount(); i++) bars.getChildAt(i).setBackgroundColor(i <= idx[0] ? Color.WHITE : 0x55FFFFFF);
+            h.removeCallbacks(next[0]);
+            h.postDelayed(next[0], 5000);
+        };
+        next[0] = () -> { idx[0]++; show[0].run(); };
+        left.setOnClickListener(v -> { idx[0]--; show[0].run(); });
+        right.setOnClickListener(v -> { idx[0]++; show[0].run(); });
+        del.setOnClickListener(v -> {
+            h.removeCallbacks(next[0]);
+            final Story st = list.get(Math.min(idx[0], list.size() - 1));
+            Store.async(() -> { Fs.delete(st.id); return Boolean.TRUE; }, null);
+            list.remove(st);
+            toast("Status deleted");
+            d.dismiss();
+        });
+        d.setOnDismissListener(x -> {
+            h.removeCallbacks(next[0]);
+            saveLocalSets();
+            if (screen == S_HOME && tab == 3) renderHomeList(); else renderNav();
+        });
+        d.setContentView(fl);
+        d.show();
+        show[0].run();
     }
 
     // ── groups ───────────────────────────────────────────────
@@ -2675,6 +2931,7 @@ public class MessengerActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_STATUS && res == RESULT_OK && data != null && data.getData() != null) { uploadStatusPhoto(data.getData()); return; }
         if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         Cloud.Meta meta = Cloud.meta(this, uri);
