@@ -13,7 +13,12 @@
           "package_name": "com.rajibtutorial"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDS7zJTWsOyx4xDswLOPk3uf_jcnjYRWVk"
@@ -21,7 +26,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -32,7 +42,20 @@
           "package_name": "com.rajibtutorial.ytpremium"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "979594414301-6rbf8q9tb4lldl1ajvtffabmpisdk711.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rajibtutorial.ytpremium",
+            "certificate_hash": "f20bba1a2348d748418079dfcce5ef940c9c8085"
+          }
+        },
+        {
+          "client_id": "979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDS7zJTWsOyx4xDswLOPk3uf_jcnjYRWVk"
@@ -40,7 +63,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     },
@@ -51,7 +79,12 @@
           "package_name": "com.tanimul.android_template_kotlin"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDS7zJTWsOyx4xDswLOPk3uf_jcnjYRWVk"
@@ -59,7 +92,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
