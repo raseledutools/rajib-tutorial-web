@@ -38,7 +38,9 @@ final class NativePlayer {
     static volatile boolean expandRequested;
 
     private static final Handler H = new Handler(Looper.getMainLooper());
-    private static final Map<String, Object[]> CACHE = new HashMap<>();   // id -> {Res, time}
+    private static final Map<String, Object[]> CACHE = new java.util.LinkedHashMap<String, Object[]>(16, 0.75f, true) {   // id -> {Res, time}, newest 30 kept
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> e) { return size() > 30; }
+    };
     private static final Set<String> BUSY = new HashSet<>();
     private static final long TTL = 20 * 60 * 1000L;
     private static ExoPlayer exo;
@@ -56,6 +58,12 @@ final class NativePlayer {
         return null;
     }
 
+    /** A video the user is probably about to open (seen on the feed): prepare it, but never more than two preparations at once. */
+    static void hint(String vid) {
+        synchronized (BUSY) { if (BUSY.size() >= 2) return; }
+        prefetch(vid);
+    }
+
     static void prefetch(final String vid) {
         if (vid == null || cached(vid) != null) return;
         synchronized (BUSY) { if (!BUSY.add(vid)) return; }
@@ -70,7 +78,6 @@ final class NativePlayer {
         if (r != null) return r;
         r = YtResolver.resolve("https://www.youtube.com/watch?v=" + vid);
         synchronized (CACHE) {
-            if (CACHE.size() > 8) CACHE.clear();
             CACHE.put(vid, new Object[]{r, System.currentTimeMillis()});
         }
         return r;

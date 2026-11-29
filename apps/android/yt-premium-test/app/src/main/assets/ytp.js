@@ -180,4 +180,40 @@
   setInterval(function(){ ads(); }, 250);
   setInterval(function(){ tick(); rep(); hideOpenApp(); }, 700);
   tick();
+
+  // ── Native player: faster start ──
+  function vidFromHref(h) { var m = /[?&]v=([A-Za-z0-9_-]{6,20})/.exec(h || ''); return m ? m[1] : null; }
+  function titleOf(a) {
+    try {
+      var box = a.closest('ytm-media-item,ytm-compact-video-renderer,ytm-video-with-context-renderer,ytm-rich-item-renderer') || a;
+      var h = box.querySelector('h3,.media-item-headline,.compact-media-item-headline');
+      var t = h && h.textContent ? h.textContent.trim() : '';
+      if (!t) t = ((a.getAttribute('aria-label') || a.title || '') + '').split(' - ')[0].trim();
+      return t.slice(0, 200);
+    } catch (e) { return ''; }
+  }
+  // finger down on a video: its stream starts being prepared ~0.1 s before the tap even completes, and the title is known
+  document.addEventListener('touchstart', function(e){
+    try {
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a || !B || !B.tap) return;
+      var id = vidFromHref(a.getAttribute('href'));
+      if (id) B.tap(id, titleOf(a));
+    } catch (x) {}
+  }, { capture: true, passive: true });
+  // the first videos you are looking at on the feed are prepared in advance (when scrolling has stopped)
+  var hinted = {}, lastScroll = 0;
+  window.addEventListener('scroll', function(){ lastScroll = Date.now(); }, { passive: true });
+  setInterval(function(){
+    try {
+      if (!B || !B.hint || vid() || Date.now() - lastScroll < 500) return;
+      var as = document.querySelectorAll('a[href*="/watch?v="]'), H = window.innerHeight, n = 0;
+      for (var i = 0; i < as.length && i < 80 && n < 2; i++) {
+        var r = as[i].getBoundingClientRect();
+        if (r.height < 40 || r.top < 40 || r.top > H * 0.65) continue;
+        var id = vidFromHref(as[i].getAttribute('href'));
+        if (id && !hinted[id]) { hinted[id] = 1; B.hint(id); n++; }
+      }
+    } catch (x) {}
+  }, 1000);
 })();

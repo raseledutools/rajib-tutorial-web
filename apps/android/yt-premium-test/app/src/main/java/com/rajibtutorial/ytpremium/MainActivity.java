@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     private String adsJs = "";
     private boolean docStartAds;
     private long nativeAt;
+    private volatile String tapId = "", tapTitle = "";
 
     private LinearLayout mini;
     private LinearLayout nav;
@@ -300,6 +301,21 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public boolean adBlock() { return AD_ON; }
+
+        /** finger down on a video link: remember its title for the native screen, and get the stream ready right away */
+        @JavascriptInterface
+        public void tap(String id, String title) {
+            if (!idOk(id)) return;
+            tapId = id;
+            tapTitle = title == null ? "" : title;
+            if (nativeMode()) NativePlayer.prefetch(id);
+        }
+
+        /** a video that has been on screen for a moment in the feed */
+        @JavascriptInterface
+        public void hint(String id) {
+            if (idOk(id) && nativeMode()) NativePlayer.hint(id);
+        }
 
         @JavascriptInterface
         public String state(String id) {
@@ -629,7 +645,7 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("(function(){window.__ytpUserPause=true;var v=document.querySelector('video');if(v)v.pause();})()", null);
         ui.post(() -> {
             if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME);
-            NativeWatchActivity.open(MainActivity.this, vid, "", start);
+            NativeWatchActivity.open(MainActivity.this, vid, vid.equals(tapId) ? tapTitle : "", start);
         });
         return true;
     }

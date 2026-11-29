@@ -7,10 +7,15 @@ import android.app.PictureInPictureParams;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -81,9 +86,15 @@ public class NativeWatchActivity extends Activity {
     private LinearLayout page;
     private FrameLayout videoBox, controls;
     private TextureView tv;
-    private ProgressBar spinner;
+    private ImageView poster;
+    private LinearLayout centerRow;
+    private Ico icoPlay, icoPrev, icoNext;
+    private boolean controlsOn = true, starting;
+    private final Player.Listener frameL = new Player.Listener() {
+        @Override public void onRenderedFirstFrame() { poster.setVisibility(View.GONE); }
+    };
     private ScrollView scroll;
-    private TextView titleView, metaView, descView, playBtn, timeView, durView, speedBtn, qualBtn, saveBtn, seekHint;
+    private TextView titleView, metaView, descView, timeView, durView, speedBtn, qualBtn, saveBtn, seekHint;
     private SeekBar seek;
     private LinearLayout relatedBox;
 
@@ -112,8 +123,10 @@ public class NativeWatchActivity extends Activity {
         videoBox.setBackgroundColor(Color.BLACK);
         tv = new TextureView(this);
         videoBox.addView(tv, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        spinner = new ProgressBar(this);
-        videoBox.addView(spinner, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+        poster = new ImageView(this);                 // the video's picture is on screen the moment you tap, while the stream is being prepared
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.setBackgroundColor(Color.BLACK);
+        videoBox.addView(poster, new FrameLayout.LayoutParams(-1, -1));
         seekHint = new TextView(this);
         seekHint.setTextColor(Color.WHITE);
         seekHint.setTextSize(15);
@@ -230,15 +243,22 @@ public class NativeWatchActivity extends Activity {
         related.clear();
         relatedBox.removeAllViews();
         saveBtn.setText("⬇  Save");
-        spinner.setVisibility(View.VISIBLE);
         if (NativePlayer.active() && id.equals(NativePlayer.id()) && NativePlayer.player() != null) {
+            starting = false;
+            poster.setVisibility(View.GONE);
             attach();
             if (pos > 3000 && Math.abs(NativePlayer.posMs() - pos) > 4000) NativePlayer.player().seekTo(pos);
         } else {
+            starting = true;
+            ExoPlayer old = NativePlayer.player();
+            if (old != null) old.setPlayWhenReady(false);          // the previous video stops the moment you tap the next one
+            poster.setImageBitmap(null);
+            poster.setVisibility(View.VISIBLE);
+            loadThumb(poster, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
             NativePlayer.start(getApplicationContext(), id, curTitle, () -> pos, (ok, err) -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (!ok) {
-                    spinner.setVisibility(View.GONE);
+                    starting = false;
                     Toast.makeText(this, "Cannot play: " + err, Toast.LENGTH_LONG).show();
                 } else attach();
             });
@@ -255,6 +275,8 @@ public class NativeWatchActivity extends Activity {
         ExoPlayer p = NativePlayer.player();
         if (p == null) return;
         p.setVideoTextureView(tv);
+        p.removeListener(frameL);
+        p.addListener(frameL);
         p.setPlaybackSpeed(SPEEDS[speedIdx]);
     }
 
@@ -379,9 +401,6 @@ public class NativeWatchActivity extends Activity {
         top.addView(qualBtn, new LinearLayout.LayoutParams(dp(52), dp(48)));
         controls.addView(top, new FrameLayout.LayoutParams(-2, dp(48), Gravity.TOP | Gravity.END));
 
-        playBtn = ctl("⏸", 34);
-        playBtn.setOnClickListener(v -> { NativePlayer.toggle(); poke(); });
-        controls.addView(playBtn, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
@@ -394,6 +413,10 @@ public class NativeWatchActivity extends Activity {
         bottom.addView(timeView, new LinearLayout.LayoutParams(-2, -2));
         seek = new SeekBar(this);
         seek.setMax(1000);
+        seek.setProgressTintList(ColorStateList.valueOf(0xFFFF0000));
+        seek.setThumbTintList(ColorStateList.valueOf(0xFFFF0000));
+        seek.setSecondaryProgressTintList(ColorStateList.valueOf(0x99FFFFFF));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x44FFFFFF));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean user) {
                 ExoPlayer pl = NativePlayer.player();
@@ -420,7 +443,111 @@ public class NativeWatchActivity extends Activity {
         controls.addView(bottom, new FrameLayout.LayoutParams(-1, dp(44), Gravity.BOTTOM));
 
         videoBox.addView(controls, new FrameLayout.LayoutParams(-1, -1));
+
+        // centre: previous / play-pause-replay (turns into the loading ring) / next — drawn like the YouTube app's
+        centerRow = new LinearLayout(this);
+        centerRow.setOrientation(LinearLayout.HORIZONTAL);
+        centerRow.setGravity(Gravity.CENTER);
+        icoPrev = new Ico(this, Ico.PREV, false);
+        icoPlay = new Ico(this, Ico.PLAY, true);
+        icoNext = new Ico(this, Ico.NEXT, false);
+        icoPrev.setOnClickListener(v -> { ExoPlayer pl = NativePlayer.player(); if (pl != null) pl.seekTo(0); poke(); });
+        icoPlay.setOnClickListener(v -> {
+            ExoPlayer pl = NativePlayer.player();
+            if (starting) return;
+            if (pl == null || !NativePlayer.active() || !curId.equals(NativePlayer.id())) { load(curId, curTitle, 0); return; }
+            NativePlayer.toggle();
+            poke();
+        });
+        icoNext.setOnClickListener(v -> playNext());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        sp.setMargins(dp(22), 0, dp(22), 0);
+        centerRow.addView(icoPrev, sp);
+        centerRow.addView(icoPlay, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        LinearLayout.LayoutParams sn = new LinearLayout.LayoutParams(dp(48), dp(48));
+        sn.setMargins(dp(22), 0, dp(22), 0);
+        centerRow.addView(icoNext, sn);
+        videoBox.addView(centerRow, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         poke();
+    }
+
+    private void playNext() {
+        if (starting) return;
+        if (related.isEmpty()) { Toast.makeText(this, "No next video yet", Toast.LENGTH_SHORT).show(); return; }
+        String[] n = related.get(0);
+        load(n[0], n[1], 0);
+    }
+
+    /** The round play / pause / replay button, previous / next arrows and the loading ring, drawn the way the YouTube app draws them. */
+    private final class Ico extends View {
+        static final int PLAY = 0, PAUSE = 1, REPLAY = 2, NEXT = 3, PREV = 4, LOAD = 5;
+        private int kind;
+        private final boolean disc;
+        private float spin;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        Ico(Context c, int kind, boolean disc) {
+            super(c);
+            this.kind = kind;
+            this.disc = disc;
+            fill.setStyle(Paint.Style.FILL);
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void set(int k) { if (k != kind) { kind = k; invalidate(); } }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h / 2f, r = Math.min(w, h) / 2f, s = r * 0.46f;
+            if (kind == LOAD) {
+                line.setColor(Color.WHITE);
+                line.setStrokeWidth(r * 0.12f);
+                spin = (spin + 9f) % 360f;
+                c.drawArc(new RectF(cx - r * 0.62f, cy - r * 0.62f, cx + r * 0.62f, cy + r * 0.62f), spin, 270f, false, line);
+                postInvalidateOnAnimation();
+                return;
+            }
+            if (disc) { fill.setColor(0x99000000); c.drawCircle(cx, cy, r, fill); }
+            fill.setColor(Color.WHITE);
+            path.reset();
+            switch (kind) {
+                case PLAY:
+                    path.moveTo(cx - s * 0.6f, cy - s); path.lineTo(cx - s * 0.6f, cy + s); path.lineTo(cx + s * 0.95f, cy); path.close();
+                    c.drawPath(path, fill);
+                    break;
+                case PAUSE:
+                    c.drawRect(cx - s * 0.8f, cy - s, cx - s * 0.2f, cy + s, fill);
+                    c.drawRect(cx + s * 0.2f, cy - s, cx + s * 0.8f, cy + s, fill);
+                    break;
+                case REPLAY: {
+                    line.setColor(Color.WHITE);
+                    line.setStrokeWidth(r * 0.11f);
+                    RectF o = new RectF(cx - s, cy - s, cx + s, cy + s);
+                    c.drawArc(o, -50f, 280f, false, line);
+                    double a = Math.toRadians(230);
+                    float px = cx + s * (float) Math.cos(a), py = cy + s * (float) Math.sin(a);
+                    float tx = -(float) Math.sin(a), ty = (float) Math.cos(a), nx = (float) Math.cos(a), ny = (float) Math.sin(a), k = r * 0.2f;
+                    path.moveTo(px + tx * k * 1.4f, py + ty * k * 1.4f);
+                    path.lineTo(px + nx * k, py + ny * k);
+                    path.lineTo(px - nx * k, py - ny * k);
+                    path.close();
+                    c.drawPath(path, fill);
+                    break;
+                }
+                case NEXT:
+                    path.moveTo(cx - s * 0.9f, cy - s * 0.8f); path.lineTo(cx - s * 0.9f, cy + s * 0.8f); path.lineTo(cx + s * 0.35f, cy); path.close();
+                    c.drawPath(path, fill);
+                    c.drawRect(cx + s * 0.5f, cy - s * 0.8f, cx + s * 0.85f, cy + s * 0.8f, fill);
+                    break;
+                case PREV:
+                    path.moveTo(cx + s * 0.9f, cy - s * 0.8f); path.lineTo(cx + s * 0.9f, cy + s * 0.8f); path.lineTo(cx - s * 0.35f, cy); path.close();
+                    c.drawPath(path, fill);
+                    c.drawRect(cx - s * 0.85f, cy - s * 0.8f, cx - s * 0.5f, cy + s * 0.8f, fill);
+                    break;
+                default: break;
+            }
+        }
     }
 
     private TextView ctl(String t, int sp) {
@@ -451,13 +578,33 @@ public class NativeWatchActivity extends Activity {
     }
 
     private void toggleControls() {
-        if (controls.getVisibility() == View.VISIBLE) controls.setVisibility(View.GONE); else poke();
+        if (controlsOn) showControls(false); else poke();
     }
 
     /** show the controls and hide them again after a few seconds of no touching */
     private void poke() {
-        controls.setVisibility(pip ? View.GONE : View.VISIBLE);
+        showControls(!pip);
         lastTouch = System.currentTimeMillis();
+    }
+
+    private void showControls(boolean on) {
+        controlsOn = on;
+        controls.animate().cancel();
+        if (on) {
+            controls.setVisibility(View.VISIBLE);
+            controls.animate().alpha(1f).setDuration(150).start();
+        } else {
+            controls.animate().alpha(0f).setDuration(150).withEndAction(() -> { if (!controlsOn) controls.setVisibility(View.GONE); }).start();
+        }
+        refreshCenter(false);
+    }
+
+    /** the centre buttons follow the controls; while loading only the ring shows */
+    private void refreshCenter(boolean loading) {
+        centerRow.setVisibility(loading || (controlsOn && !pip) ? View.VISIBLE : View.GONE);
+        int side = loading ? View.GONE : View.VISIBLE;
+        icoPrev.setVisibility(side);
+        icoNext.setVisibility(side);
     }
 
     private void skip(long ms) {
@@ -507,7 +654,7 @@ public class NativeWatchActivity extends Activity {
                         NativePlayer.play(getApplicationContext(), id, curTitle, o.res, pos);
                         attach();
                         qualBtn.setText(o.label);
-                        spinner.setVisibility(View.VISIBLE);
+                        starting = true;
                     }).show();
                 });
             } catch (final Exception e) {
@@ -576,25 +723,34 @@ public class NativeWatchActivity extends Activity {
 
     private void update() {
         ExoPlayer p = NativePlayer.player();
-        if (p == null || !NativePlayer.active()) return;
-        int st = p.getPlaybackState();
-        long dur = p.getDuration();
-        if (dur == C.TIME_UNSET || dur < 0) dur = 0;
-        long pos = Math.max(0, p.getCurrentPosition());
+        boolean same = p != null && NativePlayer.active() && curId.equals(NativePlayer.id());
+        int st = same ? p.getPlaybackState() : Player.STATE_IDLE;
+        if (starting && same && st == Player.STATE_READY) starting = false;
+        boolean loading = starting || (same && st == Player.STATE_BUFFERING);
+        boolean playing = same && p.getPlayWhenReady() && st != Player.STATE_ENDED;
+        boolean ended = same && st == Player.STATE_ENDED;
+
+        long dur = 0, pos = 0;
+        if (same && !starting) {
+            dur = p.getDuration();
+            if (dur == C.TIME_UNSET || dur < 0) dur = 0;
+            pos = Math.max(0, p.getCurrentPosition());
+        }
         if (!seeking) {
             seek.setProgress(dur > 0 ? (int) Math.min(1000, pos * 1000 / dur) : 0);
             timeView.setText(fmtTime(pos));
         }
-        seek.setSecondaryProgress(dur > 0 ? (int) Math.min(1000, p.getBufferedPosition() * 1000 / dur) : 0);
+        seek.setSecondaryProgress(same && !starting && dur > 0 ? (int) Math.min(1000, p.getBufferedPosition() * 1000 / dur) : 0);
         durView.setText(fmtTime(dur));
-        boolean playing = p.getPlayWhenReady() && st != Player.STATE_ENDED;
-        playBtn.setText(playing ? "⏸" : "▶");
-        spinner.setVisibility(st == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+        icoPlay.set(loading ? Ico.LOAD : ended ? Ico.REPLAY : playing ? Ico.PAUSE : Ico.PLAY);
+        refreshCenter(loading);
         saveBtn.setText(YtSaver.isDownloading(curId) ? "⏳  " + Math.max(0, YtSaver.progress(curId)) + "%  (cancel)"
             : YtSaver.find(this, curId) != null ? "✓  Saved" : "⬇  Save");
-        if (controls.getVisibility() == View.VISIBLE && playing && !seeking && System.currentTimeMillis() - lastTouch > 3500) controls.setVisibility(View.GONE);
+        if (controlsOn && playing && !loading && !seeking && System.currentTimeMillis() - lastTouch > 3500) showControls(false);
+        if (!same) return;
+        if (!starting && st == Player.STATE_READY && playing && pos > 250 && poster.getVisibility() == View.VISIBLE) poster.setVisibility(View.GONE);
         fit(p);
-        if (st == Player.STATE_ENDED && !endedHandled) {
+        if (ended && !endedHandled) {
             endedHandled = true;
             if (!related.isEmpty()) { String[] n = related.get(0); load(n[0], n[1], 0); }   // autoplay next
             else poke();
@@ -664,7 +820,7 @@ public class NativeWatchActivity extends Activity {
     @Override public void onPictureInPictureModeChanged(boolean in, Configuration c) {
         super.onPictureInPictureModeChanged(in, c);
         pip = in;
-        controls.setVisibility(in ? View.GONE : View.VISIBLE);
+        if (in) showControls(false); else poke();
         applyLayout(full);
     }
 

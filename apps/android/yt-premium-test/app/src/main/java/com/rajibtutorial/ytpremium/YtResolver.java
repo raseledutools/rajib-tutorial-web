@@ -46,11 +46,17 @@ final class YtResolver {
     }
 
     /** Call once at app start (background thread) so the first Save does not pay the NewPipe start-up cost. */
-    static void warmUp() { try { init(); } catch (Exception ignored) { } }
+    static void warmUp() {
+        try { init(); } catch (Exception ignored) { }
+        // one real fetch now: NewPipe downloads YouTube's player script and session data on its first video, which is what made the first tap slow
+        try { info("https://www.youtube.com/watch?v=jNQXAC9IVRw"); } catch (Exception ignored) { }
+    }
 
     // ── StreamInfo cache: the slow part of Save is StreamInfo.getInfo (a few seconds of network). It is fetched once per video
     // (normally ahead of time, while the video page is open) and shared by Save's quality list and the mini player. ──
-    private static final Map<String, Object[]> INFO = new HashMap<>();          // watchUrl -> {StreamInfo, time}
+    private static final Map<String, Object[]> INFO = new java.util.LinkedHashMap<String, Object[]>(16, 0.75f, true) {   // watchUrl -> {StreamInfo, time}, newest 30 kept
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> e) { return size() > 30; }
+    };
     private static final Map<String, Object> LOCKS = new HashMap<>();           // one fetch per video at a time
     private static final long INFO_TTL = 20 * 60 * 1000L;
 
@@ -79,7 +85,6 @@ final class YtResolver {
             init();
             StreamInfo si = StreamInfo.getInfo(watchUrl);
             synchronized (INFO) {
-                if (INFO.size() > 6) INFO.clear();
                 INFO.put(watchUrl, new Object[]{si, System.currentTimeMillis()});
             }
             return si;
