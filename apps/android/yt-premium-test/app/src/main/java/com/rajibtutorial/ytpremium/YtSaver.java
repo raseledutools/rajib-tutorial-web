@@ -656,6 +656,7 @@ final class YtSaver {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setRequestProperty("User-Agent", YtResolver.userAgentFor(src));
+        if (src.contains("fbcdn.net") || src.contains("facebook.com")) c.setRequestProperty("Referer", "https://www.facebook.com/");
         return c;
     }
 

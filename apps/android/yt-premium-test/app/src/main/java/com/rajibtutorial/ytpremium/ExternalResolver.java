@@ -77,6 +77,8 @@ final class ExternalResolver {
 
     // ── resolving ───────────────────────────────────────────────────────────
 
+    private static final Pattern FB_ID = Pattern.compile("(?:/videos/(?:[^/?#]+/)?|/reel/|/reels/|[?&]v=|/watch/\\?v=|video_id=)(\\d{6,})");
+
     static Result resolve(String pageUrl) throws Exception {
         String lower = pageUrl.toLowerCase(Locale.ROOT);
         String path = new URL(pageUrl).getPath().toLowerCase(Locale.ROOT);
@@ -87,29 +89,46 @@ final class ExternalResolver {
             return r;
         }
         boolean fb = lower.contains("facebook.com") || lower.contains("fb.watch") || lower.contains("fb.com");
-        String[][] attempts = fb
-            ? new String[][]{{pageUrl, UA_DESKTOP}, {toMobileFb(pageUrl), UA_MOBILE}}
-            : new String[][]{{pageUrl, UA_DESKTOP}, {pageUrl, UA_MOBILE}};
-        IOException last = null;
-        for (String[] a : attempts) {
+
+        // pages to try, in order; a Facebook page that names the video id adds the embed pages (they work without a login)
+        java.util.ArrayDeque<String[]> todo = new java.util.ArrayDeque<>();
+        todo.add(new String[]{pageUrl, UA_DESKTOP});
+        todo.add(new String[]{fb ? toMobileFb(pageUrl) : pageUrl, UA_MOBILE});
+        boolean embedAdded = false;
+        StringBuilder why = new StringBuilder();
+        int tries = 0;
+        while (!todo.isEmpty() && tries++ < 6) {
+            String[] a2 = todo.poll();
             try {
-                Page p = fetch(a[0], a[1]);
-                String video = findVideo(p.html, p.finalUrl, fb);
-                if (video != null) {
-                    Result r = new Result();
-                    r.res = new YtResolver.Res(video, null);
-                    r.title = findTitle(p.html);
-                    if (r.title.isEmpty()) r.title = fb ? "Facebook video" : hostOf(p.finalUrl) + " video";
-                    return r;
+                Page p = fetch(a2[0], a2[1]);
+                if (fb && !embedAdded) {
+                    Matcher im = FB_ID.matcher(p.finalUrl);
+                    String vid = im.find() ? im.group(1) : null;
+                    if (vid == null) { Matcher im2 = FB_ID.matcher(pageUrl); if (im2.find()) vid = im2.group(1); }
+                    if (vid != null) {
+                        embedAdded = true;
+                        todo.add(new String[]{"https://www.facebook.com/video/embed?video_id=" + vid, UA_DESKTOP});
+                        todo.add(new String[]{"https://www.facebook.com/plugins/video.php?show_text=false&href="
+                            + java.net.URLEncoder.encode("https://www.facebook.com/watch/?v=" + vid, "UTF-8"), UA_DESKTOP});
+                    }
                 }
+                java.util.List<String> cands = findVideos(p.html, p.finalUrl, fb);
+                if (cands.isEmpty()) { why.append("no video on ").append(hostOf(a2[0])).append("; "); continue; }
+                String ok = firstWorking(cands, why);
+                if (ok == null) continue;
+                Result r = new Result();
+                r.res = new YtResolver.Res(ok, null);
+                r.title = findTitle(p.html);
+                if (r.title.isEmpty()) r.title = fb ? "Facebook video" : hostOf(p.finalUrl) + " video";
+                return r;
             } catch (IOException e) {
-                last = e;
+                why.append(e.getMessage()).append("; ");
             }
         }
-        if (last != null) throw last;
-        throw new IOException(fb
-            ? "Could not find this Facebook video (it may be private or need a login)"
-            : "No downloadable video found on this page");
+        String detail = why.length() > 0 ? "  [" + why.toString().trim() + "]" : "";
+        throw new IOException((fb
+            ? "Could not get this Facebook video (private, login needed, or Facebook blocked the request)"
+            : "No downloadable video found on this page") + detail);
     }
 
     private static String toMobileFb(String u) {
@@ -133,8 +152,10 @@ final class ExternalResolver {
             c.setConnectTimeout(12000);
             c.setReadTimeout(20000);
             c.setRequestProperty("User-Agent", ua);
-            c.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8");
+            c.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8");
             c.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+            c.setRequestProperty("Upgrade-Insecure-Requests", "1");
+            c.setRequestProperty("Sec-Fetch-Mode", "navigate");
             try {
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400) {
@@ -143,7 +164,7 @@ final class ExternalResolver {
                     cur = new URL(new URL(cur), loc).toString();
                     continue;
                 }
-                if (code != 200) throw new IOException("Server error " + code);
+                if (code != 200) throw new IOException("page " + code + " (" + hostOf(cur) + ")");
                 String ct = c.getContentType();
                 if (ct != null && ct.toLowerCase(Locale.ROOT).startsWith("video/")) {      // the link itself is the video
                     Page p = new Page();
@@ -165,29 +186,60 @@ final class ExternalResolver {
                 c.disconnect();
             }
         }
-        throw new IOException("Too many redirects");
+        throw new IOException("too many redirects");
+    }
+
+    /** asks the file server for 1 byte, so a refused link (400 / 403 / expired) is skipped here, not in the middle of a download */
+    private static String firstWorking(java.util.List<String> cands, StringBuilder why) {
+        int n = 0;
+        for (String u : cands) {
+            if (n++ >= 5) break;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(u).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", UA_DESKTOP);
+                c.setRequestProperty("Referer", "https://www.facebook.com/");
+                c.setRequestProperty("Range", "bytes=0-0");
+                int code = c.getResponseCode();
+                if (code == 200 || code == 206) return u;
+                why.append("file ").append(code).append(" (").append(hostOf(u)).append("); ");
+            } catch (Exception e) {
+                why.append("file ").append(String.valueOf(e.getMessage())).append("; ");
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        return null;
     }
 
     // ── reading the page ────────────────────────────────────────────────────
 
-    private static String findVideo(String html, String base, boolean fb) {
-        if (html == null || html.isEmpty()) return null;
+    private static void add(java.util.List<String> l, String u) {
+        if (u != null && !u.isEmpty() && !l.contains(u)) l.add(u);
+    }
+
+    /** every direct video file link found on the page, best first */
+    private static java.util.List<String> findVideos(String html, String base, boolean fb) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (html == null || html.isEmpty()) return out;
         if (fb) {
             for (String k : FB_KEYS) {
                 Matcher m = Pattern.compile("[\"']?" + k + "[\"']?\\s*[:=]\\s*[\"'](https?:[^\"']+)[\"']").matcher(html);
                 while (m.find()) {
                     String u = unescape(m.group(1));
-                    if (u != null && u.startsWith("http")) return u;
+                    if (u != null && u.startsWith("http")) add(out, htmlUnescape(u));
                 }
             }
         }
         Matcher og = Pattern.compile("<meta[^>]+(?:property|name)=[\"']og:video(?::secure_url|:url)?[\"'][^>]*content=[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE).matcher(html);
-        while (og.find()) { String u = mediaUrl(og.group(1), base); if (u != null) return u; }
+        while (og.find()) add(out, mediaUrl(og.group(1), base));
         Matcher og2 = Pattern.compile("<meta[^>]+content=[\"']([^\"']+)[\"'][^>]*(?:property|name)=[\"']og:video(?::secure_url|:url)?[\"']", Pattern.CASE_INSENSITIVE).matcher(html);
-        while (og2.find()) { String u = mediaUrl(og2.group(1), base); if (u != null) return u; }
+        while (og2.find()) add(out, mediaUrl(og2.group(1), base));
         Matcher tag = Pattern.compile("<(?:video|source)[^>]+src=[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE).matcher(html);
-        while (tag.find()) { String u = mediaUrl(tag.group(1), base); if (u != null) return u; }
-        return null;
+        while (tag.find()) add(out, mediaUrl(tag.group(1), base));
+        return out;
     }
 
     /** accepts only links that look like a video file (not an embed page or a .m3u8 playlist) */
