@@ -89,6 +89,14 @@ jobs:
         if: success()
         run: echo "${{ github.run_number }}" > version.txt
 
+      # "What's new" text shown in the update notification / dialog (edit apps/android/yt-premium-test/CHANGELOG.txt for each release)
+      - name: Write changelog.txt for the in-app updater
+        if: success()
+        run: |
+          if [ -f apps/android/yt-premium-test/CHANGELOG.txt ]; then cp apps/android/yt-premium-test/CHANGELOG.txt changelog.txt
+          else git log -1 --pretty=%s > changelog.txt; fi
+          cat changelog.txt
+
       # make_latest: false -> this must NEVER become the repo's "latest" release:
       # RajibTutorial.apk download links and the app's update checker use /releases/latest.
       - name: Create GitHub Release (not latest)
@@ -105,7 +113,9 @@ jobs:
 
             - Build: #${{ github.run_number }}
             - Commit: ${{ github.sha }}
-          files: YouTubePremiumTest.apk
+          files: |
+            YouTubePremiumTest.apk
+            changelog.txt
           draft: false
           prerelease: false
           make_latest: false
@@ -123,6 +133,7 @@ jobs:
           files: |
             YouTubePremiumTest.apk
             version.txt
+            changelog.txt
           draft: false
           prerelease: false
           make_latest: false
