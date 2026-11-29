@@ -85,8 +85,9 @@ public class SettingsActivity extends Activity {
         refreshAutoDel();
         row("Storage manager", "See what uses space, delete the biggest videos", v -> startActivity(new Intent(this, StorageActivity.class)));
 
-        section("Ads");
+        section("Ads and safety");
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
+        toggle("Adult block", "Searching adult words shows a block page", "adultBlock", false, null);
 
         section("Background reliability");
         battSub = row("Battery optimisation", "", v -> {
@@ -116,7 +117,10 @@ public class SettingsActivity extends Activity {
         refreshCache();
 
         section("About");
-        row("YouTube Premium Test", "Version 1." + Updater.installedCode(this), null);
+        row("Check for update", "Version 1." + Updater.installedCode(this) + "  ·  tap to look for a newer one", v -> {
+            startActivity(new Intent(this, MainActivity.class).putExtra("checkUpdate", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            finish();
+        });
     }
 
     @Override protected void onResume() {

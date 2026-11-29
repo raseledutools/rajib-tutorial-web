@@ -959,8 +959,8 @@ public class MainActivity extends Activity {
 
     // ── bottom tab bar (Home / Shorts / Subscriptions / You), like the native YouTube app ──
 
-    private static final String[] TAB_ICON = {"⌂", "▶", "☰", "◉"};
-    private static final String[] TAB_NAME = {"Home", "Shorts", "Subscriptions", "You"};
+    private static final String[] TAB_ICON = {"⌂", "▶", "⚙", "◉"};
+    private static final String[] TAB_NAME = {"Home", "Shorts", "Settings", "You"};
     private static final String[] TAB_URL = {HOME, HOME + "shorts", HOME + "feed/subscriptions", HOME + "feed/you"};
 
     private void buildNav() {
@@ -988,6 +988,10 @@ public class MainActivity extends Activity {
             item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
             Ui.press(item);
             item.setOnClickListener(v -> {
+                if (idx == 2) {                                   // Settings tab = open / close the sidebar
+                    if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer(); else openDrawer();
+                    return;
+                }
                 if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                 String cur = web.getUrl();
                 if (cur != null && cur.equals(TAB_URL[idx])) web.scrollTo(0, 0); else web.loadUrl(TAB_URL[idx]);
@@ -1021,7 +1025,6 @@ public class MainActivity extends Activity {
         if (q >= 0) path = path.substring(0, Math.max(0, path.indexOf('?')));
         boolean watch = path.startsWith("/watch");
         int sel = path.startsWith("/shorts") ? 1
-            : path.startsWith("/feed/subscriptions") ? 2
             : (path.startsWith("/feed/you") || path.startsWith("/feed/library") || path.startsWith("/playlist") || path.startsWith("/feed/history")) ? 3
             : 0;
         highlightTab(sel);
@@ -1251,6 +1254,14 @@ public class MainActivity extends Activity {
         headBox.addView(tx, tl);
     }
 
+    private void drawerDivider() {
+        View d = new View(this);
+        d.setBackgroundColor(0xFF2C2C2C);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.setMargins(dp(22), dp(8), dp(22), dp(8));
+        panel.addView(d, lp);
+    }
+
     private void buildDrawer() {
         drawer = new FrameLayout(this);
         drawer.setBackgroundColor(0x99000000);
@@ -1276,27 +1287,18 @@ public class MainActivity extends Activity {
         hdl.setMargins(dp(16), 0, dp(16), dp(8));
         panel.addView(hdiv, hdl);
 
-        drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
-        drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
-        drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
-        drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
-        drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
-        playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
-        updatePlayerItem();
-        adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
-        updateAdItem();
-        updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
+        drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
+        drawerDivider();
+        drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
+        drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
+        drawerDivider();
         bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
         floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
         updateAudioFloatItems();
-        battItem = drawerItem("🔋   Background play fix", v -> {
-            if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
-            else BatteryGuide.request(this);
-        }, true);
-        adultItem = drawerItem("🔞   Adult block: OFF", v -> toggleAdult(), false);   // stays open so the ON/OFF change is visible
-        updateAdultItem();
+        drawerDivider();
+        drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
 
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
@@ -1446,11 +1448,43 @@ public class MainActivity extends Activity {
         updateAdItem();
         updateAudioFloatItems();
         refreshHead();
-        Ui.state(battItem, batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
         panelScroll.scrollTo(0, 0);
         panelScroll.animate().translationX(0).setDuration(180).start();
+    }
+
+    private float dgx, dgy;
+    private boolean dgClaim;
+
+    /** with the sidebar open, a left swipe anywhere drags it shut (follows the finger) */
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (drawer != null && panelScroll != null && drawer.getVisibility() == View.VISIBLE) {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                dgx = ev.getRawX();
+                dgy = ev.getRawY();
+                dgClaim = false;
+            } else if (a == MotionEvent.ACTION_MOVE) {
+                float dx = ev.getRawX() - dgx, dy = Math.abs(ev.getRawY() - dgy);
+                if (!dgClaim && dx < -dp(18) && -dx > dy * 1.5f) {
+                    dgClaim = true;
+                    MotionEvent c = MotionEvent.obtain(ev);
+                    c.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(c);
+                    c.recycle();
+                }
+                if (dgClaim) { panelScroll.setTranslationX(Math.min(0f, dx)); return true; }
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                if (dgClaim) {
+                    dgClaim = false;
+                    if (ev.getRawX() - dgx < -dp(90)) closeDrawer();
+                    else panelScroll.animate().translationX(0).setDuration(120).start();
+                    return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     private void closeDrawer() {
@@ -1519,6 +1553,7 @@ public class MainActivity extends Activity {
                 if (m.find()) web.loadUrl(m.group());
             }
         }
+        if (in.getBooleanExtra("checkUpdate", false)) { in.removeExtra("checkUpdate"); checkUpdate(true); }
         String apk = in.getStringExtra(Notifs.EXTRA_APK_URL);
         if (apk != null && apk.startsWith("https://")) {
             String v = in.getStringExtra(Notifs.EXTRA_VERSION);
