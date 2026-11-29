@@ -45,7 +45,8 @@ public class ShareSaveActivity extends Activity {
         MAIN.post(() -> Toast.makeText(c, m, Toast.LENGTH_LONG).show());
     }
 
-    private static void begin(final Context app, final String url) {
+    /** shared by the Share target and the sidebar's "Paste link & save" */
+    static void begin(final Context app, final String url) {
         final boolean yt = ExternalResolver.isYoutube(url);
         final String ytId = yt ? ExternalResolver.youtubeId(url) : null;
         if (yt && ytId == null) { toast(app, "This YouTube link is not a single video"); return; }

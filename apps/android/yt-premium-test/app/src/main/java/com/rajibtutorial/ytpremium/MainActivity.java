@@ -1162,6 +1162,7 @@ public class MainActivity extends Activity {
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
         drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
         drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
@@ -1184,6 +1185,51 @@ public class MainActivity extends Activity {
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
         drawer.addView(panel, new FrameLayout.LayoutParams(w, -1, Gravity.START));
+    }
+
+    /** sidebar: paste any video link (YouTube, Facebook ...) and save it straight to the offline Library */
+    private void showPasteDialog() {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("Paste a video link");
+        et.setSingleLine(true);
+        et.setTextColor(Color.WHITE);
+        et.setHintTextColor(0xFF888888);
+        try {                                           // a link that was just copied is filled in already
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                String u = ExternalResolver.firstUrl(t == null ? null : t.toString());
+                if (u != null) et.setText(u);
+            }
+        } catch (Exception ignored) { }
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new FrameLayout.LayoutParams(-1, -2));
+        final AlertDialog d = new AlertDialog.Builder(this)
+            .setTitle("Paste link and save")
+            .setMessage("YouTube, Facebook or a direct video link. It is saved to the offline Library.")
+            .setView(box)
+            .setPositiveButton("Save", null)
+            .setNeutralButton("Paste", null)
+            .setNegativeButton("Cancel", null)
+            .create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {       // stays open so the pasted text can be checked
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                CharSequence t = cm != null && cm.hasPrimaryClip() ? cm.getPrimaryClip().getItemAt(0).coerceToText(this) : null;
+                if (t == null || t.length() == 0) { Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show(); return; }
+                String u = ExternalResolver.firstUrl(t.toString());
+                et.setText(u != null ? u : t.toString());
+                et.setSelection(et.getText().length());
+            } catch (Exception e) { Toast.makeText(this, "Could not read the clipboard", Toast.LENGTH_SHORT).show(); }
+        });
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String u = ExternalResolver.firstUrl(et.getText().toString());
+            if (u == null) { Toast.makeText(this, "That is not a link — paste a full http(s) link", Toast.LENGTH_SHORT).show(); return; }
+            d.dismiss();
+            ShareSaveActivity.begin(getApplicationContext(), u);
+        });
     }
 
     private void openDrawer() {
