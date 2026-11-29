@@ -1,0 +1,12 @@
+app_id: 1:979594414301:android:b93197a4c906057585f334
+add sha: 200 {
+  "name": "projects/mywebtools-f8d53/androidApps/1:979594414301:android:b93197a4c906057585f334/sha/d0f6bfae096e86fa",
+  "shaHash": "f20bba1a2348d748418079dfcce5ef940c9c8085",
+  "certType": "SHA_1"
+}
+enable youtube api: 403 {
+  "error": {
+    "code": 403,
+    "message": "Permission denied to enable service [youtube.googleapis.com]\nHelp Token: AaVM3aNlfkQXJRov4MRsldFrJRalaxuQFE6DA9ZwPXaYQNDCEFz0nfjIPTwi_CiGff5v45tfsZfkB0
+config: 200
+oauth_client: []
