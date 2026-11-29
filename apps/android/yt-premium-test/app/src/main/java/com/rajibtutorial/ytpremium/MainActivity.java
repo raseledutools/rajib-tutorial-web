@@ -1171,6 +1171,7 @@ public class MainActivity extends Activity {
 
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
         drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
         drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
@@ -1194,6 +1195,68 @@ public class MainActivity extends Activity {
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
         drawer.addView(panel, new FrameLayout.LayoutParams(w, -1, Gravity.START));
+    }
+
+    /** sidebar: paste a YouTube playlist link - open it inside the app, or save the whole playlist offline */
+    private void showPlaylistDialog() {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("https://www.youtube.com/playlist?list=...");
+        et.setSingleLine(true);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        et.setTextColor(Color.WHITE);
+        et.setHintTextColor(0xFF888888);
+        try {                                           // a playlist link that was just copied is filled in already
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                String pl = firstPlaylistUrl(t == null ? null : t.toString());
+                if (pl != null) et.setText(pl);
+            }
+        } catch (Exception ignored) { }
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new FrameLayout.LayoutParams(-1, -2));
+        final AlertDialog d = new AlertDialog.Builder(this)
+            .setTitle("Playlist link paste")
+            .setMessage("Paste a YouTube playlist link. Open plays it here in the app; Save puts every video in the offline Library.")
+            .setView(box)
+            .setPositiveButton("Open", null)
+            .setNeutralButton("Paste", null)
+            .setNegativeButton("Save", null)
+            .create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {       // stays open so the pasted link can be checked
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                CharSequence t = cm != null && cm.hasPrimaryClip() ? cm.getPrimaryClip().getItemAt(0).coerceToText(this) : null;
+                if (t == null || t.length() == 0) { Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show(); return; }
+                String pl = firstPlaylistUrl(t.toString());
+                et.setText(pl != null ? pl : t.toString().trim());
+                et.setSelection(et.getText().length());
+            } catch (Exception e) { Toast.makeText(this, "Could not read the clipboard", Toast.LENGTH_SHORT).show(); }
+        });
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String pl = firstPlaylistUrl(et.getText().toString());
+            if (pl == null) { Toast.makeText(this, "That is not a YouTube playlist link", Toast.LENGTH_SHORT).show(); return; }
+            d.dismiss();
+            web.loadUrl(pl);
+        });
+        d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+            String pl = firstPlaylistUrl(et.getText().toString());
+            if (pl == null) { Toast.makeText(this, "That is not a YouTube playlist link", Toast.LENGTH_SHORT).show(); return; }
+            d.dismiss();
+            ShareSaveActivity.beginPlaylist(getApplicationContext(), pl);
+        });
+    }
+
+    /** the first link in `text` that names a YouTube playlist, as https://www.youtube.com/playlist?list=ID, else null */
+    private static String firstPlaylistUrl(String text) {
+        if (text == null) return null;
+        for (String u : ExternalResolver.allUrls(text)) {
+            String pl = ExternalResolver.playlistUrl(u);
+            if (pl != null) return pl;
+        }
+        return null;
     }
 
     /** sidebar: paste any video link (YouTube, Facebook ...) and save it straight to the offline Library */
