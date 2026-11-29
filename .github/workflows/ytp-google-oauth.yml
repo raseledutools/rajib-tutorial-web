@@ -1,0 +1,56 @@
+name: YT Premium - register SHA-1 + fetch Google OAuth client IDs (one-time)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  oauth:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add SHA-1 to the Firebase app, enable YouTube Data API, re-fetch config
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import json, os, re, base64
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request, AuthorizedSession
+          PKG = "com.rajibtutorial.ytpremium"
+          OUT = "apps/android/yt-premium-test/app/google-services.json"
+          sha = re.search(r"([0-9A-F]{2}(:[0-9A-F]{2}){19})", open("ytp-sha1.txt").read()).group(1).replace(":", "").lower()
+          info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          creds = service_account.Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/cloud-platform"])
+          creds.refresh(Request())
+          s = AuthorizedSession(creds)
+          proj = info["project_id"]
+          log = []
+          base = f"https://firebase.googleapis.com/v1beta1/projects/{proj}/androidApps"
+          app_id = None
+          for a in s.get(base, timeout=30).json().get("apps", []):
+              if a.get("packageName") == PKG: app_id = a["appId"]
+          log.append(f"app_id: {app_id}")
+          r = s.post(f"{base}/{app_id}/sha", json={"shaHash": sha, "certType": "SHA_1"}, timeout=30)
+          log.append(f"add sha: {r.status_code} {r.text[:200]}")
+          r = s.post(f"https://serviceusage.googleapis.com/v1/projects/{proj}/services/youtube.googleapis.com:enable", json={}, timeout=30)
+          log.append(f"enable youtube api: {r.status_code} {r.text[:200]}")
+          r = s.get(f"{base}/{app_id}/config", timeout=30)
+          log.append(f"config: {r.status_code}")
+          if r.ok:
+              data = base64.b64decode(r.json()["configFileContents"])
+              open(OUT, "wb").write(data)
+              for c in json.loads(data)["client"]:
+                  if c["client_info"]["android_client_info"]["package_name"] == PKG:
+                      log.append("oauth_client: " + json.dumps(c.get("oauth_client"), indent=1))
+          open("ytp-oauth.txt", "w").write("\n".join(log) + "\n")
+          print("\n".join(log))
+          PY
+          git config user.email "ci@github.com"
+          git config user.name "GitHub CI"
+          git add ytp-oauth.txt apps/android/yt-premium-test/app/google-services.json
+          git commit -m "ci: ytp google oauth result [skip ci]" || exit 0
+          git pull --rebase origin main || true
+          git push origin HEAD:main
