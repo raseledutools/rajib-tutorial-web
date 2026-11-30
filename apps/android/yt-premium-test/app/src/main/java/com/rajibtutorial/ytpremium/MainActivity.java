@@ -2132,9 +2132,12 @@ public class MainActivity extends Activity {
         web.resumeTimers();
         PlayLog.add("onStop leaving=" + leaving + " native=" + NativePlayer.active() + " webPlaying=" + webActive());
         if (NativePlayer.active()) {
+            // the sound comes from the native player: the page must not make (or fight over) any sound of its own
+            web.evaluateJavascript("(function(){window.__ytpUserPause=true;var v=document.querySelector('video');if(v&&!v.paused)v.pause();})()", null);
             if (leaving) {
                 showFloat();
-                if (!FloatingWindow.showing()) NativePlayer.leftApp(this, true);     // no floating window: sound only
+                if (!KeepAliveService.running) KeepAliveService.start(this);
+                if (FloatingWindow.showing()) NativePlayer.markLeft(true); else NativePlayer.leftApp(this, true);     // no floating window: sound only
             }
         } else if (webActive()) {
             handoff(false, true);    // audio (and the floating window after Home) now comes from the native player

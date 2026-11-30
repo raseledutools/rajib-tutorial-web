@@ -1,6 +1,7 @@
 package com.rajibtutorial.ytpremium;
 
 import android.content.Context;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -178,8 +179,22 @@ final class NativePlayer {
                     if (st == Player.STATE_ENDED && !watchAlive && nextId != null && appCtx != null && autoNext(appCtx)) next();
                     changed();
                 }
-                @Override public void onIsPlayingChanged(boolean playing) { PlayLog.add("isPlaying=" + playing); changed(); }
-                @Override public void onPlayWhenReadyChanged(boolean pw, int reason) { PlayLog.add("playWhenReady=" + pw + " reason=" + reason); changed(); }
+                @Override public void onIsPlayingChanged(boolean playing) {
+                    PlayLog.add("isPlaying=" + playing + (playing ? "" : " state=" + exo.getPlaybackState() + " suppress=" + exo.getPlaybackSuppressionReason()));
+                    changed();
+                }
+                @Override public void onPlayWhenReadyChanged(boolean pw, int reason) {
+                    PlayLog.add("playWhenReady=" + pw + " reason=" + reason + (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ? " (audio focus lost)" : ""));
+                    if (pw) userPaused = false;
+                    else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) userPaused = true;
+                    // something else grabbed the audio focus right after the app was left (stray sound, not a call): take it back
+                    else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && leftAt != 0
+                        && SystemClock.elapsedRealtime() - leftAt < 10000) {
+                        H.removeCallbacks(FOCUS_BACK);
+                        H.postDelayed(FOCUS_BACK, 700);
+                    }
+                    changed();
+                }
             });
             H.postDelayed(SAVER, 5000);
             H.postDelayed(WATCH, 3000);
@@ -187,6 +202,26 @@ final class NativePlayer {
         return exo;
     }
 
+
+    private static boolean userPaused;
+    private static long leftAt, focusWindow;
+    private static int focusFixes;
+
+    private static final Runnable FOCUS_BACK = new Runnable() {
+        @Override public void run() {
+            if (exo == null || id == null || appCtx == null || userPaused || exo.getPlayWhenReady()) return;
+            try {
+                AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+                if (am != null && am.getMode() != AudioManager.MODE_NORMAL) return;        // a call: never fight it
+            } catch (Exception ignored) { }
+            long now = SystemClock.elapsedRealtime();
+            if (now - focusWindow > 60000) { focusWindow = now; focusFixes = 0; }
+            if (focusFixes >= 3) return;
+            focusFixes++;
+            PlayLog.add("audio focus was taken in the background: playing again (#" + focusFixes + ")");
+            exo.setPlayWhenReady(true);
+        }
+    };
 
     // ── watchdog: the sound must not stop by itself ─────────────────────────────────────────────
     // While the user wants playback (play button on) and the player is stuck (error, endless buffering, idle), the stream is
@@ -415,8 +450,13 @@ final class NativePlayer {
      * so the sound no longer depends on a video surface / hardware video decoder that Android takes away in the background.
      * Called with on=false when the app is back on screen.
      */
+    /** Home / recents pressed while the floating window shows the picture: only remember the moment (see FOCUS_BACK) */
+    static void markLeft(boolean on) { leftAt = on ? SystemClock.elapsedRealtime() : 0; }
+
     static void leftApp(Context c, boolean on) {
-        if (on && !autoAudioEnabled(c)) return;
+        if (on && !autoAudioEnabled(c)) { markLeft(true); return; }
+        leftAt = on ? SystemClock.elapsedRealtime() : 0;
+        if (on) PlayLog.add("leaving app: foreground service running=" + KeepAliveService.running);
         boolean was = (autoMask & AUTO_BG) != 0;
         setAutoAudio(AUTO_BG, on);
         if (on != was) PlayLog.add("app left -> picture " + (on ? "off, sound only" : "back"));
