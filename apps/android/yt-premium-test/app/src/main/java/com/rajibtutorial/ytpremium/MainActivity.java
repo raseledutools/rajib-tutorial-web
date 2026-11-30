@@ -487,18 +487,31 @@ public class MainActivity extends Activity {
         handoffAt = t0;
         NativePlayer.start(this, id, ttl, () -> p0 + (System.currentTimeMillis() - t0), (ok, err) -> {
             if (!ok) {
+                if (earlyAborted) { earlyAborted = false; return; }                      // drag already cancelled: nothing to undo
+                if (earlyHandoff && !pendingShowMini) { earlyFailed = true; return; }   // still dragging: the page keeps playing
+                final boolean wantMini = showMini || pendingShowMini;
                 ghostWantDrop = true; dropGhost();
-                if (showMini && !isFinishing()) {            // the page was already left: bring the video back
+                pendingShowMini = false;
+                if (wantMini && !isFinishing()) {            // the page was already left: bring the video back
                     web.loadUrl(watchUrl(id, p0 + (System.currentTimeMillis() - t0)));
                     Toast.makeText(this, "Mini player unavailable: " + err, Toast.LENGTH_LONG).show();
                 }
                 return;
             }
             handoffAt = System.currentTimeMillis();
+            if (earlyAborted) {                                // the drag was cancelled before the stream was ready
+                earlyAborted = false;
+                earlyHandoff = false;
+                NativePlayer.stop();
+                webResume();
+                return;
+            }
             pauseWeb(id);
             resumeToWeb = backToWeb;
+            if (earlyHandoff) earlyDone = true;
+            attachGhost();
             if (stopped) { if (leaving) showFloat(); }
-            else if (showMini) showMini();
+            else if (showMini || pendingShowMini) { pendingShowMini = false; showMini(); }
         });
     }
 
@@ -516,10 +529,13 @@ public class MainActivity extends Activity {
     /** the video goes on natively, the page goes back and is scrolled to where it was before the video was opened */
     private void commitMinimize() {
         slideIn = true;
-        handoff(true, false);
+        if (earlyHandoff) {                                    // the native player already started while the finger was dragging
+            earlyHandoff = false;
+            if (earlyDone) readyToShow = true; else pendingShowMini = true;
+        } else handoff(true, false);
         final int y = browseY;
         web.animate().cancel();
-        web.setAlpha(0f);                                      // shown again once the old page is back at its place
+        web.setAlpha(0.75f);                                   // the old page is visible all the time, just slightly dimmed until it is back at its place
         if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME);
         restoreScroll(y, this::revealWeb);
         ui.postDelayed(this::revealWeb, 1300);
@@ -585,7 +601,9 @@ public class MainActivity extends Activity {
     // ── the playing picture follows the finger down and shrinks into the mini card ──
 
     private View ghost;
+    private TextureView ghostTv;
     private boolean ghostLanded, ghostWantDrop;
+    private boolean earlyHandoff, earlyDone, earlyFailed, earlyAborted, pendingShowMini, readyToShow;
     private float ghostP, gTx, gTy, gTop, gSx, gSy;
     private android.animation.ValueAnimator ghostAnim;
 
@@ -594,14 +612,19 @@ public class MainActivity extends Activity {
         final int w = web.getWidth();
         final int h = (int) Math.min(web.getHeight() * 0.6f, w * 9f / 16f);
         if (w <= 0 || h <= 0) return false;
-        final android.widget.ImageView g = new android.widget.ImageView(this);
-        g.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        final FrameLayout g = new FrameLayout(this);
         g.setBackgroundColor(0xFF000000);
-        try {                                                  // snapshot of the real picture (falls back to black)
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        try {                                                  // snapshot of the real picture (shown until the live video is ready)
             Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             web.draw(new android.graphics.Canvas(bm));
-            g.setImageBitmap(bm);
+            iv.setImageBitmap(bm);
         } catch (Throwable ignored) { }
+        g.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        ghostTv = new TextureView(this);                       // the live (native) video, on top of the snapshot
+        ghostTv.setVisibility(View.INVISIBLE);
+        g.addView(ghostTv, new FrameLayout.LayoutParams(-1, -1));
         g.setClipToOutline(true);
         g.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(10)); }
@@ -634,7 +657,7 @@ public class MainActivity extends Activity {
         ghost.setScaleY(1f + (gSy - 1f) * p);
         ghost.setTranslationX(gTx * p);
         ghost.setTranslationY(gTop + (gTy - gTop) * p);
-        web.setAlpha(1f - 0.85f * p);
+        web.setAlpha(1f - 0.25f * p);                          // page stays visible (never black)
     }
 
     /** to = 1: land on the card (and wait there); to = 0: back to normal, the ghost goes away */
@@ -651,12 +674,13 @@ public class MainActivity extends Activity {
             @Override public void onAnimationCancel(android.animation.Animator an) { cancelled = true; }
             @Override public void onAnimationEnd(android.animation.Animator an) {
                 if (cancelled) return;
-                if (commit) { ghostLanded = true; if (ghostWantDrop) dropGhost(); }
+                if (commit) { ghostLanded = true; if (readyToShow) { readyToShow = false; showMini(); } if (ghostWantDrop) dropGhost(); }
                 else {
                     View g = ghost;
                     ghost = null;
                     if (g != null) root.removeView(g);
                     web.setAlpha(1f);
+                    cancelEarly();
                 }
             }
         });
@@ -670,7 +694,41 @@ public class MainActivity extends Activity {
         if (g == null) return;
         if (!ghostLanded) { ghostWantDrop = true; return; }
         ghost = null;
-        g.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(g)).start();
+        g.animate().alpha(0f).setDuration(200).withEndAction(() -> {
+            try { if (NativePlayer.player() != null && ghostTv != null) NativePlayer.player().clearVideoTextureView(ghostTv); } catch (Exception ignored) { }
+            root.removeView(g);
+        }).start();
+    }
+
+    /** the live video shows inside the shrinking picture as soon as the native player is ready */
+    private void attachGhost() {
+        if (ghost == null || ghostTv == null || NativePlayer.player() == null) return;
+        ghostTv.setVisibility(View.VISIBLE);
+        NativePlayer.player().setVideoTextureView(ghostTv);
+    }
+
+    private void webResume() {
+        web.evaluateJavascript("(function(){window.__ytpUserPause=false;var v=document.querySelector('video');if(v)v.play();})()", null);
+    }
+
+    /** the finger let go too early: the picture goes back, the native player stops and the web video plays on */
+    private void cancelEarly() {
+        if (!earlyHandoff) return;
+        earlyHandoff = false;
+        if (earlyDone) { NativePlayer.stop(); webResume(); earlyDone = false; }
+        else if (!earlyFailed) earlyAborted = true;
+        earlyFailed = false;
+    }
+
+    private void commitDrag() {
+        if (earlyHandoff && earlyFailed) {                     // the stream could not be resolved: the video simply stays on the page
+            earlyHandoff = false;
+            earlyFailed = false;
+            ghostAnimateTo(0f);
+            return;
+        }
+        ghostAnimateTo(1f);
+        commitMinimize();
     }
 
     /** Swipe down on the playing video: the picture follows the finger and shrinks gradually; let go far enough (or flick) = mini card, otherwise it springs back. */
@@ -727,6 +785,8 @@ public class MainActivity extends Activity {
                         if (dy > dp(14) && Math.abs(dx) < dy * 0.8f) {
                             if (ghostCreate()) {
                                 dragging = true;
+                                earlyHandoff = true; earlyDone = false; earlyFailed = false; earlyAborted = false; pendingShowMini = false;
+                                handoff(false, false);        // the native player starts right now, so the picture keeps playing while it shrinks
                                 MotionEvent c = MotionEvent.obtain(e);
                                 c.setAction(MotionEvent.ACTION_CANCEL);
                                 super.dispatchTouchEvent(c);
@@ -746,8 +806,7 @@ public class MainActivity extends Activity {
                         float vy = 0;
                         if (vt != null) { vt.computeCurrentVelocity(1000); vy = vt.getYVelocity(); }
                         if (e.getActionMasked() == MotionEvent.ACTION_UP && (ghostP > 0.2f || vy > 1000)) {
-                            ghostAnimateTo(1f);
-                            commitMinimize();
+                            commitDrag();
                         } else ghostAnimateTo(0f);
                         return true;
                     }
