@@ -24,6 +24,8 @@
         android:hardwareAccelerated="true">
 
         <activity android:name=".AccountActivity" android:exported="false" />
+        <activity android:name=".AdultBlockActivity" android:exported="false" />
+        <activity android:name=".BlockedActivity" android:exported="false" />
 
         <activity
             android:name=".MainActivity"

@@ -87,7 +87,7 @@ public class SettingsActivity extends Activity {
 
         section("Ads and safety");
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
-        toggle("Adult block", "Searching adult words shows a block page", "adultBlock", false, null);
+        row("Adult block", "Layers, your own keywords, Quran and hadith reminders", v -> startActivity(new Intent(this, AdultBlockActivity.class)));
 
         section("Background reliability");
         battSub = row("Battery optimisation", "", v -> {

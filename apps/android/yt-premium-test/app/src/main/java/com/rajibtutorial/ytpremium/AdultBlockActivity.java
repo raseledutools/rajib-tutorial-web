@@ -1,0 +1,189 @@
+package com.rajibtutorial.ytpremium;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Adult block page: master switch, layers (each with its own switch and keywords) and the user's own keywords. */
+public class AdultBlockActivity extends Activity {
+
+    private LinearLayout col;
+    private final Set<String> open = new HashSet<>();
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        try { getWindow().setStatusBarColor(Ui.BG); getWindow().setNavigationBarColor(Ui.BG); } catch (Exception ignored) { }
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        setContentView(root);
+        root.addView(Ui.topBar(this, "Adult block"), new LinearLayout.LayoutParams(-1, -2));
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(4), 0, dp(4), dp(40));
+        sv.addView(col, new ScrollView.LayoutParams(-1, -2));
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        render();
+    }
+
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    private void render() {
+        col.removeAllViews();
+
+        // master switch
+        LinearLayout m = row();
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(text("Adult block", 18, Color.WHITE, true), new LinearLayout.LayoutParams(-1, -2));
+        tx.addView(text("চালু থাকলে নিচের স্তরের শব্দ সার্চ করলে ব্লক হবে, আর বাংলায় কুরআনের আয়াত, হাদীস ও মনীষীদের উক্তি আসবে।", 13, 0xFFAAAAAA, false), new LinearLayout.LayoutParams(-1, -2));
+        m.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        Switch ms = new Switch(this);
+        ms.setChecked(AdultGuard.masterOn(this));
+        ms.setOnCheckedChangeListener((v, on) -> { AdultGuard.setMaster(this, on); Toast.makeText(this, on ? "Adult block ON" : "Adult block OFF", Toast.LENGTH_SHORT).show(); });
+        m.addView(ms);
+
+        section("স্তর (Layers)");
+        for (final AdultGuard.Layer l : AdultGuard.LAYERS) layer(l);
+
+        TextView prev = pill("ব্লক পেজ দেখুন (preview)");
+        prev.setOnClickListener(v -> startActivity(new Intent(this, BlockedActivity.class).putExtra("layer", "hard")));
+        LinearLayout.LayoutParams pl = Ui.cardLp(this);
+        pl.height = dp(46);
+        pl.topMargin = dp(18);
+        col.addView(prev, pl);
+
+        TextView note = text("আয়াত ও হাদীসের অনুবাদ ও সূত্র নির্ভরযোগ্য আলেমকে দিয়ে একবার যাচাই করে নেওয়ার অনুরোধ রইল।", 12, 0xFF777777, false);
+        note.setPadding(dp(18), dp(14), dp(18), 0);
+        col.addView(note, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void layer(final AdultGuard.Layer l) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(Ui.round(this, Ui.CARD, 16));
+        col.addView(card, Ui.cardLp(this));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(text(l.emoji + "  " + l.name, 16, Color.WHITE, true), new LinearLayout.LayoutParams(-1, -2));
+        tx.addView(text(l.desc, 12, 0xFFAAAAAA, false), new LinearLayout.LayoutParams(-1, -2));
+        int n = l.words.length + AdultGuard.custom(this, l).size();
+        boolean isOpen = open.contains(l.id);
+        TextView cnt = text(n + " টি শব্দ  ·  " + (isOpen ? "লুকান ▲" : "শব্দ দেখুন / যোগ করুন ▼"), 12, 0xFFFF5252, true);
+        cnt.setPadding(0, dp(6), 0, 0);
+        tx.addView(cnt, new LinearLayout.LayoutParams(-1, -2));
+        tx.setOnClickListener(v -> { if (open.contains(l.id)) open.remove(l.id); else open.add(l.id); render(); });
+        head.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+        Switch sw = new Switch(this);
+        sw.setChecked(AdultGuard.layerOn(this, l));
+        sw.setOnCheckedChangeListener((v, on) -> AdultGuard.setLayer(this, l, on));
+        head.addView(sw);
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        if (!isOpen) return;
+
+        if (l.words.length > 0) {
+            TextView w = text(android.text.TextUtils.join("  ·  ", l.words), 13, 0xFF8A8A8A, false);
+            w.setPadding(0, dp(10), 0, 0);
+            card.addView(w, new LinearLayout.LayoutParams(-1, -2));
+        }
+        List<String> mine = AdultGuard.custom(this, l);
+        if (!mine.isEmpty()) {
+            TextView h = text("আপনার যোগ করা শব্দ", 12, 0xFF4CD964, true);
+            h.setPadding(0, dp(12), 0, dp(2));
+            card.addView(h, new LinearLayout.LayoutParams(-1, -2));
+            for (final String k : mine) {
+                LinearLayout r = new LinearLayout(this);
+                r.setOrientation(LinearLayout.HORIZONTAL);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.addView(text(k, 14, Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView x = text("✕", 16, 0xFFFF5252, true);
+                x.setPadding(dp(14), dp(8), dp(4), dp(8));
+                x.setOnClickListener(v -> { AdultGuard.removeWord(this, l, k); render(); });
+                r.addView(x);
+                card.addView(r, new LinearLayout.LayoutParams(-1, -2));
+            }
+        }
+
+        LinearLayout add = new LinearLayout(this);
+        add.setOrientation(LinearLayout.HORIZONTAL);
+        add.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText et = new EditText(this);
+        et.setHint("নতুন শব্দ লিখুন");
+        et.setHintTextColor(0xFF777777);
+        et.setTextColor(Color.WHITE);
+        et.setTextSize(14);
+        et.setSingleLine(true);
+        et.setInputType(InputType.TYPE_CLASS_TEXT);
+        et.setBackground(Ui.round(this, Ui.CARD2, 12));
+        et.setPadding(dp(14), 0, dp(14), 0);
+        add.addView(et, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        TextView btn = pill("যোগ");
+        btn.setOnClickListener(v -> {
+            if (AdultGuard.addWord(this, l, et.getText().toString())) render();
+            else Toast.makeText(this, "শব্দ খালি, আগে থেকেই আছে বা বেশি বড়", Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(dp(76), dp(44));
+        bl.leftMargin = dp(8);
+        add.addView(btn, bl);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+        al.topMargin = dp(12);
+        card.addView(add, al);
+    }
+
+    // ── small helpers ────────────────────────────────────────────────────────
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(16), dp(16), dp(16), dp(16));
+        r.setBackground(Ui.round(this, Ui.CARD, 16));
+        col.addView(r, Ui.cardLp(this));
+        return r;
+    }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTextSize(sp);
+        if (bold) t.setTypeface(null, Typeface.BOLD);
+        return t;
+    }
+
+    private TextView pill(String s) {
+        TextView t = text(s, 14, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Ui.round(this, Ui.ACCENT, 22));
+        Ui.press(t);
+        return t;
+    }
+
+    private void section(String s) {
+        TextView h = text(s.toUpperCase(java.util.Locale.ROOT), 12, 0xFFFF5252, true);
+        h.setPadding(dp(18), dp(20), dp(18), dp(6));
+        col.addView(h, new LinearLayout.LayoutParams(-1, -2));
+    }
+}

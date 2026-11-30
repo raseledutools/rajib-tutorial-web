@@ -1155,26 +1155,14 @@ public class MainActivity extends Activity {
 
     // ── adult block (sidebar toggle): searching adult words shows a block page ─────────────────────────
 
-    private static final java.util.regex.Pattern ADULT_RE = java.util.regex.Pattern.compile(
-        "\\b(porn\\w*|xxx|xx video|sex\\w*|nude\\w*|naked|nsfw|hentai|erotic\\w*|onlyfans|blowjob|boobs?|milf|xvideos|xnxx|xhamster|redtube|blue ?film|chodachudi)\\b"
-        + "|পর্ন|পর্নো|চটি|সেক্স|নগ্ন|ন্যাংটা|যৌন");
+    private boolean adultOn() { return AdultGuard.masterOn(this); }
 
-    private static final String BLOCK_HTML = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
-        + "<body style='margin:0;background:#0f0f0f;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center'>"
-        + "<div style='padding:24px'><div style='font-size:64px'>🚫</div><h2>Blocked</h2>"
-        + "<p style='color:#aaa'>Adult search is blocked.<br>Adult block is ON in the sidebar.</p>"
-        + "<a href='https://m.youtube.com/' style='display:inline-block;margin-top:16px;padding:12px 28px;border-radius:24px;background:#272727;color:#fff;text-decoration:none'>Go Home</a>"
-        + "</div></body></html>";
-
-    private boolean adultOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("adultBlock", false); }
-
-    private static boolean isAdultQuery(String q) {
-        return q != null && ADULT_RE.matcher(q.toLowerCase(Locale.ROOT)).find();
-    }
+    private boolean isAdultQuery(String q) { return AdultGuard.isExplicit(this, q); }
 
     /** True (and the block page is shown) when Adult block is ON and this URL is a search for adult words. */
     private boolean blockIfAdult(final WebView v, String url) {
         if (url == null || !adultOn()) return false;
+        AdultGuard.Layer layer;
         try {
             Uri u = Uri.parse(url);
             String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
@@ -1183,13 +1171,15 @@ public class MainActivity extends Activity {
             String q = null;
             if (path.startsWith("/results")) q = u.getQueryParameter("search_query");
             else if (path.startsWith("/hashtag/")) q = path.substring(9);
-            if (!isAdultQuery(q)) return false;
+            layer = AdultGuard.match(this, q);
+            if (layer == null) return false;
         } catch (Exception e) {
             return false;
         }
+        final String html = AdultGuard.blockHtml(layer);
         v.post(() -> {
             v.stopLoading();
-            v.loadDataWithBaseURL(null, BLOCK_HTML, "text/html", "utf-8", null);
+            v.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
         });
         return true;
     }
@@ -1325,6 +1315,7 @@ public class MainActivity extends Activity {
         floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
         updateAudioFloatItems();
         drawerDivider();
+        drawerItem("🛡   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
         drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
 
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
