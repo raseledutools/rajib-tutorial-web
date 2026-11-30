@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     private FrameLayout drawer;
     private LinearLayout panel;
     private android.widget.ScrollView panelScroll;     // the sidebar scrolls when the items do not fit the screen
-    private TextView updItem, floatItem, bgAudioItem, battItem, adultItem, playerItem, adItem;
+    private TextView updItem, floatItem, bgAudioItem, battItem, adultItem, playerItem, adItem, sleepItem;
     private String adsJs = "";
     private boolean docStartAds;
     private long nativeAt;
@@ -258,6 +258,7 @@ public class MainActivity extends Activity {
         buildButtons();
         buildMini();
         buildDrawer();
+        startGuard();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);      // the battery guide follows in onRequestPermissionsResult
         } else {
@@ -1593,6 +1594,7 @@ public class MainActivity extends Activity {
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
         drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
+        drawerItem("📊   Watch time", v -> startActivity(new Intent(this, StatsActivity.class)), true);
         drawerDivider();
         drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
         drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
@@ -1604,6 +1606,8 @@ public class MainActivity extends Activity {
         bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
         floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
         updateAudioFloatItems();
+        sleepItem = drawerItem("⏲   Sleep timer", v -> pickSleep(), false);
+        updateSleepItem();
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
             else BatteryGuide.request(this);
@@ -1753,11 +1757,66 @@ public class MainActivity extends Activity {
         updateAdItem();
         updateAudioFloatItems();
         refreshHead();
+        updateSleepItem();
         if (battItem != null) Ui.state(battItem, batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
         panelScroll.scrollTo(0, 0);
         panelScroll.animate().translationX(0).setDuration(180).start();
+    }
+
+    // ── sleep timer + guard loop (watch time, daily limit, prayer reminder) ─────────────────────────
+    private long lastGuard;
+    private final Runnable guardLoop = new Runnable() {
+        @Override public void run() {
+            guardTick();
+            ui.postDelayed(this, 10000);
+        }
+    };
+
+    private void startGuard() {
+        Guardian.Daily.schedule(getApplicationContext());
+        ui.removeCallbacks(guardLoop);
+        ui.postDelayed(guardLoop, 10000);
+    }
+
+    private void guardTick() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        final long sec = lastGuard == 0 ? 0 : Math.min(30000, now - lastGuard) / 1000;
+        lastGuard = now;
+        if (NativePlayer.isPlaying()) { handleGuard(true, sec); return; }
+        if (web == null) { handleGuard(false, sec); return; }
+        try {
+            web.evaluateJavascript("(function(){var v=document.querySelector('video');return !!(v&&!v.paused&&!v.ended)})()",
+                val -> handleGuard("true".equals(val), sec));
+        } catch (Exception e) { handleGuard(false, sec); }
+    }
+
+    private void handleGuard(boolean playing, long sec) {
+        String act = Guardian.tick(this, playing, sec);
+        if (act == null) return;
+        pauseForLeave();
+        String msg = act.equals("SLEEP") ? "ঘুমের টাইমার শেষ, ভিডিও বন্ধ"
+            : act.equals("LIMIT") ? "আজকের watch limit শেষ, ভিডিও বন্ধ"
+            : act.substring(act.indexOf(':') + 1) + " নামাযের সময়, ভিডিও বন্ধ";
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    private void updateSleepItem() {
+        if (sleepItem == null) return;
+        long left = getSharedPreferences("ytp", MODE_PRIVATE).getLong("sleepEnd", 0) - System.currentTimeMillis();
+        Ui.state(sleepItem, left > 0 ? "⏲   Sleep timer: " + ((left + 59999) / 60000) + " min left" : "⏲   Sleep timer: OFF");
+    }
+
+    private void pickSleep() {
+        final int[] mins = {0, 15, 30, 45, 60, 90};
+        String[] names = {"Off", "15 minutes", "30 minutes", "45 minutes", "1 hour", "1.5 hours"};
+        new AlertDialog.Builder(this).setTitle("Sleep timer — stop the video after")
+            .setItems(names, (d, w) -> {
+                getSharedPreferences("ytp", MODE_PRIVATE).edit().putLong("sleepEnd", mins[w] == 0 ? 0 : System.currentTimeMillis() + mins[w] * 60000L).apply();
+                updateSleepItem();
+                Toast.makeText(this, mins[w] == 0 ? "Sleep timer off" : "Video will stop in " + names[w], Toast.LENGTH_SHORT).show();
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private float dgx, dgy;
@@ -1939,6 +1998,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        ui.removeCallbacks(guardLoop);
         ALIVE = false;
         ui.removeCallbacks(miniTick);
         if (!NativePlayer.active()) { FloatingWindow.hide(); KeepAliveService.stop(this); }

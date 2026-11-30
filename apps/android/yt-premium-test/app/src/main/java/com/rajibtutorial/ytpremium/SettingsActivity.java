@@ -26,7 +26,7 @@ public class SettingsActivity extends Activity {
     private static final int[] QUALITIES = {360, 480, 720, 1080};
     private SharedPreferences sp;
     private LinearLayout col;
-    private TextView qualSub, cacheSub, battSub, autoDelSub;
+    private TextView qualSub, cacheSub, battSub, autoDelSub, limitSub, citySub, pinSub;
 
     /** picture height the automatic quality may use */
     static int maxHeight(Context c) {
@@ -89,6 +89,19 @@ public class SettingsActivity extends Activity {
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
         row("Adult block", "Layers, your own keywords, Quran and hadith reminders", v -> startActivity(new Intent(this, AdultBlockActivity.class)));
 
+        section("Focus and limits");
+        limitSub = row("Daily watch limit", "", v -> pickLimit());
+        refreshLimit();
+        row("Watch time report", "Last 7 days in a chart", v -> startActivity(new Intent(this, StatsActivity.class)));
+        toggle("Prayer time reminder", "At prayer time a reminder comes and the video pauses", "prayerPause", true, null);
+        citySub = row("Prayer city and times", "", v -> showPrayer());
+        refreshCity();
+        toggle("Daily hadith (7 AM)", "One verse or hadith notification every morning", "dailyHadith", true, null);
+
+        section("Security");
+        pinSub = row("PIN lock", "", v -> pinMenu());
+        refreshPin();
+
         section("Background reliability");
         battSub = row("Battery optimisation", "", v -> {
             if (BatteryGuide.isFree(this)) BatteryGuide.openAppInfo(this); else BatteryGuide.request(this);
@@ -122,6 +135,50 @@ public class SettingsActivity extends Activity {
             startActivity(new Intent(this, MainActivity.class).putExtra("checkUpdate", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             finish();
         });
+
+        PinLock.guard(this, () -> { }, true);
+    }
+
+    // ── daily limit, prayer city, PIN ───────────────────────────────────────
+
+    private static final int[] LIMITS = {0, 30, 60, 90, 120, 180};
+
+    private void refreshLimit() {
+        int m = sp.getInt("limitMin", 0);
+        limitSub.setText(m == 0 ? "Off  ·  tap to set a limit for each day" : m + " minutes a day  ·  today " + Guardian.fmtSec(Guardian.seconds(this, Guardian.day(0))));
+    }
+
+    private void pickLimit() {
+        String[] names = {"Off", "30 minutes", "1 hour", "1.5 hours", "2 hours", "3 hours"};
+        int cur = 0;
+        for (int i = 0; i < LIMITS.length; i++) if (LIMITS[i] == sp.getInt("limitMin", 0)) cur = i;
+        new AlertDialog.Builder(this).setTitle("Daily watch limit")
+            .setSingleChoiceItems(names, cur, (d, w) -> { sp.edit().putInt("limitMin", LIMITS[w]).apply(); refreshLimit(); d.dismiss(); })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void refreshCity() { citySub.setText(Prayer.CITY[Prayer.city(this)] + "  ·  tap to see today's times"); }
+
+    private void showPrayer() {
+        new AlertDialog.Builder(this).setTitle(Prayer.CITY[Prayer.city(this)] + " — আজকের সময়")
+            .setMessage(Prayer.todayText(this))
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Change city", (d, w) ->
+                new AlertDialog.Builder(this).setTitle("City")
+                    .setSingleChoiceItems(Prayer.CITY, Prayer.city(this), (d2, i) -> { sp.edit().putInt("city", i).apply(); refreshCity(); d2.dismiss(); showPrayer(); })
+                    .setNegativeButton("Cancel", null).show())
+            .show();
+    }
+
+    private void refreshPin() { pinSub.setText(PinLock.has(this) ? "ON  ·  Settings and Adult block ask for the PIN" : "Off  ·  protect Settings and Adult block with a PIN"); }
+
+    private void pinMenu() {
+        if (!PinLock.has(this)) { PinLock.askNew(this, this::refreshPin); return; }
+        new AlertDialog.Builder(this).setTitle("PIN lock")
+            .setItems(new String[]{"Change PIN", "Remove PIN"}, (d, w) -> {
+                if (w == 0) PinLock.askNew(this, this::refreshPin);
+                else { PinLock.remove(this); refreshPin(); Toast.makeText(this, "PIN সরানো হয়েছে", Toast.LENGTH_SHORT).show(); }
+            }).setNegativeButton("Cancel", null).show();
     }
 
     @Override protected void onResume() {

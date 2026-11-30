@@ -41,6 +41,7 @@ public class AdultBlockActivity extends Activity {
         sv.addView(col, new ScrollView.LayoutParams(-1, -2));
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         render();
+        PinLock.guard(this, () -> { }, true);
     }
 
     private int dp(int v) { return Ui.dp(this, v); }

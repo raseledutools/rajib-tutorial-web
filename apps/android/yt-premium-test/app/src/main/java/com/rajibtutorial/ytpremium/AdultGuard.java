@@ -195,6 +195,14 @@ final class AdultGuard {
         sb.append("</div>");
     }
 
+    /** {text, source} of a random verse / hadith / word of hope, for the daily morning notification */
+    static String[] randomReminder() {
+        java.util.List<Q> pool = new ArrayList<>();
+        for (Q q : QS) if (q.kind.equals(QU) || q.kind.equals(HA) || q.kind.equals(HO)) pool.add(q);
+        Q q = pool.get(new Random().nextInt(pool.size()));
+        return new String[]{q.text, q.src};
+    }
+
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
 
     private static Q pick(Random r, String kind, int bit, Q not) {

@@ -24,6 +24,7 @@
         android:hardwareAccelerated="true">
 
         <activity android:name=".AccountActivity" android:exported="false" />
+        <activity android:name=".StatsActivity" android:exported="false" />
         <receiver android:name=".AutoUpdate$Result2" android:exported="false" />
         <activity android:name=".AdultBlockActivity" android:exported="false" />
         <activity android:name=".BlockedActivity" android:exported="false" />
