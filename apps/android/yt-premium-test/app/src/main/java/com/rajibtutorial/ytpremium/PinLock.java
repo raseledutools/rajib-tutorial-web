@@ -78,7 +78,7 @@ final class PinLock {
 
     /** runs ok now when there is no PIN / it is unlocked, otherwise asks for the PIN first (the screen stays hidden meanwhile) */
     static void guard(final Activity a, final Runnable ok, final boolean finishOnCancel) {
-        if (!has(a) || unlocked()) { ok.run(); return; }
+        if (!has(a) || (unlocked() && !Kids.on(a))) { ok.run(); return; }
         final View decor = a.getWindow().getDecorView();
         decor.setVisibility(View.INVISIBLE);
         final EditText et = field(a, "PIN");
@@ -97,6 +97,19 @@ final class PinLock {
                 et.setText("");
                 et.setError("ভুল PIN");
             }
+        });
+    }
+
+    /** always asks for the PIN (parent action), the screen stays visible */
+    static void ask(final Activity a, final Runnable ok) {
+        if (!has(a)) { ok.run(); return; }
+        final EditText et = field(a, "PIN");
+        final AlertDialog d = new AlertDialog.Builder(a).setTitle("Parent PIN").setView(pad(a, et))
+            .setPositiveButton("OK", null).setNegativeButton("Cancel", null).create();
+        d.show();
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (check(a, et.getText().toString())) { d.dismiss(); ok.run(); }
+            else { et.setText(""); et.setError("ভুল PIN"); }
         });
     }
 

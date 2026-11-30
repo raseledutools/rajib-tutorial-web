@@ -26,7 +26,7 @@ public class SettingsActivity extends Activity {
     private static final int[] QUALITIES = {360, 480, 720, 1080};
     private SharedPreferences sp;
     private LinearLayout col;
-    private TextView qualSub, cacheSub, battSub, autoDelSub, limitSub, citySub, pinSub;
+    private TextView qualSub, cacheSub, battSub, autoDelSub, limitSub, citySub, pinSub, kidsSub, kidsLimSub;
 
     /** picture height the automatic quality may use */
     static int maxHeight(Context c) {
@@ -63,6 +63,13 @@ public class SettingsActivity extends Activity {
 
         section("Account");
         row("Google account", "Sign in with Google: your subscriptions and playlists", v -> startActivity(new Intent(this, AccountActivity.class)));
+
+        section("Kids profile");
+        kidsSub = row("Kids mode", "", v -> toggleKids());
+        refreshKids();
+        kidsLimSub = row("Kids daily limit", "", v -> pickKidsLimit());
+        refreshKidsLim();
+        toggle("Kids can search", "Off = search is blocked while Kids mode is ON", "kidsSearch", true, null);
 
         section("Playback");
         toggle("Native player", "Videos open in the fast native player (off = the YouTube web player)", "nativePlayer", true, null);
@@ -208,6 +215,43 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private void refreshKids() {
+        kidsSub.setText(Kids.on(this) ? "ON  ·  adult block (all layers), no Shorts/Explore, Restricted Mode  ·  tap to turn off (parent PIN)"
+            : "Off  ·  a safe profile for children, protected by the parent PIN");
+    }
+
+    private void refreshKidsLim() { kidsLimSub.setText(Kids.limit(this) + " minutes a day while Kids mode is ON"); }
+
+    private void pickKidsLimit() {
+        final int[] v = {15, 30, 45, 60, 90};
+        String[] names = {"15 minutes", "30 minutes", "45 minutes", "1 hour", "1.5 hours"};
+        int cur = 1;
+        for (int i = 0; i < v.length; i++) if (v[i] == Kids.limit(this)) cur = i;
+        new AlertDialog.Builder(this).setTitle("Kids daily limit")
+            .setSingleChoiceItems(names, cur, (d, w) -> { sp.edit().putInt("kidsLimit", v[w]).apply(); refreshKidsLim(); d.dismiss(); })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void toggleKids() {
+        if (Kids.on(this)) {
+            PinLock.ask(this, () -> { Kids.set(this, false); refreshKids(); Toast.makeText(this, "Kids mode OFF", Toast.LENGTH_SHORT).show(); });
+            return;
+        }
+        if (!PinLock.has(this)) {
+            Toast.makeText(this, "আগে একটা parent PIN সেট করুন (Security → PIN lock)", Toast.LENGTH_LONG).show();
+            PinLock.askNew(this, this::toggleKids);
+            return;
+        }
+        Kids.set(this, true);
+        refreshKids();
+        Toast.makeText(this, "Kids mode ON — Settings now ask for the PIN every time", Toast.LENGTH_LONG).show();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (Kids.on(this) && !isChangingConfigurations()) finish();       // a child must not find Settings still open
+    }
+
     private static final int[] LIMITS = {0, 30, 60, 90, 120, 180};
 
     private void refreshLimit() {
@@ -244,6 +288,7 @@ public class SettingsActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("PIN lock")
             .setItems(new String[]{"Change PIN", "Remove PIN"}, (d, w) -> {
                 if (w == 0) PinLock.askNew(this, this::refreshPin);
+                else if (Kids.on(this)) Toast.makeText(this, "আগে Kids mode বন্ধ করুন", Toast.LENGTH_SHORT).show();
                 else { PinLock.remove(this); refreshPin(); Toast.makeText(this, "PIN সরানো হয়েছে", Toast.LENGTH_SHORT).show(); }
             }).setNegativeButton("Cancel", null).show();
     }

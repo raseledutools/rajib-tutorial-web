@@ -44,6 +44,11 @@ public class AdultBlockActivity extends Activity {
         PinLock.guard(this, () -> { }, true);
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        if (Kids.on(this) && !isChangingConfigurations()) finish();
+    }
+
     private int dp(int v) { return Ui.dp(this, v); }
 
     private static String hh(int h) { return String.format(java.util.Locale.US, "%02d:00", h); }

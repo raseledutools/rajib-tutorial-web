@@ -66,7 +66,7 @@ final class Guardian {
                 }
             }
         }
-        int lim = p.getInt("limitMin", 0);
+        int lim = Kids.on(c) ? Kids.limit(c) : p.getInt("limitMin", 0);
         if (lim > 0 && playing && p.getLong("wt_" + today, 0) >= lim * 60L) {
             if (!today.equals(p.getString("limNote", ""))) {
                 p.edit().putString("limNote", today).apply();

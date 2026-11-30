@@ -47,9 +47,9 @@ final class AdultGuard {
     // ── settings ─────────────────────────────────────────────────────────────
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences("ytp", Context.MODE_PRIVATE); }
 
-    static boolean masterOn(Context c) { return sp(c).getBoolean("adultBlock", false); }
+    static boolean masterOn(Context c) { return Kids.on(c) || sp(c).getBoolean("adultBlock", false); }
     static void setMaster(Context c, boolean on) { sp(c).edit().putBoolean("adultBlock", on).apply(); }
-    static boolean layerOn(Context c, Layer l) { return sp(c).getBoolean("abL_" + l.id, l.defOn); }
+    static boolean layerOn(Context c, Layer l) { return Kids.on(c) || sp(c).getBoolean("abL_" + l.id, l.defOn); }
     static void setLayer(Context c, Layer l, boolean on) { sp(c).edit().putBoolean("abL_" + l.id, on).apply(); }
 
     static List<String> custom(Context c, Layer l) {
@@ -269,6 +269,15 @@ final class AdultGuard {
         for (Q q : QS) if (q.kind.equals(QU) || q.kind.equals(HA) || q.kind.equals(HO)) pool.add(q);
         Q q = pool.get(new Random().nextInt(pool.size()));
         return new String[]{q.text, q.src};
+    }
+
+    /** a plain "stopped" page (Kids mode: search is off) */
+    static String simpleHtml(String icon, String title, String text) {
+        return "<html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+            + "<body style='margin:0;background:#0f0f0f;color:#fff;font-family:sans-serif;text-align:center'><div style='padding:90px 24px'>"
+            + "<div style='font-size:64px'>" + icon + "</div><h2>" + esc(title) + "</h2><p style='color:#bbb;line-height:1.7'>" + esc(text) + "</p>"
+            + "<a href='https://m.youtube.com/' style='display:inline-block;margin-top:14px;padding:13px 34px;border-radius:26px;background:#272727;color:#fff;text-decoration:none;font-weight:bold'>Home</a>"
+            + "</div></body></html>";
     }
 
     private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }

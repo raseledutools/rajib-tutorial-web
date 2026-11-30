@@ -258,6 +258,7 @@ public class MainActivity extends Activity {
         buildButtons();
         buildMini();
         buildDrawer();
+        if (Kids.on(this)) Kids.applyRestricted(true);
         startGuard();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);      // the battery guide follows in onRequestPermissionsResult
@@ -339,7 +340,7 @@ public class MainActivity extends Activity {
     // ── Shorts block / Focus mode / AMOLED look for the web page ────────────────
     private boolean shortsOff() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
-        return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false);
+        return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false) || Kids.on(this);
     }
 
     private String filterJs() {
@@ -1321,6 +1322,7 @@ public class MainActivity extends Activity {
             item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
             Ui.press(item);
             item.setOnClickListener(v -> {
+                if (Kids.on(this) && (idx == 2 || idx == 4)) { Toast.makeText(this, "Kids mode-এ এটা বন্ধ", Toast.LENGTH_SHORT).show(); return; }
                 if (idx == 4) {                                   // You tab = Google account (sign in, subscriptions, playlists)
                     if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                     startActivity(new Intent(this, AccountActivity.class));
@@ -1501,7 +1503,7 @@ public class MainActivity extends Activity {
 
     /** True (and the block page is shown) when Adult block is ON and this URL is a search for adult words. */
     private boolean blockIfAdult(final WebView v, String url) {
-        if (shortsBlocked(v, url)) return true;
+        if (shortsBlocked(v, url) || kidsSearchBlocked(v, url)) return true;
         if (url == null || !adultOn()) return false;
         AdultGuard.Layer layer;
         try {
@@ -1646,34 +1648,8 @@ public class MainActivity extends Activity {
         panel.addView(ver, new LinearLayout.LayoutParams(-1, -2));
         drawerDivider();
 
-        drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
-        drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
-        drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
-        drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
-        drawerItem("📊   Watch time", v -> startActivity(new Intent(this, StatsActivity.class)), true);
-        drawerDivider();
-        drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
-        drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
-        drawerDivider();
-        playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
-        updatePlayerItem();
-        adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
-        updateAdItem();
-        bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
-        floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
-        updateAudioFloatItems();
-        sleepItem = drawerItem("⏲   Sleep timer", v -> pickSleep(), false);
-        updateSleepItem();
-        focusItem = drawerItem("🎯   Focus mode", v -> toggleFocus(), false);
-        updateFocusItem();
-        battItem = drawerItem("🔋   Background play fix", v -> {
-            if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
-            else BatteryGuide.request(this);
-        }, true);
-        drawerDivider();
-        drawerItem("🔞   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
-        updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
-        drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
+        headerCount = panel.getChildCount();
+        populateDrawer();
 
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
         root.addView(drawer, new FrameLayout.LayoutParams(-1, -1));
@@ -1806,6 +1782,108 @@ public class MainActivity extends Activity {
             if (us.size() > 1) Toast.makeText(this, "Adding " + us.size() + " links to the queue…", Toast.LENGTH_SHORT).show();
             ShareSaveActivity.beginAsk(this, us, null);
         });
+    }
+
+    private int headerCount;
+    private boolean drawerKids;
+
+    /** the sidebar items (a short list while Kids mode is ON) */
+    private void populateDrawer() {
+        drawerKids = Kids.on(this);
+        if (drawerKids) {
+            TextView kt = new TextView(this);
+            kt.setText("🧒  Kids mode is ON");
+            kt.setTextColor(0xFF4CD964);
+            kt.setTextSize(14);
+            kt.setTypeface(null, android.graphics.Typeface.BOLD);
+            kt.setPadding(dp(22), 0, dp(16), dp(10));
+            panel.addView(kt, new LinearLayout.LayoutParams(-1, -2));
+            drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
+            drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+            drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
+            if (Kids.searchOn(this)) drawerItem("🔍   Search", v -> startActivity(new Intent(this, SearchActivity.class)), true);
+            drawerItem("📊   Watch time", v -> startActivity(new Intent(this, StatsActivity.class)), true);
+            drawerDivider();
+            drawerItem("🔓   Exit Kids mode (parent PIN)", v -> exitKids(), true);
+            drawerItem("⚙   Settings (parent PIN)", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
+            return;
+        }
+        drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
+        drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
+        drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
+        drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
+        drawerItem("📊   Watch time", v -> startActivity(new Intent(this, StatsActivity.class)), true);
+        drawerDivider();
+        drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
+        drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
+        drawerDivider();
+        playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
+        updatePlayerItem();
+        adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
+        updateAdItem();
+        bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
+        floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
+        updateAudioFloatItems();
+        sleepItem = drawerItem("⏲   Sleep timer", v -> pickSleep(), false);
+        updateSleepItem();
+        focusItem = drawerItem("🎯   Focus mode", v -> toggleFocus(), false);
+        updateFocusItem();
+        drawerItem("🧒   Kids mode", v -> enterKids(), true);
+        battItem = drawerItem("🔋   Background play fix", v -> {
+            if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
+            else BatteryGuide.request(this);
+        }, true);
+        drawerDivider();
+        drawerItem("🔞   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
+        updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
+        drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
+
+    }
+
+    private void rebuildDrawer() {
+        if (panel == null) return;
+        while (panel.getChildCount() > headerCount) panel.removeViewAt(headerCount);
+        populateDrawer();
+    }
+
+    // ── Kids profile ────────────────────────────────────────────────────────────
+    private void enterKids() {
+        if (!PinLock.has(this)) {
+            Toast.makeText(this, "আগে একটা parent PIN সেট করুন", Toast.LENGTH_LONG).show();
+            PinLock.askNew(this, this::enterKids);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Kids mode চালু করবেন?")
+            .setMessage("সব Adult block স্তর চালু, Shorts ও Explore বন্ধ, YouTube Restricted Mode, কম daily limit (" + Kids.limit(this) + " মিনিট)। Settings খুলতে parent PIN লাগবে।")
+            .setPositiveButton("Turn on", (d, w) -> setKids(true))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void exitKids() { PinLock.ask(this, () -> setKids(false)); }
+
+    private void setKids(boolean on) {
+        Kids.set(this, on);
+        rebuildDrawer();
+        closeDrawer();
+        web.evaluateJavascript(filterJs(), null);
+        web.loadUrl(HOME);
+        Toast.makeText(this, on ? "Kids mode ON" : "Kids mode OFF", Toast.LENGTH_LONG).show();
+    }
+
+    private boolean kidsSearchBlocked(final WebView v, String url) {
+        if (url == null || !Kids.on(this) || Kids.searchOn(this)) return false;
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            if (!(h.equals("youtube.com") || h.endsWith(".youtube.com"))) return false;
+            String path = u.getPath() == null ? "" : u.getPath();
+            if (!(path.startsWith("/results") || path.startsWith("/hashtag/"))) return false;
+        } catch (Exception e) {
+            return false;
+        }
+        final String html = AdultGuard.simpleHtml("🔒", "Kids mode: search is off", "বাবা-মাকে বলুন সার্চ চালু করে দিতে।");
+        v.post(() -> { v.stopLoading(); v.loadDataWithBaseURL(null, html, "text/html", "utf-8", null); });
+        return true;
     }
 
     private void openDrawer() {
@@ -2003,6 +2081,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         refreshYouTab();
+        if (drawer != null && Kids.on(this) != drawerKids) {
+            Kids.applyRestricted(Kids.on(this));
+            rebuildDrawer();
+            if (web != null) { web.evaluateJavascript(filterJs(), null); web.loadUrl(HOME); }
+        }
         super.onResume();
         stopped = false;
         leaving = false;
