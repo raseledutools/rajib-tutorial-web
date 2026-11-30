@@ -984,7 +984,11 @@ public class MainActivity extends Activity {
             lb.setTextSize(10);
             lb.setGravity(Gravity.CENTER);
             lb.setSingleLine(true);
-            item.addView(ic, new LinearLayout.LayoutParams(-2, -2));
+            if (i == 3) {                                         // the You tab can show the Google profile picture
+                youBox = new FrameLayout(this);
+                youBox.addView(ic, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+                item.addView(youBox, new LinearLayout.LayoutParams(-2, -2));
+            } else item.addView(ic, new LinearLayout.LayoutParams(-2, -2));
             item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
             Ui.press(item);
             item.setOnClickListener(v -> {
@@ -1007,6 +1011,23 @@ public class MainActivity extends Activity {
         }
         root.addView(nav, new FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM));
         highlightTab(0);
+        refreshYouTab();
+    }
+
+    private FrameLayout youBox;
+    private View youAvatar;
+
+    /** You tab: Google profile picture (letter tile until it loads) when signed in, plain icon otherwise */
+    private void refreshYouTab() {
+        if (youBox == null || navIcon == null) return;
+        if (youAvatar != null) { youBox.removeView(youAvatar); youAvatar = null; }
+        boolean in = YtAuth.signedIn(this);
+        navIcon[3].setVisibility(in ? View.INVISIBLE : View.VISIBLE);
+        if (in) {
+            String nm = YtAuth.name(this).isEmpty() ? YtAuth.email(this) : YtAuth.name(this);
+            youAvatar = Ui.avatar(this, 26, nm, YtAuth.photo(this));
+            youBox.addView(youAvatar, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        }
     }
 
     private void highlightTab(int sel) {
@@ -1576,6 +1597,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume() {
+        refreshYouTab();
         super.onResume();
         stopped = false;
         leaving = false;
