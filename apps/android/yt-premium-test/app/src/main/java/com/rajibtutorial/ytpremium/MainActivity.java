@@ -1304,6 +1304,7 @@ public class MainActivity extends Activity {
         panel.addView(ver, new LinearLayout.LayoutParams(-1, -2));
         drawerDivider();
 
+        drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
         drawerItem("🔍   Search and history", v -> startActivity(new Intent(this, SearchActivity.class)), true);
@@ -1311,11 +1312,20 @@ public class MainActivity extends Activity {
         drawerItem("⬇   Paste link and save", v -> showPasteDialog(), true);
         drawerItem("📋   Playlist link paste", v -> showPlaylistDialog(), true);
         drawerDivider();
+        playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
+        updatePlayerItem();
+        adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
+        updateAdItem();
         bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
         floatItem = drawerItem("🪟   Floating window", v -> toggleFloat(), false);
         updateAudioFloatItems();
+        battItem = drawerItem("🔋   Background play fix", v -> {
+            if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
+            else BatteryGuide.request(this);
+        }, true);
         drawerDivider();
-        drawerItem("🛡   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
+        drawerItem("🔞   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
+        updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
         drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
 
         int w = Math.min(dp(290), (int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
@@ -1458,6 +1468,7 @@ public class MainActivity extends Activity {
         updateAdItem();
         updateAudioFloatItems();
         refreshHead();
+        if (battItem != null) Ui.state(battItem, batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
         panelScroll.scrollTo(0, 0);

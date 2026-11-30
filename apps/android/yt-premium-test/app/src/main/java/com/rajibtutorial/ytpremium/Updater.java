@@ -158,6 +158,7 @@ final class Updater {
         try {
             Latest l = latest();
             if (l.code <= installedCode(c)) return true;
+            AutoUpdate.enqueue(c, l);                   // downloads + installs by itself once the phone is on Wi-Fi
             SharedPreferences p = c.getSharedPreferences("ytp_update", Context.MODE_PRIVATE);
             if (p.getInt("notified", 0) >= l.code) return true;
             // notifications blocked (Android 13+ permission / app setting): do NOT mark it as shown, try again later
@@ -170,7 +171,7 @@ final class Updater {
         }
     }
 
-    private static HttpURLConnection open(String u) throws Exception {
+    static HttpURLConnection open(String u) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         c.setConnectTimeout(12000);
         c.setReadTimeout(15000);

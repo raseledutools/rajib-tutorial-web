@@ -117,6 +117,7 @@ public class SettingsActivity extends Activity {
         refreshCache();
 
         section("About");
+        toggle("Auto update on Wi-Fi", "When a new version comes, download it on Wi-Fi and install it by itself (first time: one tap)", "autoUpdate", true, null);
         row("Check for update", "Version 1." + Updater.installedCode(this) + "  ·  tap to look for a newer one", v -> {
             startActivity(new Intent(this, MainActivity.class).putExtra("checkUpdate", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             finish();
