@@ -292,7 +292,10 @@ public class UpdateChecker {
             if (fs == null) return;
             for (File f : fs) {
                 String n = f.getName();
-                if (n.startsWith("RajibTutorial") && n.endsWith(".apk")) f.delete();
+                if (n.startsWith("RajibTutorial") && n.endsWith(".apk")) {
+                    if (n.equals("RajibTutorial-auto.apk") && AutoUpdate.hasPending(ctx)) continue;   // still waiting for its install screen
+                    f.delete();
+                }
             }
         } catch (Exception ignored) { }
     }

@@ -66,6 +66,24 @@ public class AutoUpdate extends Worker {
         return new File(d, APK_FILE);
     }
 
+    /** true while a downloaded update is waiting for its install screen (keeps the APK from being cleaned up) */
+    static boolean hasPending(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int code = p.getInt("pendingCode", 0);
+        return code > installedCode(c) && apkFile(c).exists();
+    }
+
+    /** an update was downloaded but Android did not allow its install screen from the background: show it as soon as the app is opened */
+    static File takePending(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        int code = p.getInt("pendingCode", 0);
+        if (code == 0) return null;
+        File apk = apkFile(c);
+        if (code <= installedCode(c) || !apk.exists() || apk.length() == 0) { p.edit().remove("pendingCode").apply(); return null; }
+        p.edit().remove("pendingCode").apply();
+        return apk;
+    }
+
     /** called whenever a newer release is found; the job runs as soon as the phone is on Wi-Fi (once per version) */
     static void enqueue(Context c, String tag, String url) {
         try {
@@ -169,21 +187,28 @@ public class AutoUpdate extends Worker {
                 Intent confirm = Build.VERSION.SDK_INT >= 33 ? i.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class) : (Intent) i.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirm == null) return;
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try { c.startActivity(confirm); } catch (Throwable ignored) { }     // works while the app is on screen
+                p.edit().putInt("pendingCode", p.getInt("autoCode", 0)).apply();         // the app asks again the next time it is opened
+                try { c.startActivity(confirm); } catch (Throwable ignored) { }       // opens at once while the app is on screen or has "display over other apps"
                 new UpdateChecker(c);                                                // makes sure the notification channel exists
                 PendingIntent pend = PendingIntent.getActivity(c, 11, confirm, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 int code = p.getInt("autoCode", 0);
-                android.app.Notification n = new NotificationCompat.Builder(c, UpdateChecker.CHANNEL_ID)
+                NotificationCompat.Builder nb = new NotificationCompat.Builder(c, UpdateChecker.CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setColor(0xE8365D)
                     .setContentTitle("Rajib Tutorial 1." + code + " is downloaded")
                     .setContentText("Tap to install")
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                     .setAutoCancel(true)
                     .setContentIntent(pend)
-                    .addAction(android.R.drawable.stat_sys_download_done, "Install", pend)
-                    .build();
-                try { androidx.core.app.NotificationManagerCompat.from(c).notify(2002, n); } catch (SecurityException ignored) { }
+                    .addAction(android.R.drawable.stat_sys_download_done, "Install", pend);
+                boolean fullScreen = true;
+                if (Build.VERSION.SDK_INT >= 34) {
+                    android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+                    fullScreen = nm != null && nm.canUseFullScreenIntent();
+                }
+                if (fullScreen) nb.setFullScreenIntent(pend, true);                  // the install screen pops up by itself (screen off / idle), else a heads-up banner
+                try { androidx.core.app.NotificationManagerCompat.from(c).notify(2002, nb.build()); } catch (SecurityException ignored) { }
             } else if (st != PackageInstaller.STATUS_SUCCESS) {
                 fallback(c, p.getString("autoTag", null), p.getString("autoUrl", null));
             }

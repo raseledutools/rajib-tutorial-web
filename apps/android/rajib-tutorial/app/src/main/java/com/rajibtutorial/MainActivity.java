@@ -58,6 +58,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView     downloadStatus;
     private TextView     btnInstallNow;
     private java.io.File pendingApkFile = null;
+    private boolean visible = false;            // the activity is on screen (Android blocks the install screen from the background)
+    private boolean installWhenBack = false;
 
     // Full-screen video
     private View customView;
@@ -205,8 +207,8 @@ public class MainActivity extends AppCompatActivity {
                     // Install button দেখাও
                     pendingApkFile = apkFile;
                     btnInstallNow.setVisibility(View.VISIBLE);
-                    // Auto-trigger install
-                    triggerInstallFromActivity(apkFile);
+                    // Auto-trigger install (if the app is in the background Android would silently drop it: open it when the app is back)
+                    if (visible) triggerInstallFromActivity(apkFile); else installWhenBack = true;
                 });
             }
 
@@ -290,8 +292,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPause() {
+        visible = false;
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
+        if (installWhenBack && pendingApkFile != null) {          // download finished while the app was in the background
+            installWhenBack = false;
+            triggerInstallFromActivity(pendingApkFile);
+        } else {
+            java.io.File waiting = AutoUpdate.takePending(this);  // background auto-update: its install screen could not open by itself
+            if (waiting != null) { pendingApkFile = waiting; triggerInstallFromActivity(waiting); }
+        }
         AppSettings.applySecureFlag(this, false);
         pushSplitGuard();
         // net ফিরে এলে আবার online (latest) version-এ যাও
@@ -571,6 +587,7 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this,
                     "Allow installs from this app, then come back and tap \"Install now\"",
                     Toast.LENGTH_LONG).show();
+                installWhenBack = true;
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + getPackageName())));
                 return;
