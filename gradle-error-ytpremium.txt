@@ -33,28 +33,25 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:compressReleaseAssets FROM-CACHE
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:processReleaseJavaRes NO-SOURCE
-> Task :app:processReleaseManifestForPackage
 > Task :app:collectReleaseDependencies
+> Task :app:processReleaseManifestForPackage
 > Task :app:sdkReleaseDependencyData
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
-> Task :app:processReleaseResources
 > Task :app:mergeReleaseJavaResource
+> Task :app:processReleaseResources
 
 > Task :app:compileReleaseJavaWithJavac
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/Guardian.java:109: error: method notify in class Object cannot be applied to given types;
-            notify(c, "ytp_daily", "Daily hadith", 4712, "আজকের স্মরণ", h[0] + "\n— " + h[1]);
-            ^
-  required: no arguments
-  found:    Context,String,String,int,String,String
-  reason: actual and formal argument lists differ in length
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/NativePlayer.java:224: error: illegal forward reference
+            if (focusPaused && !userPaused) { focusPaused = false; exo.setPlayWhenReady(true); }
+                                ^
 Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
 1 error
 
 > Task :app:compileReleaseJavaWithJavac FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796017135142.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796041777469.json
 
 FAILURE: Build failed with an exception.
 
@@ -66,5 +63,5 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --info option to get more log output.
 > Run with --scan to get full insights.
 
-BUILD FAILED in 21s
+BUILD FAILED in 27s
 32 actionable tasks: 17 executed, 15 from cache
