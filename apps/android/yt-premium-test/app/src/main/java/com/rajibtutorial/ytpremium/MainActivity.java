@@ -487,6 +487,7 @@ public class MainActivity extends Activity {
         handoffAt = t0;
         NativePlayer.start(this, id, ttl, () -> p0 + (System.currentTimeMillis() - t0), (ok, err) -> {
             if (!ok) {
+                ghostWantDrop = true; dropGhost();
                 if (showMini && !isFinishing()) {            // the page was already left: bring the video back
                     web.loadUrl(watchUrl(id, p0 + (System.currentTimeMillis() - t0)));
                     Toast.makeText(this, "Mini player unavailable: " + err, Toast.LENGTH_LONG).show();
@@ -534,18 +535,34 @@ public class MainActivity extends Activity {
         });
         g.setElevation(dp(12));
         root.addView(g, new FrameLayout.LayoutParams(w, h));
+        ghost = g;
+        ghostLanded = false;
+        ghostWantDrop = false;
+        ui.postDelayed(this::dropGhost, 7000);                  // safety: never leave it on screen
         final int navH = (navOn && nav != null) ? dp(56) : 0;
         g.setPivotX(0);
         g.setPivotY(0);
         g.setTranslationY(web.getTop());
         g.animate()
-            .scaleX(dp(92) / (float) w).scaleY(dp(52) / (float) h)      // = the mini player's 92 x 52 dp picture
+            .scaleX(dp(150) / (float) w).scaleY(dp(84) / (float) h)     // = the square card's 150 x 84 dp picture
             .translationX(dp(8))
-            .translationY(root.getHeight() - navH - dp(54) + dp(2))
-            .setDuration(320)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f))
-            .withEndAction(() -> root.removeView(g))
+            .translationY(root.getHeight() - navH - dp(150))
+            .setDuration(380)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
+            .withEndAction(() -> { ghostLanded = true; if (ghostWantDrop) dropGhost(); })
             .start();
+    }
+
+    private View ghost;
+    private boolean ghostLanded, ghostWantDrop;
+
+    /** the shrunk picture waits at the mini card's place, then fades out as soon as the card is shown */
+    private void dropGhost() {
+        final View g = ghost;
+        if (g == null) return;
+        if (!ghostLanded) { ghostWantDrop = true; return; }
+        ghost = null;
+        g.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(g)).start();
     }
 
     /** Swipe down on the playing video (finger starts inside the player) = same as Back. Handled natively and consumed, so neither YouTube nor the system sees it. */
@@ -853,49 +870,52 @@ public class MainActivity extends Activity {
     private void buildMini() {
         mini = new LinearLayout(this);
         mini.setOrientation(LinearLayout.VERTICAL);
-        mini.setBackground(Ui.round(this, 0xF2212121, 16));   // floating rounded card
+        mini.setBackground(Ui.round(this, 0xF2202020, 20));   // square card, big rounded corners
         mini.setClipToOutline(true);
         mini.setVisibility(View.GONE);
-        mini.setElevation(dp(10));
+        mini.setElevation(dp(12));
 
-        // thin red progress line on top, like the YouTube app's mini player
+        // picture on top (150 x 84 dp = 16:9), thin red progress line right under it
+        miniTv = new TextureView(this);
+        mini.addView(miniTv, new LinearLayout.LayoutParams(dp(150), dp(84)));
+
         miniProg = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         miniProg.setMax(1000);
         miniProg.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF0000));
         miniProg.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33FFFFFF));
         mini.addView(miniProg, new LinearLayout.LayoutParams(-1, dp(2)));
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        mini.addView(row, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        miniTv = new TextureView(this);
-        row.addView(miniTv, new LinearLayout.LayoutParams(dp(92), dp(52)));
-
         miniTitle = new TextView(this);
         miniTitle.setTextColor(Color.WHITE);
-        miniTitle.setTextSize(12);
-        miniTitle.setMaxLines(2);
+        miniTitle.setTextSize(11);
+        miniTitle.setSingleLine(true);
         miniTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        miniTitle.setPadding(dp(8), 0, dp(2), 0);
-        row.addView(miniTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        miniTitle.setGravity(Gravity.CENTER_VERTICAL);
+        miniTitle.setPadding(dp(10), 0, dp(10), 0);
+        mini.addView(miniTitle, new LinearLayout.LayoutParams(-1, dp(24)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        mini.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
 
         miniPlay = new TextView(this);
         miniPlay.setText("⏸");
         miniPlay.setTextColor(Color.WHITE);
         miniPlay.setTextSize(18);
         miniPlay.setGravity(Gravity.CENTER);
+        Ui.press(miniPlay);
         miniPlay.setOnClickListener(v -> { NativePlayer.toggle(); miniPlay.setText(NativePlayer.isPlaying() ? "⏸" : "▶"); });
-        row.addView(miniPlay, new LinearLayout.LayoutParams(dp(38), dp(52)));
+        row.addView(miniPlay, new LinearLayout.LayoutParams(0, -1, 1f));
 
         TextView close = new TextView(this);
         close.setText("✕");
-        close.setTextColor(Color.WHITE);
+        close.setTextColor(0xFFCCCCCC);
         close.setTextSize(16);
         close.setGravity(Gravity.CENTER);
+        Ui.press(close);
         close.setOnClickListener(v -> { NativePlayer.stop(); resumeToWeb = false; hideMini(); });
-        row.addView(close, new LinearLayout.LayoutParams(dp(38), dp(52)));
+        row.addView(close, new LinearLayout.LayoutParams(0, -1, 1f));
 
         // tap = open, swipe up = open, swipe left / right = dismiss (the bar follows the finger)
         final float[] st = new float[2];
@@ -927,9 +947,7 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        int scrW = getResources().getDisplayMetrics().widthPixels;
-        // narrow card on the left (not full width): 92dp picture + title + play + close
-        FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(Math.min(scrW - dp(16), dp(280)), dp(54), Gravity.BOTTOM | Gravity.START);
+        FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(dp(150), dp(150), Gravity.BOTTOM | Gravity.START);
         miniLp.leftMargin = dp(8);
         root.addView(mini, miniLp);
     }
@@ -968,7 +986,7 @@ public class MainActivity extends Activity {
     private void relayout() {
         if (web == null) return;
         int navH = (navOn && nav != null && customView == null) ? dp(56) : 0;
-        int miniH = miniOn ? dp(54) : 0;
+        int miniH = 0;                                  // the square card floats over the page
         FrameLayout.LayoutParams wp = (FrameLayout.LayoutParams) web.getLayoutParams();
         wp.bottomMargin = navH + miniH;
         web.setLayoutParams(wp);
@@ -1097,16 +1115,19 @@ public class MainActivity extends Activity {
     private void showMini() {
         if (mini == null || !NativePlayer.active() || customView != null) return;
         miniTitle.setText(NativePlayer.title());
+        final boolean wasVisible = mini.getVisibility() == View.VISIBLE;
         mini.setVisibility(View.VISIBLE);
         mini.setTranslationX(0);
         mini.setAlpha(1f);
         layoutForMini(true);
-        if (slideIn) {
+        if (slideIn || !wasVisible) {
+            boolean fromWeb = slideIn;
             slideIn = false;
-            mini.setAlpha(0f);                       // fades in as the shrinking picture lands on it
-            mini.setTranslationY(dp(16));
-            mini.animate().alpha(1f).translationY(0).setStartDelay(170).setDuration(220)
+            mini.setAlpha(0f);                       // the card fades in right where the shrinking picture lands
+            mini.setTranslationY(fromWeb ? 0 : dp(10));
+            mini.animate().alpha(1f).translationY(0).setStartDelay(0).setDuration(fromWeb ? 220 : 160)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f)).start();
+            if (fromWeb) { ghostWantDrop = true; dropGhost(); }
         } else {
             mini.setTranslationY(0);
         }
