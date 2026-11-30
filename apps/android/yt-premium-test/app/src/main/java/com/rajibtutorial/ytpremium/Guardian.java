@@ -106,7 +106,7 @@ final class Guardian {
             Context c = getApplicationContext();
             if (!sp(c).getBoolean("dailyHadith", true)) return Result.success();
             String[] h = AdultGuard.randomReminder();
-            notify(c, "ytp_daily", "Daily hadith", 4712, "আজকের স্মরণ", h[0] + "\n— " + h[1]);
+            Guardian.notify(c, "ytp_daily", "Daily hadith", 4712, "আজকের স্মরণ", h[0] + "\n— " + h[1]);
             return Result.success();
         }
 
