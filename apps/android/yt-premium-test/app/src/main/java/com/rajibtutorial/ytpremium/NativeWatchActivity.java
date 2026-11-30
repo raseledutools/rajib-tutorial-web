@@ -1226,6 +1226,7 @@ public class NativeWatchActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         leftByHome = false;
+        NativePlayer.leftApp(this, false);
         KeepAliveService.start(this);
         FloatingWindow.hide();
         attach();
@@ -1310,6 +1311,8 @@ public class NativeWatchActivity extends Activity {
         boolean off = pwr != null && !pwr.isInteractive();
         if (!pip && !isChangingConfigurations() && !bg && !fl && (leftByHome || off)) { NativePlayer.pause(); return; }
         if (leftByHome && fl && !pip && !isFinishing() && NativePlayer.active() && FloatingWindow.can(this)) FloatingWindow.show(getApplicationContext());
+        // Home / recents and no floating window: nobody sees the picture, so play the sound only (does not stop in the background)
+        if (leftByHome && !pip && !isFinishing() && !isChangingConfigurations() && NativePlayer.active() && !FloatingWindow.showing()) NativePlayer.leftApp(this, true);
     }
 
     @Override protected void onDestroy() {

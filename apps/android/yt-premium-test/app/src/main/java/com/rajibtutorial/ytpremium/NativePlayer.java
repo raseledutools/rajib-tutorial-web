@@ -147,6 +147,18 @@ final class NativePlayer {
                 @Override public void onAudioSessionIdChanged(int audioSessionId) { AudioFx.attach(appCtx, audioSessionId); }
                 @Override public void onPlayerError(PlaybackException e) {
                     PlayLog.add("player error " + e.getErrorCodeName() + ": " + e.getMessage());
+                    // the video decoder / surface failed (typical in the background or when the floating window takes over):
+                    // keep the SOUND going - switch the picture off and continue from the same second
+                    boolean videoOn = !(audioOnly || autoMask != 0);
+                    if (videoOn && e.errorCode >= PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                        && e.errorCode <= PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED) {
+                        PlayLog.add("video decoder failed -> audio only, same position");
+                        autoMask |= AUTO_ERR;
+                        applyVideoTrack();
+                        exo.prepare();
+                        exo.setPlayWhenReady(true);
+                        return;
+                    }
                     // expired link: resolve again once and continue where it stopped
                     if (!retried && id != null && appCtx != null && lastRes != null) {
                         retried = true;
@@ -266,6 +278,8 @@ final class NativePlayer {
         title = ttl;
         error = null;
         if (!again) {
+            autoMask &= ~AUTO_ERR;
+            applyVideoTrack();
             retried = false;
             subUrl = null;
             subLang = null;
@@ -383,7 +397,7 @@ final class NativePlayer {
      * battery are saved; ExoPlayer stops loading the video file while its track is off): the floating window is minimized to a
      * bubble, or the screen is off. Settings > "Auto audio-only in background" turns this off.
      */
-    static final int AUTO_BUBBLE = 1, AUTO_SCREEN = 2;
+    static final int AUTO_BUBBLE = 1, AUTO_SCREEN = 2, AUTO_BG = 4, AUTO_ERR = 8;
     private static int autoMask;
 
     static boolean autoAudioEnabled(Context c) {
@@ -394,6 +408,18 @@ final class NativePlayer {
     static void setAutoAudio(int reason, boolean on) {
         if (on) autoMask |= reason; else autoMask &= ~reason;
         applyVideoTrack();
+    }
+
+    /**
+     * Home / recents pressed and nothing shows the picture (floating window off or not allowed): switch the video track off,
+     * so the sound no longer depends on a video surface / hardware video decoder that Android takes away in the background.
+     * Called with on=false when the app is back on screen.
+     */
+    static void leftApp(Context c, boolean on) {
+        if (on && !autoAudioEnabled(c)) return;
+        boolean was = (autoMask & AUTO_BG) != 0;
+        setAutoAudio(AUTO_BG, on);
+        if (on != was) PlayLog.add("app left -> picture " + (on ? "off, sound only" : "back"));
     }
 
     private static void applyVideoTrack() {

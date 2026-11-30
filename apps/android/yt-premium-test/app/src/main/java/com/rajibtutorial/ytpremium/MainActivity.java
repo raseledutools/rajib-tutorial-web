@@ -2097,6 +2097,7 @@ public class MainActivity extends Activity {
         updateAdItem();
         updatePlayerItem();
         setBg(false);
+        NativePlayer.leftApp(this, false);
         web.onResume();
         web.resumeTimers();
         KeepAliveService.start(this);
@@ -2131,7 +2132,10 @@ public class MainActivity extends Activity {
         web.resumeTimers();
         PlayLog.add("onStop leaving=" + leaving + " native=" + NativePlayer.active() + " webPlaying=" + webActive());
         if (NativePlayer.active()) {
-            if (leaving) showFloat();
+            if (leaving) {
+                showFloat();
+                if (!FloatingWindow.showing()) NativePlayer.leftApp(this, true);     // no floating window: sound only
+            }
         } else if (webActive()) {
             handoff(false, true);    // audio (and the floating window after Home) now comes from the native player
         }

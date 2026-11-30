@@ -81,7 +81,7 @@ public class SettingsActivity extends Activity {
         qualSub = row("Max quality", "", v -> pickQuality());
         refreshQual();
         toggle("Auto audio-only in background", "Turns the picture off (saves data and battery) while the floating window is a bubble or the screen is off", "autoAudioBg", true,
-            () -> { if (!sp.getBoolean("autoAudioBg", true)) { NativePlayer.setAutoAudio(NativePlayer.AUTO_BUBBLE, false); NativePlayer.setAutoAudio(NativePlayer.AUTO_SCREEN, false); } });
+            () -> { if (!sp.getBoolean("autoAudioBg", true)) { NativePlayer.setAutoAudio(NativePlayer.AUTO_BUBBLE, false); NativePlayer.setAutoAudio(NativePlayer.AUTO_SCREEN, false); NativePlayer.setAutoAudio(NativePlayer.AUTO_BG, false); } });
 
         section("Downloads");
         toggle("Download only on Wi-Fi", "Saves wait (and running ones pause) while you are on mobile data", "wifiOnly", false, YtSaver::pump);
