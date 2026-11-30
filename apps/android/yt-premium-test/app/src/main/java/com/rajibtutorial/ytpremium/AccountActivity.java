@@ -54,6 +54,8 @@ public class AccountActivity extends Activity {
 
     private void render() {
         col.removeAllViews();
+        content = null;
+        feedCache = null; likedCache = null; subsCache = null; listsCache = null;
         if (!YtAuth.configured(this)) {
             message("Google sign-in is not set up", "Paste the Web client ID into res/values/strings.xml → google_web_client_id.");
             return;
