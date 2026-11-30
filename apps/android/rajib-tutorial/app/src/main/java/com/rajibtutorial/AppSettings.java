@@ -12,6 +12,7 @@ final class AppSettings {
     static final String SCREEN_PROTECT = "screenProtect";
     static final String ADULT_BLOCK = "adultBlock";
     static final String ADULT_EXTERNAL = "adultExternal";
+    static final String AUTO_UPDATE = "autoUpdate";
 
     private static SharedPreferences p(Context c) {
         return c.getApplicationContext().getSharedPreferences("rt_settings", Context.MODE_PRIVATE);
@@ -32,4 +33,6 @@ final class AppSettings {
     }
     static boolean adultBlock(Context c) { return get(c, ADULT_BLOCK); }
     static boolean adultExternal(Context c) { return get(c, ADULT_EXTERNAL); }
+    /** download + install new versions by itself (Wi-Fi only) */
+    static boolean autoUpdate(Context c) { return get(c, AUTO_UPDATE); }
 }

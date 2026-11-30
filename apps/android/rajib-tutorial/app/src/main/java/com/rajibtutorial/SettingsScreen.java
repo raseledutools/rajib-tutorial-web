@@ -46,6 +46,8 @@ final class SettingsScreen extends Screen {
             "Admin-এর পাঠানো নোটিফিকেশন ফোনে দেখাবে। বন্ধ থাকলেও Notifications পাতায় মেসেজ জমা হবে।"));
         card.addView(switchRow(AppSettings.NOTIFY_SOUND, "🔊 Notification Sound",
             "বন্ধ থাকলে নোটিফিকেশন নিঃশব্দে আসবে।"));
+        card.addView(switchRow(AppSettings.AUTO_UPDATE, "⬇️ Auto Update (Wi-Fi)",
+            "চালু থাকলে নতুন ভার্সন এলে Wi-Fi থাকা অবস্থায় নিজে নিজে ডাউনলোড হয়ে ইনস্টল হয়ে যাবে (মোবাইল ডাটা খরচ হবে না)। প্রথমবার \"Tap to install\" নোটিফিকেশন আসতে পারে, তারপর থেকে সাধারণত নিঃশব্দে আপডেট হবে।"));
         card.addView(switchRow(AppSettings.SCREEN_PROTECT, "🛡️ Screenshot / Screen-Record Protection",
             "চালু থাকলে পুরো অ্যাপে স্ক্রিনশট/স্ক্রিন রেকর্ডে কালো আসবে। বন্ধ করলে স্ক্রিনশট নেওয়া যাবে। কোর্স/লাইভ ভিডিও, পেমেন্ট ও গ্রুপ কল সবসময় সুরক্ষিত থাকে।"));
         card.addView(switchRow(AppSettings.ADULT_BLOCK, "🔞 Adult Block (Safe Browsing)",

@@ -133,6 +133,7 @@ final class PushManager {
         final Context app = c.getApplicationContext();
         createChannel(app);
         UpdateWorker.schedule(app);   // background fallback (works with the app closed)
+        UpdateReceiver.schedule(app); // Doze-proof alarm chain (also starts the Wi-Fi auto update)
         try {
             if (FirebaseApp.getApps(app).isEmpty()) return;
             FirebaseMessaging fm = FirebaseMessaging.getInstance();

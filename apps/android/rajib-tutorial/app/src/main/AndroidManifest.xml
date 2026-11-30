@@ -358,6 +358,10 @@
             </intent-filter>
         </receiver>
 
+        <!-- Auto update: the system installer's answer + the Doze-proof update-check alarm -->
+        <receiver android:name=".AutoUpdate$Result2" android:exported="false" />
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
+
         <!-- Download receiver -->
         <receiver
             android:name=".UpdateChecker$DownloadReceiver"

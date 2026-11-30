@@ -11,11 +11,13 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(act) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(act)) RelayCall.updateNotice(ctx);
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(act)) {   // after an app update: re-arm background checks
             UpdateWorker.schedule(ctx);
+            UpdateReceiver.schedule(ctx);
             PushManager.init(ctx);
             return;
         }
         if (!Intent.ACTION_BOOT_COMPLETED.equals(act)) return;
         UpdateWorker.schedule(ctx);
+        UpdateReceiver.schedule(ctx);
         AppLock.ensureService(ctx);
         FocusManager fm = new FocusManager(ctx);
         // Reboot এর পর session এখনো active থাকলে service restart করো

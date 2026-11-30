@@ -31,7 +31,7 @@ import java.net.URL;
 
 public class UpdateChecker {
 
-    private static final String CHANNEL_ID   = "rt_update_v2";
+    static final String CHANNEL_ID   = "rt_update_v2";
     private static final String CHANNEL_NAME = "App updates";
     private static final int    NOTIF_ID     = 2001;
     private static final String PREFS_NAME   = "UpdatePrefs";
@@ -127,6 +127,8 @@ public class UpdateChecker {
                     return;
                 }
 
+                if (manual == null) AutoUpdate.enqueue(context, tagName, apkUrl);   // Wi-Fi: download + install by itself
+
                 SharedPreferences prefs   = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 String            lastTag = prefs.getString(KEY_LAST_TAG, "");
                 boolean           isNew   = !tagName.equals(lastTag);
@@ -177,6 +179,7 @@ public class UpdateChecker {
             try { installedCode = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionCode; }
             catch (Exception ignored) { }
             if (remoteCode <= installedCode) return true;
+            AutoUpdate.enqueue(context, tag, REPO_URL + "/releases/download/" + tag + "/RajibTutorial.apk");
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             if (tag.equals(prefs.getString(KEY_LAST_TAG, ""))) return true;
             showUpdateNotification(tag, "", REPO_URL + "/releases/download/" + tag + "/RajibTutorial.apk");
@@ -200,6 +203,7 @@ public class UpdateChecker {
                     .getPackageInfo(context.getPackageName(), 0).versionCode;
             } catch (Exception ignored) {}
             if (remoteCode <= installedCode || apkUrl.isEmpty()) return true;
+            AutoUpdate.enqueue(context, tagName, apkUrl);                          // Wi-Fi: download + install by itself
 
             SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             if (tagName.equals(prefs.getString(KEY_LAST_TAG, ""))) return true;   // already notified
@@ -380,7 +384,7 @@ public class UpdateChecker {
     }
 
     // ── Professional notification ──────────────────────────────────────────
-    private void showUpdateNotification(String version, String body, String apkUrl) {
+    void showUpdateNotification(String version, String body, String apkUrl) {
         // Tap opens the app, which downloads inside the app (progress bar) and then shows the install prompt.
         Intent dlIntent = new Intent(context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
