@@ -1,3 +1,7 @@
+• SponsorBlock: sponsor, self-promo and "like & subscribe" parts of a video are skipped automatically (switch it on/off with the ⏭ SponsorBlock button under the video)
+• Likes and dislikes (Return YouTube Dislike) are shown under the video title
+• Equalizer (presets and bands), bass boost and volume boost: 🎚 Equalizer button under the video; works in the mini player, the floating window and with the screen off
+• New Explore tab: Trending, Music, Gaming, Movies, Live, Podcasts, News, Sports and more
 • Save now asks which Library folder to use (remembers the last one); saving a playlist lets you pick the quality (Best / 1080p / 720p / 480p / 360p / Audio only) and the folder, and every playlist link opens the tick-list first
 • Sidebar now scrolls, so every item is reachable on small screens
 • Library: "Save to Downloads" - copy a video (long-press) or a whole folder to the phone's Download/YT Premium folder, so it shows in any file manager

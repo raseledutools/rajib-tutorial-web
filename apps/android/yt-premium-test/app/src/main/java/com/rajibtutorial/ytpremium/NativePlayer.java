@@ -140,7 +140,10 @@ final class NativePlayer {
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
             applyVideoTrack();
+            AudioFx.attach(app, exo.getAudioSessionId());        // equalizer / volume boost follow the player everywhere
+            SponsorBlock.start(app);                             // auto-skip sponsor parts (watch screen, mini player, floating window, screen off)
             exo.addListener(new Player.Listener() {
+                @Override public void onAudioSessionIdChanged(int audioSessionId) { AudioFx.attach(appCtx, audioSessionId); }
                 @Override public void onPlayerError(PlaybackException e) {
                     // expired link: resolve again once and continue where it stopped
                     if (!retried && id != null && appCtx != null && lastRes != null) {

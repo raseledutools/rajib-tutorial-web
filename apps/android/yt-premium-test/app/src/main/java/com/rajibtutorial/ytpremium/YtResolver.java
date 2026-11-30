@@ -39,6 +39,9 @@ final class YtResolver {
     private static final String UA = "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0";
     private static boolean inited = false;
 
+    /** for other screens that use NewPipe (Explore): make sure it is started */
+    static void ensureInit() { init(); }
+
     private static synchronized void init() {
         if (inited) return;
         NewPipe.init(new Dl(), Localization.DEFAULT);

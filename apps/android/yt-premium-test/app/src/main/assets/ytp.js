@@ -59,6 +59,9 @@
   hit(sb, function(){ var id = vid(); if (id && B) B.save(id, document.title); });
   hit(lb, function(){ if (B) B.openSaved(); });
   box.appendChild(sb); box.appendChild(lb);
+  var rb = document.createElement('span');   // likes / dislikes (Return YouTube Dislike)
+  rb.style.cssText = 'display:none;margin-left:10px;color:#ddd;font:600 13px sans-serif;line-height:36px;white-space:nowrap';
+  box.appendChild(rb);
 
   function visible(el) { return el && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0); }
   function findSub() {
@@ -96,6 +99,8 @@
         setMode('fix', 'display:flex;position:fixed;top:64px;right:8px;z-index:2147483647;white-space:nowrap');
       }
       var s = B ? B.state(id) : 'idle';
+      var rt = (B && B.ryd) ? B.ryd(id) : '';
+      rb.textContent = rt || ''; rb.style.display = rt ? 'inline-block' : 'none';
       sb.textContent = s === 'saved' ? '\u2713 Saved' : (s.indexOf('p:') === 0 ? '\u23F3 ' + s.slice(2) + '% (cancel)' : '\u2B07 Save');
     } catch (e) {}
   }
@@ -187,6 +192,30 @@
   setInterval(function(){ ads(); }, 250);
   setInterval(function(){ tick(); rep(); hideOpenApp(); }, 700);
   tick();
+
+  // ── SponsorBlock: sponsor / self-promo parts of the video are skipped (segments come from the app) ──
+  var sbSegs = null, sbId = null, sbDone = {};
+  setInterval(function(){
+    try {
+      var id = vid();
+      if (!id || !B || !B.sb) return;
+      if (id !== sbId) { sbId = id; sbSegs = null; sbDone = {}; }
+      if (sbSegs === null) { var j = B.sb(id); if (!j) return; sbSegs = JSON.parse(j); }
+      if (!sbSegs.length || document.querySelector('.ad-showing,.ad-interrupting')) return;
+      var v = document.querySelector('video');
+      if (!v || v.paused) return;
+      var t = v.currentTime || 0;
+      for (var i = 0; i < sbSegs.length; i++) {
+        var g = sbSegs[i];
+        if (sbDone[i]) continue;
+        if (t >= g[0] - 0.3 && t < g[1] - 0.4) {
+          sbDone[i] = 1;
+          v.currentTime = isFinite(v.duration) ? Math.min(g[1], v.duration - 0.3) : g[1];
+          break;
+        }
+      }
+    } catch (e) {}
+  }, 400);
 
   // ── Native player: faster start ──
   function vidFromHref(h) { var m = /[?&]v=([A-Za-z0-9_-]{6,20})/.exec(h || ''); return m ? m[1] : null; }

@@ -369,6 +369,20 @@ public class MainActivity extends Activity {
             if (idOk(id) && nativeMode()) NativePlayer.hint(id);
         }
 
+        /** SponsorBlock segments for the web player's page: "" = still loading, "[]" = none, else [[start,end,"category"],...] */
+        @JavascriptInterface
+        public String sb(String id) {
+            if (!idOk(id)) return "[]";
+            SponsorBlock.init(MainActivity.this);
+            return SponsorBlock.json(id);
+        }
+
+        /** likes / dislikes line for the page ("" until known) */
+        @JavascriptInterface
+        public String ryd(String id) {
+            return idOk(id) ? Ryd.text(id) : "";
+        }
+
         @JavascriptInterface
         public String state(String id) {
             if (!idOk(id)) return "idle";
@@ -959,18 +973,18 @@ public class MainActivity extends Activity {
 
     // ── bottom tab bar (Home / Shorts / Subscriptions / You), like the native YouTube app ──
 
-    private static final String[] TAB_ICON = {"⌂", "▶", "⚙", "◉"};
-    private static final String[] TAB_NAME = {"Home", "Shorts", "Settings", "You"};
-    private static final String[] TAB_URL = {HOME, HOME + "shorts", HOME + "feed/subscriptions", HOME + "feed/you"};
+    private static final String[] TAB_ICON = {"⌂", "▶", "✦", "⚙", "◉"};
+    private static final String[] TAB_NAME = {"Home", "Shorts", "Explore", "Settings", "You"};
+    private static final String[] TAB_URL = {HOME, HOME + "shorts", HOME, HOME + "feed/subscriptions", HOME + "feed/you"};
 
     private void buildNav() {
         nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(BG);
         nav.setElevation(dp(6));
-        navIcon = new TextView[4];
-        navLabel = new TextView[4];
-        for (int i = 0; i < 4; i++) {
+        navIcon = new TextView[TAB_ICON.length];
+        navLabel = new TextView[TAB_ICON.length];
+        for (int i = 0; i < TAB_ICON.length; i++) {
             final int idx = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -984,7 +998,7 @@ public class MainActivity extends Activity {
             lb.setTextSize(10);
             lb.setGravity(Gravity.CENTER);
             lb.setSingleLine(true);
-            if (i == 3) {                                         // the You tab can show the Google profile picture
+            if (i == 4) {                                         // the You tab can show the Google profile picture
                 youBox = new FrameLayout(this);
                 youBox.addView(ic, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
                 item.addView(youBox, new LinearLayout.LayoutParams(-2, -2));
@@ -992,12 +1006,17 @@ public class MainActivity extends Activity {
             item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
             Ui.press(item);
             item.setOnClickListener(v -> {
-                if (idx == 3) {                                   // You tab = Google account (sign in, subscriptions, playlists)
+                if (idx == 4) {                                   // You tab = Google account (sign in, subscriptions, playlists)
                     if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                     startActivity(new Intent(this, AccountActivity.class));
                     return;
                 }
-                if (idx == 2) {                                   // Settings tab = open / close the sidebar
+                if (idx == 2) {                                   // Explore tab = trending, music, gaming ...
+                    if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
+                    startActivity(new Intent(this, ExploreActivity.class));
+                    return;
+                }
+                if (idx == 3) {                                   // Settings tab = open / close the sidebar
                     if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer(); else openDrawer();
                     return;
                 }
@@ -1022,7 +1041,7 @@ public class MainActivity extends Activity {
         if (youBox == null || navIcon == null) return;
         if (youAvatar != null) { youBox.removeView(youAvatar); youAvatar = null; }
         boolean in = YtAuth.signedIn(this);
-        navIcon[3].setVisibility(in ? View.INVISIBLE : View.VISIBLE);
+        navIcon[4].setVisibility(in ? View.INVISIBLE : View.VISIBLE);
         if (in) {
             String nm = YtAuth.name(this).isEmpty() ? YtAuth.email(this) : YtAuth.name(this);
             youAvatar = Ui.avatar(this, 26, nm, YtAuth.photo(this));
@@ -1032,7 +1051,7 @@ public class MainActivity extends Activity {
 
     private void highlightTab(int sel) {
         if (navIcon == null) return;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < navIcon.length; i++) {
             int c = i == sel ? Color.WHITE : 0xFF909090;
             navIcon[i].setTextColor(c);
             navLabel[i].setTextColor(c);
@@ -1051,7 +1070,7 @@ public class MainActivity extends Activity {
         if (q >= 0) path = path.substring(0, Math.max(0, path.indexOf('?')));
         boolean watch = path.startsWith("/watch");
         int sel = path.startsWith("/shorts") ? 1
-            : (path.startsWith("/feed/you") || path.startsWith("/feed/library") || path.startsWith("/playlist") || path.startsWith("/feed/history")) ? 3
+            : (path.startsWith("/feed/you") || path.startsWith("/feed/library") || path.startsWith("/playlist") || path.startsWith("/feed/history")) ? 4
             : 0;
         highlightTab(sel);
         boolean show = !watch && customView == null;

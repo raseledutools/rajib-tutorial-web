@@ -107,7 +107,7 @@ public class NativeWatchActivity extends Activity {
         @Override public void onRenderedFirstFrame() { poster.setVisibility(View.GONE); }
     };
     private ScrollView scroll;
-    private TextView titleView, metaView, descView, timeView, durView, speedBtn, qualBtn, saveBtn, seekHint;
+    private TextView titleView, metaView, voteView, sbBtn, descView, timeView, durView, speedBtn, qualBtn, saveBtn, seekHint;
     private SeekBar seek;
     private LinearLayout relatedBox;
 
@@ -279,6 +279,13 @@ public class NativeWatchActivity extends Activity {
         metaView.setPadding(0, dp(4), 0, dp(10));
         col.addView(metaView, new LinearLayout.LayoutParams(-1, -2));
 
+        voteView = new TextView(this);                // likes and dislikes (Return YouTube Dislike)
+        voteView.setTextColor(0xFFDDDDDD);
+        voteView.setTextSize(14);
+        voteView.setPadding(0, 0, 0, dp(10));
+        voteView.setVisibility(View.GONE);
+        col.addView(voteView, new LinearLayout.LayoutParams(-1, -2));
+
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         saveBtn = pill("⬇  Save");
@@ -303,6 +310,15 @@ public class NativeWatchActivity extends Activity {
         TextView trkBtn = pill("🔊  Audio track");
         trkBtn.setOnClickListener(v -> pickAudioTrack());
         addAction(actions, trkBtn);
+        sbBtn = pill(sbLabel());
+        sbBtn.setOnClickListener(v -> {
+            SponsorBlock.setEnabled(this, !SponsorBlock.enabled(this));
+            sbBtn.setText(sbLabel());
+        });
+        addAction(actions, sbBtn);
+        TextView eqBtn = pill("🎚  Equalizer");
+        eqBtn.setOnClickListener(v -> AudioFx.show(this));
+        addAction(actions, eqBtn);
         TextView histBtn = pill("🕘  History");
         histBtn.setOnClickListener(v -> startActivity(new Intent(this, HistoryActivity.class)));
         addAction(actions, histBtn);
@@ -342,8 +358,17 @@ public class NativeWatchActivity extends Activity {
 
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        SponsorBlock.init(this);
+        SponsorBlock.listener = cat -> hint("⏭  Skipped " + SponsorBlock.label(cat));
         handleIntent(getIntent());
         ui.post(tick);
+    }
+
+    private String sbLabel() { return SponsorBlock.enabled(this) ? "⏭  SponsorBlock: ON" : "⏭  SponsorBlock: OFF"; }
+
+    private void showVotes(Ryd.V v) {
+        voteView.setText(Ryd.line(v));
+        voteView.setVisibility(View.VISIBLE);
     }
 
     @Override protected void onNewIntent(Intent in) {
@@ -373,6 +398,10 @@ public class NativeWatchActivity extends Activity {
         related.clear();
         relatedBox.removeAllViews();
         saveBtn.setText("⬇  Save");
+        voteView.setVisibility(View.GONE);
+        voteView.setText("");
+        Ryd.fetch(id, v -> { if (id.equals(curId) && !isFinishing()) showVotes(v); });
+        SponsorBlock.get(id);                                    // segments are ready by the time the video plays
         if (NativePlayer.active() && id.equals(NativePlayer.id()) && NativePlayer.player() != null) {
             starting = false;
             poster.setVisibility(NativePlayer.audioOnly || audioFile ? View.VISIBLE : View.GONE);
@@ -432,6 +461,10 @@ public class NativeWatchActivity extends Activity {
         String up = si.getUploaderName() == null ? "" : si.getUploaderName();
         long views = si.getViewCount();
         metaView.setText(up + (views > 0 ? "   •   " + fmtViews(views) : ""));
+        if (voteView.getVisibility() != View.VISIBLE && si.getLikeCount() >= 0) {      // no dislike data: at least the likes
+            voteView.setText("👍 " + Ryd.fmt(si.getLikeCount()));
+            voteView.setVisibility(View.VISIBLE);
+        }
         Description d = si.getDescription();
         if (d != null && !d.content().isEmpty()) {
             String c = d.content();
@@ -1177,6 +1210,7 @@ public class NativeWatchActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        SponsorBlock.listener = null;
         NativePlayer.watchAlive = false;
         ui.removeCallbacksAndMessages(null);
         ExoPlayer p = NativePlayer.player();
