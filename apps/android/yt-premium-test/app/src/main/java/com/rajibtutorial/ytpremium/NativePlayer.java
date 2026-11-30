@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -145,6 +146,7 @@ final class NativePlayer {
             exo.addListener(new Player.Listener() {
                 @Override public void onAudioSessionIdChanged(int audioSessionId) { AudioFx.attach(appCtx, audioSessionId); }
                 @Override public void onPlayerError(PlaybackException e) {
+                    PlayLog.add("player error " + e.getErrorCodeName() + ": " + e.getMessage());
                     // expired link: resolve again once and continue where it stopped
                     if (!retried && id != null && appCtx != null && lastRes != null) {
                         retried = true;
@@ -159,16 +161,56 @@ final class NativePlayer {
                     }
                 }
                 @Override public void onPlaybackStateChanged(int st) {
+                    PlayLog.add("state " + (st == Player.STATE_IDLE ? "IDLE" : st == Player.STATE_BUFFERING ? "BUFFERING" : st == Player.STATE_READY ? "READY" : "ENDED"));
                     // nobody is looking at the watch screen (screen off / mini player): go on with the next video
                     if (st == Player.STATE_ENDED && !watchAlive && nextId != null && appCtx != null && autoNext(appCtx)) next();
                     changed();
                 }
-                @Override public void onIsPlayingChanged(boolean playing) { changed(); }
-                @Override public void onPlayWhenReadyChanged(boolean pw, int reason) { changed(); }
+                @Override public void onIsPlayingChanged(boolean playing) { PlayLog.add("isPlaying=" + playing); changed(); }
+                @Override public void onPlayWhenReadyChanged(boolean pw, int reason) { PlayLog.add("playWhenReady=" + pw + " reason=" + reason); changed(); }
             });
             H.postDelayed(SAVER, 5000);
+            H.postDelayed(WATCH, 3000);
         }
         return exo;
+    }
+
+
+    // ── watchdog: the sound must not stop by itself ─────────────────────────────────────────────
+    // While the user wants playback (play button on) and the player is stuck (error, endless buffering, idle), the stream is
+    // resolved again and playback continues from the same position — up to 3 times in 2 minutes. A pause by the user is never undone.
+    private static long stuckSince, lastStartAt, recovWindow;
+    private static int recov;
+
+    private static final Runnable WATCH = new Runnable() {
+        @Override public void run() {
+            try { watch(); } catch (Throwable t) { PlayLog.add("watch failed: " + t); }
+            H.postDelayed(this, 3000);
+        }
+    };
+
+    private static void watch() {
+        if (exo == null || id == null || appCtx == null || !exo.getPlayWhenReady()) { stuckSince = 0; return; }
+        int st = exo.getPlaybackState();
+        if (st == Player.STATE_ENDED) { stuckSince = 0; return; }
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastStartAt < 25000) { stuckSince = 0; return; }                   // a new stream is still being resolved / buffered
+        boolean healthy = st == Player.STATE_READY && exo.isPlaying();
+        boolean suppressed = exo.getPlaybackSuppressionReason() != Player.PLAYBACK_SUPPRESSION_REASON_NONE;   // a call / other app has the sound
+        if (healthy || suppressed) { stuckSince = 0; return; }
+        if (stuckSince == 0) { stuckSince = now; PlayLog.add("stalled (state " + st + ")"); return; }
+        if (now - stuckSince < (st == Player.STATE_BUFFERING ? 15000 : 6000)) return;
+        stuckSince = 0;
+        if (now - recovWindow > 120000) { recovWindow = now; recov = 0; }
+        if (recov >= 3) { PlayLog.add("watchdog: gave up"); return; }
+        recov++;
+        final String v = id, t = title;
+        final long pos = Math.max(0, exo.getCurrentPosition());
+        PlayLog.add("watchdog: recover #" + recov + " at " + pos + " ms");
+        synchronized (CACHE) { CACHE.remove(v); }
+        retried = false;
+        start(appCtx, v, t, () -> pos, null);
+        if (!KeepAliveService.running) KeepAliveService.start(appCtx);
     }
 
     static boolean autoNext(Context c) {
@@ -261,6 +303,8 @@ final class NativePlayer {
     /** Resolve (usually instant, see prefetch) and start playing. `pos` is asked right before playback starts. */
     static void start(final Context c, final String vid, final String ttl, final Pos pos, final Cb cb) {
         final Context app = c.getApplicationContext();
+        lastStartAt = SystemClock.elapsedRealtime();
+        PlayLog.add("start " + vid);
         new Thread(() -> {
             try {
                 final YtResolver.Res r = resolve(vid);

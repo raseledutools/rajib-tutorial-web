@@ -61,7 +61,9 @@ public class KeepAliveService extends Service {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(NOTIF_ID, n);
             running = true;
+            PlayLog.add("foreground service up");
         } catch (Exception e) {
+            PlayLog.add("foreground service refused: " + e);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -106,6 +108,7 @@ public class KeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        PlayLog.add("foreground service stopped");
         if (screenRx != null) {
             try { unregisterReceiver(screenRx); } catch (Exception ignored) { }
             screenRx = null;

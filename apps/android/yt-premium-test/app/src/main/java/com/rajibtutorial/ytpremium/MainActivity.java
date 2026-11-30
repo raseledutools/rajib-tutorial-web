@@ -542,6 +542,7 @@ public class MainActivity extends Activity {
         handoffAt = t0;
         NativePlayer.start(this, id, ttl, () -> p0 + (System.currentTimeMillis() - t0), (ok, err) -> {
             if (!ok) {
+                PlayLog.add("handoff failed: " + err);
                 if (earlyAborted) { earlyAborted = false; return; }                      // drag already cancelled: nothing to undo
                 if (earlyHandoff && !pendingShowMini) { earlyFailed = true; return; }   // still dragging: the page keeps playing
                 final boolean wantMini = showMini || pendingShowMini;
@@ -554,6 +555,7 @@ public class MainActivity extends Activity {
                 return;
             }
             handoffAt = System.currentTimeMillis();
+            PlayLog.add("handoff to native player ready");
             if (earlyAborted) {                                // the drag was cancelled before the stream was ready
                 earlyAborted = false;
                 earlyHandoff = false;
@@ -1046,6 +1048,7 @@ public class MainActivity extends Activity {
 
     private void showFloat() {
         if (!floatOn() || !NativePlayer.active() || !FloatingWindow.can(this)) return;
+        PlayLog.add("floating window shown");
         hideMini();
         FloatingWindow.show(getApplicationContext());
     }
@@ -1914,6 +1917,7 @@ public class MainActivity extends Activity {
     private void startGuard() {
         Guardian.Daily.schedule(getApplicationContext());
         ui.removeCallbacks(guardLoop);
+        ui.removeCallbacks(bgWebWatch);
         ui.postDelayed(guardLoop, 10000);
     }
 
@@ -2114,6 +2118,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
+        PlayLog.add("Home pressed (bgAudio=" + bgAudioOn() + ", floating=" + floatOn() + ", native=" + NativePlayer.active() + ")");
         leaving = true;              // Home / recents (not the power button): show the floating window
     }
 
@@ -2124,12 +2129,29 @@ public class MainActivity extends Activity {
         setBg(true);
         web.onResume();
         web.resumeTimers();
+        PlayLog.add("onStop leaving=" + leaving + " native=" + NativePlayer.active() + " webPlaying=" + webActive());
         if (NativePlayer.active()) {
             if (leaving) showFloat();
         } else if (webActive()) {
             handoff(false, true);    // audio (and the floating window after Home) now comes from the native player
         }
+        ui.removeCallbacks(bgWebWatch);
+        ui.postDelayed(bgWebWatch, 3000);
     }
+
+    /** the app is in the background and the sound comes from the web page: if YouTube paused it by itself, play again (a pause by the user is kept) */
+    private final Runnable bgWebWatch = new Runnable() {
+        @Override public void run() {
+            if (!stopped) return;                                         // back on screen
+            if ((bgAudioOn() || floatOn()) && !NativePlayer.active() && web != null) {
+                try {
+                    web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v&&v.paused&&!v.ended&&v.currentTime>0&&!window.__ytpUserPause){var p=v.play();if(p&&p.catch)p.catch(function(){});return 'resumed';}return '';})()",
+                        val -> { if (val != null && val.contains("resumed")) PlayLog.add("web player was paused by the page: resumed"); });
+                } catch (Exception ignored) { }
+            }
+            ui.postDelayed(this, 3000);
+        }
+    };
 
     @Override public void onBackPressed() {
         if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();

@@ -7,5 +7,6 @@ public class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Ui.applyTheme(this);
+        PlayLog.init(this);
     }
 }

@@ -142,6 +142,9 @@ public class SettingsActivity extends Activity {
         });
         refreshCache();
 
+        section("Help");
+        row("Playback log", "If the sound stops by itself, open this and share it", v -> showPlayLog());
+
         section("Backup");
         row("Backup settings", "Save all settings to a file", v -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "ytp-settings.json"), REQ_EXPORT));
@@ -159,6 +162,22 @@ public class SettingsActivity extends Activity {
     }
 
     // ── daily limit, prayer city, PIN ───────────────────────────────────────
+
+    private void showPlayLog() {
+        final TextView t = new TextView(this);
+        t.setText(PlayLog.text(70));
+        t.setTextSize(11);
+        t.setTypeface(android.graphics.Typeface.MONOSPACE);
+        t.setTextColor(0xFFDDDDDD);
+        t.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this).setTitle("Playback log").setView(sv)
+            .setPositiveButton("Share", (d, w) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, PlayLog.text(300)), "Share log")))
+            .setNeutralButton("Clear", (d, w) -> PlayLog.clear())
+            .setNegativeButton("Close", null).show();
+    }
 
     private static final int REQ_EXPORT = 31, REQ_IMPORT = 32;
 
