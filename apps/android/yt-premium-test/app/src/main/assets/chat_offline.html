@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Offline</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #12292b;
+    color: #eef3f1;
+    font: 15px/1.55 system-ui, "Noto Sans Bengali", sans-serif;
+    padding: 22px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  .card {
+    background: #183437;
+    border: 1px solid #2a4a4d;
+    border-radius: 16px;
+    padding: 20px;
+    width: 100%;
+    max-width: 440px;
+  }
+  h2 { color: #f2b84b; font-size: 18px; margin-bottom: 8px; }
+  .url-box {
+    background: #12292b;
+    border: 1px solid #2a4a4d;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-family: monospace;
+    font-size: 13px;
+    color: #8fb0ae;
+    word-break: break-all;
+    margin: 10px 0 14px;
+  }
+  ol { padding-left: 20px; color: #d5e2df; margin-bottom: 16px; }
+  li { margin-bottom: 8px; }
+  code { background: #12292b; padding: 2px 6px; border-radius: 5px; color: #f2b84b; }
+  .btn {
+    display: block;
+    width: 100%;
+    text-align: center;
+    background: #f2b84b;
+    color: #1d1a10;
+    font-weight: 700;
+    border: none;
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2 id="title">সার্ভারে কানেক্ট করা যাচ্ছে না</h2>
+    <p>সিলেক্ট করা সার্ভারটি চালু নেই অথবা URL ভুল:</p>
+    <div class="url-box" id="srvUrl">...</div>
+    <ol>
+      <li>উপরের ড্রপডাউন থেকে <b>Server 1 (Auto APK)</b> সিলেক্ট করলে কোনো এক্সটার্নাল টুল ছাড়াই অ্যাপের ভেতরেই সার্ভার অটো চলবে।</li>
+      <li>নিজের <code>server.js</code> বা HTML ফাইল চালাতে উপরের <b>+ সার্ভার / ফাইল</b> বাটনে গিয়ে ফাইল আপলোড করুন।</li>
+      <li>অন্য ফোনের সার্ভারে যুক্ত হতে সেটির LAN IP (যেমন <code>http://192.168.1.5:3000</code>) <b>Server 2</b>-এ সেভ করুন।</li>
+    </ol>
+    <button class="btn" onclick="retry()">আবার চেষ্টা করুন</button>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const name = params.get('name') || 'Server';
+    const url = params.get('url') || '';
+    document.getElementById('title').textContent = name + ' — কানেক্ট হয়নি';
+    document.getElementById('srvUrl').textContent = url || 'কোনো URL দেওয়া হয়নি';
+    function retry() {
+      if (url) location.href = url;
+      else location.reload();
+    }
+  </script>
+</body>
+</html>

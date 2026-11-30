@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 android {
@@ -40,6 +41,10 @@ android {
             minifyEnabled false
             signingConfig signingConfigs.release
         }
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
     }
 
     lint {

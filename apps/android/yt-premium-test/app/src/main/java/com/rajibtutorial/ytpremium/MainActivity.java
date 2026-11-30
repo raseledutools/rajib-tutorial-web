@@ -1838,6 +1838,7 @@ public class MainActivity extends Activity {
         }, true);
         drawerDivider();
         drawerItem("🔞   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
+        drawerItem("🖥   Server", v -> startActivity(new Intent(this, com.rajibtutorial.ytpremium.chat.ServerActivity.class)), true);   // group chat server (built-in / LAN / remote)
         updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
         drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
 

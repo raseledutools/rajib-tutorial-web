@@ -207,6 +207,7 @@ final class NativePlayer {
     // ── audio focus: we ask for it when playback starts, but losing it never pauses the sound - only a phone call / voice call does ──
     private static boolean focusPaused;
     private static long internalPauseAt;
+    private static boolean userPaused;
 
     private static boolean callActive() {
         try {
@@ -245,7 +246,6 @@ final class NativePlayer {
         } catch (Exception ignored) { }
     }
 
-    private static boolean userPaused;
     private static long leftAt, focusWindow;
     private static int focusFixes;
 
