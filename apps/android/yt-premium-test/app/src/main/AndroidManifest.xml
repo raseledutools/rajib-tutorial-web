@@ -25,6 +25,12 @@
         android:hardwareAccelerated="true">
 
         <activity android:name=".AccountActivity" android:exported="false" />
+        <receiver android:name=".WidgetProvider" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_ytp_info" />
+        </receiver>
         <activity android:name=".StatsActivity" android:exported="false" />
         <receiver android:name=".AutoUpdate$Result2" android:exported="false" />
         <activity android:name=".AdultBlockActivity" android:exported="false" />

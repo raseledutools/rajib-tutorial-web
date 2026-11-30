@@ -25,7 +25,12 @@ import java.net.URL;
 /** Google account screen: native sign-in, profile picture, then the account's YouTube subscriptions and playlists (YouTube Data API). */
 public class AccountActivity extends Activity {
 
-    private LinearLayout col, headHolder;
+    private LinearLayout col, headHolder, content;
+    private TextView[] pills;
+    private int tab = 0;
+    private JSONArray subsCache, listsCache, feedCache, likedCache;
+
+    private LinearLayout host() { return content != null ? content : col; }
     private String token;
 
     @Override protected void onCreate(Bundle b) {
@@ -120,48 +125,137 @@ public class AccountActivity extends Activity {
 
     private void load(final TextView loading) {
         new Thread(() -> {
+            // the YouTube channel picture is the fallback when Google did not hand over a profile picture at sign-in
             try {
-                // the YouTube channel picture is the fallback when Google did not hand over a profile picture at sign-in
-                try {
-                    if (YtAuth.photo(this).isEmpty()) {
-                        JSONArray ch = get("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true");
-                        if (ch.length() > 0) {
-                            String u = pickThumb(ch.getJSONObject(0).optJSONObject("snippet"), "high", "medium", "default");
-                            if (!u.isEmpty()) { YtAuth.setPhoto(this, u); runOnUiThread(this::buildHead); }
-                        }
+                if (YtAuth.photo(this).isEmpty()) {
+                    JSONArray ch = get("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true");
+                    if (ch.length() > 0) {
+                        String u = pickThumb(ch.getJSONObject(0).optJSONObject("snippet"), "high", "medium", "default");
+                        if (!u.isEmpty()) { YtAuth.setPhoto(this, u); runOnUiThread(this::buildHead); }
                     }
-                } catch (Exception ignored) { }
-                final JSONArray subs = get("https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=50&order=alphabetical");
-                final JSONArray lists = get("https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=50");
-                runOnUiThread(() -> {
-                    col.removeView(loading);
-                    if (lists.length() > 0) section("Playlists");
-                    for (int i = 0; i < lists.length(); i++) {
-                        JSONObject o = lists.optJSONObject(i);
-                        if (o == null) continue;
-                        JSONObject sn = o.optJSONObject("snippet");
-                        final String id = o.optString("id");
-                        String title = sn == null ? "" : sn.optString("title");
-                        row(Ui.thumb(this, 88, 50, 10, title, pickThumb(sn, "medium", "default")), title, "Playlist",
-                            v -> open("https://www.youtube.com/playlist?list=" + id));
-                    }
-                    section("Subscriptions");
-                    if (subs.length() == 0) label("No subscriptions found");
-                    for (int i = 0; i < subs.length(); i++) {
-                        JSONObject o = subs.optJSONObject(i);
-                        if (o == null) continue;
-                        JSONObject sn = o.optJSONObject("snippet");
-                        if (sn == null || sn.optJSONObject("resourceId") == null) continue;
-                        final String ch = sn.optJSONObject("resourceId").optString("channelId");
-                        String title = sn.optString("title");
-                        row(Ui.avatar(this, 48, title, pickThumb(sn, "medium", "default")), title, "Channel",
-                            v -> open("https://www.youtube.com/channel/" + ch));
-                    }
-                });
+                }
+            } catch (Exception ignored) { }
+            runOnUiThread(() -> { col.removeView(loading); content = null; buildTabs(); select(0); });
+        }).start();
+    }
+
+    private static final String[] TAB_NAMES = {"Feed", "Liked", "Channels", "Playlists"};
+
+    private void buildTabs() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(12), dp(4), dp(12), dp(4));
+        pills = new TextView[TAB_NAMES.length];
+        for (int i = 0; i < TAB_NAMES.length; i++) {
+            final int idx = i;
+            TextView t = text(TAB_NAMES[i], 14, Color.WHITE, true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(18), 0, dp(18), 0);
+            t.setOnClickListener(v -> select(idx));
+            Ui.press(t);
+            pills[i] = t;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
+            lp.rightMargin = dp(8);
+            row.addView(t, lp);
+        }
+        hs.addView(row);
+        col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        col.addView(content, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void select(final int i) {
+        tab = i;
+        for (int k = 0; k < pills.length; k++) pills[k].setBackground(Ui.round(this, k == i ? Ui.ACCENT : Ui.CARD2, 19));
+        content.removeAllViews();
+        final TextView loading = label(i == 0 ? "Loading your channels' newest videos…" : "Loading…");
+        new Thread(() -> {
+            try {
+                final JSONArray data = i == 0 ? loadFeed() : i == 1 ? loadLiked() : i == 2 ? loadSubs() : loadLists();
+                runOnUiThread(() -> { if (tab == i) { content.removeAllViews(); fill(i, data); } });
             } catch (final Exception e) {
-                runOnUiThread(() -> loading.setText("YouTube API error: " + e.getMessage()));
+                runOnUiThread(() -> { if (tab == i) loading.setText("YouTube API error: " + e.getMessage()); });
             }
         }).start();
+    }
+
+    private JSONArray loadSubs() throws Exception {
+        if (subsCache == null) subsCache = get("https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&maxResults=50&order=alphabetical");
+        return subsCache;
+    }
+
+    private JSONArray loadLists() throws Exception {
+        if (listsCache == null) listsCache = get("https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=50");
+        return listsCache;
+    }
+
+    private JSONArray loadLiked() throws Exception {
+        if (likedCache == null) likedCache = get("https://www.googleapis.com/youtube/v3/videos?part=snippet&myRating=like&maxResults=50");
+        return likedCache;
+    }
+
+    /** newest uploads of the subscribed channels, mixed (each channel's "uploads" playlist is UU + the channel id without UC) */
+    private JSONArray loadFeed() throws Exception {
+        if (feedCache != null) return feedCache;
+        JSONArray subs = loadSubs();
+        final java.util.List<JSONObject> all = java.util.Collections.synchronizedList(new java.util.ArrayList<JSONObject>());
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(6);
+        java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
+        int n = Math.min(subs.length(), 30);
+        for (int i = 0; i < n; i++) {
+            JSONObject sn = subs.getJSONObject(i).optJSONObject("snippet");
+            if (sn == null || sn.optJSONObject("resourceId") == null) continue;
+            final String id = sn.optJSONObject("resourceId").optString("channelId");
+            if (id.length() < 3) continue;
+            fs.add(ex.submit(() -> {
+                try {
+                    JSONArray it = get("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=3&playlistId=UU" + id.substring(2));
+                    for (int j = 0; j < it.length(); j++) all.add(it.getJSONObject(j));
+                } catch (Exception ignored) { }
+            }));
+        }
+        for (java.util.concurrent.Future<?> f : fs) {
+            try { f.get(25, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
+        }
+        ex.shutdownNow();
+        java.util.List<JSONObject> list = new java.util.ArrayList<>(all);
+        java.util.Collections.sort(list, (x, y) -> {
+            JSONObject a = x.optJSONObject("snippet"), b = y.optJSONObject("snippet");
+            return (b == null ? "" : b.optString("publishedAt")).compareTo(a == null ? "" : a.optString("publishedAt"));
+        });
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < Math.min(40, list.size()); i++) out.put(list.get(i));
+        feedCache = out;
+        return out;
+    }
+
+    private void fill(int i, JSONArray data) {
+        if (data.length() == 0) { label(i == 0 ? "Nothing new — subscribe to some channels first" : i == 1 ? "No liked videos" : "Nothing here yet"); return; }
+        for (int k = 0; k < data.length(); k++) {
+            JSONObject o = data.optJSONObject(k);
+            if (o == null) continue;
+            JSONObject sn = o.optJSONObject("snippet");
+            if (sn == null) continue;
+            String title = sn.optString("title");
+            if (i == 0 || i == 1) {
+                // feed rows are playlist items (videoId inside resourceId), liked rows are videos (id)
+                String vid = i == 0 ? (sn.optJSONObject("resourceId") == null ? "" : sn.optJSONObject("resourceId").optString("videoId")) : o.optString("id");
+                if (vid.isEmpty() || title.equals("Private video") || title.equals("Deleted video")) continue;
+                String who = sn.optString(i == 0 ? "videoOwnerChannelTitle" : "channelTitle");
+                final String url = "https://www.youtube.com/watch?v=" + vid;
+                row(Ui.thumb(this, 120, 68, 10, title, pickThumb(sn, "medium", "default")), title, who, v -> open(url));
+            } else if (i == 2) {
+                if (sn.optJSONObject("resourceId") == null) continue;
+                final String ch = sn.optJSONObject("resourceId").optString("channelId");
+                row(Ui.avatar(this, 48, title, pickThumb(sn, "medium", "default")), title, "Channel", v -> open("https://www.youtube.com/channel/" + ch));
+            } else {
+                final String id = o.optString("id");
+                row(Ui.thumb(this, 88, 50, 10, title, pickThumb(sn, "medium", "default")), title, "Playlist", v -> open("https://www.youtube.com/playlist?list=" + id));
+            }
+        }
     }
 
     private static String pickThumb(JSONObject sn, String... sizes) {
@@ -225,7 +319,7 @@ public class AccountActivity extends Activity {
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(dp(16), dp(16), dp(16), dp(16));
         r.setBackground(Ui.round(this, Ui.CARD, 18));
-        col.addView(r, Ui.cardLp(this));
+        host().addView(r, Ui.cardLp(this));
         return r;
     }
 
@@ -256,20 +350,20 @@ public class AccountActivity extends Activity {
         tl.leftMargin = dp(12);
         r.addView(tx, tl);
         if (l != null) { r.setOnClickListener(l); Ui.press(r); }
-        col.addView(r, Ui.cardLp(this));
+        host().addView(r, Ui.cardLp(this));
     }
 
     private void section(String t) {
         TextView h = text(t.toUpperCase(java.util.Locale.ROOT), 12, 0xFFFF5252, true);
         h.setLetterSpacing(0.08f);
         h.setPadding(dp(18), dp(20), dp(18), dp(6));
-        col.addView(h, new LinearLayout.LayoutParams(-1, -2));
+        host().addView(h, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private TextView label(String t) {
         TextView v = text(t, 14, 0xFFAAAAAA, false);
         v.setPadding(dp(18), dp(16), dp(18), 0);
-        col.addView(v, new LinearLayout.LayoutParams(-1, -2));
+        host().addView(v, new LinearLayout.LayoutParams(-1, -2));
         return v;
     }
 }
