@@ -125,7 +125,8 @@ public class MainActivity extends AppCompatActivity {
 
         // ── Header ☰ + sidebar ──
         getWindow().setStatusBarColor(0xFF7B2FF7);
-        widenDrawerEdge();   // swipe from the left edge opens the sidebar (no menu button)
+        widenDrawerEdge();   // swipe from the left edge also opens the sidebar
+        findViewById(R.id.btnMenu).setOnClickListener(v -> homeScreen.openDrawer(android.view.Gravity.START));   // ☰ button in the header
         findViewById(R.id.drawerHome).setOnClickListener(v -> homeScreen.closeDrawers());
         findViewById(R.id.drawerWeb).setOnClickListener(v -> {
             homeScreen.closeDrawers();

@@ -27,12 +27,24 @@
                 android:background="@drawable/bg_header"
                 android:elevation="8dp">
 
+                <ImageView
+                    android:id="@+id/btnMenu"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_menu_3lines"
+                    android:contentDescription="Menu"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true" />
+
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Rajib Tutorial"
-                    android:layout_marginStart="20dp"
+                    android:layout_marginStart="8dp"
                     android:textSize="19sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"
