@@ -48,7 +48,12 @@ final class AdultGuard {
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences("ytp", Context.MODE_PRIVATE); }
 
     static boolean masterOn(Context c) { return Kids.on(c) || sp(c).getBoolean("adultBlock", false); }
-    static void setMaster(Context c, boolean on) { sp(c).edit().putBoolean("adultBlock", on).apply(); }
+    static void setMaster(Context c, boolean on) {
+        SharedPreferences.Editor e = sp(c).edit().putBoolean("adultBlock", on);
+        if (!on) e.putString("abOff", Guardian.day(0));
+        else if (!sp(c).getString("abOff", "").isEmpty()) e.putString("abSince", Guardian.day(0)).putInt("abMile", 0).remove("abOff");
+        e.apply();
+    }
     static boolean layerOn(Context c, Layer l) { return Kids.on(c) || sp(c).getBoolean("abL_" + l.id, l.defOn); }
     static void setLayer(Context c, Layer l, boolean on) { sp(c).edit().putBoolean("abL_" + l.id, on).apply(); }
 
@@ -146,6 +151,54 @@ final class AdultGuard {
         return false;
     }
 
+
+    // ── streak: clean days in a row (no block page), best streak, milestones ─────────────────────
+    static final int[] MILES = {1, 3, 7, 14, 21, 30, 40, 60, 90, 100, 180, 365};
+    private static String streakNote;                           // shown once on the next block page
+
+    private static void ensureSince(Context c) {
+        if (sp(c).getString("abSince", "").isEmpty()) sp(c).edit().putString("abSince", Guardian.day(0)).apply();
+    }
+
+    static int streak(Context c) {
+        ensureSince(c);
+        String since = sp(c).getString("abSince", Guardian.day(0));
+        int n = 0;
+        for (int i = 0; i < 3650; i++) {
+            String d = Guardian.day(i);
+            if (d.compareTo(since) < 0) break;
+            if (sp(c).getInt("abCnt_" + d, 0) > 0) break;
+            n++;
+        }
+        if (n > sp(c).getInt("abBest", 0)) sp(c).edit().putInt("abBest", n).apply();
+        return n;
+    }
+
+    static int best(Context c) { streak(c); return sp(c).getInt("abBest", 0); }
+
+    static int prevMile(int s) {
+        int p = 0;
+        for (int m : MILES) if (m <= s) p = m;
+        return p;
+    }
+
+    static int nextMile(int s) {
+        for (int m : MILES) if (m > s) return m;
+        return s + 100;
+    }
+
+    /** a congratulation text when a new milestone was reached since the last check, else null (checked every morning) */
+    static String checkMilestone(Context c) {
+        if (!masterOn(c)) return null;
+        int s = streak(c), last = sp(c).getInt("abMile", 0);
+        if (s < last) { sp(c).edit().putInt("abMile", 0).apply(); last = 0; }
+        int hit = 0;
+        for (int m : MILES) if (m <= s && m > last) hit = m;
+        if (hit == 0) return null;
+        sp(c).edit().putInt("abMile", hit).apply();
+        return "মাশাআল্লাহ! টানা " + hit + " দিন আপনি ব্লক পেজ এড়িয়ে চলেছেন। আল্লাহ আপনাকে আরও দৃঢ় রাখুন। (আল্লাহ বলেন: যে আল্লাহর ভয়ে নিজেকে সংযত রাখে, জান্নাতই তার ঠিকানা — সূরা নাযিআত ৭৯:৪০-৪১)";
+    }
+
     // how often the block page came up
     private static long lastLog;
 
@@ -153,6 +206,8 @@ final class AdultGuard {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - lastLog < 3000) return;
         lastLog = now;
+        int before = streak(c);
+        streakNote = before > 0 ? "আপনি " + before + " দিনের streak এ ছিলেন। হতাশ হবেন না — আল্লাহ তাওবাকারীদের ভালোবাসেন (সূরা বাকারা ২:২২২)। আজ থেকেই আবার শুরু করুন।" : null;
         String k = "abCnt_" + Guardian.day(0);
         sp(c).edit().putInt(k, sp(c).getInt(k, 0) + 1).apply();
     }
@@ -321,6 +376,10 @@ final class AdultGuard {
         String[] st = STORIES[r.nextInt(STORIES.length)];
         plain(sb, "📖 একটি গল্প", st[0], st[1], st[2], "#ba68c8");
         plain(sb, "💡 মজার তথ্য", null, FACTS[r.nextInt(FACTS.length)], null, "#4dd0e1");
+        if (streakNote != null) {
+            sb.append("<div style='background:#2a1a1a;border-radius:14px;padding:14px 16px;margin:16px 0;color:#ffcdd2;line-height:1.7'>🔥 ").append(esc(streakNote)).append("</div>");
+            streakNote = null;
+        }
         sb.append("<p style='color:#bbb;line-height:1.6;margin-top:18px'>এখনই চোখ ফিরিয়ে নিন, একটু ওযু করে নিন, আল্লাহর কাছে সাহায্য চান।</p>")
           .append("<a href='https://m.youtube.com/' style='display:inline-block;margin-top:10px;padding:13px 34px;border-radius:26px;background:#272727;color:#fff;text-decoration:none;font-weight:bold'>হোমে ফিরে যান</a>")
           .append("</div></body></html>");

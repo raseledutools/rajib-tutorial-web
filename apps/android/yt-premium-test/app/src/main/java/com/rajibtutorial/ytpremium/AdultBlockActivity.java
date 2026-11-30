@@ -68,6 +68,39 @@ public class AdultBlockActivity extends Activity {
         ms.setOnCheckedChangeListener((v, on) -> { AdultGuard.setMaster(this, on); Toast.makeText(this, on ? "Adult block ON" : "Adult block OFF", Toast.LENGTH_SHORT).show(); });
         m.addView(ms);
 
+        LinearLayout sk = new LinearLayout(this);
+        sk.setOrientation(LinearLayout.VERTICAL);
+        sk.setPadding(dp(18), dp(16), dp(18), dp(16));
+        sk.setBackground(Ui.round(this, Ui.CARD, 16));
+        col.addView(sk, Ui.cardLp(this));
+        if (!AdultGuard.masterOn(this)) {
+            sk.addView(text("🔥 Streak", 18, Color.WHITE, true), new LinearLayout.LayoutParams(-1, -2));
+            TextView off = text("Adult block চালু করলে ব্লক পেজ ছাড়া কত দিন চলছে তার হিসাব শুরু হবে।", 13, 0xFFAAAAAA, false);
+            off.setPadding(0, dp(4), 0, 0);
+            sk.addView(off, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            int sNow = AdultGuard.streak(this), sBest = AdultGuard.best(this), sNext = AdultGuard.nextMile(sNow), sPrev = AdultGuard.prevMile(sNow);
+            sk.addView(text("🔥 " + sNow + " দিন", 30, Color.WHITE, true), new LinearLayout.LayoutParams(-1, -2));
+            sk.addView(text("ব্লক পেজ ছাড়া টানা দিন  ·  সর্বোচ্চ " + sBest + " দিন", 13, 0xFFAAAAAA, false), new LinearLayout.LayoutParams(-1, -2));
+            float frac = Math.max(0.03f, Math.min(1f, (sNow - sPrev) / (float) Math.max(1, sNext - sPrev)));
+            LinearLayout track = new LinearLayout(this);
+            track.setOrientation(LinearLayout.HORIZONTAL);
+            track.setBackground(Ui.round(this, Ui.CARD2, 6));
+            View fill = new View(this);
+            fill.setBackground(Ui.round(this, 0xFF4CD964, 6));
+            track.addView(fill, new LinearLayout.LayoutParams(0, -1, frac * 100f));
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, -1, (1f - frac) * 100f + 0.01f));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(10));
+            tl.topMargin = dp(12);
+            sk.addView(track, tl);
+            TextView nx = text("পরের লক্ষ্য: " + sNext + " দিন (আর " + (sNext - sNow) + " দিন)", 12, 0xFF4CD964, true);
+            nx.setPadding(0, dp(8), 0, 0);
+            sk.addView(nx, new LinearLayout.LayoutParams(-1, -2));
+            TextView mv = text(sNow == 0 ? "আজ থেকেই শুরু। আপনি পারবেন, ইনশাআল্লাহ।" : "মাশাআল্লাহ! এভাবেই আল্লাহর ভয়ে চালিয়ে যান।", 12, 0xFF8A8A8A, false);
+            mv.setPadding(0, dp(4), 0, 0);
+            sk.addView(mv, new LinearLayout.LayoutParams(-1, -2));
+        }
+
         TextView st = text("এই সপ্তাহে " + AdultGuard.blocks(this, 7) + " বার ব্লক হয়েছে  ·  আজ " + AdultGuard.blocks(this, 1) + " বার", 12, 0xFF4CD964, false);
         st.setPadding(dp(18), dp(10), dp(18), 0);
         col.addView(st, new LinearLayout.LayoutParams(-1, -2));

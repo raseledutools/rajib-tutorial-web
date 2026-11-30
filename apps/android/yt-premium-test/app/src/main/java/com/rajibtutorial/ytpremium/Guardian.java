@@ -104,6 +104,8 @@ final class Guardian {
 
         @NonNull @Override public Result doWork() {
             Context c = getApplicationContext();
+            String ms = AdultGuard.checkMilestone(c);
+            if (ms != null) Guardian.notify(c, "ytp_daily", "Daily hadith", 4716, "🔥 Streak", ms);
             if (!sp(c).getBoolean("dailyHadith", true)) return Result.success();
             String[] h = AdultGuard.randomReminder();
             Guardian.notify(c, "ytp_daily", "Daily hadith", 4712, "আজকের স্মরণ", h[0] + "\n— " + h[1]);
