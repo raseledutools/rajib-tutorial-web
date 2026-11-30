@@ -988,6 +988,11 @@ public class MainActivity extends Activity {
             item.addView(lb, new LinearLayout.LayoutParams(-2, -2));
             Ui.press(item);
             item.setOnClickListener(v -> {
+                if (idx == 3) {                                   // You tab = Google account (sign in, subscriptions, playlists)
+                    if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
+                    startActivity(new Intent(this, AccountActivity.class));
+                    return;
+                }
                 if (idx == 2) {                                   // Settings tab = open / close the sidebar
                     if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer(); else openDrawer();
                     return;
@@ -1273,19 +1278,20 @@ public class MainActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClickable(true);                       // taps on the panel must not close it
 
-        headBox = new LinearLayout(this);
-        headBox.setOrientation(LinearLayout.HORIZONTAL);
-        headBox.setGravity(Gravity.CENTER_VERTICAL);
-        headBox.setPadding(dp(18), dp(44), dp(16), dp(18));
-        headBox.setOnClickListener(v -> { closeDrawer(); startActivity(new Intent(this, AccountActivity.class)); });
-        Ui.press(headBox);
-        refreshHead();
-        panel.addView(headBox, new LinearLayout.LayoutParams(-1, -2));
-        View hdiv = new View(this);
-        hdiv.setBackgroundColor(0xFF2C2C2C);
-        LinearLayout.LayoutParams hdl = new LinearLayout.LayoutParams(-1, dp(1));
-        hdl.setMargins(dp(16), 0, dp(16), dp(8));
-        panel.addView(hdiv, hdl);
+        TextView title = new TextView(this);
+        title.setText("YouTube Premium Test");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(18);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setPadding(dp(22), dp(46), dp(16), dp(2));
+        panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView ver = new TextView(this);
+        ver.setText("v1." + Updater.installedCode(this));
+        ver.setTextColor(0xFF9A9A9A);
+        ver.setTextSize(12);
+        ver.setPadding(dp(22), 0, dp(16), dp(14));
+        panel.addView(ver, new LinearLayout.LayoutParams(-1, -2));
+        drawerDivider();
 
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
