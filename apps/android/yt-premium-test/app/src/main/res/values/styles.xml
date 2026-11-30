@@ -23,4 +23,17 @@
         <item name="android:colorAccent">#FFFF3B3B</item>
         <item name="android:alertDialogTheme">@style/AppDialog</item>
     </style>
+
+    <!-- native watch screen: see-through window, so the page shows behind the video while you drag it down into the mini player -->
+    <style name="AppWatch" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/WatchAnim</item>
+    </style>
+    <style name="WatchAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/watch_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/watch_hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/watch_hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/watch_out</item>
+    </style>
 </resources>

@@ -9,6 +9,9 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -30,6 +33,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.TextureView;
+import android.view.VelocityTracker;
+import android.view.animation.DecelerateInterpolator;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -253,9 +258,42 @@ public class NativeWatchActivity extends Activity {
             }
         });
         videoBox.setOnTouchListener((v, e) -> {
+            int act = e.getActionMasked();
+            // drag the video down = it shrinks into the mini player (like the YouTube app)
+            if (!full && !pip && !minimizing && e.getPointerCount() == 1 && !sgd.isInProgress()) {
+                if (act == MotionEvent.ACTION_DOWN) {
+                    dsx = e.getRawX(); dsy = e.getRawY(); dragMin = false;
+                    if (vt != null) vt.recycle();
+                    vt = VelocityTracker.obtain();
+                }
+                if (vt != null) vt.addMovement(e);
+                if (act == MotionEvent.ACTION_MOVE && vt != null) {
+                    float dy = e.getRawY() - dsy, dx = e.getRawX() - dsx;
+                    if (!dragMin && gType == 0 && !longSpeed && dy > dp(14) && dy > Math.abs(dx) * 1.4f && canMinimize()) {
+                        dragMin = true;
+                        MotionEvent c = MotionEvent.obtain(e);
+                        c.setAction(MotionEvent.ACTION_CANCEL);
+                        gd.onTouchEvent(c);                          // the tap / long-press detector must not fire during the drag
+                        c.recycle();
+                        showControls(false);
+                    }
+                    if (dragMin) {
+                        float[] t = miniTarget();
+                        if (t != null && t[2] > 0) applyMin(Math.max(0f, Math.min(1f, (dy - dp(14)) / t[2])));
+                        return true;
+                    }
+                }
+                if ((act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) && dragMin) {
+                    dragMin = false;
+                    float vy = 0;
+                    if (vt != null) { vt.computeCurrentVelocity(1000); vy = vt.getYVelocity(); vt.recycle(); vt = null; }
+                    if (act == MotionEvent.ACTION_UP && (dragP > 0.22f || vy > 1100)) animateMin(dragP, true);
+                    else animateMin(dragP, false);
+                    return true;
+                }
+            }
             sgd.onTouchEvent(e);
             if (!sgd.isInProgress()) gd.onTouchEvent(e);
-            int act = e.getActionMasked();
             if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) endGesture();
             return true;
         });
@@ -1195,7 +1233,72 @@ public class NativeWatchActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (full) { toggleFull(); return; }
+        if (minimizing) return;
+        if (canMinimize()) { showControls(false); animateMin(0f, true); return; }     // the video shrinks into the mini player
         finish();            // the video goes on in the mini player of the main screen
+    }
+
+    // ── video shrinks into the mini player (drag down, Back button, the ⌄ button) ──
+
+    private boolean dragMin, minimizing;
+    private float dsx, dsy, dragP;
+    private VelocityTracker vt;
+    private ValueAnimator minAnim;
+
+    /** only when a video of this screen is really there to be shown in the mini player */
+    private boolean canMinimize() {
+        return !pip && !full && NativePlayer.active() && NativePlayer.player() != null && curId.equals(NativePlayer.id())
+            && NativePlayer.error() == null && errBox.getVisibility() != View.VISIBLE && miniTarget() != null;
+    }
+
+    /** {scale, x, y} of the mini player's picture (the main screen: 8 dp from the left, above the 56 dp tab bar, 103 x 58 dp) */
+    private float[] miniTarget() {
+        int w = videoBox.getWidth(), h = page.getHeight();
+        if (w <= 0 || h <= 0 || videoBox.getHeight() <= 0) return null;
+        float s = dp(103) / (float) w;
+        float y = h - dp(56) - dp(60) + dp(2);
+        return y > 0 ? new float[]{s, dp(8), y} : null;
+    }
+
+    /** p = 0 (normal) ... 1 (the mini player's place): picture shrinks and moves, the rest fades into the page behind */
+    private void applyMin(float p) {
+        float[] t = miniTarget();
+        if (t == null) return;
+        dragP = p;
+        videoBox.setPivotX(0);
+        videoBox.setPivotY(0);
+        float s = 1f + (t[0] - 1f) * p;
+        videoBox.setScaleX(s);
+        videoBox.setScaleY(s);
+        videoBox.setTranslationX(t[1] * p);
+        videoBox.setTranslationY(t[2] * p);
+        scroll.setAlpha(Math.max(0f, 1f - p * 2.4f));
+        try { page.getBackground().mutate().setAlpha(Math.round(255 * Math.max(0f, 1f - p * 1.6f))); } catch (Exception ignored) { }
+    }
+
+    private void animateMin(float from, final boolean complete) {
+        if (minAnim != null) minAnim.cancel();
+        if (complete) minimizing = true;
+        float to = complete ? 1f : 0f;
+        minAnim = ValueAnimator.ofFloat(from, to);
+        minAnim.setDuration(complete ? Math.max(120, Math.round(240 * (1f - from))) : 170);
+        minAnim.setInterpolator(new DecelerateInterpolator(1.3f));
+        minAnim.addUpdateListener(a -> applyMin((Float) a.getAnimatedValue()));
+        minAnim.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(Animator a) { cancelled = true; }
+            @Override public void onAnimationEnd(Animator a) {
+                if (cancelled) return;
+                if (complete) {
+                    finish();                                   // the main screen's mini player is right under the picture
+                    overridePendingTransition(0, 0);
+                } else {
+                    applyMin(0f);
+                    poke();
+                }
+            }
+        });
+        minAnim.start();
     }
 
     @Override protected void onStop() {

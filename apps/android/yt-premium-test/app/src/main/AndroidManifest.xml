@@ -70,6 +70,7 @@
         <activity
             android:name=".NativeWatchActivity"
             android:exported="false"
+            android:theme="@style/AppWatch"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
