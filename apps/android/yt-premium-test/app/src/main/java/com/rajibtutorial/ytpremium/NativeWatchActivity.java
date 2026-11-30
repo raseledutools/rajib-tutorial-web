@@ -1251,12 +1251,12 @@ public class NativeWatchActivity extends Activity {
             && NativePlayer.error() == null && errBox.getVisibility() != View.VISIBLE && miniTarget() != null;
     }
 
-    /** {scale, x, y} of the mini player's picture (the main screen: 8 dp from the left, above the 56 dp tab bar, 103 x 58 dp) */
+    /** {scale, x, y} of the mini player's picture (the main screen: 8 dp from the left, above the 56 dp tab bar, 92 x 52 dp) */
     private float[] miniTarget() {
         int w = videoBox.getWidth(), h = page.getHeight();
         if (w <= 0 || h <= 0 || videoBox.getHeight() <= 0) return null;
-        float s = dp(103) / (float) w;
-        float y = h - dp(56) - dp(60) + dp(2);
+        float s = dp(92) / (float) w;
+        float y = h - dp(56) - dp(54) + dp(2);
         return y > 0 ? new float[]{s, dp(8), y} : null;
     }
 
