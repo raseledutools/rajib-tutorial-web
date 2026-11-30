@@ -97,12 +97,80 @@ final class AdultGuard {
         return false;
     }
 
+    // night window: every layer switches on by itself between two hours
+    static boolean nightOn(Context c) { return sp(c).getBoolean("abNight", false); }
+    static void setNight(Context c, boolean on) { sp(c).edit().putBoolean("abNight", on).apply(); }
+    static int nightFrom(Context c) { return sp(c).getInt("abNightFrom", 0); }
+    static int nightTo(Context c) { return sp(c).getInt("abNightTo", 5); }
+    static void setNightHours(Context c, int from, int to) { sp(c).edit().putInt("abNightFrom", from).putInt("abNightTo", to).apply(); }
+
+    static boolean inNight(Context c) {
+        if (!nightOn(c)) return false;
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), a = nightFrom(c), b = nightTo(c);
+        return a <= b ? (h >= a && h < b) : (h >= a || h < b);
+    }
+
+    // blocked channels (@handle, channel id, or a name that should never be searched)
+    static List<String> channels(Context c) {
+        List<String> out = new ArrayList<>();
+        for (String w : sp(c).getString("abCh", "").split("\n")) if (!w.trim().isEmpty()) out.add(w.trim());
+        return out;
+    }
+
+    static boolean addChannel(Context c, String raw) {
+        String w = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        int slash = w.lastIndexOf('/');
+        if (slash >= 0) w = w.substring(slash + 1);
+        while (w.startsWith("@")) w = w.substring(1);
+        if (w.isEmpty() || w.length() > 60) return false;
+        List<String> l = channels(c);
+        if (l.contains(w) || l.size() >= 200) return false;
+        l.add(w);
+        sp(c).edit().putString("abCh", android.text.TextUtils.join("\n", l)).apply();
+        return true;
+    }
+
+    static void removeChannel(Context c, String w) {
+        List<String> l = channels(c);
+        l.remove(w);
+        sp(c).edit().putString("abCh", android.text.TextUtils.join("\n", l)).apply();
+    }
+
+    /** a YouTube page path of a blocked channel (while the Adult block is ON) */
+    static boolean channelBlocked(Context c, String path) {
+        if (path == null || !masterOn(c)) return false;
+        String p = path.toLowerCase(Locale.ROOT);
+        for (String h : channels(c)) {
+            if (p.startsWith("/@" + h) || p.startsWith("/c/" + h) || p.startsWith("/user/" + h) || p.startsWith("/channel/" + h)) return true;
+        }
+        return false;
+    }
+
+    // how often the block page came up
+    private static long lastLog;
+
+    static void logBlock(Context c) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastLog < 3000) return;
+        lastLog = now;
+        String k = "abCnt_" + Guardian.day(0);
+        sp(c).edit().putInt(k, sp(c).getInt(k, 0) + 1).apply();
+    }
+
+    static int blocks(Context c, int days) {
+        int n = 0;
+        for (int i = 0; i < days; i++) n += sp(c).getInt("abCnt_" + Guardian.day(i), 0);
+        return n;
+    }
+
     /** the first enabled layer this search belongs to, or null (also null while the whole Adult block is OFF) */
     static Layer match(Context c, String query) {
         if (query == null || !masterOn(c)) return null;
         String q = query.toLowerCase(Locale.ROOT).trim();
         if (q.isEmpty()) return null;
-        for (Layer l : LAYERS) if (layerOn(c, l) && layerHit(c, l, q)) return l;
+        boolean night = inNight(c);
+        for (Layer l : LAYERS) if ((night || layerOn(c, l)) && layerHit(c, l, q)) return l;
+        for (String ch : channels(c)) if (hit(q, ch)) return LAYERS[LAYERS.length - 1];
         return null;
     }
 

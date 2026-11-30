@@ -34,7 +34,7 @@ import java.util.Locale;
  */
 public class SavedActivity extends Activity {
 
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Lib.Item> all = new ArrayList<>();

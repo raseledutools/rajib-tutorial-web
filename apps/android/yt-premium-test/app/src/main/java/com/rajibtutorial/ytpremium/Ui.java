@@ -23,7 +23,16 @@ import android.widget.TextView;
 final class Ui {
     private Ui() {}
 
-    static final int BG = 0xFF0F0F0F, CARD = 0xFF1A1A1A, CARD2 = 0xFF222222, ACCENT = 0xFFFF3B3B;
+    static int BG = 0xFF0F0F0F, CARD = 0xFF1A1A1A, CARD2 = 0xFF222222;
+    static final int ACCENT = 0xFFFF3B3B;
+
+    /** AMOLED switch (Settings → Look): pure black screens; applied when the app starts */
+    static void applyTheme(android.content.Context c) {
+        boolean amoled = c.getSharedPreferences("ytp", android.content.Context.MODE_PRIVATE).getBoolean("amoled", false);
+        BG = amoled ? 0xFF000000 : 0xFF0F0F0F;
+        CARD = amoled ? 0xFF0C0C0C : 0xFF1A1A1A;
+        CARD2 = amoled ? 0xFF161616 : 0xFF222222;
+    }
 
     static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);

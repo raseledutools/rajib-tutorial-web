@@ -22,7 +22,7 @@ import java.util.Locale;
 /** One native Settings screen for everything that used to live only in the sidebar. */
 public class SettingsActivity extends Activity {
 
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
     private static final int[] QUALITIES = {360, 480, 720, 1080};
     private SharedPreferences sp;
     private LinearLayout col;
@@ -89,6 +89,12 @@ public class SettingsActivity extends Activity {
         toggle("Ad block", "Blocks ad requests and skips ads in both players", "adBlock", true, () -> apply(this));
         row("Adult block", "Layers, your own keywords, Quran and hadith reminders", v -> startActivity(new Intent(this, AdultBlockActivity.class)));
 
+        section("Look and filters");
+        toggle("AMOLED black theme", "Pure black screens (close and reopen the app to apply)", "amoled", false,
+            () -> Toast.makeText(this, "Close and reopen the app to apply", Toast.LENGTH_LONG).show());
+        toggle("Block Shorts", "Hides Shorts on the pages and stops Shorts from opening", "blockShorts", false, null);
+        toggle("Focus mode", "No home feed, Shorts, related videos or comments — only search", "focusMode", false, null);
+
         section("Focus and limits");
         limitSub = row("Daily watch limit", "", v -> pickLimit());
         refreshLimit();
@@ -129,6 +135,12 @@ public class SettingsActivity extends Activity {
         });
         refreshCache();
 
+        section("Backup");
+        row("Backup settings", "Save all settings to a file", v -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "ytp-settings.json"), REQ_EXPORT));
+        row("Restore settings", "Load settings from a backup file", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT));
+
         section("About");
         toggle("Auto update on Wi-Fi", "When a new version comes, download it on Wi-Fi and install it by itself (first time: one tap)", "autoUpdate", true, null);
         row("Check for update", "Version 1." + Updater.installedCode(this) + "  ·  tap to look for a newer one", v -> {
@@ -140,6 +152,61 @@ public class SettingsActivity extends Activity {
     }
 
     // ── daily limit, prayer city, PIN ───────────────────────────────────────
+
+    private static final int REQ_EXPORT = 31, REQ_IMPORT = 32;
+
+    /** account, PIN and counters are not part of a backup */
+    private static boolean skipKey(String k) {
+        return k.equals("gEmail") || k.equals("gName") || k.equals("gPhoto") || k.equals("pinHash") || k.equals("pinSalt")
+            || k.equals("sleepEnd") || k.equals("prHandled") || k.equals("limNote") || k.startsWith("wt_") || k.startsWith("abCnt_");
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            if (req == REQ_EXPORT) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                for (java.util.Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+                    if (skipKey(e.getKey())) continue;
+                    Object v = e.getValue();
+                    String t = v instanceof Boolean ? "b" : v instanceof Integer ? "i" : v instanceof Long ? "l" : v instanceof Float ? "f" : v instanceof String ? "s" : null;
+                    if (t == null) continue;
+                    o.put(e.getKey(), new org.json.JSONObject().put("t", t).put("v", v));
+                }
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                    out.write(o.toString(1).getBytes("UTF-8"));
+                }
+                Toast.makeText(this, "Settings saved", Toast.LENGTH_SHORT).show();
+            } else if (req == REQ_IMPORT) {
+                StringBuilder sb = new StringBuilder();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getContentResolver().openInputStream(data.getData()), "UTF-8"))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line).append('\n');
+                }
+                org.json.JSONObject o = new org.json.JSONObject(sb.toString());
+                SharedPreferences.Editor ed = sp.edit();
+                java.util.Iterator<String> it = o.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (skipKey(k)) continue;
+                    org.json.JSONObject x = o.getJSONObject(k);
+                    String t = x.getString("t");
+                    if (t.equals("b")) ed.putBoolean(k, x.getBoolean("v"));
+                    else if (t.equals("i")) ed.putInt(k, x.getInt("v"));
+                    else if (t.equals("l")) ed.putLong(k, x.getLong("v"));
+                    else if (t.equals("f")) ed.putFloat(k, (float) x.getDouble("v"));
+                    else if (t.equals("s")) ed.putString(k, x.getString("v"));
+                }
+                ed.apply();
+                apply(this);
+                Toast.makeText(this, "Settings restored — reopen the app", Toast.LENGTH_LONG).show();
+                recreate();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
 
     private static final int[] LIMITS = {0, 30, 60, 90, 120, 180};
 

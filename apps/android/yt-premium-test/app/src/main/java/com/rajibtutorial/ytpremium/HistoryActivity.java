@@ -20,7 +20,7 @@ import java.util.Locale;
 /** Watch history: "continue watching" with a red progress bar under each thumbnail. Tap = resume, long-press = remove. */
 public class HistoryActivity extends Activity {
 
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
     private LinearLayout list;
     private TextView empty;
 

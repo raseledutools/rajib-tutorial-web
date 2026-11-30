@@ -20,7 +20,7 @@ import java.util.List;
 public class PlaylistPickActivity extends Activity {
 
     static final String EXTRA_URL = "url";
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
     private static final int MAX = 100;
 
     private TextView status, title;

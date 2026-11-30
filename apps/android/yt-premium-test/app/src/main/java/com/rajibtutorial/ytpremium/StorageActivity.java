@@ -23,7 +23,7 @@ import java.util.Set;
 /** Storage manager: how much the Library uses, the biggest files first, tick and delete in one tap. */
 public class StorageActivity extends Activity {
 
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
     private TextView head, delBtn, watchedBtn;
     private LinearLayout list;
     private final Set<String> picked = new HashSet<>();

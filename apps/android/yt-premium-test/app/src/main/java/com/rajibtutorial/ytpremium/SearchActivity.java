@@ -27,7 +27,7 @@ import java.util.List;
  */
 public class SearchActivity extends Activity {
 
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private EditText input;
     private LinearLayout list;

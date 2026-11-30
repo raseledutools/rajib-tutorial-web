@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     private FrameLayout drawer;
     private LinearLayout panel;
     private android.widget.ScrollView panelScroll;     // the sidebar scrolls when the items do not fit the screen
-    private TextView updItem, floatItem, bgAudioItem, battItem, adultItem, playerItem, adItem, sleepItem;
+    private TextView updItem, floatItem, bgAudioItem, battItem, adultItem, playerItem, adItem, sleepItem, focusItem;
     private String adsJs = "";
     private boolean docStartAds;
     private long nativeAt;
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
     private LinearLayout nav;
     private TextView[] navIcon, navLabel;
     private boolean navOn = true, miniOn;
-    private static final int BG = 0xFF0F0F0F;
+    private static final int BG = Ui.BG;
     private TextureView miniTv;
     private TextView miniTitle, miniPlay;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -333,6 +333,59 @@ public class MainActivity extends Activity {
     private void inject() {
         if (!docStartAds && !adsJs.isEmpty()) web.evaluateJavascript(adsJs, null);   // fallback on WebViews without document-start scripts
         if (!pageJs.isEmpty()) web.evaluateJavascript(pageJs, null);
+        web.evaluateJavascript(filterJs(), null);
+    }
+
+    // ── Shorts block / Focus mode / AMOLED look for the web page ────────────────
+    private boolean shortsOff() {
+        android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
+        return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false);
+    }
+
+    private String filterJs() {
+        android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
+        StringBuilder css = new StringBuilder();
+        if (shortsOff()) css.append("ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,a[href^=\"/shorts\"],"
+            + "ytm-rich-section-renderer:has(ytm-reel-shelf-renderer),grid-shelf-view-model{display:none!important}");
+        if (p.getBoolean("focusMode", false)) css.append(
+            "ytm-browse[page-subtype=\"home\"] ytm-rich-grid-renderer,ytm-browse[page-subtype=\"home\"] ytm-feed-filter-chip-bar-renderer,"
+            + "ytm-browse[page-subtype=\"home\"] ytm-rich-section-renderer{display:none!important}"
+            + "ytm-browse[page-subtype=\"home\"]::before{content:\"🎯 Focus mode is ON — search for what you need\";display:block;color:#fff;text-align:center;padding:70px 24px;font-size:18px}"
+            + "ytm-item-section-renderer[section-identifier=\"related-items\"],ytm-comments-entry-point-header-renderer{display:none!important}");
+        if (p.getBoolean("amoled", false)) css.append(
+            "html,body,ytm-app,#app,ytm-browse,ytm-watch,ytm-search{background:#000!important}"
+            + ":root{--yt-spec-base-background:#000!important;--yt-spec-general-background-a:#000!important;--yt-spec-general-background-b:#000!important}");
+        return "(function(){var s=document.getElementById('ytp-filter');if(!s){s=document.createElement('style');s.id='ytp-filter';"
+            + "(document.head||document.documentElement).appendChild(s);}s.textContent=" + org.json.JSONObject.quote(css.toString()) + ";})();";
+    }
+
+    private boolean shortsBlocked(final WebView v, String url) {
+        if (url == null || !shortsOff()) return false;
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            if (!(h.equals("youtube.com") || h.endsWith(".youtube.com"))) return false;
+            String path = u.getPath() == null ? "" : u.getPath();
+            if (!path.startsWith("/shorts")) return false;
+        } catch (Exception e) {
+            return false;
+        }
+        v.post(() -> { v.stopLoading(); v.loadUrl(HOME); Toast.makeText(this, "Shorts blocked (Settings → Block Shorts)", Toast.LENGTH_SHORT).show(); });
+        return true;
+    }
+
+    private void toggleFocus() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean("focusMode", false);
+        sp.edit().putBoolean("focusMode", now).apply();
+        updateFocusItem();
+        web.evaluateJavascript(filterJs(), null);
+        web.reload();
+        Toast.makeText(this, now ? "Focus mode ON — no home feed, Shorts, related videos or comments" : "Focus mode OFF", Toast.LENGTH_LONG).show();
+    }
+
+    private void updateFocusItem() {
+        if (focusItem != null) Ui.state(focusItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("focusMode", false) ? "🎯   Focus mode: ON" : "🎯   Focus mode: OFF");
     }
 
     // ── JS bridge (used only by the injected ytp.js) ────────────────────────
@@ -1283,6 +1336,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
+                if (idx == 1 && shortsOff()) { Toast.makeText(this, "Shorts are blocked (Settings → Block Shorts / Focus mode)", Toast.LENGTH_SHORT).show(); return; }
                 String cur = web.getUrl();
                 if (cur != null && cur.equals(TAB_URL[idx])) web.scrollTo(0, 0); else web.loadUrl(TAB_URL[idx]);
             });
@@ -1447,6 +1501,7 @@ public class MainActivity extends Activity {
 
     /** True (and the block page is shown) when Adult block is ON and this URL is a search for adult words. */
     private boolean blockIfAdult(final WebView v, String url) {
+        if (shortsBlocked(v, url)) return true;
         if (url == null || !adultOn()) return false;
         AdultGuard.Layer layer;
         try {
@@ -1457,8 +1512,9 @@ public class MainActivity extends Activity {
             String q = null;
             if (path.startsWith("/results")) q = u.getQueryParameter("search_query");
             else if (path.startsWith("/hashtag/")) q = path.substring(9);
-            layer = AdultGuard.match(this, q);
+            layer = AdultGuard.channelBlocked(this, path) ? AdultGuard.LAYERS[AdultGuard.LAYERS.length - 1] : AdultGuard.match(this, q);
             if (layer == null) return false;
+            AdultGuard.logBlock(this);
         } catch (Exception e) {
             return false;
         }
@@ -1608,6 +1664,8 @@ public class MainActivity extends Activity {
         updateAudioFloatItems();
         sleepItem = drawerItem("⏲   Sleep timer", v -> pickSleep(), false);
         updateSleepItem();
+        focusItem = drawerItem("🎯   Focus mode", v -> toggleFocus(), false);
+        updateFocusItem();
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
             else BatteryGuide.request(this);
@@ -1758,6 +1816,7 @@ public class MainActivity extends Activity {
         updateAudioFloatItems();
         refreshHead();
         updateSleepItem();
+        updateFocusItem();
         if (battItem != null) Ui.state(battItem, batteryFree() ? "🔋   Background play: OK" : "🔋   Background play fix: tap to allow");
         panelScroll.setTranslationX(-dp(300));
         drawer.setVisibility(View.VISIBLE);
