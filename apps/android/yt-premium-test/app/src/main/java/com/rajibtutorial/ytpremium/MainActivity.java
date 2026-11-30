@@ -205,10 +205,10 @@ public class MainActivity extends Activity {
                 return !ok;                                    // links that leave YouTube are not followed
             }
 
-            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; noteNav(url); recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
             @Override public void onPageFinished(WebView v, String url) { inject(); hideSkeleton(); if (!loadFailed) showOffline(false); }
             // YouTube is a single-page app: video -> video and search navigation only fire this
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { if (!isReload) recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { noteNav(url); if (!isReload) recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
             @SuppressWarnings("deprecation")
             @Override
@@ -505,22 +505,95 @@ public class MainActivity extends Activity {
     /** Back button / swipe down while a video plays: native mini player, and the page goes back to where you were. */
     private void minimize() {
         try {
-            ghostAnim();             // the video drops down into the mini player
-            slideIn = true;
-            handoff(true, false);
-            if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME);
-            web.setAlpha(0.35f);                     // no hard cut: the page behind fades in while the video shrinks
-            web.animate().alpha(1f).setStartDelay(80).setDuration(300).start();
+            if (ghost == null) ghostCreate();
+            if (ghost != null) ghostAnimateTo(1f);
+            commitMinimize();
         } catch (Exception e) {
             Toast.makeText(this, "Minimize failed: " + e, Toast.LENGTH_LONG).show();
         }
     }
 
-    /** a snapshot of the playing picture shrinks smoothly (and keeps its rounded corners) down to the mini player's place */
-    private void ghostAnim() {
+    /** the video goes on natively, the page goes back and is scrolled to where it was before the video was opened */
+    private void commitMinimize() {
+        slideIn = true;
+        handoff(true, false);
+        final int y = browseY;
+        web.animate().cancel();
+        web.setAlpha(0f);                                      // shown again once the old page is back at its place
+        if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME);
+        restoreScroll(y, this::revealWeb);
+        ui.postDelayed(this::revealWeb, 1300);
+    }
+
+    private void revealWeb() {
+        if (web.getAlpha() >= 1f) return;
+        web.animate().setStartDelay(0).alpha(1f).setDuration(220).start();
+    }
+
+    // ── scroll position of the page the video was opened from ───────────────
+
+    private final long[] sT = new long[96];
+    private final int[] sY = new int[96];
+    private int sN, browseY, scrollGen;
+    private boolean prevWatch;
+    private long touchAt;
+
+    private void recordScroll(int y) {
+        int i = (sN++) % sT.length;
+        sT[i] = System.currentTimeMillis();
+        sY[i] = y;
+    }
+
+    /** scroll position the page had at time t (or the oldest one we still know) */
+    private int scrollAt(long t) {
+        int best = 0; long bt = -1, oldest = Long.MAX_VALUE; int oy = 0;
+        for (int i = 0; i < sT.length; i++) {
+            if (sT[i] == 0) continue;
+            if (sT[i] <= t && sT[i] > bt) { bt = sT[i]; best = sY[i]; }
+            if (sT[i] < oldest) { oldest = sT[i]; oy = sY[i]; }
+        }
+        return bt >= 0 ? best : oy;
+    }
+
+    /** called on every navigation: when a /watch page is entered, remember where the page before it was scrolled to */
+    private void noteNav(String url) {
+        boolean w = url != null && url.contains("/watch");
+        if (w && !prevWatch) browseY = scrollAt(System.currentTimeMillis() - 350);
+        prevWatch = w;
+    }
+
+    /** keeps putting the page back at y until it has really stayed there (the page loads and re-lays out after goBack) */
+    private void restoreScroll(final int y, final Runnable done) {
+        final int gen = ++scrollGen;
+        final long t0 = System.currentTimeMillis();
+        if (y <= 0) { ui.postDelayed(done, 160); return; }
+        final int[] ok = {0};
+        ui.post(new Runnable() {
+            @Override public void run() {
+                if (gen != scrollGen) return;
+                if (touchAt > t0 || System.currentTimeMillis() - t0 > 3000) { done.run(); return; }
+                float d = getResources().getDisplayMetrics().density;
+                if (web.getContentHeight() * d >= y + web.getHeight() - 2) {
+                    if (Math.abs(web.getScrollY() - y) > 4) { web.scrollTo(0, y); ok[0] = 0; } else ok[0]++;
+                    if (ok[0] >= 6) { done.run(); return; }
+                }
+                ui.postDelayed(this, 80);
+            }
+        });
+    }
+
+    // ── the playing picture follows the finger down and shrinks into the mini card ──
+
+    private View ghost;
+    private boolean ghostLanded, ghostWantDrop;
+    private float ghostP, gTx, gTy, gTop, gSx, gSy;
+    private android.animation.ValueAnimator ghostAnim;
+
+    private boolean ghostCreate() {
+        if (ghost != null) { root.removeView(ghost); ghost = null; }
         final int w = web.getWidth();
         final int h = (int) Math.min(web.getHeight() * 0.6f, w * 9f / 16f);
-        if (w <= 0 || h <= 0) return;
+        if (w <= 0 || h <= 0) return false;
         final android.widget.ImageView g = new android.widget.ImageView(this);
         g.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
         g.setBackgroundColor(0xFF000000);
@@ -531,32 +604,67 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
         g.setClipToOutline(true);
         g.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(8)); }
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(10)); }
         });
-        g.setElevation(dp(12));
+        g.setElevation(dp(16));
         root.addView(g, new FrameLayout.LayoutParams(w, h));
-        ghost = g;
-        ghostLanded = false;
-        ghostWantDrop = false;
-        ui.postDelayed(this::dropGhost, 7000);                  // safety: never leave it on screen
-        final int navH = (navOn && nav != null) ? dp(56) : 0;
+        int navH = (navOn && nav != null) ? dp(56) : 0;
+        gTop = web.getTop();
+        gTx = root.getWidth() - dp(8) - dp(160) + dp(6);      // the picture of the card: bottom right, 148 x 83 dp
+        gTy = root.getHeight() - navH - dp(153) + dp(6);
+        gSx = dp(148) / (float) w;
+        gSy = dp(83) / (float) h;
         g.setPivotX(0);
         g.setPivotY(0);
-        g.setTranslationY(web.getTop());
-        g.animate()
-            .scaleX(dp(150) / (float) w).scaleY(dp(84) / (float) h)     // = the square card's 150 x 84 dp picture
-            .translationX(dp(8))
-            .translationY(root.getHeight() - navH - dp(150))
-            .setDuration(380)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f))
-            .withEndAction(() -> { ghostLanded = true; if (ghostWantDrop) dropGhost(); })
-            .start();
+        g.setTranslationY(gTop);
+        ghost = g;
+        ghostP = 0f;
+        ghostLanded = false;
+        ghostWantDrop = false;
+        ui.postDelayed(() -> { if (ghost != null && ghostLanded) dropGhost(); }, 7000);   // safety
+        return true;
     }
 
-    private View ghost;
-    private boolean ghostLanded, ghostWantDrop;
+    /** p = 0 (normal) ... 1 (card's place): picture shrinks gradually, moves to the corner, the page fades */
+    private void ghostSet(float p) {
+        if (ghost == null) return;
+        p = Math.max(0f, Math.min(1f, p));
+        ghostP = p;
+        ghost.setScaleX(1f + (gSx - 1f) * p);
+        ghost.setScaleY(1f + (gSy - 1f) * p);
+        ghost.setTranslationX(gTx * p);
+        ghost.setTranslationY(gTop + (gTy - gTop) * p);
+        web.setAlpha(1f - 0.85f * p);
+    }
 
-    /** the shrunk picture waits at the mini card's place, then fades out as soon as the card is shown */
+    /** to = 1: land on the card (and wait there); to = 0: back to normal, the ghost goes away */
+    private void ghostAnimateTo(final float to) {
+        if (ghost == null) return;
+        if (ghostAnim != null) ghostAnim.cancel();
+        final boolean commit = to >= 1f;
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(ghostP, to);
+        a.setDuration(commit ? Math.max(140, Math.round(340 * (1f - ghostP))) : 180);
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator(commit ? 1.3f : 1.6f));
+        a.addUpdateListener(x -> ghostSet((Float) x.getAnimatedValue()));
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator an) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                if (cancelled) return;
+                if (commit) { ghostLanded = true; if (ghostWantDrop) dropGhost(); }
+                else {
+                    View g = ghost;
+                    ghost = null;
+                    if (g != null) root.removeView(g);
+                    web.setAlpha(1f);
+                }
+            }
+        });
+        ghostAnim = a;
+        a.start();
+    }
+
+    /** the shrunk picture waits at the card's place, then fades out as soon as the card is shown */
     private void dropGhost() {
         final View g = ghost;
         if (g == null) return;
@@ -565,19 +673,33 @@ public class MainActivity extends Activity {
         g.animate().alpha(0f).setDuration(200).withEndAction(() -> root.removeView(g)).start();
     }
 
-    /** Swipe down on the playing video (finger starts inside the player) = same as Back. Handled natively and consumed, so neither YouTube nor the system sees it. */
+    /** Swipe down on the playing video: the picture follows the finger and shrinks gradually; let go far enough (or flick) = mini card, otherwise it springs back. */
     private final class SwipeWebView extends WebView {
         private float sx, sy;
-        private boolean armed, fired, edgeArmed;
+        private boolean armed, fired, edgeArmed, dragging;
+        private android.view.VelocityTracker vt;
         SwipeWebView(Context c) { super(c); }
 
+        @Override protected void onScrollChanged(int l, int t, int ol, int ot) {
+            super.onScrollChanged(l, t, ol, ot);
+            String u = getUrl();
+            if (u == null || !u.contains("/watch")) recordScroll(t);
+        }
+
         @Override public boolean dispatchTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                touchAt = System.currentTimeMillis();
+                if (vt != null) vt.recycle();
+                vt = android.view.VelocityTracker.obtain();
+            }
+            if (vt != null) vt.addMovement(e);
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     fired = false;
+                    dragging = false;
                     sx = e.getX();
                     sy = e.getY();
-                    armed = customView == null && onWatchPage() && webActive() && sy < getWidth() * 9f / 16f + dp(8);
+                    armed = customView == null && ghost == null && onWatchPage() && webActive() && sy < getWidth() * 9f / 16f + dp(8);
                     edgeArmed = customView == null && sx <= dp(48) && (drawer == null || drawer.getVisibility() != View.VISIBLE);
                     break;
                 case MotionEvent.ACTION_MOVE:
@@ -595,16 +717,23 @@ public class MainActivity extends Activity {
                             return true;
                         }
                     }
+                    if (dragging) {
+                        float dy = e.getY() - sy;
+                        ghostSet((dy - dp(14)) / Math.max(1f, (gTy - gTop) * 0.6f));
+                        return true;
+                    }
                     if (armed) {
                         float dy = e.getY() - sy, dx = e.getX() - sx;
-                        if (dy > dp(70) && Math.abs(dx) < dy * 0.6f) {
-                            fired = true;
-                            MotionEvent c = MotionEvent.obtain(e);
-                            c.setAction(MotionEvent.ACTION_CANCEL);
-                            super.dispatchTouchEvent(c);
-                            c.recycle();
-                            ui.post(() -> minimize());
-                            return true;
+                        if (dy > dp(14) && Math.abs(dx) < dy * 0.8f) {
+                            if (ghostCreate()) {
+                                dragging = true;
+                                MotionEvent c = MotionEvent.obtain(e);
+                                c.setAction(MotionEvent.ACTION_CANCEL);
+                                super.dispatchTouchEvent(c);
+                                c.recycle();
+                                return true;
+                            }
+                            armed = false;
                         }
                     }
                     break;
@@ -612,6 +741,16 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_CANCEL:
                     armed = false;
                     edgeArmed = false;
+                    if (dragging) {
+                        dragging = false;
+                        float vy = 0;
+                        if (vt != null) { vt.computeCurrentVelocity(1000); vy = vt.getYVelocity(); }
+                        if (e.getActionMasked() == MotionEvent.ACTION_UP && (ghostP > 0.2f || vy > 1000)) {
+                            ghostAnimateTo(1f);
+                            commitMinimize();
+                        } else ghostAnimateTo(0f);
+                        return true;
+                    }
                     if (fired) { fired = false; return true; }
                     break;
                 default: break;
@@ -704,8 +843,10 @@ public class MainActivity extends Activity {
         webPlaying = false;
         web.stopLoading();
         web.evaluateJavascript("(function(){window.__ytpUserPause=true;var v=document.querySelector('video');if(v)v.pause();})()", null);
+        final int by = browseY;                           // where the page was scrolled to before the tap
         ui.post(() -> {
             if (web.canGoBack()) web.goBack(); else web.loadUrl(HOME);
+            restoreScroll(by, () -> { });
             NativeWatchActivity.open(MainActivity.this, vid, vid.equals(tapId) ? tapTitle : "", start);
         });
         return true;
@@ -870,52 +1011,81 @@ public class MainActivity extends Activity {
     private void buildMini() {
         mini = new LinearLayout(this);
         mini.setOrientation(LinearLayout.VERTICAL);
-        mini.setBackground(Ui.round(this, 0xF2202020, 20));   // square card, big rounded corners
+        GradientDrawable cardBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2C2C31, 0xFF151517});
+        cardBg.setCornerRadius(dp(22));
+        cardBg.setStroke(dp(1), 0x33FFFFFF);
+        mini.setBackground(cardBg);
         mini.setClipToOutline(true);
         mini.setVisibility(View.GONE);
-        mini.setElevation(dp(12));
+        mini.setElevation(dp(14));
 
-        // picture on top (150 x 84 dp = 16:9), thin red progress line right under it
+        // rounded picture (148 x 83 dp, inset 6 dp)
+        FrameLayout vbox = new FrameLayout(this);
+        vbox.setBackgroundColor(0xFF000000);
+        vbox.setClipToOutline(true);
+        vbox.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(16)); }
+        });
         miniTv = new TextureView(this);
-        mini.addView(miniTv, new LinearLayout.LayoutParams(dp(150), dp(84)));
+        vbox.addView(miniTv, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(148), dp(83));
+        vlp.setMargins(dp(6), dp(6), dp(6), 0);
+        mini.addView(vbox, vlp);
 
         miniProg = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         miniProg.setMax(1000);
-        miniProg.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF0000));
+        miniProg.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF2D2D));
         miniProg.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x33FFFFFF));
-        mini.addView(miniProg, new LinearLayout.LayoutParams(-1, dp(2)));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(3));
+        plp.setMargins(dp(14), dp(5), dp(14), 0);
+        mini.addView(miniProg, plp);
 
         miniTitle = new TextView(this);
-        miniTitle.setTextColor(Color.WHITE);
-        miniTitle.setTextSize(11);
+        miniTitle.setTextColor(0xFFEEEEEE);
+        miniTitle.setTextSize(11.5f);
+        miniTitle.setTypeface(null, android.graphics.Typeface.BOLD);
         miniTitle.setSingleLine(true);
         miniTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         miniTitle.setGravity(Gravity.CENTER_VERTICAL);
-        miniTitle.setPadding(dp(10), 0, dp(10), 0);
-        mini.addView(miniTitle, new LinearLayout.LayoutParams(-1, dp(24)));
+        miniTitle.setPadding(dp(12), 0, dp(12), 0);
+        mini.addView(miniTitle, new LinearLayout.LayoutParams(-1, dp(22)));
 
+        // controls:  ✕   ( ⏸ )   ⤢
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        mini.addView(row, new LinearLayout.LayoutParams(-1, dp(40)));
-
-        miniPlay = new TextView(this);
-        miniPlay.setText("⏸");
-        miniPlay.setTextColor(Color.WHITE);
-        miniPlay.setTextSize(18);
-        miniPlay.setGravity(Gravity.CENTER);
-        Ui.press(miniPlay);
-        miniPlay.setOnClickListener(v -> { NativePlayer.toggle(); miniPlay.setText(NativePlayer.isPlaying() ? "⏸" : "▶"); });
-        row.addView(miniPlay, new LinearLayout.LayoutParams(0, -1, 1f));
+        mini.addView(row, new LinearLayout.LayoutParams(-1, dp(34)));
 
         TextView close = new TextView(this);
         close.setText("✕");
-        close.setTextColor(0xFFCCCCCC);
-        close.setTextSize(16);
+        close.setTextColor(0xFFBBBBBB);
+        close.setTextSize(15);
         close.setGravity(Gravity.CENTER);
         Ui.press(close);
         close.setOnClickListener(v -> { NativePlayer.stop(); resumeToWeb = false; hideMini(); });
         row.addView(close, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        miniPlay = new TextView(this);
+        miniPlay.setText("⏸");
+        miniPlay.setTextColor(0xFF111111);
+        miniPlay.setTextSize(13);
+        miniPlay.setGravity(Gravity.CENTER);
+        GradientDrawable pb = new GradientDrawable();
+        pb.setShape(GradientDrawable.OVAL);
+        pb.setColor(0xFFFFFFFF);
+        miniPlay.setBackground(pb);
+        Ui.press(miniPlay);
+        miniPlay.setOnClickListener(v -> { NativePlayer.toggle(); miniPlay.setText(NativePlayer.isPlaying() ? "⏸" : "▶"); });
+        row.addView(miniPlay, new LinearLayout.LayoutParams(dp(30), dp(30)));
+
+        TextView open = new TextView(this);
+        open.setText("⤢");
+        open.setTextColor(0xFFBBBBBB);
+        open.setTextSize(17);
+        open.setGravity(Gravity.CENTER);
+        Ui.press(open);
+        open.setOnClickListener(v -> expand());
+        row.addView(open, new LinearLayout.LayoutParams(0, -1, 1f));
 
         // tap = open, swipe up = open, swipe left / right = dismiss (the bar follows the finger)
         final float[] st = new float[2];
@@ -947,8 +1117,8 @@ public class MainActivity extends Activity {
             }
             return true;
         });
-        FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(dp(150), dp(150), Gravity.BOTTOM | Gravity.START);
-        miniLp.leftMargin = dp(8);
+        FrameLayout.LayoutParams miniLp = new FrameLayout.LayoutParams(dp(160), dp(153), Gravity.BOTTOM | Gravity.END);
+        miniLp.rightMargin = dp(8);
         root.addView(mini, miniLp);
     }
 
@@ -986,7 +1156,8 @@ public class MainActivity extends Activity {
     private void relayout() {
         if (web == null) return;
         int navH = (navOn && nav != null && customView == null) ? dp(56) : 0;
-        int miniH = 0;                                  // the square card floats over the page
+        int miniH = 0;                                  // the card floats over the page
+        int miniLift = miniOn ? dp(161) : 0;
         FrameLayout.LayoutParams wp = (FrameLayout.LayoutParams) web.getLayoutParams();
         wp.bottomMargin = navH + miniH;
         web.setLayoutParams(wp);
@@ -997,7 +1168,7 @@ public class MainActivity extends Activity {
         }
         if (bar != null) {
             FrameLayout.LayoutParams bp = (FrameLayout.LayoutParams) bar.getLayoutParams();
-            bp.bottomMargin = dp(40) + navH + miniH;
+            bp.bottomMargin = dp(40) + navH + miniLift;
             bar.setLayoutParams(bp);
         }
     }

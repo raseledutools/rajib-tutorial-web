@@ -279,7 +279,7 @@ public class NativeWatchActivity extends Activity {
                     }
                     if (dragMin) {
                         float[] t = miniTarget();
-                        if (t != null && t[2] > 0) applyMin(Math.max(0f, Math.min(1f, (dy - dp(14)) / t[2])));
+                        if (t != null && t[2] > 0) applyMin(Math.max(0f, Math.min(1f, (dy - dp(14)) / (t[2] * 0.6f))));
                         return true;
                     }
                 }
@@ -1255,9 +1255,9 @@ public class NativeWatchActivity extends Activity {
     private float[] miniTarget() {
         int w = videoBox.getWidth(), h = page.getHeight();
         if (w <= 0 || h <= 0 || videoBox.getHeight() <= 0) return null;
-        float s = dp(150) / (float) w;
-        float y = h - dp(56) - dp(150);
-        return y > 0 ? new float[]{s, dp(8), y} : null;
+        float s = dp(148) / (float) w;
+        float y = h - dp(56) - dp(153) + dp(6);
+        return y > 0 ? new float[]{s, page.getWidth() - dp(8) - dp(160) + dp(6), y} : null;
     }
 
     /** p = 0 (normal) ... 1 (the mini player's place): picture shrinks and moves, the rest fades into the page behind */
