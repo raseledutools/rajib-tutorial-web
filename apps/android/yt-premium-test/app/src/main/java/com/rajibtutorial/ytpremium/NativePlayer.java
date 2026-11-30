@@ -137,7 +137,7 @@ final class NativePlayer {
             exo = new ExoPlayer.Builder(app)
                 // start after 1 s of data (default 2.5 s), keep up to 60 s ahead so a slow moment does not stall the picture
                 .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(20000, 60000, 1000, 2000).build())
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)   // focus is handled below: only a call may pause the sound
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
@@ -185,8 +185,9 @@ final class NativePlayer {
                 }
                 @Override public void onPlayWhenReadyChanged(boolean pw, int reason) {
                     PlayLog.add("playWhenReady=" + pw + " reason=" + reason + (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ? " (audio focus lost)" : ""));
-                    if (pw) userPaused = false;
-                    else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) userPaused = true;
+                    if (pw) { userPaused = false; takeFocus(); }
+                    else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
+                        && SystemClock.elapsedRealtime() - internalPauseAt > 500) { userPaused = true; focusPaused = false; dropFocus(); }
                     // something else grabbed the audio focus right after the app was left (stray sound, not a call): take it back
                     else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS && leftAt != 0
                         && SystemClock.elapsedRealtime() - leftAt < 10000) {
@@ -202,6 +203,47 @@ final class NativePlayer {
         return exo;
     }
 
+
+    // ── audio focus: we ask for it when playback starts, but losing it never pauses the sound - only a phone call / voice call does ──
+    private static boolean focusPaused;
+    private static long internalPauseAt;
+
+    private static boolean callActive() {
+        try {
+            AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return false;
+            int m = am.getMode();
+            return m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_RINGTONE;
+        } catch (Exception e) { return false; }
+    }
+
+    private static final AudioManager.OnAudioFocusChangeListener FOCUS = change -> H.post(() -> {
+        if (exo == null || appCtx == null) return;
+        PlayLog.add("audio focus change " + change + (callActive() ? " (call)" : ""));
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (focusPaused && !userPaused) { focusPaused = false; exo.setPlayWhenReady(true); }
+        } else if (callActive() && exo.getPlayWhenReady()) {
+            focusPaused = true;
+            internalPauseAt = SystemClock.elapsedRealtime();
+            exo.setPlayWhenReady(false);
+        }                                                  // any other loss (another app, the page, the launcher): keep playing
+    });
+
+    @SuppressWarnings("deprecation")
+    private static void takeFocus() {
+        try {
+            AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) am.requestAudioFocus(FOCUS, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        } catch (Exception ignored) { }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void dropFocus() {
+        try {
+            AudioManager am = (AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) am.abandonAudioFocus(FOCUS);
+        } catch (Exception ignored) { }
+    }
 
     private static boolean userPaused;
     private static long leftAt, focusWindow;
@@ -510,6 +552,7 @@ final class NativePlayer {
     static void stop() {
         if (exo != null) { saveHistory(); exo.stop(); exo.clearMediaItems(); }
         id = null; title = null; error = null; lastRes = null; nextId = null;
-        if (appCtx != null) MediaNotif.onChange(appCtx);
+        focusPaused = false;
+        if (appCtx != null) { dropFocus(); MediaNotif.onChange(appCtx); }
     }
 }
