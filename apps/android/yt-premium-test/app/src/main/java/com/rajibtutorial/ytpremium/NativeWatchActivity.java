@@ -538,7 +538,8 @@ public class NativeWatchActivity extends Activity {
             Matcher cm = Pattern.compile("/channel/(UC[\\w-]{20,})").matcher(String.valueOf(si.getUploaderUrl()));
             chanId = cm.find() ? cm.group(1) : "";
         } catch (Exception e) { chanId = ""; }
-        refreshSocial();
+        final String idNow = curId;
+        ui.postDelayed(() -> { if (idNow.equals(curId) && !isFinishing()) refreshSocial(); }, 3500);   // after the video has started: no extra work while it opens
         relatedBox.removeAllViews();
         related.clear();
         if (Kids.on(this)) { showEducational(curTitle.isEmpty() ? String.valueOf(si.getName()) : curTitle); return; }

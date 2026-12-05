@@ -1343,7 +1343,10 @@ public class MainActivity extends Activity {
                 if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                 if (idx == 1 && shortsOff()) { Toast.makeText(this, "Shorts are blocked (Settings → Block Shorts / Focus mode)", Toast.LENGTH_SHORT).show(); return; }
                 String cur = web.getUrl();
-                if (cur != null && cur.equals(TAB_URL[idx])) web.scrollTo(0, 0); else web.loadUrl(TAB_URL[idx]);
+                String target = idx == 0 && Kids.on(this) ? Kids.homeUrl(this) : TAB_URL[idx];
+                boolean same = cur != null && (cur.equals(target) || (idx == 0 && !Kids.on(this) && cur.replaceAll("[?#].*$", "").replaceAll("/+$", "").equals(HOME.replaceAll("/+$", ""))));
+                if (same) { web.scrollTo(0, 0); web.reload(); }          // tapping the tab you are on = refresh it
+                else web.loadUrl(target);
             });
             navIcon[i] = ic;
             navLabel[i] = lb;
