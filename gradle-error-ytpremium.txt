@@ -3,47 +3,64 @@ Daemon will be stopped at the end of the build
 Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseJniLibFolders FROM-CACHE
 > Task :app:mergeReleaseNativeLibs NO-SOURCE
 > Task :app:stripReleaseDebugSymbols NO-SOURCE
 > Task :app:extractReleaseNativeSymbolTables NO-SOURCE
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseArtProfile
 > Task :app:checkReleaseDuplicateClasses
+> Task :app:expandReleaseL8ArtProfileWildcards FROM-CACHE
 > Task :app:buildKotlinToolingMetadata
-> Task :app:expandReleaseL8ArtProfileWildcards
-> Task :app:generateReleaseResValues
-> Task :app:processReleaseGoogleServices
+> Task :app:generateReleaseResValues FROM-CACHE
+> Task :app:processReleaseGoogleServices FROM-CACHE
 > Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources
-> Task :app:packageReleaseResources
+> Task :app:generateReleaseResources FROM-CACHE
+> Task :app:mergeReleaseResources FROM-CACHE
+> Task :app:packageReleaseResources FROM-CACHE
+> Task :app:parseReleaseLocalResources FROM-CACHE
 > Task :app:createReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksRelease
-> Task :app:parseReleaseLocalResources
-> Task :app:mergeReleaseResources
+> Task :app:extractDeepLinksRelease FROM-CACHE
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
-> Task :app:javaPreCompileRelease
+> Task :app:javaPreCompileRelease FROM-CACHE
+> Task :app:desugarReleaseFileDependencies FROM-CACHE
+> Task :app:mergeExtDexRelease FROM-CACHE
+> Task :app:mergeReleaseShaders FROM-CACHE
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets FROM-CACHE
+> Task :app:compressReleaseAssets FROM-CACHE
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
 > Task :app:processReleaseManifestForPackage
-> Task :app:processReleaseResources FAILED
-> Task :app:desugarReleaseFileDependencies
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796060784717.json
+> Task :app:processReleaseResources
+> Task :app:optimizeReleaseResources
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/chat/ServerActivity.kt:116:62 'onBackPressed(): Unit' is deprecated. Deprecated in Java
+
+> Task :app:compileReleaseJavaWithJavac FAILED
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/YtAuth.java:40: error: ';' expected
+    static final String SCOPE_YT = "https://www.googleapis.com/auth/youtube"   // read + subscribe / like / dislike;
+                                                                            ^
+1 error
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796489565959.json
 
 FAILURE: Build failed with an exception.
 
 * What went wrong:
-Execution failed for task ':app:processReleaseResources'.
-> A failure occurred while executing com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$TaskAction
-   > Android resource linking failed
-     ERROR: /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/res/layout/activity_server.xml:55: AAPT: error: resource attr/selectableItemBackgroundBorderless (aka com.rajibtutorial.ytpremium:attr/selectableItemBackgroundBorderless) not found.
-         
+Execution failed for task ':app:compileReleaseJavaWithJavac'.
+> Compilation failed; see the compiler error output for details.
 
 * Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
+> Run with --info option to get more log output.
 > Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
 
-BUILD FAILED in 33s
-21 actionable tasks: 21 executed
+BUILD FAILED in 30s
+34 actionable tasks: 19 executed, 15 from cache
