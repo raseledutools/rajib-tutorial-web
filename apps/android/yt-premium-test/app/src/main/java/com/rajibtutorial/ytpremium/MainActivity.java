@@ -276,7 +276,7 @@ public class MainActivity extends Activity {
             if (freed > 0) ui.post(() -> Toast.makeText(this, String.format(Locale.US, "Cleaned watched videos — freed %.1f MB", freed / 1048576.0), Toast.LENGTH_LONG).show());
         }).start();
 
-        String start = HOME;
+        String start = Kids.on(this) ? Kids.homeUrl(this) : HOME;
         Intent in = getIntent();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
         web.loadUrl(start);
@@ -1801,7 +1801,7 @@ public class MainActivity extends Activity {
             kt.setTypeface(null, android.graphics.Typeface.BOLD);
             kt.setPadding(dp(22), 0, dp(16), dp(10));
             panel.addView(kt, new LinearLayout.LayoutParams(-1, -2));
-            drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
+            drawerItem("🏠   Home (শিক্ষামূলক)", v -> web.loadUrl(Kids.homeUrl(this)), true);
             drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
             drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
             if (Kids.searchOn(this)) drawerItem("🔍   Search", v -> startActivity(new Intent(this, SearchActivity.class)), true);
@@ -1870,7 +1870,7 @@ public class MainActivity extends Activity {
         rebuildDrawer();
         closeDrawer();
         web.evaluateJavascript(filterJs(), null);
-        web.loadUrl(HOME);
+        web.loadUrl(on ? Kids.homeUrl(this) : HOME);
         Toast.makeText(this, on ? "Kids mode ON" : "Kids mode OFF", Toast.LENGTH_LONG).show();
     }
 
