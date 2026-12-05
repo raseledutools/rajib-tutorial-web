@@ -51,36 +51,4 @@ final class Kids {
             cm.flush();
         } catch (Exception ignored) { }
     }
-
-    private static final String[] EDU_TOPICS = {
-        "educational videos for kids", "learn alphabet and numbers for kids", "science for kids experiments",
-        "kids learning shapes colors", "nursery rhymes and learning songs", "how things work for kids", "animals for kids learn" };
-
-    /** Kids home: a list of educational videos (YouTube search, Restricted Mode applies) instead of the normal home feed */
-    static String homeUrl(Context c) {
-        String q = EDU_TOPICS[(int) ((System.currentTimeMillis() / 3600000L) % EDU_TOPICS.length)];
-        return "https://m.youtube.com/results?search_query=" + android.net.Uri.encode(q) + "&sp=EgIQAQ%253D%253D";
-    }
-
-    /** search words for "videos like this one, but educational and for a child" */
-    static String eduQuery(String title) {
-        String t = title == null ? "" : title.replaceAll("[^\\p{L}\\p{N} ]", " ").trim();
-        String[] w = t.split("\\s+");
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < w.length && i < 5; i++) if (!w[i].isEmpty()) sb.append(w[i]).append(' ');
-        return sb.length() == 0 ? EDU_TOPICS[0] : sb + "for kids educational learning";
-    }
-
-    /** blocking: educational videos related to `title` (NewPipe search). Call off the main thread. */
-    static java.util.List<org.schabi.newpipe.extractor.stream.StreamInfoItem> educational(String title) throws Exception {
-        YtResolver.ensureInit();
-        org.schabi.newpipe.extractor.StreamingService yt = org.schabi.newpipe.extractor.ServiceList.YouTube;
-        java.util.List<String> f = java.util.Collections.singletonList("videos");
-        org.schabi.newpipe.extractor.search.SearchInfo si = org.schabi.newpipe.extractor.search.SearchInfo.getInfo(
-            yt, yt.getSearchQHFactory().fromQuery(eduQuery(title), f, ""));
-        java.util.List<org.schabi.newpipe.extractor.stream.StreamInfoItem> out = new java.util.ArrayList<>();
-        for (org.schabi.newpipe.extractor.InfoItem it : si.getRelatedItems())
-            if (it instanceof org.schabi.newpipe.extractor.stream.StreamInfoItem) out.add((org.schabi.newpipe.extractor.stream.StreamInfoItem) it);
-        return out;
-    }
 }

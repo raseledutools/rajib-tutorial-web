@@ -37,7 +37,7 @@ import java.util.Collections;
 final class YtAuth {
     private YtAuth() {}
 
-    static final String SCOPE_YT = "https://www.googleapis.com/auth/youtube";   // read + subscribe / like / dislike
+    static final String SCOPE_YT = "https://www.googleapis.com/auth/youtube.readonly";
     static final int REQ_AUTH = 7411;
 
     interface Cb<T> { void ok(T value); void fail(String message); }
@@ -90,10 +90,7 @@ final class YtAuth {
     }
 
     /** asks for (or silently refreshes) the YouTube access token; may show a one-time consent screen */
-    static void accessToken(final Activity a, final Cb<String> cb) { accessToken(a, cb, true); }
-
-    /** interactive=false: never opens a consent screen (fails with "consent" instead) */
-    static void accessToken(final Activity a, final Cb<String> cb, final boolean interactive) {
+    static void accessToken(final Activity a, final Cb<String> cb) {
         try {
             AuthorizationRequest.Builder b = AuthorizationRequest.builder()
                 .setRequestedScopes(Collections.singletonList(new Scope(SCOPE_YT)));
@@ -102,7 +99,6 @@ final class YtAuth {
             Identity.getAuthorizationClient(a).authorize(b.build())
                 .addOnSuccessListener(res -> {
                     if (res.hasResolution()) {
-                        if (!interactive) { cb.fail("consent"); return; }
                         try {
                             PendingIntent pi = res.getPendingIntent();
                             a.startIntentSenderForResult(pi.getIntentSender(), REQ_AUTH, null, 0, 0, 0);

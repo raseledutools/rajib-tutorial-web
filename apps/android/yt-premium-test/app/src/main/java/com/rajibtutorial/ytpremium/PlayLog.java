@@ -29,15 +29,10 @@ final class PlayLog {
         String line = F.format(new Date()) + "  " + s;
         BUF.addLast(line);
         while (BUF.size() > MAX_LINES) BUF.removeFirst();
-        if (file != null) {                                   // never write the file on the caller's (often the main) thread
-            final File f = file;
-            IO.execute(() -> { try (FileWriter w = new FileWriter(f, true)) { w.write(line + "\n"); } catch (Exception ignored) { } });
+        if (file != null) {
+            try (FileWriter w = new FileWriter(file, true)) { w.write(line + "\n"); } catch (Exception ignored) { }
         }
     }
-
-    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "playlog"); t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); return t;
-    });
 
     /** the last lines, newest last */
     static synchronized String text(int lastLines) {
