@@ -648,7 +648,8 @@ public class NativeWatchActivity extends Activity {
     /** quietly shows whether you already subscribed / liked (no consent screen) */
     private void refreshSocial() {
         final String vid = curId, ch = chanId;
-        if (!YtAuth.signedIn(this)) return;
+        // no Play-services call while a video opens: the state is only read when a token is already in hand (after the first tap on Subscribe / Like)
+        if (!YtAuth.signedIn(this) || tokCache.isEmpty() || System.currentTimeMillis() - tokAt > 45 * 60 * 1000L) return;
         withToken(false, new YtAuth.Cb<String>() {
             @Override public void ok(final String t) {
                 new Thread(() -> {
