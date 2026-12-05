@@ -37,7 +37,7 @@ import java.util.Collections;
 final class YtAuth {
     private YtAuth() {}
 
-    static final String SCOPE_YT = "https://www.googleapis.com/auth/youtube"   // read + subscribe / like / dislike;
+    static final String SCOPE_YT = "https://www.googleapis.com/auth/youtube";   // read + subscribe / like / dislike
     static final int REQ_AUTH = 7411;
 
     interface Cb<T> { void ok(T value); void fail(String message); }
