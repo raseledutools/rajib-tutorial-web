@@ -222,41 +222,57 @@
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
   <style>
-    *{box-sizing:border-box;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif}
-    .fab{position:fixed;right:16px;bottom:16px;border:0;border-radius:50px;padding:12px 18px;font-size:15px;font-weight:700;color:#fff;
-      background:linear-gradient(90deg,#7c3aed,#db2777);box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer}
-    .panel{position:fixed;right:16px;bottom:70px;width:min(380px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 100px));
-      display:none;flex-direction:column;background:#fff;color:#111;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.4);overflow:hidden}
+    :host{all:initial}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,"Noto Sans Bengali",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+    .wa{--g:#008069;--g2:#00a884;--bg:#fff;--tx:#111b21;--sub:#667781;--line:#e9edef;--bar:#f0f2f5;--bub:#d9fdd3;
+      --hdr:#008069;--hdrtx:#fff}
+    @media (prefers-color-scheme:dark){.wa{--bg:#111b21;--tx:#e9edef;--sub:#8696a0;--line:#222d34;--bar:#202c33;--hdr:#202c33;--hdrtx:#e9edef;--g2:#00a884}}
+    .fab{position:fixed;right:18px;bottom:22px;width:56px;height:56px;border:0;border-radius:16px;font-size:24px;color:#fff;
+      background:var(--g2,#00a884);box-shadow:0 4px 12px rgba(0,0,0,.35);cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .panel{position:fixed;inset:0;display:none;flex-direction:column;background:var(--bg);color:var(--tx)}
     .panel.open{display:flex}
-    header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;font-weight:700}
-    header button{background:none;border:0;color:#fff;font-size:20px;cursor:pointer}
-    .bar{display:flex;gap:6px;padding:8px;border-bottom:1px solid #eee}
-    .bar input{flex:1;min-width:0;padding:8px 10px;border:1px solid #ccc;border-radius:8px;font-size:14px}
-    .bar button,.btn{padding:7px 10px;border:1px solid #ccc;background:#f5f5f5;border-radius:8px;cursor:pointer;font-size:13px}
-    .list{overflow:auto;flex:1}
-    .row{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #f0f0f0}
-    .info{flex:1;min-width:0}
-    .name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .num{font-size:12px;color:#666}
-    .call{border:0;border-radius:50%;width:38px;height:38px;background:#16a34a;color:#fff;font-size:17px;cursor:pointer;flex:none}
-    .sub{display:none;padding:10px;border-bottom:1px solid #eee;background:#fafafa;font-size:13px}
+    header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:var(--hdr);color:var(--hdrtx)}
+    header .t{flex:1;font-size:21px;font-weight:600;letter-spacing:.2px}
+    header small{font-size:13px;font-weight:400;opacity:.8;margin-left:6px}
+    header button{background:none;border:0;color:inherit;font-size:22px;width:38px;height:38px;border-radius:50%;cursor:pointer}
+    header button:active{background:rgba(255,255,255,.15)}
+    .tabs{display:flex;background:var(--hdr);color:var(--hdrtx);font-size:13px;font-weight:600;letter-spacing:.4px}
+    .tabs div{flex:1;text-align:center;padding:10px 0 9px;opacity:.65;border-bottom:3px solid transparent}
+    .tabs div.on{opacity:1;border-bottom-color:#25d366}
+    .bar{padding:8px 12px;background:var(--bg)}
+    .bar input{width:100%;padding:9px 14px 9px 38px;border:0;border-radius:22px;font-size:15px;color:var(--tx);outline:none;
+      background:var(--bar) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%238696a0' stroke-width='2.2' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='M20 20l-4-4'/></svg>") no-repeat 12px center}
+    .btn,.sub select{padding:7px 12px;border:1px solid var(--line);background:var(--bar);color:var(--tx);border-radius:18px;cursor:pointer;font-size:13px}
+    .list{overflow:auto;flex:1;-webkit-overflow-scrolling:touch}
+    .row{display:flex;align-items:center;gap:13px;padding:0 14px;cursor:pointer}
+    .row:active{background:var(--bar)}
+    .av{width:49px;height:49px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:600;margin:8px 0}
+    .info{flex:1;min-width:0;padding:11px 0;border-bottom:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+    .name{font-weight:500;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .num{font-size:13.5px;color:var(--sub);margin-top:2px}
+    .call{border:0;background:none;color:var(--g2,#00a884);font-size:21px;cursor:pointer;flex:none;width:40px;height:40px;border-radius:50%}
+    .sec{padding:12px 16px 4px;color:var(--g2,#00a884);font-size:14px;font-weight:600}
+    .sub{display:none;padding:12px 14px;background:var(--bar);font-size:13.5px;color:var(--tx)}
     .sub.open{display:block}
-    .sub textarea{width:100%;height:110px;margin:6px 0;padding:6px;border:1px solid #ccc;border-radius:8px;font-size:13px}
-    .sub label{display:block;margin:6px 0}
-    .sub .btn{margin:3px 3px 0 0}
-    .empty{padding:20px;text-align:center;color:#777;font-size:13px;line-height:1.6}
-    .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;max-width:90vw}
+    .sub textarea{width:100%;height:110px;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;font-size:13px;background:var(--bg);color:var(--tx)}
+    .sub label{display:block;margin:8px 0}
+    .sub .btn{margin:4px 4px 0 0}
+    .empty{padding:36px 24px;text-align:center;color:var(--sub);font-size:14px;line-height:1.7}
+    .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#202c33;color:#e9edef;padding:10px 16px;border-radius:18px;font-size:14px;display:none;max-width:90vw;box-shadow:0 2px 10px rgba(0,0,0,.4)}
   </style>
-  <button class="fab" id="fab">📞 Contacts</button>
+  <div class="wa">
+  <button class="fab" id="fab" title="Alap Contacts">💬</button>
   <div class="panel" id="panel">
-    <header><span>Alap — All Contacts <small id="cnt"></small></span><button id="x">×</button></header>
-    <div class="bar">
-      <input id="s" placeholder="নাম বা নম্বর খুঁজুন">
-      <button id="scan" title="Rescan">⟳</button>
+    <header>
+      <button id="x" title="Back">←</button>
+      <div class="t">আলাপ <small id="cnt"></small></div>
+      <button id="scan" title="Refresh">⟳</button>
       <button id="imp" title="Import">＋</button>
-      <button id="set" title="Settings">⚙</button>
-    </div>
-    <div class="sub" id="impBox">
+      <button id="set" title="Settings">⋮</button>
+    </header>
+    <div class="tabs"><div class="on">CONTACTS</div></div>
+    <div class="bar"><input id="s" placeholder="নাম বা নম্বর খুঁজুন"></div>
+  <div class="sub" id="impBox">
       সব নম্বর paste করুন (প্রতি লাইনে <b>নাম, নম্বর</b>) অথবা .vcf/.csv file বেছে নিন।
       <textarea id="ta" placeholder="Rahim, 01712345678&#10;Karim, 01812345678"></textarea>
       <input type="file" id="file" accept=".vcf,.csv,.txt">
@@ -274,7 +290,8 @@
     </div>
     <div class="list" id="list"></div>
   </div>
-  <div class="toast" id="toast"></div>`;
+  <div class="toast" id="toast"></div>
+  </div>`;
   document.documentElement.appendChild(host);
   host.__toggle = () => root.getElementById('fab').click();
 
@@ -295,7 +312,7 @@
     const term = $('s').value.trim().toLowerCase();
     const all = allContacts();
     const list = all.filter(c => !term || c.name.toLowerCase().includes(term) || c.number.includes(term.replace(/[^\d]/g, '') || '\u0000'));
-    $('cnt').textContent = '(' + all.length + ')';
+    $('cnt').textContent = all.length;
     const box = $('list');
     box.textContent = '';
     if (!list.length) {
@@ -305,19 +322,28 @@
       box.appendChild(d);
       return;
     }
+    const COLORS = ['#25d366','#128c7e','#34b7f1','#ff7043','#ab47bc','#5c6bc0','#ec407a','#26a69a','#8d6e63','#7cb342'];
+    let lastCh = '';
     list.forEach(c => {
+      const ch = (c.name.trim()[0] || '#').toUpperCase();
+      if (ch !== lastCh && !term) { lastCh = ch; const h = document.createElement('div'); h.className = 'sec'; h.textContent = ch; box.appendChild(h); }
       const r = document.createElement('div'); r.className = 'row';
+      const av = document.createElement('div'); av.className = 'av'; av.textContent = ch;
+      let hsh = 0; for (const k of c.number) hsh = (hsh * 31 + k.charCodeAt(0)) >>> 0;
+      av.style.background = COLORS[hsh % COLORS.length];
       const i = document.createElement('div'); i.className = 'info';
       const n = document.createElement('div'); n.className = 'name'; n.textContent = c.name;
       const m = document.createElement('div'); m.className = 'num'; m.textContent = c.number;
       i.append(n, m);
       const b = document.createElement('button'); b.className = 'call'; b.textContent = '📞'; b.title = 'Call ' + c.name;
-      b.addEventListener('click', () => callNumber(c.number));
-      r.append(i, b); box.appendChild(r);
+      b.addEventListener('click', e => { e.stopPropagation(); callNumber(c.number); });
+      r.addEventListener('click', () => callNumber(c.number));
+      r.append(av, i, b); box.appendChild(r);
     });
   }
 
   $('fab').addEventListener('click', () => ($('panel').classList.contains('open') ? hidePanel() : showPanel(true)));
+  $('fab').style.display = 'flex';
   $('x').addEventListener('click', hidePanel);
   $('s').addEventListener('input', render);
   $('scan').addEventListener('click', () => { loadAlapContacts(); setTimeout(() => { render(); toast('Rescan হয়েছে'); }, 1200); });
@@ -345,6 +371,29 @@
   $('pIn').addEventListener('click', () => pick('selInput', 'Dialer এর number box'));
   $('pCall').addEventListener('click', () => pick('selCall', 'সবুজ Call button'));
   $('pReset').addEventListener('click', () => { store.set('selInput', ''); store.set('selCall', ''); toast('Reset হয়েছে'); });
+
+
+  /* ---------- WhatsApp-style theme for the Alap page ---------- */
+  try {
+    if (!document.getElementById('alapx-wa-theme')) {
+      const st = document.createElement('style'); st.id = 'alapx-wa-theme';
+      st.textContent = `
+        body{background:#efeae2 !important;font-family:system-ui,-apple-system,"Noto Sans Bengali",Roboto,sans-serif !important}
+        header,.navbar,.topbar,.top-bar,.app-header,.mob-header{background:#008069 !important;color:#fff !important}
+        .navbar *,.topbar *,.top-bar *,.mob-header *{color:#fff !important}
+        .dialBtn,.mob-dialBtn,.dialNow,.contactBtn.active{background:#25d366 !important;border-color:#25d366 !important;color:#fff !important}
+        .btn-primary,button.btn-success{background:#00a884 !important;border-color:#00a884 !important;color:#fff !important}
+        [onclick*="contactClicked"]{background:#fff !important;border-bottom:1px solid #e9edef !important;border-radius:0 !important}
+        [onclick*="contactClicked"] h6,[onclick*="contactClicked"] h6 span{font-size:16.5px !important;font-weight:500 !important;color:#111b21 !important}
+        .modal-content{border-radius:14px !important}
+        input[type=text],input[type=search],input[type=tel]{border-radius:22px !important}
+      `;
+      document.documentElement.appendChild(st);
+      let m = document.querySelector('meta[name=theme-color]');
+      if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+      m.content = '#008069';
+    }
+  } catch (e) {}
 
   render();
 })();
