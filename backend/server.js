@@ -200,6 +200,37 @@ app.get('/history', needAdmin, async (_req, res) => {
   }
 });
 
+
+// ── Free-call registry: /phone/register, /phone/lookup (numbers are stored only as hashes) ──
+const bdNum = (v) => {
+  let d = String(v || '').replace(/\D/g, '');
+  if (/^8801[3-9]\d{8}$/.test(d)) return d;
+  if (/^01[3-9]\d{8}$/.test(d)) return '88' + d;
+  if (/^1[3-9]\d{8}$/.test(d)) return '880' + d;
+  return '';
+};
+const numHash = (n) => crypto.createHash('sha256').update('ytp-call:' + n).digest('hex');
+
+app.post('/phone/register', async (req, res) => {
+  try {
+    const n = bdNum((req.body || {}).mobile);
+    if (!n) return res.status(400).json({ error: 'bad number' });
+    await fsdb.collection('call_users').doc(numHash(n)).set({ updatedAt: Date.now(), verified: false }, { merge: true });
+    res.json({ ok: true });
+  } catch (e) { console.error('phone/register', e); res.status(500).json({ error: 'server error' }); }
+});
+
+app.post('/phone/lookup', async (req, res) => {
+  try {
+    const list = Array.isArray((req.body || {}).hashes) ? req.body.hashes.slice(0, 500) : [];
+    const ids = list.filter((h) => /^[0-9a-f]{64}$/.test(h));
+    if (!ids.length) return res.json({ registered: [] });
+    const refs = ids.map((h) => fsdb.collection('call_users').doc(h));
+    const snaps = await fsdb.getAll(...refs);
+    res.json({ registered: snaps.filter((x) => x.exists).map((x) => x.id) });
+  } catch (e) { console.error('phone/lookup', e); res.status(500).json({ error: 'server error' }); }
+});
+
 app.get('/', (_req, res) => res.send('ok'));
 
 app.listen(PORT, () => console.log('push backend on ' + PORT));

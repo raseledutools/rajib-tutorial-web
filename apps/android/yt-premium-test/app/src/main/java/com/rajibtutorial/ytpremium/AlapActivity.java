@@ -435,7 +435,7 @@ public class AlapActivity extends Activity {
     private void loadContacts() {
         new Thread(() -> {
             final List<Contact> list = queryContacts();
-            runOnUiThread(() -> { all.clear(); all.addAll(list); filter(); });
+            runOnUiThread(() -> { all.clear(); all.addAll(list); filter(); refreshFree(); askMyNumber(); });
         }).start();
     }
 
@@ -552,7 +552,7 @@ public class AlapActivity extends Activity {
             av.setText(firstChar(c.name));
             av.setBackground(shape(avColor(c.number), true, 0));
             nm.setText(c.name);
-            nu.setText(c.number);
+            nu.setText(FreeCall.isFree(AlapActivity.this, c.number) ? c.number + "   \uD83D\uDFE2 Free" : c.number);
             return row;
         }
     }
@@ -702,13 +702,48 @@ public class AlapActivity extends Activity {
 
     private void startCall(String name, String number) {
         if (number == null || number.trim().isEmpty() || inCall) return;
+        if (FreeCall.isFree(this, number)) {
+            // app user -> FREE internet call. The in-app internet-call engine is not shipped yet, so offer Paid for now.
+            new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDFE2 Free call")
+                .setMessage(name + " এই app এর user, তাই কলটি Free (internet) হবে।\n\nFree call engine এখনো চালু হয়নি — এখন Alap দিয়ে Paid কল করবেন?")
+                .setPositiveButton("Paid কল করুন", (d, w) -> beginPaidCall(name, number))
+                .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        beginPaidCall(name, number);
+    }
+
+    private void refreshFree() {
+        List<String> nums = new ArrayList<>();
+        for (Contact c : all) nums.add(c.number);
+        FreeCall.refresh(this, nums, () -> { if (adapter != null) adapter.notifyDataSetChanged(); });
+    }
+
+    private void askMyNumber() {
+        if (!FreeCall.enabled(this) || FreeCall.askedForNumber(this) || !FreeCall.myNumber(this).isEmpty()) return;
+        FreeCall.markAsked(this);
+        final EditText in = new EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        in.setHint("01XXXXXXXXX");
+        new AlertDialog.Builder(this)
+            .setTitle("আপনার নম্বর দিন")
+            .setMessage("নম্বরটি register করলে অন্য app user রা আপনাকে Free (internet) কল করতে পারবে।")
+            .setView(in)
+            .setPositiveButton("Register", (d, w) -> FreeCall.register(this, in.getText().toString(), ok ->
+                Toast.makeText(this, ok ? "Register হয়েছে" : "নম্বর ঠিক নয় বা server পাওয়া যায়নি", Toast.LENGTH_LONG).show()))
+            .setNegativeButton("এখন না", null).show();
+    }
+
+    private void beginPaidCall(String name, String number) {
+        if (inCall) return;
         if (!has(Manifest.permission.RECORD_AUDIO)) { askRuntimePermissions(); return; }
         inCall = true;
         callStart = SystemClock.elapsedRealtime();
         callAvatar.setText(firstChar(name));
         callAvatar.setBackground(shape(avColor(number), true, 0));
         callNameTv.setText(name);
-        callNumTv.setText(number);
+        callNumTv.setText(number + "  ·  Paid (Alap)");
         callStatus.setText("কল করা হচ্ছে…");
         callTimer.setText("00:00");
         callLayer.setVisibility(View.VISIBLE);
