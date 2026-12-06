@@ -354,7 +354,8 @@ public class AlapActivity extends Activity {
         hdr.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         hdr.addView(iconBtn("⟳", v -> { loadContacts(); Toast.makeText(this, "Contacts refresh হচ্ছে…", Toast.LENGTH_SHORT).show(); }));
         hdr.addView(iconBtn("⋮", v -> new AlertDialog.Builder(this)
-                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh"}, (d, i) -> {
+                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh", "🖥 Desktop mode এ লগইন (আসল ওয়েবসাইট)"}, (d, i) -> {
+                    if (i == 3) { openDesktopLogin(); return; }
                     if (i == 0) showWeb();
                     else if (i == 1) {
                         showWeb();
@@ -981,6 +982,33 @@ public class AlapActivity extends Activity {
         });
     }
 
+    // ── desktop-mode login on the real website ──
+
+    private boolean desktopMode = false;
+    private String mobileUa = null;
+    private static final String DESKTOP_UA =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+    private void setDesktop(boolean on) {
+        WebSettings st = web.getSettings();
+        if (mobileUa == null) mobileUa = st.getUserAgentString();
+        desktopMode = on;
+        st.setUserAgentString(on ? DESKTOP_UA : mobileUa);
+        st.setUseWideViewPort(on);
+        st.setLoadWithOverviewMode(on);
+        st.setSupportZoom(true);
+        st.setBuiltInZoomControls(on);
+        st.setDisplayZoomControls(false);
+        pageReady = false;
+        web.loadUrl(HOME);
+    }
+
+    private void openDesktopLogin() {
+        setDesktop(true);
+        showWeb();
+        Toast.makeText(this, "আসল সাইটে লগইন করুন, শেষ হলে ← ফিরে যান চাপুন", Toast.LENGTH_LONG).show();
+    }
+
     // ── show / hide the real Alap page (login, or manual control) ──
 
     private void buildBackChip() {
@@ -1005,6 +1033,7 @@ public class AlapActivity extends Activity {
 
     private void hideWeb() {
         webShown = false;
+        if (desktopMode) setDesktop(false);
         nativeLayer.setVisibility(View.VISIBLE);
         callLayer.setVisibility(inCall ? View.VISIBLE : View.GONE);
         if (loginLayer != null) loginLayer.setVisibility(loginShown ? View.VISIBLE : View.GONE);
