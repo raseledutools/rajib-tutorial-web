@@ -188,7 +188,7 @@
   const isOtpInput = i => /otp|code|verify|pin/.test(sig(i)) || i.autocomplete === 'one-time-code' || i.maxLength === 1;
 
   window.__alapxLoginState = function () {
-    if (document.querySelector('.dialBtn,.mob-dialBtn,#dialerShowingModal,#telNumber')) return 'in';
+    if (document.querySelector('.dialBtn,.mob-dialBtn,#dialerShowingModal,#telNumber,.contactBtn')) return 'in';
     const ins = loginInputs();
     if (!ins.length) return 'unknown';
     if (ins.some(isOtpInput)) return 'otp';
@@ -225,9 +225,106 @@
     reportLogin('otp', btn ? 'ok' : 'nobtn');
   };
 
+
+  /* ---------- desktop page <-> native bridge (scrape contacts + call history) ---------- */
+  const NUMLINE = /^\+?[\d\s-]{7,16}$/;
+  const last10 = n => String(n).replace(/\D/g, '').slice(-10);
+
+  function tabIcons() {
+    const cb = [...document.querySelectorAll('.contactBtn')].find(e => !e.closest('#alapx-host'));
+    if (!cb) return null;
+    let el = cb;
+    while (el.parentElement && el.parentElement !== document.body && el.parentElement.children.length < 3) el = el.parentElement;
+    const sibs = el.parentElement ? [...el.parentElement.children] : [];
+    const i = sibs.indexOf(el);
+    return { contact: cb, history: sibs[i + 1] || null };
+  }
+  function historyTab(t) {
+    const sels = ['.historyBtn', '.callHistoryBtn', '.recentBtn', '.logBtn', '.callLogBtn', '.recentsBtn',
+      '[class*="history" i]', '[id*="history" i]', '[class*="recent" i]', '[onclick*="history" i]', '[onclick*="recent" i]'];
+    for (const sel of sels) {
+      let els = [];
+      try { els = [...document.querySelectorAll(sel)].filter(e => visible(e) && !e.closest('#alapx-host') && e.querySelectorAll('*').length <= 4); } catch (e) {}
+      if (els.length) return els[0];
+    }
+    return t && t.history;
+  }
+
+  // rows of the visible list (works for contacts and call history): leaves holding a phone number, grouped by their row
+  function listRows() {
+    const leaves = [...document.querySelectorAll('div,span,p,h6,h5,h4,small,td,b')]
+      .filter(e => !e.closest('#alapx-host') && visible(e) && !e.children.length &&
+        NUMLINE.test((e.textContent || '').trim()) && e.getBoundingClientRect().left < innerWidth * 0.62);
+    if (leaves.length < 1) return [];
+    let box = leaves[0].parentElement;
+    while (box && !leaves.every(l => box.contains(l))) box = box.parentElement;
+    if (!box) return [];
+    if (leaves.length === 1) return [leaves[0].parentElement];
+    const rows = [];
+    leaves.forEach(l => {
+      let r = l;
+      while (r.parentElement && r.parentElement !== box) r = r.parentElement;
+      if (r !== l && r.parentElement === box && rows.indexOf(r) < 0) rows.push(r);
+    });
+    return rows;
+  }
+  function rowInfo(r) {
+    const lines = (r.innerText || '').split('\n').map(x => x.trim()).filter(Boolean);
+    let num = '';
+    const oc = (r.getAttribute('onclick') || '') + ' ' + [...r.querySelectorAll('[onclick]')].map(e => e.getAttribute('onclick')).join(' ');
+    const m = oc.match(/contactClicked\(\s*['"]([^'"]+)['"]/);
+    if (m) num = normalize(m[1]);
+    for (let i = lines.length - 1; i >= 0 && !num; i--) if (NUMLINE.test(lines[i])) num = normalize(lines[i]);
+    if (!num) return null;
+    let name = lines.find(l => l !== num && last10(l) !== last10(num) ) || '';
+    if (!name || name === '+') name = lines[0] && lines[0] !== '+' ? lines[0] : num;
+    const extra = lines.filter(l => l !== name && !NUMLINE.test(l)).join(' · ');
+    return { name, number: num, raw: extra };
+  }
+
+  let scraping = false;
+  window.__alapxScrape = async function () {
+    if (scraping || !NATIVE) return;
+    scraping = true;
+    try {
+      const t = tabIcons();
+      if (!t) return;
+      const out = { contacts: [], history: [] };
+      t.contact.click(); await sleep(1000);
+      out.contacts = scanPage();
+      if (!out.contacts.length) out.contacts = listRows().map(rowInfo).filter(Boolean).map(x => ({ name: x.name, number: x.number }));
+      const h = historyTab(t);
+      if (h) {
+        h.click(); await sleep(1300);
+        const seen = new Set(out.contacts.map(c => c.number + '|'));
+        out.history = listRows().map(rowInfo).filter(Boolean).slice(0, 80);
+        t.contact.click();
+      }
+      window.AlapBridge.pushWeb(JSON.stringify(out));
+    } catch (e) {
+    } finally { scraping = false; }
+  };
+  window.__alapxRows = () => { try { return listRows().slice(0, 2).map(r => r.outerHTML.slice(0, 900)); } catch (e) { return []; } };
+
+  // dial straight from the contact list: the last call icon in a row is the paid (phone) call
+  async function dialViaRow(num) {
+    const t = tabIcons();
+    if (!t) return false;
+    t.contact.click(); await sleep(900);
+    const key = last10(num);
+    const row = listRows().find(r => (r.textContent || '').replace(/\D/g, '').includes(key));
+    if (!row) return false;
+    const icons = [...row.querySelectorAll('[onclick],button,a,i,svg')].filter(e => visible(e) && !e.closest('#alapx-host'));
+    const leafs = icons.filter(e => !icons.some(o => o !== e && e.contains(o)));
+    if (!leafs.length) return false;
+    leafs[leafs.length - 1].click();
+    return true;
+  }
+
   async function callNumber(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
+    if (NATIVE && !store.get('selInput', '')) { try { if (await dialViaRow(num)) return; } catch (e) {} }
     let inp = findDialInput();
     if (!inp) {
       openDialer();
@@ -474,7 +571,7 @@
 
   /* ---------- WhatsApp-style theme for the Alap page ---------- */
   try {
-    if (!document.getElementById('alapx-wa-theme')) {
+    if (!NATIVE && !document.getElementById('alapx-wa-theme')) {
       const st = document.createElement('style'); st.id = 'alapx-wa-theme';
       st.textContent = `
         body{background:#efeae2 !important;font-family:system-ui,-apple-system,"Noto Sans Bengali",Roboto,sans-serif !important}

@@ -11,6 +11,13 @@
       try { const l = document.querySelectorAll(s); n = l.length; v = [...l].filter(vis).length; } catch (e) {}
       out.push('sel ' + s + ': ' + n + ' found, ' + v + ' visible');
     });
+    try {
+      const cb = document.querySelector('.contactBtn');
+      out.push('--- tab bar html ---');
+      out.push(cb ? (cb.parentElement.parentElement || cb.parentElement).outerHTML.slice(0, 1500) : 'no .contactBtn');
+      out.push('--- first rows html ---');
+      out.push(JSON.stringify(window.__alapxRows ? window.__alapxRows() : []));
+    } catch (e) {}
     out.push('--- page text ---');
     out.push((document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 400));
     out.push('--- visible clickable ---');

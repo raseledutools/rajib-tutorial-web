@@ -1,3 +1,4 @@
+• Alap: the real desktop site now runs hidden behind the WhatsApp-style screen and is connected through the Java bridge — Alap's own contacts and call history show in the native Contacts / Calls tabs, a contact call clicks the call icon on the page itself; new menu ⋮ → "Custom JS" to inject your own script into the Alap page
 • Alap: finds the dialer more reliably; if it cannot, a 3-tap guided setup (open dialer, number box, call button) teaches the app once; also in menu ⋮ → Dialer সেটআপ
 • Alap is now a native screen: WhatsApp-style Contacts + Dialer tabs and a call screen (timer, end button); the real Alap page runs hidden underneath and is shown only for login or manual control (menu ⋮ → Alap ওয়েব)
 • Alap is now a native screen: WhatsApp-style Contacts list, Dialer keypad and in-call screen (timer, end call); the Alap web page runs hidden behind it (🌐 / ⋮ menu shows it for login)

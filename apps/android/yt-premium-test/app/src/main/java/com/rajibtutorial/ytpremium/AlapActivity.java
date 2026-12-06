@@ -157,7 +157,7 @@ public class AlapActivity extends Activity {
             public void onPageFinished(WebView v, String url) {
                 currentUrl = url == null ? "" : url;
                 if (isAlapUrl(currentUrl)) {
-                    if (!desktopMode) injectPanel();   // the real desktop site stays untouched (no injected theme)
+                    injectPanel();
                     pageReady = true;
                     if (pendingNum != null) { String n = pendingNum; pendingNum = null; dialInWeb(n); }
                 }
@@ -185,10 +185,17 @@ public class AlapActivity extends Activity {
             }
         });
 
+        // the real desktop site always runs (hidden behind the native UI); the Java bridge talks to it
+        mobileUa = s.getUserAgentString();
+        s.setUserAgentString(DESKTOP_UA);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+
         askRuntimePermissions();
         loadContacts();
         web.loadUrl(HOME);
         ui.postDelayed(loginPoll, 2500);
+        ui.postDelayed(webPoll, 5000);
     }
 
     // ── permissions ─────────────────────────────────────────────────────────
@@ -261,6 +268,38 @@ public class AlapActivity extends Activity {
         if (code.isEmpty()) return;
         String js = "(function(){if(window.__alapxInjected)return;window.__alapxInjected=true;\n" + code + "\n})();";
         web.evaluateJavascript(js, null);
+        String custom = getSharedPreferences("ytp_alap_custom", MODE_PRIVATE).getString("js", "");
+        if (!custom.trim().isEmpty()) {
+            web.evaluateJavascript("(function(){try{\n" + custom + "\n}catch(e){console.error('custom js: '+e)}})();", null);
+        }
+    }
+
+    private void showCustomJs() {
+        final android.content.SharedPreferences sp = getSharedPreferences("ytp_alap_custom", MODE_PRIVATE);
+        final EditText in = new EditText(this);
+        in.setText(sp.getString("js", ""));
+        in.setHint("// আপনার JavaScript (Alap পেজে চলবে, AlapBridge ব্যবহার করা যাবে)");
+        in.setTypeface(Typeface.MONOSPACE);
+        in.setTextSize(12);
+        in.setGravity(Gravity.TOP);
+        in.setMinLines(10);
+        in.setHorizontallyScrolling(false);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(in);
+        new AlertDialog.Builder(this).setTitle("🧩 Custom JS (Alap পেজ)").setView(sv)
+            .setPositiveButton("Save & run", (d, w) -> {
+                sp.edit().putString("js", in.getText().toString()).apply();
+                injectCustomNow();
+                Toast.makeText(this, "Saved — এখন চলছে", Toast.LENGTH_SHORT).show();
+            })
+            .setNeutralButton("Clear", (d, w) -> { sp.edit().remove("js").apply(); Toast.makeText(this, "মুছে ফেলা হয়েছে (reload এ কার্যকর)", Toast.LENGTH_SHORT).show(); })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void injectCustomNow() {
+        String custom = getSharedPreferences("ytp_alap_custom", MODE_PRIVATE).getString("js", "");
+        if (custom.trim().isEmpty()) return;
+        web.evaluateJavascript("(function(){try{\n" + custom + "\n}catch(e){console.error('custom js: '+e)}})();", null);
     }
 
     // ── JavaScript bridge (phone contacts) ──────────────────────────────────
@@ -297,6 +336,13 @@ public class AlapActivity extends Activity {
 
         @JavascriptInterface
         public boolean isNative() { return true; }
+
+        /** contacts + call history read from the (hidden) Alap page */
+        @JavascriptInterface
+        public void pushWeb(final String json) {
+            if (!isAlapUrl(currentUrl) || json == null) return;
+            runOnUiThread(() -> onWebData(json));
+        }
 
         /** the hidden web page needs the person (login, or a button we could not find) */
         @JavascriptInterface
@@ -372,16 +418,16 @@ public class AlapActivity extends Activity {
         hdr.setPadding(dp(16), dp(10), dp(6), dp(6));
         TextView title = tv("আলাপ", 21, cHdrTx, true);
         hdr.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        hdr.addView(iconBtn("⟳", v -> { loadContacts(); Toast.makeText(this, "Contacts refresh হচ্ছে…", Toast.LENGTH_SHORT).show(); }));
+        hdr.addView(iconBtn("⟳", v -> { loadContacts(); scrapeWeb(true); Toast.makeText(this, "Contacts refresh হচ্ছে…", Toast.LENGTH_SHORT).show(); }));
         hdr.addView(iconBtn("⋮", v -> new AlertDialog.Builder(this)
-                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh", "🖥 Desktop mode এ লগইন (আসল ওয়েবসাইট)", "🔍 Page info (সমস্যা দেখার জন্য)"}, (d, i) -> {
-                    if (i == 3) { openDesktopLogin(); return; }
+                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh", "🧩 Custom JS (নিজের মতো সাজান)", "🔍 Page info (সমস্যা দেখার জন্য)"}, (d, i) -> {
+                    if (i == 3) { showCustomJs(); return; }
                     if (i == 4) { showPageInfo(); return; }
                     if (i == 0) showWeb();
                     else if (i == 1) {
                         showWeb();
                         web.evaluateJavascript("try{window.__alapxTeach&&window.__alapxTeach()}catch(e){}", null);
-                    } else loadContacts();
+                    } else { loadContacts(); scrapeWeb(true); }
                 }).show()));
         nativeLayer.addView(hdr, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
@@ -581,6 +627,7 @@ public class AlapActivity extends Activity {
 
     /** 0 = Calls (history), 1 = Contacts, 2 = Dialer (opened by the green button) */
     private void selectTab(int i) {
+        if (i != 2 && callsPane != null) scrapeWeb(false);
         curTab = i;
         if (i != 2) lastTab = i;
         callsPane.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
@@ -591,6 +638,61 @@ public class AlapActivity extends Activity {
         tabD.setAlpha(lastTab == 1 ? 1f : 0.65f);
         indC.setVisibility(lastTab == 0 ? View.VISIBLE : View.INVISIBLE);
         indD.setVisibility(lastTab == 1 ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    // ── data from the hidden Alap desktop page ──
+
+    private long lastScrape = 0;
+    private final List<Contact> webContacts = new ArrayList<>();
+
+    private android.content.SharedPreferences webPrefs() { return getSharedPreferences("ytp_alap_web", MODE_PRIVATE); }
+
+    private final Runnable webPoll = new Runnable() {
+        @Override public void run() {
+            ui.postDelayed(this, 60000);
+            scrapeWeb(false);
+        }
+    };
+
+    private void scrapeWeb(boolean force) {
+        long now = SystemClock.elapsedRealtime();
+        if (!pageReady || webShown || inCall || loginShown) return;
+        if (!force && now - lastScrape < 12000) return;
+        lastScrape = now;
+        web.evaluateJavascript("try{window.__alapxScrape&&window.__alapxScrape()}catch(e){}", null);
+    }
+
+    private void onWebData(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            JSONArray c = o.optJSONArray("contacts"), h = o.optJSONArray("history");
+            android.content.SharedPreferences.Editor ed = webPrefs().edit();
+            if (c != null && c.length() > 0) ed.putString("contacts", c.toString());
+            if (h != null) ed.putString("history", h.toString());
+            ed.apply();
+        } catch (Exception ignored) { }
+        loadContacts();
+        loadCallLog();
+    }
+
+    private static String key10(String n) {
+        String d = n == null ? "" : n.replaceAll("[^\\d]", "");
+        return d.length() > 10 ? d.substring(d.length() - 10) : d;
+    }
+
+    private void mergeWebContacts(List<Contact> list) {
+        java.util.HashSet<String> have = new java.util.HashSet<>();
+        for (Contact x : list) have.add(key10(x.number));
+        try {
+            JSONArray a = new JSONArray(webPrefs().getString("contacts", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                String num = o.optString("number"), nm = o.optString("name");
+                if (num.isEmpty() || !have.add(key10(num))) continue;
+                list.add(new Contact(nm.trim().isEmpty() ? num : nm.trim(), num.startsWith("+") ? num : (num.startsWith("880") ? "+" + num : num)));
+            }
+        } catch (Exception ignored) { }
+        java.util.Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
     }
 
     // ── calls tab (call history, WhatsApp style) ──
@@ -631,6 +733,16 @@ public class AlapActivity extends Activity {
             JSONArray a = new JSONArray(logPrefs().getString("log", "[]"));
             for (int i = 0; i < a.length(); i++) callLog.add(a.getJSONObject(i));
         } catch (Exception ignored) { }
+        try {   // call history of the Alap account itself (read from the hidden page)
+            JSONArray w = new JSONArray(webPrefs().getString("history", "[]"));
+            for (int i = 0; i < w.length(); i++) {
+                JSONObject o = w.getJSONObject(i);
+                String raw = o.optString("raw");
+                o.put("raw", raw.isEmpty() ? "Alap" : raw);
+                o.put("t", 0); o.put("dur", 0);
+                callLog.add(o);
+            }
+        } catch (Exception ignored) { }
         refreshCalls();
     }
 
@@ -641,7 +753,7 @@ public class AlapActivity extends Activity {
             callLog.add(0, o);
             while (callLog.size() > 100) callLog.remove(callLog.size() - 1);
             JSONArray a = new JSONArray();
-            for (JSONObject x : callLog) a.put(x);
+            for (JSONObject x : callLog) if (!x.has("raw")) a.put(x);
             logPrefs().edit().putString("log", a.toString()).apply();
         } catch (Exception ignored) { }
         refreshCalls();
@@ -655,6 +767,7 @@ public class AlapActivity extends Activity {
     }
 
     private String callSub(JSONObject o) {
+        if (o.has("raw")) return "🌐  " + o.optString("raw");
         long t = o.optLong("t");
         java.util.Calendar now = java.util.Calendar.getInstance(), c = java.util.Calendar.getInstance();
         c.setTimeInMillis(t);
@@ -692,7 +805,7 @@ public class AlapActivity extends Activity {
             TextView nm = tv(name, 16, cTx, false);
             nm.setSingleLine(true);
             nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            TextView sb = tv(callSub(o), 13, o.optLong("dur") <= 0 ? 0xFFE53935 : cSub, false);
+            TextView sb = tv(callSub(o), 13, (o.optLong("dur") <= 0 && !o.has("raw")) ? 0xFFE53935 : cSub, false);
             sb.setSingleLine(true);
             info.addView(nm); info.addView(sb);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
@@ -749,6 +862,7 @@ public class AlapActivity extends Activity {
     private void loadContacts() {
         new Thread(() -> {
             final List<Contact> list = queryContacts();
+            mergeWebContacts(list);
             runOnUiThread(() -> { all.clear(); all.addAll(list); filter(); refreshFree(); askMyNumber(); });
         }).start();
     }
@@ -1176,7 +1290,7 @@ public class AlapActivity extends Activity {
 
     // ── desktop-mode login on the real website ──
 
-    private boolean desktopMode = false;
+    private boolean desktopMode = true;
     private String mobileUa = null;
     private static final String DESKTOP_UA =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -1196,7 +1310,6 @@ public class AlapActivity extends Activity {
     }
 
     private void openDesktopLogin() {
-        setDesktop(true);
         showWeb();
         Toast.makeText(this, "আসল সাইটে লগইন করুন, শেষ হলে ← ফিরে যান চাপুন", Toast.LENGTH_LONG).show();
     }
@@ -1226,7 +1339,6 @@ public class AlapActivity extends Activity {
 
     private void hideWeb() {
         webShown = false;
-        if (desktopMode) setDesktop(false);
         nativeLayer.setVisibility(View.VISIBLE);
         callLayer.setVisibility(inCall ? View.VISIBLE : View.GONE);
         if (loginLayer != null) loginLayer.setVisibility(loginShown ? View.VISIBLE : View.GONE);
