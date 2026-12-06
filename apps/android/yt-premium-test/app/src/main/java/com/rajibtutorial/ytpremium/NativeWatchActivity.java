@@ -480,6 +480,17 @@ public class NativeWatchActivity extends Activity {
             } else {
                 NativePlayer.start(getApplicationContext(), id, curTitle, () -> startPos, (ok, err) -> {
                     if (isFinishing() || isDestroyed()) return;
+                    if (!ok && err != null && err.toLowerCase(java.util.Locale.US).contains("unplayable")) {   // "This video is not available": the native client is refused, the web player usually plays it
+                        if (!id.equals(unplayId)) { unplayId = id; unplayTry = 0; }
+                        if (unplayTry++ < 1) {
+                            ui.postDelayed(() -> { if (!isFinishing() && id.equals(curId)) { NativePlayer.stop(); load(id, curTitle, startPos); } }, 700);
+                            return;
+                        }
+                        starting = false;
+                        showError("এই ভিডিও native-এ চলছে না।\nWeb player-এ খোলা হচ্ছে…");
+                        ui.postDelayed(() -> { if (!isFinishing() && id.equals(curId)) openInWeb(); }, 900);
+                        return;
+                    }
                     if (!ok && needsSignIn(err)) {                       // YouTube's sign-in / bot check is often only for one request: try again quietly, stay native
                         if (!id.equals(signId)) { signId = id; signTry = 0; }
                         if (signTry++ < 2) {
@@ -584,7 +595,7 @@ public class NativeWatchActivity extends Activity {
         }).start();
     }
 
-    private String signId = ""; private int signTry = 0;
+    private String signId = "", unplayId = ""; private int signTry = 0, unplayTry = 0;
 
     private static boolean needsSignIn(String err) {
         if (err == null) return false;
