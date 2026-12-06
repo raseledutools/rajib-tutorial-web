@@ -90,6 +90,9 @@ public class AlapActivity extends Activity {
     private String loginNum = null;
     private long loginSentAt = 0;
     private long callStart;
+    private boolean callActive = false;
+    private long callDialAt = 0;
+    private int idleCount = 0;
 
     private static class Contact {
         final String name, number;
@@ -279,7 +282,7 @@ public class AlapActivity extends Activity {
         @JavascriptInterface
         public void needWeb() {
             if (!isAlapUrl(currentUrl)) return;
-            runOnUiThread(() -> { inCall = false; callLayer.setVisibility(View.GONE); showWeb(); });
+            runOnUiThread(() -> { finishCallUi(); showWeb(); });
         }
 
         @JavascriptInterface
@@ -809,9 +812,11 @@ public class AlapActivity extends Activity {
 
         callStatus = tv("কল করা হচ্ছে…", 15, 0xFF8696A0, false);
         callStatus.setPadding(0, dp(48), 0, dp(4));
-        callLayer.addView(callStatus);
+        callStatus.setGravity(Gravity.CENTER);
+        callLayer.addView(callStatus, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         callTimer = tv("00:00", 15, 0xFF8696A0, false);
-        callLayer.addView(callTimer);
+        callTimer.setGravity(Gravity.CENTER);
+        callLayer.addView(callTimer, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         callAvatar = tv("", 54, 0xFFFFFFFF, true);
         callAvatar.setGravity(Gravity.CENTER);
@@ -855,12 +860,53 @@ public class AlapActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!inCall) return;
-            long s = (SystemClock.elapsedRealtime() - callStart) / 1000;
-            callTimer.setText(String.format(java.util.Locale.US, "%02d:%02d", s / 60, s % 60));
-            if (s >= 3) callStatus.setText("কল চলছে");
+            if (callActive) {
+                long s = (SystemClock.elapsedRealtime() - callStart) / 1000;
+                callTimer.setText(String.format(java.util.Locale.US, "%02d:%02d", s / 60, s % 60));
+            }
             ui.postDelayed(this, 1000);
         }
     };
+
+    /** the call counts only while the Alap page itself shows a live call (hang-up control visible) */
+    private final Runnable callWatch = new Runnable() {
+        @Override public void run() {
+            if (!inCall) return;
+            ui.postDelayed(this, 1000);
+            web.evaluateJavascript("(function(){try{return window.__alapxCallState?window.__alapxCallState():'idle'}catch(e){return 'idle'}})()", v -> {
+                if (!inCall) return;
+                boolean active = v != null && v.contains("active");
+                long since = SystemClock.elapsedRealtime() - callDialAt;
+                if (active) {
+                    idleCount = 0;
+                    if (!callActive) {
+                        callActive = true;
+                        callStart = SystemClock.elapsedRealtime();
+                        callStatus.setText("কল চলছে");
+                        callTimer.setText("00:00");
+                    }
+                } else if (!callActive) {
+                    if (since > 15000) failCall("Alap এ কল শুরু হয়নি — Alap পেজ দেখুন (লগইন আছে কিনা, মাইক্রোফোন অনুমতি)");
+                } else if (++idleCount >= 2) {
+                    finishCallUi();
+                }
+            });
+        }
+    };
+
+    private void failCall(String msg) {
+        finishCallUi();
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        showWeb();
+    }
+
+    private void finishCallUi() {
+        inCall = false;
+        callActive = false;
+        ui.removeCallbacks(tick);
+        ui.removeCallbacks(callWatch);
+        callLayer.setVisibility(View.GONE);
+    }
 
     private void startCall(String name, String number) {
         if (number == null || number.trim().isEmpty() || inCall) return;
@@ -907,10 +953,15 @@ public class AlapActivity extends Activity {
         callNameTv.setText(name);
         callNumTv.setText(number + "  ·  Paid (Alap)");
         callStatus.setText("কল করা হচ্ছে…");
-        callTimer.setText("00:00");
+        callTimer.setText("");
+        callActive = false;
+        idleCount = 0;
+        callDialAt = SystemClock.elapsedRealtime();
         callLayer.setVisibility(View.VISIBLE);
         ui.removeCallbacks(tick);
+        ui.removeCallbacks(callWatch);
         ui.post(tick);
+        ui.postDelayed(callWatch, 1500);
         dialInWeb(number);
     }
 
@@ -921,9 +972,7 @@ public class AlapActivity extends Activity {
 
     private void endCall() {
         if (!inCall) return;
-        inCall = false;
-        ui.removeCallbacks(tick);
-        callLayer.setVisibility(View.GONE);
+        finishCallUi();
         web.evaluateJavascript("(function(){try{return !!(window.__alapxHangup&&window.__alapxHangup())}catch(e){return false}})()", value -> {
             if (!"true".equals(value)) {
                 Toast.makeText(this, "Call বন্ধ করতে Alap পেজে end বাটন চাপুন", Toast.LENGTH_LONG).show();

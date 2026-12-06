@@ -453,15 +453,22 @@
 
   /* ---------- API used by the native screen ---------- */
   window.__alapxDial = num => callNumber(num);
-  window.__alapxHangup = () => {
-    const sels = ['.hangup', '.hangupBtn', '.endCall', '.end-call', '.btn-hangup', '.hangUp',
-      '[class*="hangup" i]', '[class*="endcall" i]', '[id*="hangup" i]', '[id*="endcall" i]',
-      '[onclick*="hangup" i]', '[onclick*="endCall" i]'];
-    for (const sel of sels) {
+  const HANGUP_SELS = ['.hangup', '.hangupBtn', '.endCall', '.end-call', '.btn-hangup', '.hangUp',
+    '[class*="hangup" i]', '[class*="endcall" i]', '[id*="hangup" i]', '[id*="endcall" i]',
+    '[onclick*="hangup" i]', '[onclick*="endCall" i]'];
+  function findHangup() {
+    for (const sel of HANGUP_SELS) {
       let els = [];
       try { els = [...document.querySelectorAll(sel)].filter(e => visible(e) && !e.closest('#alapx-host')); } catch (e) {}
-      if (els.length) { els[0].click(); return true; }
+      if (els.length) return els[0];
     }
+    return null;
+  }
+  // a visible hang-up control = a call really exists on the Alap page
+  window.__alapxCallState = () => (findHangup() ? 'active' : 'idle');
+  window.__alapxHangup = () => {
+    const b = findHangup();
+    if (b) { b.click(); return true; }
     return false;
   };
 
