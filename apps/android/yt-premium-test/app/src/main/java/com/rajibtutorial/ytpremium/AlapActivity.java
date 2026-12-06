@@ -369,8 +369,8 @@ public class AlapActivity extends Activity {
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setBackgroundColor(cHdr);
         LinearLayout t1 = new LinearLayout(this), t2 = new LinearLayout(this);
-        tabC = tv("CONTACTS", 13, cHdrTx, true);
-        tabD = tv("DIALER", 13, cHdrTx, true);
+        tabC = tv("CALLS", 13, cHdrTx, true);
+        tabD = tv("CONTACTS", 13, cHdrTx, true);
         indC = new View(this); indD = new View(this);
         setupTab(t1, tabC, indC, 0);
         setupTab(t2, tabD, indD, 1);
@@ -380,10 +380,20 @@ public class AlapActivity extends Activity {
 
         // panes
         FrameLayout body = new FrameLayout(this);
+        buildCallsPane();
         buildContactsPane();
         buildDialerPane();
+        body.addView(callsPane, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         body.addView(contactsPane, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         body.addView(dialerPane, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        fab = tv("📞", 26, 0xFFFFFFFF, false);
+        fab.setGravity(Gravity.CENTER);
+        fab.setBackground(shape(GREEN2, true, 0));
+        fab.setElevation(dp(6));
+        fab.setOnClickListener(v -> selectTab(2));
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(dp(58), dp(58), Gravity.BOTTOM | Gravity.END);
+        fp.setMargins(0, 0, dp(18), dp(22));
+        body.addView(fab, fp);
         nativeLayer.addView(body, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
         root.addView(nativeLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -548,13 +558,130 @@ public class AlapActivity extends Activity {
         box.setOnClickListener(v -> selectTab(idx));
     }
 
+    /** 0 = Calls (history), 1 = Contacts, 2 = Dialer (opened by the green button) */
     private void selectTab(int i) {
-        contactsPane.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
-        dialerPane.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
-        tabC.setAlpha(i == 0 ? 1f : 0.65f);
-        tabD.setAlpha(i == 1 ? 1f : 0.65f);
-        indC.setVisibility(i == 0 ? View.VISIBLE : View.INVISIBLE);
-        indD.setVisibility(i == 1 ? View.VISIBLE : View.INVISIBLE);
+        curTab = i;
+        if (i != 2) lastTab = i;
+        callsPane.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+        contactsPane.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
+        dialerPane.setVisibility(i == 2 ? View.VISIBLE : View.GONE);
+        fab.setVisibility(i == 2 ? View.GONE : View.VISIBLE);
+        tabC.setAlpha(lastTab == 0 ? 1f : 0.65f);
+        tabD.setAlpha(lastTab == 1 ? 1f : 0.65f);
+        indC.setVisibility(lastTab == 0 ? View.VISIBLE : View.INVISIBLE);
+        indD.setVisibility(lastTab == 1 ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    // ── calls tab (call history, WhatsApp style) ──
+
+    private LinearLayout callsPane;
+    private ListView callsList;
+    private TextView callsEmpty, fab;
+    private final List<JSONObject> callLog = new ArrayList<>();
+    private CallLogAdapter callAdapter;
+    private int curTab = 0, lastTab = 0;
+    private String curName, curNumber;
+
+    private void buildCallsPane() {
+        callsPane = new LinearLayout(this);
+        callsPane.setOrientation(LinearLayout.VERTICAL);
+        callsPane.setBackgroundColor(cBg);
+        callsEmpty = tv("এখনো কোনো কল নেই\n\nনিচের 📞 চাপুন বা Contacts থেকে কল দিন", 15, cSub, false);
+        callsEmpty.setGravity(Gravity.CENTER);
+        callsEmpty.setPadding(dp(30), dp(90), dp(30), 0);
+        callsPane.addView(callsEmpty, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        callsList = new ListView(this);
+        callsList.setDivider(null);
+        callsList.setBackgroundColor(cBg);
+        callAdapter = new CallLogAdapter();
+        callsList.setAdapter(callAdapter);
+        callsList.setOnItemClickListener((p, v, pos, id) -> {
+            if (pos < callLog.size()) startCall(callLog.get(pos).optString("name"), callLog.get(pos).optString("number"));
+        });
+        callsPane.addView(callsList, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+        loadCallLog();
+    }
+
+    private android.content.SharedPreferences logPrefs() { return getSharedPreferences("ytp_alap_calls", MODE_PRIVATE); }
+
+    private void loadCallLog() {
+        callLog.clear();
+        try {
+            JSONArray a = new JSONArray(logPrefs().getString("log", "[]"));
+            for (int i = 0; i < a.length(); i++) callLog.add(a.getJSONObject(i));
+        } catch (Exception ignored) { }
+        refreshCalls();
+    }
+
+    private void addCallLog(String name, String number, long durSec) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("name", name); o.put("number", number); o.put("t", System.currentTimeMillis()); o.put("dur", durSec);
+            callLog.add(0, o);
+            while (callLog.size() > 100) callLog.remove(callLog.size() - 1);
+            JSONArray a = new JSONArray();
+            for (JSONObject x : callLog) a.put(x);
+            logPrefs().edit().putString("log", a.toString()).apply();
+        } catch (Exception ignored) { }
+        refreshCalls();
+    }
+
+    private void refreshCalls() {
+        if (callsList == null) return;
+        callsEmpty.setVisibility(callLog.isEmpty() ? View.VISIBLE : View.GONE);
+        callsList.setVisibility(callLog.isEmpty() ? View.GONE : View.VISIBLE);
+        callAdapter.notifyDataSetChanged();
+    }
+
+    private String callSub(JSONObject o) {
+        long t = o.optLong("t");
+        java.util.Calendar now = java.util.Calendar.getInstance(), c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(t);
+        String day;
+        if (now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR) && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) day = "আজ";
+        else {
+            now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+            if (now.get(java.util.Calendar.YEAR) == c.get(java.util.Calendar.YEAR) && now.get(java.util.Calendar.DAY_OF_YEAR) == c.get(java.util.Calendar.DAY_OF_YEAR)) day = "গতকাল";
+            else day = new java.text.SimpleDateFormat("d MMM", java.util.Locale.US).format(new java.util.Date(t));
+        }
+        String tm = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(new java.util.Date(t));
+        long d = o.optLong("dur");
+        String dur = d <= 0 ? "সংযোগ হয়নি" : (d / 60) + " মি " + (d % 60) + " সে";
+        return "↗  " + day + ", " + tm + "  ·  " + dur;
+    }
+
+    private class CallLogAdapter extends BaseAdapter {
+        @Override public int getCount() { return callLog.size(); }
+        @Override public Object getItem(int i) { return callLog.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override
+        public View getView(int pos, View cv, ViewGroup parent) {
+            JSONObject o = callLog.get(pos);
+            String name = o.optString("name"), number = o.optString("number");
+            LinearLayout row = new LinearLayout(AlapActivity.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(6), dp(10), dp(6));
+            TextView av = tv(firstChar(name), 20, 0xFFFFFFFF, true);
+            av.setGravity(Gravity.CENTER);
+            av.setBackground(shape(avColor(number), true, 0));
+            row.addView(av, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            LinearLayout info = new LinearLayout(AlapActivity.this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            TextView nm = tv(name, 16, cTx, false);
+            nm.setSingleLine(true);
+            nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            TextView sb = tv(callSub(o), 13, o.optLong("dur") <= 0 ? 0xFFE53935 : cSub, false);
+            sb.setSingleLine(true);
+            info.addView(nm); info.addView(sb);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+            ip.leftMargin = dp(14);
+            row.addView(info, ip);
+            TextView call = tv("📞", 20, GREEN2, false);
+            call.setGravity(Gravity.CENTER);
+            row.addView(call, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            return row;
+        }
     }
 
     // ── contacts tab ──
@@ -733,6 +860,13 @@ public class AlapActivity extends Activity {
         dialerPane.setGravity(Gravity.CENTER_HORIZONTAL);
         dialerPane.setBackgroundColor(cBg);
 
+        TextView dBack = tv("←", 26, cTx, false);
+        dBack.setPadding(dp(18), dp(12), dp(18), dp(4));
+        dBack.setOnClickListener(v -> selectTab(lastTab));
+        LinearLayout.LayoutParams dbp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        dbp.gravity = Gravity.START;
+        dialerPane.addView(dBack, dbp);
+
         dialDisplay = tv("", 30, cTx, false);
         dialDisplay.setGravity(Gravity.CENTER);
         dialDisplay.setSingleLine(true);
@@ -902,6 +1036,11 @@ public class AlapActivity extends Activity {
     }
 
     private void finishCallUi() {
+        if (inCall && curNumber != null) {
+            addCallLog(curName, curNumber, callActive ? (SystemClock.elapsedRealtime() - callStart) / 1000 : 0);
+            curNumber = null;
+            if (curTab == 2) selectTab(lastTab == 1 ? 1 : 0);
+        }
         inCall = false;
         callActive = false;
         ui.removeCallbacks(tick);
@@ -948,6 +1087,8 @@ public class AlapActivity extends Activity {
         if (inCall) return;
         if (!has(Manifest.permission.RECORD_AUDIO)) { askRuntimePermissions(); return; }
         inCall = true;
+        curName = name;
+        curNumber = number;
         callStart = SystemClock.elapsedRealtime();
         callAvatar.setText(firstChar(name));
         callAvatar.setBackground(shape(avColor(number), true, 0));
@@ -1046,6 +1187,7 @@ public class AlapActivity extends Activity {
     public void onBackPressed() {
         if (webShown) { hideWeb(); return; }
         if (inCall) { endCall(); return; }
+        if (curTab == 2) { selectTab(lastTab); return; }
         finish();
     }
 
