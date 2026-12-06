@@ -1,3 +1,4 @@
+• New sidebar item "Alap": opens Alap (web.alaap.gov.bd) inside the app with an All Contacts panel built from your phone contacts; tap the green call button on a contact to dial it (allow Contacts and Microphone when asked)
 • Home feed and Search results are now native lists (tap a video = native player right away); sidebar toggle "Home & Search: Native/Web"; Kids mode, Focus mode and the adult guard keep the web page with their filters
 • Subscribe / Like / Dislike share one row (no clipped text)
 • Home feed and Search results are now native lists (no YouTube web page for the list); a tap opens the native player straight away. Sidebar → "Home & Search" switches back to the web page. Kids mode, adult guard and Focus mode keep using the web page so their filters still apply
