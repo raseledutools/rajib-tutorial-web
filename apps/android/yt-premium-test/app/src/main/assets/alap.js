@@ -7,6 +7,31 @@
   const NATIVE = !!(window.AlapBridge && window.AlapBridge.isNative && window.AlapBridge.isNative());
   const needWeb = () => { try { if (NATIVE) window.AlapBridge.needWeb(); } catch (e) {} };
 
+  /* ---------- debug log + WebRTC tracking + forced desktop layout ---------- */
+  const dbgLog = (window.__alapxLog = window.__alapxLog || []);
+  const dbg = m => { try { dbgLog.push(new Date().toTimeString().slice(0, 8) + ' ' + m); if (dbgLog.length > 40) dbgLog.shift(); } catch (e) {} };
+  try {
+    const RPC = window.RTCPeerConnection;
+    if (RPC && !RPC.__alapx) {
+      const pcs = (window.__alapxPcs = []);
+      const W = function (...a) { const pc = new RPC(...a); pcs.push(pc); dbg('RTCPeerConnection created'); return pc; };
+      W.prototype = RPC.prototype; W.__alapx = true; W.generateCertificate = RPC.generateCertificate;
+      window.RTCPeerConnection = W;
+      if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = W;
+    }
+  } catch (e) {}
+  const pcActive = () => {
+    try {
+      const pcs = window.__alapxPcs || [];
+      for (let i = pcs.length - 1; i >= 0; i--) if (pcs[i].signalingState === 'closed') pcs.splice(i, 1);
+      return pcs.some(pc => pc.connectionState === 'connected' || pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed');
+    } catch (e) { return false; }
+  };
+  try {
+    const m = document.querySelector('meta[name=viewport]') || document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'viewport' }));
+    m.setAttribute('content', 'width=1280');
+  } catch (e) {}
+
   /* ---------- storage ---------- */
   const store = {
     get(k, d) {
@@ -240,14 +265,13 @@
     return { contact: cb, history: sibs[i + 1] || null };
   }
   function historyTab(t) {
-    const sels = ['.historyBtn', '.callHistoryBtn', '.recentBtn', '.logBtn', '.callLogBtn', '.recentsBtn',
-      '[class*="history" i]', '[id*="history" i]', '[class*="recent" i]', '[onclick*="history" i]', '[onclick*="recent" i]'];
+    const sels = ['button.callHistoryBtn', '.callHistoryBtn', '.mob-callHistoryBtn', '[class*="callHistory" i]', '.callLogBtn'];
     for (const sel of sels) {
       let els = [];
       try { els = [...document.querySelectorAll(sel)].filter(e => visible(e) && !e.closest('#alapx-host') && e.querySelectorAll('*').length <= 4); } catch (e) {}
       if (els.length) return els[0];
     }
-    return t && t.history;
+    return null;
   }
 
   // rows of the visible list (works for contacts and call history): leaves holding a phone number, grouped by their row
@@ -324,20 +348,23 @@
   async function callNumber(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
-    if (NATIVE && !store.get('selInput', '')) { try { if (await dialViaRow(num)) return; } catch (e) {} }
+    dbg('dial ' + dial);
     let inp = findDialInput();
     if (!inp) {
-      openDialer();
+      openDialer(); dbg('openDialer');
       for (let i = 0; i < 12 && !inp; i++) { await sleep(300); inp = findDialInput(); }
     }
-    if (!inp) { needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
-    setValue(inp, dial);
+    if (!inp && NATIVE) { try { if (await dialViaRow(num)) { dbg('dialViaRow'); try { window.AlapBridge.dialClicked(); } catch (e) {} return; } } catch (e) {} }
+    if (!inp) { dbg('no number box'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
+    setValue(inp, dial); dbg('number set');
     if (!store.get('autoCall', true)) { toast('Number বসানো হয়েছে: ' + dial); hidePanel(); return; }
     await sleep(300);
-    const btn = findCallBtn();
-    if (!btn) { needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
+    let btn = null;
+    for (let i = 0; i < 6 && !btn; i++) { btn = findCallBtn(); if (!btn) await sleep(250); }
+    if (!btn) { dbg('no call button'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
     hidePanel();
-    btn.click();
+    btn.click(); dbg('call button clicked');
+    try { if (NATIVE) window.AlapBridge.dialClicked(); } catch (e) {}
   }
 
   /* ---------- selector picker ---------- */
@@ -552,7 +579,8 @@
   window.__alapxDial = num => callNumber(num);
   const HANGUP_SELS = ['.hangup', '.hangupBtn', '.endCall', '.end-call', '.btn-hangup', '.hangUp',
     '[class*="hangup" i]', '[class*="endcall" i]', '[id*="hangup" i]', '[id*="endcall" i]',
-    '[onclick*="hangup" i]', '[onclick*="endCall" i]'];
+    '[onclick*="hangup" i]', '[onclick*="endCall" i]', '[class*="end-call" i]', '[class*="callEnd" i]', '[class*="cutCall" i]',
+    '[class*="reject" i]', '[class*="disconnect" i]', '[id*="cutcall" i]', '[onclick*="cutCall" i]', '[onclick*="disconnect" i]', '[title*="end call" i]'];
   function findHangup() {
     for (const sel of HANGUP_SELS) {
       let els = [];
@@ -562,10 +590,11 @@
     return null;
   }
   // a visible hang-up control = a call really exists on the Alap page
-  window.__alapxCallState = () => (findHangup() ? 'active' : 'idle');
+  window.__alapxCallState = () => ((findHangup() || pcActive()) ? 'active' : 'idle');
   window.__alapxHangup = () => {
     const b = findHangup();
     if (b) { b.click(); return true; }
+    try { (window.__alapxPcs || []).forEach(pc => { try { pc.close(); } catch (e) {} }); } catch (e) {}
     return false;
   };
 

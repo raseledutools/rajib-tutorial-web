@@ -34,6 +34,13 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebResourceResponse;
+import android.media.AudioManager;
+import java.io.ByteArrayInputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
@@ -59,6 +66,9 @@ public class AlapActivity extends Activity {
     private static final String HOME = "https://web.alaap.gov.bd/";
     private static final String HOST = "web.alaap.gov.bd";
     private static final int REQ_PERMS = 41;
+    /** the site's viewport tag says device-width (= mobile layout); force a 1280px desktop layout */
+    private static final String VIEWPORT_JS = "(function(){try{var h=document.head||document.documentElement;if(!h)return;var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';h.appendChild(m);}if(m.getAttribute('content')!=='width=1280')m.setAttribute('content','width=1280');}catch(e){}})();";
+    private volatile boolean dialClicked = false;
 
     private WebView web;
     private PermissionRequest pendingWebPerm;
@@ -153,10 +163,21 @@ public class AlapActivity extends Activity {
                 currentUrl = url == null ? "" : url;
             }
 
+            /** billing API (call history) is blocked by CORS inside the WebView: fetch it natively, add the CORS header, keep a copy for the native Calls tab */
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                try {
+                    Uri u = r.getUrl();
+                    if (u != null && "billing.alaap.gov.bd".equals(u.getHost()) && "GET".equalsIgnoreCase(r.getMethod())) return proxyBilling(r);
+                } catch (Exception ignored) { }
+                return null;
+            }
+
             @Override
             public void onPageFinished(WebView v, String url) {
                 currentUrl = url == null ? "" : url;
                 if (isAlapUrl(currentUrl)) {
+                    v.evaluateJavascript(VIEWPORT_JS, null);
                     injectPanel();
                     pageReady = true;
                     if (pendingNum != null) { String n = pendingNum; pendingNum = null; dialInWeb(n); }
@@ -177,6 +198,11 @@ public class AlapActivity extends Activity {
                     }
                 }
                 return true;
+            }
+
+            @Override
+            public void onProgressChanged(WebView v, int p) {
+                if (p >= 15 && isAlapUrl(v.getUrl())) v.evaluateJavascript(VIEWPORT_JS, null);
             }
 
             @Override
@@ -336,6 +362,9 @@ public class AlapActivity extends Activity {
 
         @JavascriptInterface
         public boolean isNative() { return true; }
+
+        @JavascriptInterface
+        public void dialClicked() { if (isAlapUrl(currentUrl)) dialClicked = true; }
 
         /** contacts + call history read from the (hidden) Alap page */
         @JavascriptInterface
@@ -675,6 +704,111 @@ public class AlapActivity extends Activity {
         loadCallLog();
     }
 
+    private WebResourceResponse proxyBilling(WebResourceRequest r) throws Exception {
+        String url = r.getUrl().toString();
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(25000);
+        c.setRequestMethod("GET");
+        Map<String, String> rh = r.getRequestHeaders();
+        String origin = "https://" + HOST;
+        if (rh != null) {
+            if (rh.get("User-Agent") != null) c.setRequestProperty("User-Agent", rh.get("User-Agent"));
+            if (rh.get("Accept") != null) c.setRequestProperty("Accept", rh.get("Accept"));
+            if (rh.get("Origin") != null) origin = rh.get("Origin");
+        }
+        c.setRequestProperty("Origin", "https://" + HOST);
+        c.setRequestProperty("Referer", "https://" + HOST + "/");
+        String ck = CookieManager.getInstance().getCookie(url);
+        if (ck != null) c.setRequestProperty("Cookie", ck);
+        int code = c.getResponseCode();
+        if (code < 200 || code > 599 || (code >= 300 && code < 400)) return null;
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        if (in != null) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+        }
+        byte[] bytes = bo.toByteArray();
+        String ct = c.getContentType();
+        String mime = ct == null ? "application/json" : ct.split(";")[0].trim();
+        Map<String, String> hd = new HashMap<>();
+        hd.put("Access-Control-Allow-Origin", origin);
+        hd.put("Access-Control-Allow-Credentials", "true");
+        hd.put("Access-Control-Allow-Headers", "*");
+        hd.put("Access-Control-Allow-Methods", "GET, OPTIONS");
+        if (url.contains("clientCallHistory")) saveApiHistory(url, new String(bytes, "UTF-8"));
+        return new WebResourceResponse(mime, "UTF-8", code, code < 300 ? "OK" : "Error", hd, new ByteArrayInputStream(bytes));
+    }
+
+    private void saveApiHistory(String url, String body) {
+        try {
+            Uri u = Uri.parse(url);
+            String type = String.valueOf(u.getQueryParameter("callType")).toUpperCase(java.util.Locale.US);
+            String me = key10(u.getQueryParameter("user") == null ? "" : u.getQueryParameter("user"));
+            boolean in = type.startsWith("IN");
+            JSONArray out = new JSONArray();
+            collectCalls(new org.json.JSONTokener(body).nextValue(), in, me, out, 0);
+            webPrefs().edit().putString("api_sample", body.length() > 2500 ? body.substring(0, 2500) : body)
+                .putString(in ? "api_in" : "api_out", out.toString()).apply();
+            runOnUiThread(this::loadCallLog);
+        } catch (Exception ignored) { }
+    }
+
+    private static String phoneDigits(Object v) {
+        if (v == null || v == JSONObject.NULL) return "";
+        String d = String.valueOf(v).replaceAll("[^\\d]", "");
+        return d.length() >= 10 && d.length() <= 15 ? d : "";
+    }
+
+    private void collectCalls(Object node, boolean incoming, String me, JSONArray out, int depth) throws Exception {
+        if (depth > 6 || out.length() >= 150) return;
+        if (node instanceof JSONArray) {
+            JSONArray a = (JSONArray) node;
+            for (int i = 0; i < a.length(); i++) collectCalls(a.get(i), incoming, me, out, depth + 1);
+            return;
+        }
+        if (!(node instanceof JSONObject)) return;
+        JSONObject o = (JSONObject) node;
+        java.util.Iterator<String> it = o.keys();
+        boolean nested = false;
+        while (it.hasNext()) { Object v = o.opt(it.next()); if (v instanceof JSONArray || v instanceof JSONObject) { nested = true; collectCalls(v, incoming, me, out, depth + 1); } }
+        if (nested) return;
+        String best = "", first = "";
+        long t = 0, dur = 0;
+        String hint = incoming ? "(?i).*(from|src|caller|source|calling|orig).*" : "(?i).*(to|dest|callee|called|receiver|dst|term).*";
+        it = o.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            Object v = o.opt(k);
+            String kl = k.toLowerCase(java.util.Locale.US);
+            if (kl.matches(".*(dur|billsec|talk|length|seconds).*")) {
+                long d = (long) o.optDouble(k, 0);
+                dur = kl.contains("milli") || kl.endsWith("ms") ? d / 1000 : d;
+                continue;
+            }
+            if (kl.matches(".*(time|date|start|stamp|connect|begin).*")) {
+                long x = (long) o.optDouble(k, 0);
+                if (x > 1000000000000L) t = x; else if (x > 1000000000L) t = x * 1000;
+                continue;
+            }
+            String d = phoneDigits(v);
+            if (d.isEmpty() || key10(d).equals(me)) continue;
+            if (first.isEmpty()) first = d;
+            if (best.isEmpty() && k.matches(hint)) best = d;
+        }
+        String num = best.isEmpty() ? first : best;
+        if (num.isEmpty()) return;
+        JSONObject e = new JSONObject();
+        e.put("number", num.startsWith("880") ? "+" + num : num);
+        e.put("t", t);
+        e.put("dur", dur);
+        e.put("dir", incoming ? "in" : "out");
+        out.put(e);
+    }
+
     private static String key10(String n) {
         String d = n == null ? "" : n.replaceAll("[^\\d]", "");
         return d.length() > 10 ? d.substring(d.length() - 10) : d;
@@ -733,7 +867,29 @@ public class AlapActivity extends Activity {
             JSONArray a = new JSONArray(logPrefs().getString("log", "[]"));
             for (int i = 0; i < a.length(); i++) callLog.add(a.getJSONObject(i));
         } catch (Exception ignored) { }
-        try {   // call history of the Alap account itself (read from the hidden page)
+        boolean haveApi = false;
+        try {   // call history of the Alap account itself (billing API, read natively)
+            for (String k : new String[]{"api_in", "api_out"}) {
+                JSONArray w = new JSONArray(webPrefs().getString(k, "[]"));
+                for (int i = 0; i < w.length(); i++) {
+                    JSONObject o = w.getJSONObject(i);
+                    String num = o.optString("number");
+                    boolean dup = false;
+                    for (JSONObject x : callLog) {
+                        if (!x.has("api") && key10(x.optString("number")).equals(key10(num)) && Math.abs(x.optLong("t") - o.optLong("t")) < 180000) { dup = true; break; }
+                    }
+                    if (dup) continue;
+                    String nm = "";
+                    for (Contact c : all) if (key10(c.number).equals(key10(num))) { nm = c.name; break; }
+                    o.put("name", nm.isEmpty() ? num : nm);
+                    o.put("api", true);
+                    callLog.add(o);
+                    haveApi = true;
+                }
+            }
+            java.util.Collections.sort(callLog, (x, y) -> Long.compare(y.optLong("t"), x.optLong("t")));
+        } catch (Exception ignored) { }
+        if (!haveApi) try {   // fallback: call history read from the hidden page
             JSONArray w = new JSONArray(webPrefs().getString("history", "[]"));
             for (int i = 0; i < w.length(); i++) {
                 JSONObject o = w.getJSONObject(i);
@@ -753,7 +909,7 @@ public class AlapActivity extends Activity {
             callLog.add(0, o);
             while (callLog.size() > 100) callLog.remove(callLog.size() - 1);
             JSONArray a = new JSONArray();
-            for (JSONObject x : callLog) if (!x.has("raw")) a.put(x);
+            for (JSONObject x : callLog) if (!x.has("raw") && !x.has("api")) a.put(x);
             logPrefs().edit().putString("log", a.toString()).apply();
         } catch (Exception ignored) { }
         refreshCalls();
@@ -768,6 +924,7 @@ public class AlapActivity extends Activity {
 
     private String callSub(JSONObject o) {
         if (o.has("raw")) return "🌐  " + o.optString("raw");
+        if (o.optLong("t") <= 0) { long d0 = o.optLong("dur"); return ("in".equals(o.optString("dir")) ? "↙  " : "↗  ") + (d0 <= 0 ? "সংযোগ হয়নি" : (d0 / 60) + " মি " + (d0 % 60) + " সে"); }
         long t = o.optLong("t");
         java.util.Calendar now = java.util.Calendar.getInstance(), c = java.util.Calendar.getInstance();
         c.setTimeInMillis(t);
@@ -781,7 +938,7 @@ public class AlapActivity extends Activity {
         String tm = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(new java.util.Date(t));
         long d = o.optLong("dur");
         String dur = d <= 0 ? "সংযোগ হয়নি" : (d / 60) + " মি " + (d % 60) + " সে";
-        return "↗  " + day + ", " + tm + "  ·  " + dur;
+        return ("in".equals(o.optString("dir")) ? "↙  " : "↗  ") + day + ", " + tm + "  ·  " + dur;
     }
 
     private class CallLogAdapter extends BaseAdapter {
@@ -1156,13 +1313,20 @@ public class AlapActivity extends Activity {
                         callTimer.setText("00:00");
                     }
                 } else if (!callActive) {
-                    if (since > 15000) failCall("Alap এ কল শুরু হয়নি — Alap পেজ দেখুন (লগইন আছে কিনা, মাইক্রোফোন অনুমতি)");
+                    if (since > (dialClicked ? 45000 : 15000)) failCall("Alap এ কল শুরু হয়নি — Alap পেজ দেখুন (লগইন আছে কিনা, মাইক্রোফোন অনুমতি)");
                 } else if (++idleCount >= 2) {
                     finishCallUi();
                 }
             });
         }
     };
+
+    private void setCallAudio(boolean on) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null) am.setMode(on ? AudioManager.MODE_IN_COMMUNICATION : AudioManager.MODE_NORMAL);
+        } catch (Exception ignored) { }
+    }
 
     private void failCall(String msg) {
         finishCallUi();
@@ -1178,6 +1342,7 @@ public class AlapActivity extends Activity {
         }
         inCall = false;
         callActive = false;
+        setCallAudio(false);
         ui.removeCallbacks(tick);
         ui.removeCallbacks(callWatch);
         callLayer.setVisibility(View.GONE);
@@ -1234,6 +1399,8 @@ public class AlapActivity extends Activity {
         callActive = false;
         idleCount = 0;
         callDialAt = SystemClock.elapsedRealtime();
+        dialClicked = false;
+        setCallAudio(true);
         callLayer.setVisibility(View.VISIBLE);
         ui.removeCallbacks(tick);
         ui.removeCallbacks(callWatch);
@@ -1269,6 +1436,7 @@ public class AlapActivity extends Activity {
             } catch (Exception e) { txt = String.valueOf(v); }
             StringBuilder cl = new StringBuilder("\n--- console errors ---\n");
             synchronized (consoleLog) { for (String l : consoleLog) cl.append(l).append('\n'); }
+            cl.append("\n--- call history api sample ---\n").append(webPrefs().getString("api_sample", "(none yet: open Calls tab and wait)"));
             final String info = txt + cl;
             TextView t = new TextView(this);
             t.setText(info);

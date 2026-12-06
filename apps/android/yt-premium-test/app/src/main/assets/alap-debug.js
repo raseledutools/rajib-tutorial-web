@@ -18,6 +18,12 @@
       out.push('--- first rows html ---');
       out.push(JSON.stringify(window.__alapxRows ? window.__alapxRows() : []));
     } catch (e) {}
+    try {
+      out.push('--- dial log ---');
+      out.push((window.__alapxLog || []).join('\n') || '(empty)');
+      out.push('pcs: ' + (window.__alapxPcs || []).map(pc => pc.connectionState + '/' + pc.iceConnectionState).join(', '));
+      out.push('meta viewport: ' + ((document.querySelector('meta[name=viewport]') || {}).content || 'none'));
+    } catch (e) {}
     out.push('--- page text ---');
     out.push((document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 400));
     out.push('--- visible clickable ---');
