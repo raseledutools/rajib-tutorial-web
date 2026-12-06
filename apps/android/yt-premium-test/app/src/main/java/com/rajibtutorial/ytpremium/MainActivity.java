@@ -205,10 +205,10 @@ public class MainActivity extends Activity {
                 return !ok;                                    // links that leave YouTube are not followed
             }
 
-            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; noteNav(url); recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
-            @Override public void onPageFinished(WebView v, String url) { inject(); hideSkeleton(); if (!loadFailed) showOffline(false); }
+            @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; noteNav(url); recordSearch(url); if (interceptWatch(url)) return; if (feedArmed && feed != null && feed.isShown() && !isHomeUrl(url)) feed.hide(); updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void onPageFinished(WebView v, String url) { feedArmed = true; inject(); hideSkeleton(); if (!loadFailed) showOffline(false); }
             // YouTube is a single-page app: video -> video and search navigation only fire this
-            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { noteNav(url); if (!isReload) recordSearch(url); if (interceptWatch(url)) return; updateNav(url); if (!blockIfAdult(v, url)) inject(); }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { noteNav(url); if (!isReload) recordSearch(url); if (interceptWatch(url)) return; if (feedArmed && feed != null && feed.isShown() && !isHomeUrl(url)) feed.hide(); updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
             @SuppressWarnings("deprecation")
             @Override
@@ -255,6 +255,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(chrome);
 
         buildNav();
+        buildFeed();
         buildButtons();
         buildMini();
         buildDrawer();
@@ -280,6 +281,7 @@ public class MainActivity extends Activity {
         Intent in = getIntent();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
         web.loadUrl(start);
+        if (HOME.equals(start) && feedEnabled()) feed.showHome();      // native Home feed over the (still loading) web page
         handleIntent(in);
     }
 
@@ -337,6 +339,49 @@ public class MainActivity extends Activity {
     }
 
     // ── Shorts block / Focus mode / AMOLED look for the web page ────────────────
+    // ── Native Home feed + Search results (NativeFeed); off while Kids mode, adult guard or Focus mode are on, so those keep their WebView filters ──
+    private NativeFeed feed;
+    private TextView feedItem;
+    private boolean feedArmed;
+
+    private boolean feedEnabled() {
+        android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
+        return feed != null && p.getBoolean("nativeFeed", true) && !Kids.on(this) && !adultOn() && !p.getBoolean("focusMode", false);
+    }
+
+    private void buildFeed() {
+        feed = new NativeFeed(this, new NativeFeed.Host() {
+            @Override public void openSearch() { startActivity(new Intent(MainActivity.this, SearchActivity.class)); }
+            @Override public boolean hideShorts() { return shortsOff(); }
+        });
+        feed.setVisibility(View.GONE);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+        lp.bottomMargin = dp(56);
+        root.addView(feed, lp);
+    }
+
+    private static boolean isHomeUrl(String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+            String path = u.getPath() == null ? "" : u.getPath();
+            return (h.equals("youtube.com") || h.endsWith(".youtube.com")) && (path.isEmpty() || path.equals("/"));
+        } catch (Exception e) { return true; }
+    }
+
+    private void toggleFeed() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean("nativeFeed", true);
+        sp.edit().putBoolean("nativeFeed", now).apply();
+        updateFeedItem();
+        if (feed != null) { if (now && feedEnabled()) feed.showHome(); else feed.hide(); }
+        Toast.makeText(this, now ? "Home and Search are native" : "Home and Search use the YouTube web page", Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateFeedItem() {
+        if (feedItem != null) Ui.state(feedItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("nativeFeed", true) ? "🧭   Home & Search: Native" : "🌐   Home & Search: Web");
+    }
+
     private boolean shortsOff() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
         return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false) || Kids.on(this);
@@ -1341,6 +1386,8 @@ public class MainActivity extends Activity {
                 }
                 if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                 if (idx == 1 && shortsOff()) { Toast.makeText(this, "Shorts are blocked (Settings → Block Shorts / Focus mode)", Toast.LENGTH_SHORT).show(); return; }
+                if (idx == 0 && feedEnabled()) { feed.showHome(); return; }       // native Home (tap again = refresh)
+                if (feed != null) feed.hide();
                 String cur = web.getUrl();
                 String target = idx == 0 && Kids.on(this) ? Kids.homeUrl(this) : TAB_URL[idx];
                 boolean same = cur != null && (cur.equals(target) || (idx == 0 && !Kids.on(this) && cur.replaceAll("[?#].*$", "").replaceAll("/+$", "").equals(HOME.replaceAll("/+$", ""))));
@@ -1824,6 +1871,8 @@ public class MainActivity extends Activity {
         drawerDivider();
         playerItem = drawerItem("🎬   Player: Native", v -> togglePlayerMode(), false);   // stays open so the change is visible
         updatePlayerItem();
+        feedItem = drawerItem("🧭   Home & Search: Native", v -> toggleFeed(), false);
+        updateFeedItem();
         adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
         updateAdItem();
         bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
@@ -2076,7 +2125,11 @@ public class MainActivity extends Activity {
         setIntent(in);
         Uri d = in == null ? null : in.getData();
         if (d != null && "https".equals(d.getScheme()) && d.getHost() != null
-            && (d.getHost().endsWith("youtube.com") || d.getHost().equals("youtu.be"))) web.loadUrl(d.toString());
+            && (d.getHost().endsWith("youtube.com") || d.getHost().equals("youtu.be"))) {
+            String sq = d.getPath() != null && d.getPath().startsWith("/results") ? d.getQueryParameter("search_query") : null;
+            if (sq != null && !sq.trim().isEmpty() && feedEnabled()) feed.showSearch(sq.trim());     // native search results
+            else { if (feed != null) feed.hide(); web.loadUrl(d.toString()); }
+        }
         handleIntent(in);
     }
 
@@ -2166,6 +2219,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
         else if (customView != null) chrome.onHideCustomView();
+        else if (feed != null && feed.isShown()) { if (!feed.onBack()) moveTaskToBack(true); }
         else if (onWatchPage() && webActive()) minimize();
         else if (web.canGoBack()) web.goBack();
         else moveTaskToBack(true);   // keep playing in the background instead of killing the video
