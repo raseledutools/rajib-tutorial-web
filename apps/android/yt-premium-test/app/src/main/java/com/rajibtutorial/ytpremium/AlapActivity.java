@@ -120,6 +120,8 @@ public class AlapActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // the site shows "Browser Not Supported" for non-Chrome browsers: present the WebView as plain Chrome
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", "").replace("Version/4.0 ", ""));
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         // Alap says "Browser Not Supported" unless the user agent is Chrome or Firefox
@@ -354,8 +356,9 @@ public class AlapActivity extends Activity {
         hdr.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         hdr.addView(iconBtn("⟳", v -> { loadContacts(); Toast.makeText(this, "Contacts refresh হচ্ছে…", Toast.LENGTH_SHORT).show(); }));
         hdr.addView(iconBtn("⋮", v -> new AlertDialog.Builder(this)
-                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh", "🖥 Desktop mode এ লগইন (আসল ওয়েবসাইট)"}, (d, i) -> {
+                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh", "🖥 Desktop mode এ লগইন (আসল ওয়েবসাইট)", "🔍 Page info (সমস্যা দেখার জন্য)"}, (d, i) -> {
                     if (i == 3) { openDesktopLogin(); return; }
+                    if (i == 4) { showPageInfo(); return; }
                     if (i == 0) showWeb();
                     else if (i == 1) {
                         showWeb();
@@ -1123,6 +1126,34 @@ public class AlapActivity extends Activity {
         });
     }
 
+    // ── page info (what the hidden Alap page really contains) ──
+
+    private void showPageInfo() {
+        web.evaluateJavascript(readAsset("alap-debug.js"), v -> {
+            String txt;
+            try {
+                Object o = new org.json.JSONTokener(v == null ? "\"\"" : v).nextValue();
+                txt = String.valueOf(o);
+            } catch (Exception e) { txt = String.valueOf(v); }
+            final String info = txt;
+            TextView t = new TextView(this);
+            t.setText(info);
+            t.setTextSize(11);
+            t.setTypeface(Typeface.MONOSPACE);
+            t.setTextIsSelectable(true);
+            t.setPadding(dp(14), dp(10), dp(14), dp(10));
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            sv.addView(t);
+            new AlertDialog.Builder(this).setTitle("Page info").setView(sv)
+                .setPositiveButton("Copy", (d, w) -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("alap-page-info", info));
+                    Toast.makeText(this, "Copy হয়েছে — chat এ paste করুন", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Close", null).show();
+        });
+    }
+
     // ── desktop-mode login on the real website ──
 
     private boolean desktopMode = false;
@@ -1158,6 +1189,7 @@ public class AlapActivity extends Activity {
         backChip.setBackground(shape(0xE6008069, false, 20));
         backChip.setVisibility(View.GONE);
         backChip.setOnClickListener(v -> hideWeb());
+        backChip.setOnLongClickListener(v -> { showPageInfo(); return true; });
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         p.gravity = Gravity.BOTTOM | Gravity.END;   // right side: the site's own logout icon sits bottom-left
         p.setMargins(0, 0, dp(14), dp(18));
