@@ -304,7 +304,6 @@ public class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && !stopped) ui.postDelayed(() -> { if (!isFinishing()) ClipWatch.check(this); }, 700);   // "Save this link?" for a copied link
     }
 
     private static boolean isAdRequest(Uri u) {
