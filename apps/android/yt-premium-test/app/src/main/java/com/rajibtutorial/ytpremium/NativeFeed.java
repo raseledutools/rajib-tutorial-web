@@ -277,6 +277,8 @@ final class NativeFeed extends LinearLayout {
                 if (!q.isEmpty()) { if (fn == null) done = true; }
                 else if (queue.isEmpty()) done = true;
                 adapter.notifyDataSetChanged();
+                if (added > 0 && q.isEmpty() ? rows.size() <= 12 : rows.size() <= 25)
+                    for (int k = 0; k < Math.min(2, rows.size()); k++) NativePlayer.hint(rows.get(k).id);   // the first videos are ready when tapped
                 finish0();
                 if (added == 0 && !done) ui.post(this::loadMore);
             });
@@ -339,7 +341,11 @@ final class NativeFeed extends LinearLayout {
             h.dur.setText(time(r.dur));
             h.t1.setText(r.title);
             h.t2.setText(r.sub);
-            v.setOnClickListener(x -> NativeWatchActivity.open(act, r.id, r.title, 0));
+            v.setOnClickListener(x -> {
+                NativePlayer.prefetch(r.id);                       // start resolving the stream before the watch screen is even up
+                YtResolver.prefetchInfo(r.id);
+                NativeWatchActivity.open(act, r.id, r.title, 0);
+            });
             return v;
         }
     }

@@ -280,8 +280,8 @@ public class MainActivity extends Activity {
         String start = Kids.on(this) ? Kids.homeUrl(this) : HOME;
         Intent in = getIntent();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
-        web.loadUrl(start);
-        if (HOME.equals(start) && feedEnabled()) feed.showHome();      // native Home feed over the (still loading) web page
+        if (HOME.equals(start) && feedEnabled()) { feed.showHome(); hideSkeleton(); }   // native Home: the web page is loaded only when a web tab needs it (less data and CPU at start)
+        else web.loadUrl(start);
         handleIntent(in);
     }
 
@@ -374,7 +374,7 @@ public class MainActivity extends Activity {
         boolean now = !sp.getBoolean("nativeFeed", true);
         sp.edit().putBoolean("nativeFeed", now).apply();
         updateFeedItem();
-        if (feed != null) { if (now && feedEnabled()) feed.showHome(); else feed.hide(); }
+        if (feed != null) { if (now && feedEnabled()) feed.showHome(); else { feed.hide(); if (web.getUrl() == null) web.loadUrl(HOME); } }
         Toast.makeText(this, now ? "Home and Search are native" : "Home and Search use the YouTube web page", Toast.LENGTH_SHORT).show();
     }
 
