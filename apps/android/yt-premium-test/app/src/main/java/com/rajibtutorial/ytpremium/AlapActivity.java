@@ -277,7 +277,7 @@ public class AlapActivity extends Activity {
         @JavascriptInterface
         public void toast(final String msg) {
             if (!isAlapUrl(currentUrl)) return;
-            runOnUiThread(() -> Toast.makeText(AlapActivity.this, msg, Toast.LENGTH_SHORT).show());
+            runOnUiThread(() -> Toast.makeText(AlapActivity.this, msg, Toast.LENGTH_LONG).show());
         }
     }
 
@@ -337,8 +337,12 @@ public class AlapActivity extends Activity {
         hdr.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         hdr.addView(iconBtn("⟳", v -> { loadContacts(); Toast.makeText(this, "Contacts refresh হচ্ছে…", Toast.LENGTH_SHORT).show(); }));
         hdr.addView(iconBtn("⋮", v -> new AlertDialog.Builder(this)
-                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Contacts refresh"}, (d, i) -> {
-                    if (i == 0) showWeb(); else loadContacts();
+                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Dialer সেটআপ (৩ ট্যাপে শেখান)", "Contacts refresh"}, (d, i) -> {
+                    if (i == 0) showWeb();
+                    else if (i == 1) {
+                        showWeb();
+                        web.evaluateJavascript("try{window.__alapxTeach&&window.__alapxTeach()}catch(e){}", null);
+                    } else loadContacts();
                 }).show()));
         nativeLayer.addView(hdr, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 

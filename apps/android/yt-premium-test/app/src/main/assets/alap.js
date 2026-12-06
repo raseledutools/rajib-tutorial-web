@@ -146,13 +146,20 @@
 
   /* ---------- dialing ---------- */
   function openDialer() {
-    const b = [...document.querySelectorAll('button.dialBtn,.mob-dialBtn')].find(visible) || document.querySelector('button.dialBtn');
-    if (b) b.click();
+    const t = q(store.get('selOpen', ''));
+    if (t && visible(t)) { t.click(); return; }
+    const b = [...document.querySelectorAll('button.dialBtn,.mob-dialBtn')].find(visible);
+    if (b) { b.click(); return; }
+    const c = [...document.querySelectorAll('button,a,li,div,span,i')]
+      .find(e => visible(e) && !e.closest('#alapx-host') && /dial|keypad|numpad/.test(sig(e)));
+    if (c) c.click();
   }
 
   function findDialInput() {
     const c = q(store.get('selInput', '')) || document.getElementById('telNumber');
-    return c && visible(c) ? c : null;
+    if (c && visible(c)) return c;
+    return [...document.querySelectorAll('input')].find(i => visible(i) && !i.closest('#alapx-host') &&
+      (i.type === 'tel' || /tel|dial|phone|number/.test(sig(i))) && !/search/.test(sig(i))) || null;
   }
 
   function findCallBtn() {
@@ -177,12 +184,12 @@
       openDialer();
       for (let i = 0; i < 12 && !inp; i++) { await sleep(300); inp = findDialInput(); }
     }
-    if (!inp) { toast('Dialer এর number box পাওয়া যায়নি। Alap এ লগইন আছে কিনা দেখুন।'); needWeb(); return; }
+    if (!inp) { needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
     setValue(inp, dial);
     if (!store.get('autoCall', true)) { toast('Number বসানো হয়েছে: ' + dial); hidePanel(); return; }
     await sleep(300);
     const btn = findCallBtn();
-    if (!btn) { toast('Call button পাওয়া যায়নি।'); needWeb(); return; }
+    if (!btn) { needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
     hidePanel();
     btn.click();
   }
@@ -377,6 +384,23 @@
   $('pCall').addEventListener('click', () => pick('selCall', 'সবুজ Call button'));
   $('pReset').addEventListener('click', () => { store.set('selInput', ''); store.set('selCall', ''); toast('Reset হয়েছে'); });
 
+
+  /* ---------- one-time guided setup (3 taps) ---------- */
+  function teachStep(key, label, pass, next) {
+    toast(label, 10000);
+    const handler = e => {
+      if (e.target.closest && e.target.closest('#alapx-host')) return;
+      if (!pass) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
+      document.removeEventListener('click', handler, true);
+      store.set(key, cssPath(e.target));
+      if (next) setTimeout(next, pass ? 800 : 0);
+      else toast('সেটআপ শেষ ✔ — "ফিরে যান" চেপে আবার কল দিন', 8000);
+    };
+    document.addEventListener('click', handler, true);
+  }
+  window.__alapxTeach = () => teachStep('selOpen', 'ধাপ ১/৩: Dialer (keypad) খোলার বাটনে ট্যাপ করুন', true,
+    () => teachStep('selInput', 'ধাপ ২/৩: নম্বর লেখার বক্সে ট্যাপ করুন', false,
+    () => teachStep('selCall', 'ধাপ ৩/৩: সবুজ Call বাটনে ট্যাপ করুন', false, null)));
 
   /* ---------- API used by the native screen ---------- */
   window.__alapxDial = num => callNumber(num);
