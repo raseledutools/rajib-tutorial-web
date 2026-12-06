@@ -4,6 +4,9 @@
   const existing = document.getElementById('alapx-host');
   if (existing) { if (existing.__toggle) existing.__toggle(); return; }
 
+  const NATIVE = !!(window.AlapBridge && window.AlapBridge.isNative && window.AlapBridge.isNative());
+  const needWeb = () => { try { if (NATIVE) window.AlapBridge.needWeb(); } catch (e) {} };
+
   /* ---------- storage ---------- */
   const store = {
     get(k, d) {
@@ -174,12 +177,12 @@
       openDialer();
       for (let i = 0; i < 12 && !inp; i++) { await sleep(300); inp = findDialInput(); }
     }
-    if (!inp) { toast('Dialer এর number box পাওয়া যায়নি। ⚙ → "Number box দেখান" চাপুন।'); return; }
+    if (!inp) { toast('Dialer এর number box পাওয়া যায়নি। Alap এ লগইন আছে কিনা দেখুন।'); needWeb(); return; }
     setValue(inp, dial);
     if (!store.get('autoCall', true)) { toast('Number বসানো হয়েছে: ' + dial); hidePanel(); return; }
     await sleep(300);
     const btn = findCallBtn();
-    if (!btn) { toast('Call button পাওয়া যায়নি। ⚙ → "Call button দেখান" চাপুন।'); return; }
+    if (!btn) { toast('Call button পাওয়া যায়নি।'); needWeb(); return; }
     hidePanel();
     btn.click();
   }
@@ -293,11 +296,13 @@
   <div class="toast" id="toast"></div>
   </div>`;
   document.documentElement.appendChild(host);
+  if (NATIVE) host.style.display = 'none';   // the app draws its own native UI
   host.__toggle = () => root.getElementById('fab').click();
 
   const $ = id => root.getElementById(id);
   let toastTimer;
   function toast(msg, ms = 4000) {
+    if (NATIVE) { try { window.AlapBridge.toast(String(msg)); } catch (e) {} return; }
     const t = $('toast'); t.textContent = msg; t.style.display = 'block';
     clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = 'none'), ms);
   }
@@ -372,6 +377,20 @@
   $('pCall').addEventListener('click', () => pick('selCall', 'সবুজ Call button'));
   $('pReset').addEventListener('click', () => { store.set('selInput', ''); store.set('selCall', ''); toast('Reset হয়েছে'); });
 
+
+  /* ---------- API used by the native screen ---------- */
+  window.__alapxDial = num => callNumber(num);
+  window.__alapxHangup = () => {
+    const sels = ['.hangup', '.hangupBtn', '.endCall', '.end-call', '.btn-hangup', '.hangUp',
+      '[class*="hangup" i]', '[class*="endcall" i]', '[id*="hangup" i]', '[id*="endcall" i]',
+      '[onclick*="hangup" i]', '[onclick*="endCall" i]'];
+    for (const sel of sels) {
+      let els = [];
+      try { els = [...document.querySelectorAll(sel)].filter(e => visible(e) && !e.closest('#alapx-host')); } catch (e) {}
+      if (els.length) { els[0].click(); return true; }
+    }
+    return false;
+  };
 
   /* ---------- WhatsApp-style theme for the Alap page ---------- */
   try {

@@ -5,7 +5,24 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup.LayoutParams;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.ContactsContract;
@@ -47,14 +64,46 @@ public class AlapActivity extends Activity {
     private PermissionRequest pendingWebPerm;
     private volatile String currentUrl = "";
 
+    // ── native UI state ──
+    private static final int[] AV_COLORS = {0xFF25D366, 0xFF128C7E, 0xFF34B7F1, 0xFFFF7043, 0xFFAB47BC,
+            0xFF5C6BC0, 0xFFEC407A, 0xFF26A69A, 0xFF8D6E63, 0xFF7CB342};
+    private static final int GREEN2 = 0xFF00A884;
+    private int cBg, cTx, cSub, cLine, cBar, cHdr, cHdrTx;
+    private FrameLayout root;
+    private LinearLayout nativeLayer, contactsPane, dialerPane, callLayer;
+    private TextView backChip, tabC, tabD, emptyView, dialDisplay, dialName;
+    private View indC, indD;
+    private EditText search;
+    private ListView listView;
+    private ContactAdapter adapter;
+    private final List<Contact> all = new ArrayList<>();
+    private final List<Object> shown = new ArrayList<>();
+    private TextView callAvatar, callNameTv, callNumTv, callStatus, callTimer;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean pageReady = false, webShown = false, inCall = false;
+    private String pendingNum = null;
+    private long callStart;
+
+    private static class Contact {
+        final String name, number;
+        Contact(String n, String m) { name = n; number = m; }
+    }
+
     @Override
     protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
 
-        FrameLayout root = new FrameLayout(this);
+        initColors();
+        root = new FrameLayout(this);
+        root.setBackgroundColor(cHdr);
+        root.setFitsSystemWindows(true);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        buildNativeLayer();
+        buildCallLayer();
+        buildBackChip();
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 21) getWindow().setStatusBarColor(cHdr);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -91,7 +140,11 @@ public class AlapActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) {
                 currentUrl = url == null ? "" : url;
-                if (isAlapUrl(currentUrl)) injectPanel();
+                if (isAlapUrl(currentUrl)) {
+                    injectPanel();
+                    pageReady = true;
+                    if (pendingNum != null) { String n = pendingNum; pendingNum = null; dialInWeb(n); }
+                }
             }
         });
 
@@ -103,6 +156,7 @@ public class AlapActivity extends Activity {
         });
 
         askRuntimePermissions();
+        loadContacts();
         web.loadUrl(HOME);
     }
 
@@ -147,6 +201,7 @@ public class AlapActivity extends Activity {
             else r.deny();
         }
         if (has(Manifest.permission.READ_CONTACTS)) {
+            loadContacts();
             web.evaluateJavascript("try{window.__alapxRefresh&&window.__alapxRefresh()}catch(e){}", null);
         }
     }
@@ -210,21 +265,512 @@ public class AlapActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean isNative() { return true; }
+
+        /** the hidden web page needs the person (login, or a button we could not find) */
+        @JavascriptInterface
+        public void needWeb() {
+            if (!isAlapUrl(currentUrl)) return;
+            runOnUiThread(() -> { inCall = false; callLayer.setVisibility(View.GONE); showWeb(); });
+        }
+
+        @JavascriptInterface
         public void toast(final String msg) {
             if (!isAlapUrl(currentUrl)) return;
             runOnUiThread(() -> Toast.makeText(AlapActivity.this, msg, Toast.LENGTH_SHORT).show());
         }
     }
 
+
+    // ═════════════════════════ native WhatsApp-style UI ═════════════════════════
+
+    private void initColors() {
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        cBg = dark ? 0xFF111B21 : 0xFFFFFFFF;
+        cTx = dark ? 0xFFE9EDEF : 0xFF111B21;
+        cSub = dark ? 0xFF8696A0 : 0xFF667781;
+        cLine = dark ? 0xFF222D34 : 0xFFE9EDEF;
+        cBar = dark ? 0xFF202C33 : 0xFFF0F2F5;
+        cHdr = dark ? 0xFF202C33 : 0xFF008069;
+        cHdrTx = dark ? 0xFFE9EDEF : 0xFFFFFFFF;
+    }
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private TextView tv(String text, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private GradientDrawable shape(int color, boolean oval, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        if (oval) g.setShape(GradientDrawable.OVAL); else g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private TextView iconBtn(String glyph, View.OnClickListener l) {
+        TextView t = tv(glyph, 22, cHdrTx, false);
+        t.setGravity(Gravity.CENTER);
+        t.setOnClickListener(l);
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        return t;
+    }
+
+    private void buildNativeLayer() {
+        nativeLayer = new LinearLayout(this);
+        nativeLayer.setOrientation(LinearLayout.VERTICAL);
+        nativeLayer.setBackgroundColor(cBg);
+
+        // header
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setBackgroundColor(cHdr);
+        hdr.setPadding(dp(16), dp(10), dp(6), dp(6));
+        TextView title = tv("আলাপ", 21, cHdrTx, true);
+        hdr.addView(title, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        hdr.addView(iconBtn("⟳", v -> { loadContacts(); Toast.makeText(this, "Contacts refresh হচ্ছে…", Toast.LENGTH_SHORT).show(); }));
+        hdr.addView(iconBtn("⋮", v -> new AlertDialog.Builder(this)
+                .setItems(new String[]{"Alap ওয়েব দেখান (লগইন / সেটিং)", "Contacts refresh"}, (d, i) -> {
+                    if (i == 0) showWeb(); else loadContacts();
+                }).show()));
+        nativeLayer.addView(hdr, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        // tabs
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setBackgroundColor(cHdr);
+        LinearLayout t1 = new LinearLayout(this), t2 = new LinearLayout(this);
+        tabC = tv("CONTACTS", 13, cHdrTx, true);
+        tabD = tv("DIALER", 13, cHdrTx, true);
+        indC = new View(this); indD = new View(this);
+        setupTab(t1, tabC, indC, 0);
+        setupTab(t2, tabD, indD, 1);
+        tabs.addView(t1, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        tabs.addView(t2, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        nativeLayer.addView(tabs, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        // panes
+        FrameLayout body = new FrameLayout(this);
+        buildContactsPane();
+        buildDialerPane();
+        body.addView(contactsPane, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        body.addView(dialerPane, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        nativeLayer.addView(body, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+
+        root.addView(nativeLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        selectTab(0);
+    }
+
+    private void setupTab(LinearLayout box, TextView label, View indicator, int idx) {
+        box.setOrientation(LinearLayout.VERTICAL);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(0, dp(10), 0, dp(9));
+        indicator.setBackgroundColor(0xFF25D366);
+        box.addView(label, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        box.addView(indicator, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(3)));
+        box.setOnClickListener(v -> selectTab(idx));
+    }
+
+    private void selectTab(int i) {
+        contactsPane.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
+        dialerPane.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
+        tabC.setAlpha(i == 0 ? 1f : 0.65f);
+        tabD.setAlpha(i == 1 ? 1f : 0.65f);
+        indC.setVisibility(i == 0 ? View.VISIBLE : View.INVISIBLE);
+        indD.setVisibility(i == 1 ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    // ── contacts tab ──
+
+    private void buildContactsPane() {
+        contactsPane = new LinearLayout(this);
+        contactsPane.setOrientation(LinearLayout.VERTICAL);
+
+        search = new EditText(this);
+        search.setHint("নাম বা নম্বর খুঁজুন");
+        search.setSingleLine(true);
+        search.setTextSize(15);
+        search.setTextColor(cTx);
+        search.setHintTextColor(cSub);
+        search.setBackground(shape(cBar, false, 22));
+        search.setPadding(dp(16), dp(9), dp(16), dp(9));
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable e) { filter(); }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        sp.setMargins(dp(12), dp(8), dp(12), dp(6));
+        contactsPane.addView(search, sp);
+
+        emptyView = tv("", 14, cSub, false);
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setPadding(dp(24), dp(40), dp(24), dp(10));
+        emptyView.setVisibility(View.GONE);
+        contactsPane.addView(emptyView);
+
+        listView = new ListView(this);
+        listView.setDivider(null);
+        listView.setBackgroundColor(cBg);
+        adapter = new ContactAdapter();
+        listView.setAdapter(adapter);
+        listView.setOnItemClickListener((p, v, pos, id) -> {
+            Object o = shown.get(pos);
+            if (o instanceof Contact) startCall(((Contact) o).name, ((Contact) o).number);
+        });
+        contactsPane.addView(listView, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    private void loadContacts() {
+        new Thread(() -> {
+            final List<Contact> list = queryContacts();
+            runOnUiThread(() -> { all.clear(); all.addAll(list); filter(); });
+        }).start();
+    }
+
+    private List<Contact> queryContacts() {
+        List<Contact> out = new ArrayList<>();
+        if (!has(Manifest.permission.READ_CONTACTS)) return out;
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
+                    null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC");
+            while (c != null && c.moveToNext()) {
+                String name = c.getString(0), num = c.getString(1);
+                if (num == null) continue;
+                String digits = num.replaceAll("[^\\d+]", "");
+                if (digits.length() < 3 || !seen.add(digits)) continue;
+                out.add(new Contact(name == null || name.trim().isEmpty() ? digits : name.trim(), digits));
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.close();
+        }
+        java.util.Collections.sort(out, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        return out;
+    }
+
+    private void filter() {
+        String term = search == null ? "" : search.getText().toString().trim().toLowerCase();
+        String termDigits = term.replaceAll("[^\\d]", "");
+        shown.clear();
+        String last = "";
+        for (Contact c : all) {
+            if (!term.isEmpty() && !c.name.toLowerCase().contains(term)
+                    && (termDigits.isEmpty() || !c.number.contains(termDigits))) continue;
+            if (term.isEmpty()) {
+                String ch = firstChar(c.name);
+                if (!ch.equals(last)) { last = ch; shown.add(ch); }
+            }
+            shown.add(c);
+        }
+        adapter.notifyDataSetChanged();
+        if (!has(Manifest.permission.READ_CONTACTS)) {
+            emptyView.setText("Contacts দেখাতে অনুমতি দিন (Settings → Apps → Permissions)");
+            emptyView.setVisibility(View.VISIBLE);
+        } else if (shown.isEmpty()) {
+            emptyView.setText(all.isEmpty() ? "কোনো contact নেই" : "কিছু পাওয়া যায়নি");
+            emptyView.setVisibility(View.VISIBLE);
+        } else {
+            emptyView.setVisibility(View.GONE);
+        }
+        updateDialName();
+    }
+
+    private static String firstChar(String name) {
+        String t = name == null ? "" : name.trim();
+        if (t.isEmpty()) return "#";
+        return t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase();
+    }
+
+    private int avColor(String key) {
+        int h = 0;
+        for (int i = 0; i < key.length(); i++) h = h * 31 + key.charAt(i);
+        return AV_COLORS[(h & 0x7fffffff) % AV_COLORS.length];
+    }
+
+    private class ContactAdapter extends BaseAdapter {
+        @Override public int getCount() { return shown.size(); }
+        @Override public Object getItem(int i) { return shown.get(i); }
+        @Override public long getItemId(int i) { return i; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int i) { return shown.get(i) instanceof String ? 0 : 1; }
+        @Override public boolean isEnabled(int i) { return shown.get(i) instanceof Contact; }
+
+        @Override
+        public View getView(int pos, View cv, ViewGroup parent) {
+            Object o = shown.get(pos);
+            if (o instanceof String) {
+                TextView h = cv instanceof TextView ? (TextView) cv : tv("", 14, GREEN2, true);
+                h.setText((String) o);
+                h.setPadding(dp(18), dp(12), dp(16), dp(4));
+                return h;
+            }
+            Contact c = (Contact) o;
+            LinearLayout row; TextView av, nm, nu;
+            if (cv instanceof LinearLayout) {
+                row = (LinearLayout) cv;
+                av = (TextView) row.getChildAt(0);
+                LinearLayout info = (LinearLayout) row.getChildAt(1);
+                nm = (TextView) info.getChildAt(0);
+                nu = (TextView) info.getChildAt(1);
+            } else {
+                row = new LinearLayout(this_());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(14), dp(6), dp(10), dp(6));
+                av = tv("", 20, 0xFFFFFFFF, true);
+                av.setGravity(Gravity.CENTER);
+                row.addView(av, new LinearLayout.LayoutParams(dp(48), dp(48)));
+                LinearLayout info = new LinearLayout(this_());
+                info.setOrientation(LinearLayout.VERTICAL);
+                nm = tv("", 16, cTx, false); nm.setSingleLine(true);
+                nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                nu = tv("", 13, cSub, false); nu.setSingleLine(true);
+                info.addView(nm); info.addView(nu);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+                ip.leftMargin = dp(14);
+                row.addView(info, ip);
+                TextView call = tv("📞", 20, GREEN2, false);
+                call.setGravity(Gravity.CENTER);
+                call.setClickable(false);
+                row.addView(call, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            }
+            av.setText(firstChar(c.name));
+            av.setBackground(shape(avColor(c.number), true, 0));
+            nm.setText(c.name);
+            nu.setText(c.number);
+            return row;
+        }
+    }
+
+    private Activity this_() { return this; }
+
+    // ── dialer tab ──
+
+    private void buildDialerPane() {
+        dialerPane = new LinearLayout(this);
+        dialerPane.setOrientation(LinearLayout.VERTICAL);
+        dialerPane.setGravity(Gravity.CENTER_HORIZONTAL);
+        dialerPane.setBackgroundColor(cBg);
+
+        dialDisplay = tv("", 30, cTx, false);
+        dialDisplay.setGravity(Gravity.CENTER);
+        dialDisplay.setSingleLine(true);
+        dialDisplay.setPadding(dp(16), dp(22), dp(16), dp(2));
+        dialerPane.addView(dialDisplay, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        dialName = tv(" ", 14, GREEN2, false);
+        dialName.setGravity(Gravity.CENTER);
+        dialName.setPadding(0, 0, 0, dp(10));
+        dialerPane.addView(dialName, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        String[][] keys = {{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"*", "0", "#"}};
+        for (String[] r : keys) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (String k : r) {
+                TextView b = tv(k, 26, cTx, false);
+                b.setGravity(Gravity.CENTER);
+                b.setOnClickListener(v -> { dialDisplay.append(k); updateDialName(); });
+                row.addView(b, new LinearLayout.LayoutParams(0, dp(64), 1f));
+            }
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            rp.setMargins(dp(24), 0, dp(24), 0);
+            dialerPane.addView(row, rp);
+        }
+
+        LinearLayout last = new LinearLayout(this);
+        last.setOrientation(LinearLayout.HORIZONTAL);
+        last.setGravity(Gravity.CENTER_VERTICAL);
+        last.addView(new View(this), new LinearLayout.LayoutParams(0, dp(10), 1f));
+        TextView call = tv("📞", 26, 0xFFFFFFFF, false);
+        call.setGravity(Gravity.CENTER);
+        call.setBackground(shape(GREEN2, true, 0));
+        call.setOnClickListener(v -> {
+            String n = dialDisplay.getText().toString();
+            if (n.isEmpty()) return;
+            startCall(contactNameFor(n), n);
+        });
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        cp.setMargins(dp(8), dp(10), dp(8), 0);
+        last.addView(call, cp);
+        TextView del = tv("⌫", 24, cSub, false);
+        del.setGravity(Gravity.CENTER);
+        del.setOnClickListener(v -> {
+            CharSequence t = dialDisplay.getText();
+            if (t.length() > 0) { dialDisplay.setText(t.subSequence(0, t.length() - 1)); updateDialName(); }
+        });
+        del.setOnLongClickListener(v -> { dialDisplay.setText(""); updateDialName(); return true; });
+        last.addView(del, new LinearLayout.LayoutParams(0, dp(68), 1f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(24), 0, dp(24), 0);
+        dialerPane.addView(last, lp);
+    }
+
+    private String contactNameFor(String number) {
+        String d = number.replaceAll("[^\\d]", "");
+        if (d.length() < 6) return number;
+        String tail = d.length() > 10 ? d.substring(d.length() - 10) : d;
+        for (Contact c : all) if (c.number.replaceAll("[^\\d]", "").endsWith(tail)) return c.name;
+        return number;
+    }
+
+    private void updateDialName() {
+        if (dialName == null || dialDisplay == null) return;
+        String n = dialDisplay.getText().toString();
+        String name = n.isEmpty() ? "" : contactNameFor(n);
+        dialName.setText(name.equals(n) ? " " : name);
+    }
+
+    // ── call screen ──
+
+    private void buildCallLayer() {
+        callLayer = new LinearLayout(this);
+        callLayer.setOrientation(LinearLayout.VERTICAL);
+        callLayer.setGravity(Gravity.CENTER_HORIZONTAL);
+        callLayer.setBackgroundColor(0xFF0B141A);
+        callLayer.setVisibility(View.GONE);
+        callLayer.setClickable(true);
+
+        callStatus = tv("কল করা হচ্ছে…", 15, 0xFF8696A0, false);
+        callStatus.setPadding(0, dp(48), 0, dp(4));
+        callLayer.addView(callStatus);
+        callTimer = tv("00:00", 15, 0xFF8696A0, false);
+        callLayer.addView(callTimer);
+
+        callAvatar = tv("", 54, 0xFFFFFFFF, true);
+        callAvatar.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(140), dp(140));
+        ap.topMargin = dp(40);
+        callLayer.addView(callAvatar, ap);
+
+        callNameTv = tv("", 26, 0xFFE9EDEF, true);
+        callNameTv.setGravity(Gravity.CENTER);
+        callNameTv.setPadding(dp(20), dp(22), dp(20), dp(2));
+        callLayer.addView(callNameTv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        callNumTv = tv("", 15, 0xFF8696A0, false);
+        callNumTv.setGravity(Gravity.CENTER);
+        callLayer.addView(callNumTv, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        callLayer.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1f));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        btns.setGravity(Gravity.CENTER);
+        TextView webBtn = tv("🌐", 24, 0xFFFFFFFF, false);
+        webBtn.setGravity(Gravity.CENTER);
+        webBtn.setBackground(shape(0xFF2A3942, true, 0));
+        webBtn.setOnClickListener(v -> showWeb());
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(60), dp(60));
+        wp.rightMargin = dp(40);
+        btns.addView(webBtn, wp);
+        TextView end = tv("📞", 28, 0xFFFFFFFF, false);
+        end.setGravity(Gravity.CENTER);
+        end.setRotation(135f);
+        end.setBackground(shape(0xFFE53935, true, 0));
+        end.setOnClickListener(v -> endCall());
+        btns.addView(end, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        bp.bottomMargin = dp(56);
+        callLayer.addView(btns, bp);
+
+        root.addView(callLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!inCall) return;
+            long s = (SystemClock.elapsedRealtime() - callStart) / 1000;
+            callTimer.setText(String.format(java.util.Locale.US, "%02d:%02d", s / 60, s % 60));
+            if (s >= 3) callStatus.setText("কল চলছে");
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    private void startCall(String name, String number) {
+        if (number == null || number.trim().isEmpty() || inCall) return;
+        if (!has(Manifest.permission.RECORD_AUDIO)) { askRuntimePermissions(); return; }
+        inCall = true;
+        callStart = SystemClock.elapsedRealtime();
+        callAvatar.setText(firstChar(name));
+        callAvatar.setBackground(shape(avColor(number), true, 0));
+        callNameTv.setText(name);
+        callNumTv.setText(number);
+        callStatus.setText("কল করা হচ্ছে…");
+        callTimer.setText("00:00");
+        callLayer.setVisibility(View.VISIBLE);
+        ui.removeCallbacks(tick);
+        ui.post(tick);
+        dialInWeb(number);
+    }
+
+    private void dialInWeb(String number) {
+        if (!pageReady) { pendingNum = number; return; }
+        web.evaluateJavascript("try{window.__alapxDial&&window.__alapxDial(" + JSONObject.quote(number) + ")}catch(e){}", null);
+    }
+
+    private void endCall() {
+        if (!inCall) return;
+        inCall = false;
+        ui.removeCallbacks(tick);
+        callLayer.setVisibility(View.GONE);
+        web.evaluateJavascript("(function(){try{return !!(window.__alapxHangup&&window.__alapxHangup())}catch(e){return false}})()", value -> {
+            if (!"true".equals(value)) {
+                Toast.makeText(this, "Call বন্ধ করতে Alap পেজে end বাটন চাপুন", Toast.LENGTH_LONG).show();
+                showWeb();
+            }
+        });
+    }
+
+    // ── show / hide the real Alap page (login, or manual control) ──
+
+    private void buildBackChip() {
+        backChip = tv("←  ফিরে যান", 14, 0xFFFFFFFF, true);
+        backChip.setPadding(dp(16), dp(9), dp(16), dp(9));
+        backChip.setBackground(shape(0xE6008069, false, 20));
+        backChip.setVisibility(View.GONE);
+        backChip.setOnClickListener(v -> hideWeb());
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        p.gravity = Gravity.BOTTOM | Gravity.START;
+        p.setMargins(dp(14), 0, 0, dp(18));
+        root.addView(backChip, p);
+    }
+
+    private void showWeb() {
+        webShown = true;
+        nativeLayer.setVisibility(View.GONE);
+        callLayer.setVisibility(View.GONE);
+        backChip.setVisibility(View.VISIBLE);
+    }
+
+    private void hideWeb() {
+        webShown = false;
+        nativeLayer.setVisibility(View.VISIBLE);
+        callLayer.setVisibility(inCall ? View.VISIBLE : View.GONE);
+        backChip.setVisibility(View.GONE);
+    }
+
     // ── lifecycle ───────────────────────────────────────────────────────────
 
     @Override
     public void onBackPressed() {
+        if (webShown) { hideWeb(); return; }
+        if (inCall) { endCall(); return; }
         finish();
     }
 
     @Override
     protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
         web.removeJavascriptInterface("AlapBridge");
         web.destroy();
         super.onDestroy();

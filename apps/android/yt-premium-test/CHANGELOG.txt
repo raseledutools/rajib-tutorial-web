@@ -1,3 +1,4 @@
+• Alap is now a native screen: WhatsApp-style Contacts list, Dialer keypad and in-call screen (timer, end call); the Alap web page runs hidden behind it (🌐 / ⋮ menu shows it for login)
 • Alap now looks like WhatsApp: green header, round colored avatars, A–Z contact sections, rounded search bar, tap a contact to call, dark mode follows the phone
 • New sidebar item "Alap": opens Alap (web.alaap.gov.bd) inside the app with an All Contacts panel built from your phone contacts; tap the green call button on a contact to dial it (allow Contacts and Microphone when asked)
 • Home feed and Search results are now native lists (tap a video = native player right away); sidebar toggle "Home & Search: Native/Web"; Kids mode, Focus mode and the adult guard keep the web page with their filters
