@@ -82,6 +82,13 @@ public class AlapActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean pageReady = false, webShown = false, inCall = false;
     private String pendingNum = null;
+    private LinearLayout loginLayer;
+    private EditText loginPhone, loginOtp;
+    private TextView loginMsg, loginBtn;
+    private int loginStep = 0;
+    private boolean loginShown = false;
+    private String loginNum = null;
+    private long loginSentAt = 0;
     private long callStart;
 
     private static class Contact {
@@ -158,6 +165,7 @@ public class AlapActivity extends Activity {
         askRuntimePermissions();
         loadContacts();
         web.loadUrl(HOME);
+        ui.postDelayed(loginPoll, 2500);
     }
 
     // ── permissions ─────────────────────────────────────────────────────────
@@ -275,6 +283,12 @@ public class AlapActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void loginResult(final String step, final String res) {
+            if (!isAlapUrl(currentUrl)) return;
+            runOnUiThread(() -> onLoginResult(step, res));
+        }
+
+        @JavascriptInterface
         public void toast(final String msg) {
             if (!isAlapUrl(currentUrl)) return;
             runOnUiThread(() -> Toast.makeText(AlapActivity.this, msg, Toast.LENGTH_LONG).show());
@@ -369,8 +383,156 @@ public class AlapActivity extends Activity {
         nativeLayer.addView(body, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
         root.addView(nativeLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        buildLoginLayer();
         selectTab(0);
     }
+
+    // ── native login (number + OTP) driving the hidden Alap login form ──
+
+    private void buildLoginLayer() {
+        loginLayer = new LinearLayout(this);
+        loginLayer.setOrientation(LinearLayout.VERTICAL);
+        loginLayer.setGravity(Gravity.CENTER_HORIZONTAL);
+        loginLayer.setBackgroundColor(cBg);
+        loginLayer.setPadding(dp(28), dp(70), dp(28), dp(28));
+        loginLayer.setVisibility(View.GONE);
+        loginLayer.setClickable(true);
+
+        TextView logo = tv("📞", 44, 0xFFFFFFFF, false);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(shape(GREEN2, true, 0));
+        loginLayer.addView(logo, new LinearLayout.LayoutParams(dp(96), dp(96)));
+
+        TextView ttl = tv("আলাপ এ লগইন", 24, cTx, true);
+        ttl.setGravity(Gravity.CENTER);
+        ttl.setPadding(0, dp(22), 0, dp(6));
+        loginLayer.addView(ttl, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        loginMsg = tv("", 14, cSub, false);
+        loginMsg.setGravity(Gravity.CENTER);
+        loginMsg.setPadding(0, 0, 0, dp(22));
+        loginLayer.addView(loginMsg, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        loginPhone = new EditText(this);
+        loginPhone.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        loginPhone.setHint("01XXXXXXXXX");
+        loginPhone.setTextColor(cTx);
+        loginPhone.setHintTextColor(cSub);
+        loginPhone.setTextSize(20);
+        loginPhone.setGravity(Gravity.CENTER);
+        loginLayer.addView(loginPhone, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        loginOtp = new EditText(this);
+        loginOtp.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        loginOtp.setHint("OTP কোড");
+        loginOtp.setTextColor(cTx);
+        loginOtp.setHintTextColor(cSub);
+        loginOtp.setTextSize(24);
+        loginOtp.setGravity(Gravity.CENTER);
+        loginOtp.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+        loginLayer.addView(loginOtp, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        loginBtn = tv("", 16, 0xFFFFFFFF, true);
+        loginBtn.setGravity(Gravity.CENTER);
+        loginBtn.setPadding(0, dp(14), 0, dp(14));
+        loginBtn.setBackground(shape(GREEN2, false, 24));
+        loginBtn.setOnClickListener(v -> loginAction());
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        bp.topMargin = dp(26);
+        loginLayer.addView(loginBtn, bp);
+
+        TextView alt = tv("Alap ওয়েব পেজে নিজে লগইন করুন", 13, GREEN2, false);
+        alt.setGravity(Gravity.CENTER);
+        alt.setPadding(0, dp(22), 0, dp(8));
+        alt.setOnClickListener(v -> showWeb());
+        loginLayer.addView(alt, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        root.addView(loginLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        setLoginStep(0);
+    }
+
+    private void setLoginStep(int step) {
+        loginStep = step;
+        loginPhone.setVisibility(step == 0 ? View.VISIBLE : View.GONE);
+        loginOtp.setVisibility(step == 1 ? View.VISIBLE : View.GONE);
+        loginBtn.setEnabled(true);
+        if (step == 0) {
+            loginMsg.setText("আপনার মোবাইল নম্বর দিন, OTP পাঠানো হবে");
+            loginBtn.setText("OTP পাঠান");
+        } else {
+            loginSentAt = SystemClock.elapsedRealtime();
+            loginMsg.setText((loginNum == null ? "আপনার নম্বরে" : loginNum + " নম্বরে") + " পাঠানো OTP দিন");
+            loginBtn.setText("লগইন");
+        }
+    }
+
+    private void showLogin(int step) {
+        loginShown = true;
+        if (!webShown) loginLayer.setVisibility(View.VISIBLE);
+        setLoginStep(step);
+    }
+
+    private void hideLogin() {
+        loginShown = false;
+        loginLayer.setVisibility(View.GONE);
+    }
+
+    private void loginAction() {
+        if (!pageReady) { Toast.makeText(this, "Alap লোড হচ্ছে, একটু অপেক্ষা করুন", Toast.LENGTH_SHORT).show(); return; }
+        if (loginStep == 0) {
+            String n = FreeCall.normalize(loginPhone.getText().toString());
+            if (n.isEmpty()) { Toast.makeText(this, "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX)", Toast.LENGTH_SHORT).show(); return; }
+            loginNum = n;
+            loginBtn.setEnabled(false);
+            loginBtn.setText("পাঠানো হচ্ছে…");
+            web.evaluateJavascript("try{window.__alapxLoginPhone&&window.__alapxLoginPhone(" + JSONObject.quote(n) + ")}catch(e){}", null);
+            ui.postDelayed(() -> { if (loginStep == 0) setLoginStep(0); }, 6000);
+        } else {
+            String code = loginOtp.getText().toString().trim();
+            if (code.length() < 4) { Toast.makeText(this, "OTP কোড দিন", Toast.LENGTH_SHORT).show(); return; }
+            loginBtn.setEnabled(false);
+            loginBtn.setText("যাচাই হচ্ছে…");
+            web.evaluateJavascript("try{window.__alapxLoginOtp&&window.__alapxLoginOtp(" + JSONObject.quote(code) + ")}catch(e){}", null);
+            ui.postDelayed(() -> { if (loginStep == 1) { loginBtn.setEnabled(true); loginBtn.setText("লগইন"); } }, 8000);
+        }
+    }
+
+    private void onLoginResult(String step, String res) {
+        if ("ok".equals(res)) {
+            if ("phone".equals(step)) { showLogin(1); }
+            return;
+        }
+        Toast.makeText(this, "লগইন ফর্ম নিজে থেকে চালানো যায়নি — Alap পেজে লগইন করুন", Toast.LENGTH_LONG).show();
+        setLoginStep(loginStep);
+        showWeb();
+    }
+
+    private void onLoginState(String st) {
+        if ("in".equals(st)) {
+            if (loginShown) hideLogin();
+            if (loginNum != null && FreeCall.enabled(this) && FreeCall.myNumber(this).isEmpty()) {
+                FreeCall.register(this, loginNum, ok -> { });
+            }
+            loginNum = null;
+        } else if ("otp".equals(st)) {
+            if (!loginShown) showLogin(1); else if (loginStep == 0) setLoginStep(1);
+        } else if ("phone".equals(st)) {
+            if (!loginShown) showLogin(0);
+            else if (loginStep == 1 && SystemClock.elapsedRealtime() - loginSentAt > 9000) {
+                setLoginStep(0);
+                loginMsg.setText("OTP পাঠানো যায়নি — নম্বর ঠিক আছে কিনা দেখে আবার চেষ্টা করুন");
+            }
+        }
+    }
+
+    private final Runnable loginPoll = new Runnable() {
+        @Override public void run() {
+            ui.postDelayed(this, 2000);
+            if (!pageReady || webShown || inCall) return;
+            web.evaluateJavascript("(function(){try{return window.__alapxLoginState?window.__alapxLoginState():'unknown'}catch(e){return 'unknown'}})()",
+                v -> onLoginState(v == null ? "" : v.replace("\"", "")));
+        }
+    };
 
     private void setupTab(LinearLayout box, TextView label, View indicator, int idx) {
         box.setOrientation(LinearLayout.VERTICAL);
@@ -788,6 +950,7 @@ public class AlapActivity extends Activity {
         webShown = true;
         nativeLayer.setVisibility(View.GONE);
         callLayer.setVisibility(View.GONE);
+        if (loginLayer != null) loginLayer.setVisibility(View.GONE);
         backChip.setVisibility(View.VISIBLE);
     }
 
@@ -795,6 +958,7 @@ public class AlapActivity extends Activity {
         webShown = false;
         nativeLayer.setVisibility(View.VISIBLE);
         callLayer.setVisibility(inCall ? View.VISIBLE : View.GONE);
+        if (loginLayer != null) loginLayer.setVisibility(loginShown ? View.VISIBLE : View.GONE);
         backChip.setVisibility(View.GONE);
     }
 

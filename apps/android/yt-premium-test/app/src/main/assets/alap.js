@@ -176,6 +176,55 @@
     ['input', 'change', 'keyup'].forEach(t => inp.dispatchEvent(new Event(t, { bubbles: true })));
   }
 
+
+  /* ---------- login (the native login screen drives these) ---------- */
+  const reportLogin = (step, res) => { try { if (NATIVE && window.AlapBridge.loginResult) window.AlapBridge.loginResult(step, res); } catch (e) {} };
+  const lvis = e => visible(e) && !e.closest('#alapx-host');
+  const loginInputs = () => [...document.querySelectorAll('input')]
+    .filter(i => lvis(i) && !/^(hidden|checkbox|radio|submit|button|file)$/.test(i.type));
+  const ltext = e => ((e.innerText || e.value || e.textContent || '') + ' ' + sig(e)).toLowerCase();
+  const loginBtnFind = re => [...document.querySelectorAll('button,input[type=submit],input[type=button],a,[role=button]')]
+    .find(e => lvis(e) && re.test(ltext(e)));
+  const isOtpInput = i => /otp|code|verify|pin/.test(sig(i)) || i.autocomplete === 'one-time-code' || i.maxLength === 1;
+
+  window.__alapxLoginState = function () {
+    if (document.querySelector('.dialBtn,.mob-dialBtn,#dialerShowingModal,#telNumber')) return 'in';
+    const ins = loginInputs();
+    if (!ins.length) return 'unknown';
+    if (ins.some(isOtpInput)) return 'otp';
+    return 'phone';
+  };
+
+  window.__alapxLoginPhone = async function (num) {
+    const ins = loginInputs();
+    const inp = ins.find(i => i.type === 'tel' || /phone|mobile|number|tel/.test(sig(i))) || ins[0];
+    if (!inp) { reportLogin('phone', 'noinput'); return; }
+    const n = normalize(num);
+    const intl = /880/.test((inp.placeholder || '') + sig(inp));
+    setValue(inp, intl ? n : format(n, 'local'));
+    await sleep(350);
+    const btn = loginBtnFind(/otp|send|submit|next|continue|login|sign|get code|পাঠান|পরবর্তী|লগ|প্রবেশ|কোড/);
+    if (!btn) { reportLogin('phone', 'nobtn'); return; }
+    btn.click();
+    reportLogin('phone', 'ok');
+  };
+
+  window.__alapxLoginOtp = async function (code) {
+    const ins = loginInputs();
+    const boxes = ins.filter(i => i.maxLength === 1);
+    if (boxes.length >= code.length) {
+      for (let k = 0; k < code.length; k++) { setValue(boxes[k], code[k]); await sleep(70); }
+    } else {
+      const inp = ins.find(isOtpInput) || ins[ins.length - 1];
+      if (!inp) { reportLogin('otp', 'noinput'); return; }
+      setValue(inp, code);
+    }
+    await sleep(350);
+    const btn = loginBtnFind(/verify|submit|login|confirm|sign|next|continue|যাচাই|লগ|নিশ্চিত|জমা/);
+    if (btn) btn.click();
+    reportLogin('otp', btn ? 'ok' : 'nobtn');
+  };
+
   async function callNumber(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
