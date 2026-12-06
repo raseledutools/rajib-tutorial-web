@@ -1,3 +1,5 @@
+• Watch screen: Subscribe, Like and Dislike buttons now work (Google sign-in, YouTube Data API); a video that asks for a YouTube sign-in is retried quietly in the native player (Retry / Open in web stay available)
+• Kids mode: Home, "Up next" and auto-next now show educational videos for children
 • Watch screen: drag the video down (or press Back / ⌄) and it shrinks smoothly into the mini player while the video keeps playing, like the YouTube app
 • SponsorBlock: sponsor, self-promo and "like & subscribe" parts of a video are skipped automatically (switch it on/off with the ⏭ SponsorBlock button under the video)
 • Likes and dislikes (Return YouTube Dislike) are shown under the video title

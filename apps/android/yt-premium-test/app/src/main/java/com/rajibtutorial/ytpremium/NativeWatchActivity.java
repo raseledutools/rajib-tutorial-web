@@ -324,6 +324,21 @@ public class NativeWatchActivity extends Activity {
         voteView.setVisibility(View.GONE);
         col.addView(voteView, new LinearLayout.LayoutParams(-1, -2));
 
+        LinearLayout social = new LinearLayout(this);          // Subscribe / Like / Dislike (YouTube Data API, needs the Google sign-in)
+        social.setOrientation(LinearLayout.HORIZONTAL);
+        subBtn = pill("🔔  Subscribe");
+        subBtn.setOnClickListener(v -> toggleSub());
+        social.addView(subBtn, new LinearLayout.LayoutParams(-2, dp(38)));
+        likeBtn = pill("👍  Like");
+        likeBtn.setOnClickListener(v -> rate("like"));
+        addAction(social, likeBtn);
+        dislikeBtn = pill("👎  Dislike");
+        dislikeBtn.setOnClickListener(v -> rate("dislike"));
+        addAction(social, dislikeBtn);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.bottomMargin = dp(8);
+        col.addView(social, sl);
+
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         saveBtn = pill("⬇  Save");
@@ -438,6 +453,8 @@ public class NativeWatchActivity extends Activity {
         saveBtn.setText("⬇  Save");
         voteView.setVisibility(View.GONE);
         voteView.setText("");
+        chanId = ""; subId = ""; myRating = "none";
+        paintSocial();
         Ryd.fetch(id, v -> { if (id.equals(curId) && !isFinishing()) showVotes(v); });
         SponsorBlock.get(id);                                    // segments are ready by the time the video plays
         if (NativePlayer.active() && id.equals(NativePlayer.id()) && NativePlayer.player() != null) {
@@ -463,9 +480,18 @@ public class NativeWatchActivity extends Activity {
             } else {
                 NativePlayer.start(getApplicationContext(), id, curTitle, () -> startPos, (ok, err) -> {
                     if (isFinishing() || isDestroyed()) return;
+                    if (!ok && needsSignIn(err)) {                       // YouTube's sign-in / bot check is often only for one request: try again quietly, stay native
+                        if (!id.equals(signId)) { signId = id; signTry = 0; }
+                        if (signTry++ < 2) {
+                            ui.postDelayed(() -> { if (!isFinishing() && id.equals(curId)) { NativePlayer.stop(); load(id, curTitle, startPos); } }, 900);
+                            return;
+                        }
+                    }
                     if (!ok) {
                         starting = false;
-                        showError(online() ? "Can't play this video right now.\n" + err : "No internet connection.");
+                        showError(!online() ? "No internet connection." : needsSignIn(err)
+                            ? "YouTube is asking for a sign-in on this video (bot check). Tap Retry, or Open in web."
+                            : "Can't play this video right now.\n" + err);
                     } else attach();
                 });
             }
@@ -511,8 +537,15 @@ public class NativeWatchActivity extends Activity {
             descView.setVisibility(View.VISIBLE);
         } else descView.setVisibility(View.GONE);
 
+        try {
+            Matcher cm = Pattern.compile("/channel/(UC[\\w-]{20,})").matcher(String.valueOf(si.getUploaderUrl()));
+            chanId = cm.find() ? cm.group(1) : "";
+        } catch (Exception e) { chanId = ""; }
+        final String idNow = curId;
+        ui.postDelayed(() -> { if (idNow.equals(curId) && !isFinishing()) refreshSocial(); }, 3500);   // after the video has started: no extra work while it opens
         relatedBox.removeAllViews();
         related.clear();
+        if (Kids.on(this)) { showEducational(curTitle.isEmpty() ? String.valueOf(si.getName()) : curTitle); return; }
         List<InfoItem> items = si.getRelatedItems();
         int n = 0;
         if (items != null) for (InfoItem it : items) {
@@ -525,6 +558,160 @@ public class NativeWatchActivity extends Activity {
             relatedBox.addView(row(vid, s));
             if (n <= 3) { YtResolver.prefetchInfo(vid); NativePlayer.prefetch(vid); }   // tap on one of the first "Up next" = instant start
         }
+    }
+
+    // ── Kids mode: "Up next" (and auto-next) are educational videos for a child, not YouTube's normal suggestions ──
+    private void showEducational(final String title) {
+        final String vid0 = curId;
+        new Thread(() -> {
+            try {
+                final List<StreamInfoItem> list = Kids.educational(title);
+                runOnUiThread(() -> {
+                    if (!vid0.equals(curId) || isFinishing()) return;
+                    relatedBox.removeAllViews();
+                    related.clear();
+                    int n = 0;
+                    for (StreamInfoItem s : list) {
+                        final String vid = idOf(s.getUrl());
+                        if (vid == null || vid.equals(vid0) || n >= 25) continue;
+                        n++;
+                        related.add(new String[]{vid, s.getName()});
+                        relatedBox.addView(row(vid, s));
+                        if (n <= 3) { YtResolver.prefetchInfo(vid); NativePlayer.prefetch(vid); }
+                    }
+                });
+            } catch (Exception ignored) { }
+        }).start();
+    }
+
+    private String signId = ""; private int signTry = 0;
+
+    private static boolean needsSignIn(String err) {
+        if (err == null) return false;
+        String e = err.toLowerCase(java.util.Locale.US);
+        return e.contains("sign in") || e.contains("sign-in") || e.contains("log in") || e.contains("login")
+            || e.contains("confirm your age") || e.contains("age-restrict") || e.contains("not a bot") || e.contains("signin");
+    }
+
+    // ── Subscribe / Like / Dislike through the YouTube Data API (the native Google sign-in gives the token) ──
+    private String chanId = "", subId = "", myRating = "none";
+    private TextView subBtn, likeBtn, dislikeBtn;
+    private YtAuth.Cb<String> pendingTok;
+    private static String tokCache = ""; private static long tokAt = 0;
+
+    private void paintSocial() {
+        if (subBtn == null) return;
+        boolean sub = !subId.isEmpty();
+        subBtn.setText(sub ? "✓  Subscribed" : "🔔  Subscribe");
+        subBtn.setTextColor(sub ? 0xFF4CD964 : Color.WHITE);
+        likeBtn.setText("like".equals(myRating) ? "👍  Liked" : "👍  Like");
+        likeBtn.setTextColor("like".equals(myRating) ? 0xFF4CD964 : Color.WHITE);
+        dislikeBtn.setText("dislike".equals(myRating) ? "👎  Disliked" : "👎  Dislike");
+        dislikeBtn.setTextColor("dislike".equals(myRating) ? 0xFFFF6B6B : Color.WHITE);
+    }
+
+    /** token for the API; opens Google's consent only when the user tapped a button (interactive) */
+    private void withToken(final boolean interactive, final YtAuth.Cb<String> cb) {
+        if (!YtAuth.signedIn(this)) {
+            if (interactive) {
+                Toast.makeText(this, "আগে Google দিয়ে Sign in করুন (Account)", Toast.LENGTH_LONG).show();
+                startActivity(new Intent(this, AccountActivity.class));
+            }
+            cb.fail("not signed in");
+            return;
+        }
+        if (!tokCache.isEmpty() && System.currentTimeMillis() - tokAt < 45 * 60 * 1000L) { cb.ok(tokCache); return; }
+        pendingTok = cb;
+        YtAuth.accessToken(this, new YtAuth.Cb<String>() {
+            @Override public void ok(String t) { tokCache = t; tokAt = System.currentTimeMillis(); pendingTok = null; cb.ok(t); }
+            @Override public void fail(String m) { pendingTok = null; cb.fail(m); }
+        }, interactive);
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == YtAuth.REQ_AUTH) {
+            YtAuth.Cb<String> cb = pendingTok;
+            pendingTok = null;
+            if (cb == null) return;
+            try {
+                String t = YtAuth.tokenFromResult(this, data);
+                tokCache = t; tokAt = System.currentTimeMillis();
+                cb.ok(t);
+            } catch (Exception e) { cb.fail(String.valueOf(e.getMessage())); }
+        }
+    }
+
+    private void apiFail(Exception e) {
+        tokCache = "";
+        String m = e instanceof YtApi.Err && (((YtApi.Err) e).code == 401 || ((YtApi.Err) e).code == 403)
+            ? "Permission নেই — Account থেকে Sign out করে আবার Sign in করুন (Google কিছু জিজ্ঞেস করলে Allow দিন)"
+            : "হয়নি: " + e.getMessage();
+        runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+    }
+
+    /** quietly shows whether you already subscribed / liked (no consent screen) */
+    private void refreshSocial() {
+        final String vid = curId, ch = chanId;
+        // no Play-services call while a video opens: the state is only read when a token is already in hand (after the first tap on Subscribe / Like)
+        if (!YtAuth.signedIn(this) || tokCache.isEmpty() || System.currentTimeMillis() - tokAt > 45 * 60 * 1000L) return;
+        withToken(false, new YtAuth.Cb<String>() {
+            @Override public void ok(final String t) {
+                new Thread(() -> {
+                    try {
+                        String r = "none", sid = "";
+                        try {
+                            org.json.JSONArray a = new org.json.JSONObject(YtApi.call("GET", "videos/getRating?id=" + vid, t, null)).optJSONArray("items");
+                            if (a != null && a.length() > 0) r = a.getJSONObject(0).optString("rating", "none");
+                        } catch (Exception ignored) { }
+                        if (!ch.isEmpty()) {
+                            try {
+                                org.json.JSONArray a = new org.json.JSONObject(YtApi.call("GET", "subscriptions?part=id&mine=true&forChannelId=" + ch, t, null)).optJSONArray("items");
+                                if (a != null && a.length() > 0) sid = a.getJSONObject(0).optString("id", "");
+                            } catch (Exception ignored) { }
+                        }
+                        final String fr = r, fs = sid;
+                        runOnUiThread(() -> { if (vid.equals(curId)) { myRating = fr; subId = fs; paintSocial(); } });
+                    } catch (Exception ignored) { }
+                }).start();
+            }
+            @Override public void fail(String m) { }
+        });
+    }
+
+    private void toggleSub() {
+        final String ch = chanId, old = subId;
+        if (ch.isEmpty()) { Toast.makeText(this, "Channel পাওয়া যায়নি, একটু পরে চেষ্টা করুন", Toast.LENGTH_SHORT).show(); return; }
+        withToken(true, new YtAuth.Cb<String>() {
+            @Override public void ok(final String t) {
+                new Thread(() -> {
+                    try {
+                        String nid = "";
+                        if (!old.isEmpty()) YtApi.call("DELETE", "subscriptions?id=" + old, t, null);
+                        else nid = new org.json.JSONObject(YtApi.call("POST", "subscriptions?part=snippet", t,
+                            "{\"snippet\":{\"resourceId\":{\"kind\":\"youtube#channel\",\"channelId\":\"" + ch + "\"}}}")).optString("id", "");
+                        final String fn = nid;
+                        runOnUiThread(() -> { if (ch.equals(chanId)) { subId = fn; paintSocial(); } Toast.makeText(NativeWatchActivity.this, fn.isEmpty() ? "Unsubscribed" : "Subscribed ✓", Toast.LENGTH_SHORT).show(); });
+                    } catch (Exception e) { apiFail(e); }
+                }).start();
+            }
+            @Override public void fail(String m) { if (!"not signed in".equals(m)) runOnUiThread(() -> Toast.makeText(NativeWatchActivity.this, "Sign-in হয়নি: " + m, Toast.LENGTH_LONG).show()); }
+        });
+    }
+
+    private void rate(final String what) {
+        final String vid = curId, want = what.equals(myRating) ? "none" : what;
+        withToken(true, new YtAuth.Cb<String>() {
+            @Override public void ok(final String t) {
+                new Thread(() -> {
+                    try {
+                        YtApi.call("POST", "videos/rate?id=" + vid + "&rating=" + want, t, null);
+                        runOnUiThread(() -> { if (vid.equals(curId)) { myRating = want; paintSocial(); } });
+                    } catch (Exception e) { apiFail(e); }
+                }).start();
+            }
+            @Override public void fail(String m) { if (!"not signed in".equals(m)) runOnUiThread(() -> Toast.makeText(NativeWatchActivity.this, "Sign-in হয়নি: " + m, Toast.LENGTH_LONG).show()); }
+        });
     }
 
     private View row(final String vid, StreamInfoItem s) {

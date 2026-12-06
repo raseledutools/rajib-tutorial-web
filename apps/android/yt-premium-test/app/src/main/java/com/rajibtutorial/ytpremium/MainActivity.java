@@ -276,7 +276,7 @@ public class MainActivity extends Activity {
             if (freed > 0) ui.post(() -> Toast.makeText(this, String.format(Locale.US, "Cleaned watched videos — freed %.1f MB", freed / 1048576.0), Toast.LENGTH_LONG).show());
         }).start();
 
-        String start = HOME;
+        String start = Kids.on(this) ? Kids.homeUrl(this) : HOME;
         Intent in = getIntent();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
         web.loadUrl(start);
@@ -1343,7 +1343,10 @@ public class MainActivity extends Activity {
                 if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
                 if (idx == 1 && shortsOff()) { Toast.makeText(this, "Shorts are blocked (Settings → Block Shorts / Focus mode)", Toast.LENGTH_SHORT).show(); return; }
                 String cur = web.getUrl();
-                if (cur != null && cur.equals(TAB_URL[idx])) web.scrollTo(0, 0); else web.loadUrl(TAB_URL[idx]);
+                String target = idx == 0 && Kids.on(this) ? Kids.homeUrl(this) : TAB_URL[idx];
+                boolean same = cur != null && (cur.equals(target) || (idx == 0 && !Kids.on(this) && cur.replaceAll("[?#].*$", "").replaceAll("/+$", "").equals(HOME.replaceAll("/+$", ""))));
+                if (same) { web.scrollTo(0, 0); web.reload(); }          // tapping the tab you are on = refresh it
+                else web.loadUrl(target);
             });
             navIcon[i] = ic;
             navLabel[i] = lb;
@@ -1801,7 +1804,7 @@ public class MainActivity extends Activity {
             kt.setTypeface(null, android.graphics.Typeface.BOLD);
             kt.setPadding(dp(22), 0, dp(16), dp(10));
             panel.addView(kt, new LinearLayout.LayoutParams(-1, -2));
-            drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
+            drawerItem("🏠   Home (শিক্ষামূলক)", v -> web.loadUrl(Kids.homeUrl(this)), true);
             drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
             drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
             if (Kids.searchOn(this)) drawerItem("🔍   Search", v -> startActivity(new Intent(this, SearchActivity.class)), true);
@@ -1870,7 +1873,7 @@ public class MainActivity extends Activity {
         rebuildDrawer();
         closeDrawer();
         web.evaluateJavascript(filterJs(), null);
-        web.loadUrl(HOME);
+        web.loadUrl(on ? Kids.homeUrl(this) : HOME);
         Toast.makeText(this, on ? "Kids mode ON" : "Kids mode OFF", Toast.LENGTH_LONG).show();
     }
 
