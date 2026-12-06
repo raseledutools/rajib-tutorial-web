@@ -82,6 +82,7 @@ public class AlapActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean pageReady = false, webShown = false, inCall = false;
     private String pendingNum = null;
+    private final java.util.ArrayDeque<String> consoleLog = new java.util.ArrayDeque<>();
     private LinearLayout loginLayer;
     private EditText loginPhone, loginOtp;
     private TextView loginMsg, loginBtn;
@@ -132,6 +133,9 @@ public class AlapActivity extends Activity {
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
+        // no forced dark theme: it hides text / icons on the Alap page
+        if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
+        else if (Build.VERSION.SDK_INT >= 29) s.setForceDark(WebSettings.FORCE_DARK_OFF);
 
         web.addJavascriptInterface(new Bridge(), "AlapBridge");
 
@@ -161,6 +165,20 @@ public class AlapActivity extends Activity {
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                android.webkit.ConsoleMessage.MessageLevel lv = m.messageLevel();
+                if (lv == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                    String src = m.sourceId() == null ? "" : m.sourceId();
+                    int sl = src.lastIndexOf('/');
+                    synchronized (consoleLog) {
+                        consoleLog.add(m.message() + " (" + (sl >= 0 ? src.substring(sl + 1) : src) + ":" + m.lineNumber() + ")");
+                        while (consoleLog.size() > 30) consoleLog.removeFirst();
+                    }
+                }
+                return true;
+            }
+
             @Override
             public void onPermissionRequest(final PermissionRequest req) {
                 runOnUiThread(() -> handleWebPermission(req));
@@ -1135,7 +1153,9 @@ public class AlapActivity extends Activity {
                 Object o = new org.json.JSONTokener(v == null ? "\"\"" : v).nextValue();
                 txt = String.valueOf(o);
             } catch (Exception e) { txt = String.valueOf(v); }
-            final String info = txt;
+            StringBuilder cl = new StringBuilder("\n--- console errors ---\n");
+            synchronized (consoleLog) { for (String l : consoleLog) cl.append(l).append('\n'); }
+            final String info = txt + cl;
             TextView t = new TextView(this);
             t.setText(info);
             t.setTextSize(11);
