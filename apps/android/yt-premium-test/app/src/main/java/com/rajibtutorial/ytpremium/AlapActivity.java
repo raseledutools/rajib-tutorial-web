@@ -151,7 +151,7 @@ public class AlapActivity extends Activity {
             public void onPageFinished(WebView v, String url) {
                 currentUrl = url == null ? "" : url;
                 if (isAlapUrl(currentUrl)) {
-                    injectPanel();
+                    if (!desktopMode) injectPanel();   // the real desktop site stays untouched (no injected theme)
                     pageReady = true;
                     if (pendingNum != null) { String n = pendingNum; pendingNum = null; dialInWeb(n); }
                 }
@@ -1018,8 +1018,8 @@ public class AlapActivity extends Activity {
         backChip.setVisibility(View.GONE);
         backChip.setOnClickListener(v -> hideWeb());
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        p.gravity = Gravity.BOTTOM | Gravity.START;
-        p.setMargins(dp(14), 0, 0, dp(18));
+        p.gravity = Gravity.BOTTOM | Gravity.END;   // right side: the site's own logout icon sits bottom-left
+        p.setMargins(0, 0, dp(14), dp(18));
         root.addView(backChip, p);
     }
 
