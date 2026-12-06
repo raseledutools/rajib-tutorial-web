@@ -1,3 +1,5 @@
+• Home feed and Search results are now native lists (tap a video = native player right away); sidebar toggle "Home & Search: Native/Web"; Kids mode, Focus mode and the adult guard keep the web page with their filters
+• Subscribe / Like / Dislike share one row (no clipped text)
 • Home feed and Search results are now native lists (no YouTube web page for the list); a tap opens the native player straight away. Sidebar → "Home & Search" switches back to the web page. Kids mode, adult guard and Focus mode keep using the web page so their filters still apply
 • No more "Save this link?" clipboard prompt (and no clipboard reading) when the app opens; "Paste link and save" in the sidebar still works
 • Watch screen: Subscribe, Like and Dislike buttons now work (Google sign-in, YouTube Data API); a video that asks for a YouTube sign-in is retried quietly in the native player (Retry / Open in web stay available)

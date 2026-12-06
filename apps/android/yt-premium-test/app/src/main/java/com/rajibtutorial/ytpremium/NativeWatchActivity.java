@@ -328,14 +328,14 @@ public class NativeWatchActivity extends Activity {
         social.setOrientation(LinearLayout.HORIZONTAL);
         subBtn = pill("🔔  Subscribe");
         subBtn.setOnClickListener(v -> toggleSub());
-        social.addView(subBtn, new LinearLayout.LayoutParams(-2, dp(38)));
+        socialPill(social, subBtn, 1.5f, 0);
         likeBtn = pill("👍  Like");
         likeBtn.setOnClickListener(v -> rate("like"));
-        addAction(social, likeBtn);
+        socialPill(social, likeBtn, 1f, 8);
         dislikeBtn = pill("👎  Dislike");
         dislikeBtn.setOnClickListener(v -> rate("dislike"));
-        addAction(social, dislikeBtn);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        socialPill(social, dislikeBtn, 1.2f, 8);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
         sl.bottomMargin = dp(8);
         col.addView(social, sl);
 
@@ -1155,6 +1155,16 @@ public class NativeWatchActivity extends Activity {
     }
 
     // ── gestures, audio-only, captions, audio tracks, errors ────────────────
+
+    /** Subscribe / Like / Dislike share the row width, one line each (no clipped text on narrow phones) */
+    private void socialPill(LinearLayout row, TextView t, float weight, int leftDp) {
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), weight);
+        lp.leftMargin = dp(leftDp);
+        row.addView(t, lp);
+    }
 
     private void addAction(LinearLayout row, TextView t) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
