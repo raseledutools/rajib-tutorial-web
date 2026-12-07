@@ -1381,7 +1381,7 @@ public class AlapActivity extends Activity {
         }
         inCall = false;
         callActive = false;
-        try { web.evaluateJavascript("window.__alapxCancel=true", null); } catch (Exception ignored) { }
+        try { web.evaluateJavascript("window.__alapxCancel=true;window.__alapxPlacedAt=0", null); } catch (Exception ignored) { }
         setCallAudio(false);
         ui.removeCallbacks(tick);
         ui.removeCallbacks(callWatch);

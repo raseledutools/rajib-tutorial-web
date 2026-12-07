@@ -524,6 +524,8 @@
   async function callEngine(num) {
     window.__alapxCancel = false;
     window.__alapxEngineStart = Date.now();
+    window.__alapxPlacedAt = 0;
+    const base = outCount();
     tellDialed();
     const PLANS = [
       ['info card call icon, real tap', n => infoCardAttempt(n, 'tap')],
@@ -546,7 +548,12 @@
       attempt++;
       dbg('attempt ' + attempt + ': ' + name);
       try { await run(num); } catch (e) { dbg('attempt error ' + e); }
-      if (await waitActive(7000)) { dbg('CALL ACTIVE (attempt ' + attempt + ')'); return; }
+      if (await waitActive(7000, base)) {
+        window.__alapxPlacedAt = Date.now();
+        dbg('CALL PLACED (attempt ' + attempt + ', history shows ' + (outCount() - base) + ' new outgoing) — engine stops, nothing else is pressed');
+        setTimeout(() => snap('+5s'), 5000); setTimeout(() => snap('+15s'), 15000); setTimeout(() => snap('+30s'), 30000);
+        return;
+      }
       dbg('no call yet; page says: ' + (pageSays() || '(nothing)'));
       resetUi();
       await sleep(700);
@@ -575,9 +582,19 @@
     return true;
   }
 
-  async function waitActive(ms) {
+  // the call history shows "Outgoing" for every call the page placed: a new one = the call really went out
+  const outCount = () => { try { return (document.body.textContent.match(/Outgoing/g) || []).length; } catch (e) { return 0; } };
+  function overlayText() {
+    try {
+      return [...document.querySelectorAll('div')].filter(e => { const cs = getComputedStyle(e); return (cs.position === 'fixed' || cs.position === 'absolute') && visible(e) && (e.innerText || '').trim() && e.getBoundingClientRect().width > 200; })
+        .map(e => (e.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 80)).slice(-3).join(' || ');
+    } catch (e) { return ''; }
+  }
+  const snap = tag => dbg(tag + ': pcs=' + (window.__alapxPcs || []).length + ' hangup=' + !!findHangup() + ' mic=' + micLive() + ' ui=' + callUiVisible() + ' | ' + overlayText());
+
+  async function waitActive(ms, base) {
     const t0 = Date.now();
-    while (Date.now() - t0 < ms) { if (findHangup() || pcActive() || micLive() || callUiVisible()) return true; await sleep(400); }
+    while (Date.now() - t0 < ms) { if (findHangup() || pcActive() || micLive() || callUiVisible() || (base !== undefined && outCount() > base)) return true; await sleep(400); }
     return false;
   }
   const tellDialed = () => { try { window.AlapBridge.dialClicked(); } catch (e) {} };
@@ -864,10 +881,11 @@
     return null;
   }
   // a visible hang-up control = a call really exists on the Alap page
-  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive() || callUiVisible()) ? 'active' : 'idle');
+  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive() || callUiVisible() || (window.__alapxPlacedAt && Date.now() - window.__alapxPlacedAt < 60000)) ? 'active' : 'idle');
   window.__alapxHangup = () => {
     const b = findHangup();
     if (b) { b.click(); return true; }
+    window.__alapxPlacedAt = 0;
     try { (window.__alapxPcs || []).forEach(pc => { try { pc.close(); } catch (e) {} }); } catch (e) {}
     return false;
   };
