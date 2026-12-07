@@ -1332,6 +1332,20 @@ public class AlapActivity extends Activity {
         finishCallUi();
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
         showWeb();
+        // show what the dial script did, so a failure can be diagnosed
+        web.evaluateJavascript("(function(){try{return (window.__alapxLog||[]).join('\\n')+'\\n'+((window.__alapxPcs||[]).length+' peer connection(s)')}catch(e){return 'log error '+e}})()", val -> {
+            String log;
+            try { log = String.valueOf(new org.json.JSONTokener(val).nextValue()); } catch (Exception e) { log = String.valueOf(val); }
+            final String shown = log;
+            new AlertDialog.Builder(AlapActivity.this).setTitle("Dial log")
+                .setMessage(shown)
+                .setPositiveButton("Copy", (d, w) -> {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("dial log", shown));
+                    Toast.makeText(AlapActivity.this, "Copied", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Close", null).show();
+        });
     }
 
     private void finishCallUi() {

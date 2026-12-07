@@ -357,6 +357,26 @@
     return true;
   }
 
+  // press the on-screen keypad of the dialpad (same as a finger), so the page's own handlers see every digit
+  async function typeOnKeypad(digits) {
+    const root = document.getElementById('dialerShowingModal') || document;
+    const keyEl = ch => {
+      const c = [...root.querySelectorAll('button,a,li,div,span,td')].filter(e => (e.textContent || '').trim() === ch && !e.closest('#alapx-host'));
+      return c.find(e => !c.some(o => o !== e && e.contains(o))) || c[0] || null;
+    };
+    const keys = [...digits].map(keyEl);
+    if (keys.some(k => !k)) return false;
+    for (const k of keys) { k.click(); await sleep(70); }
+    return true;
+  }
+  function pageSays() {
+    try {
+      const t = [...document.querySelectorAll('.toast,.alert,.modal.show,.modal.in,.swal2-popup,[class*="toast" i],[class*="notif" i],[class*="snack" i]')]
+        .filter(e => visible(e) && !e.closest('#alapx-host')).map(e => (e.innerText || '').trim().replace(/\s+/g, ' ')).filter(Boolean);
+      return t.join(' | ').slice(0, 220);
+    } catch (e) { return ''; }
+  }
+
   async function callNumber(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
@@ -370,7 +390,12 @@
     dbg('input ' + (inp ? 'found' : 'missing') + ', call btn ' + (findCallBtn() ? 'found' : 'missing'));
     if (!inp && NATIVE) { try { if (await dialViaRow(num)) { dbg('dialViaRow'); try { window.AlapBridge.dialClicked(); } catch (e) {} return; } } catch (e) {} }
     if (!inp) { dbg('no number box'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
-    setValue(inp, dial); dbg('number set');
+    setValue(inp, '');
+    let typed = false;
+    if (NATIVE) { try { typed = await typeOnKeypad(dial.replace(/\D/g, '')); } catch (e) {} }
+    dbg(typed ? 'typed on keypad' : 'keypad not found, value set');
+    if (!typed) setValue(inp, dial);
+    dbg('input value: ' + (inp.value || '(empty)'));
     if (!store.get('autoCall', true)) { toast('Number বসানো হয়েছে: ' + dial); hidePanel(); return; }
     await sleep(300);
     let btn = null;
@@ -378,6 +403,8 @@
     if (!btn) { dbg('no call button'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
     hidePanel();
     btn.click(); dbg('call button clicked');
+    setTimeout(() => dbg('page says: ' + (pageSays() || '(nothing)')), 1500);
+    setTimeout(() => dbg('after 4s: pcs=' + (window.__alapxPcs || []).length + ' hangup=' + (!!findHangup()) + ' | ' + (pageSays() || '(nothing)')), 4000);
     try { if (NATIVE) window.AlapBridge.dialClicked(); } catch (e) {}
   }
 
