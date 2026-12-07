@@ -34,7 +34,22 @@
     const RPC = window.RTCPeerConnection;
     if (RPC && !RPC.__alapx) {
       const pcs = (window.__alapxPcs = []);
-      const W = function (...a) { const pc = new RPC(...a); pcs.push(pc); dbg('RTCPeerConnection created'); return pc; };
+      const W = function (...a) {
+        const pc = new RPC(...a); pcs.push(pc);
+        try {
+          const c = a[0] || {};
+          dbg('RTCPeerConnection created servers=' + JSON.stringify((c.iceServers || []).map(x => x.urls)).slice(0, 200) + ' policy=' + (c.iceTransportPolicy || 'all'));
+          pc.addEventListener('icecandidate', e => { const k = e.candidate ? String(e.candidate.candidate).split(' ') : null; dbg('ice cand ' + (k ? k[2] + ' ' + k[7] : 'END')); });
+          pc.addEventListener('icecandidateerror', e => dbg('ice error ' + e.errorCode + ' ' + String(e.errorText).slice(0, 50) + ' ' + String(e.url).slice(0, 50)));
+          pc.addEventListener('iceconnectionstatechange', () => dbg('ice -> ' + pc.iceConnectionState));
+          pc.addEventListener('signalingstatechange', () => dbg('sig -> ' + pc.signalingState));
+        } catch (e) {}
+        return pc;
+      };
+      ['setLocalDescription', 'setRemoteDescription'].forEach(m => {
+        const o = RPC.prototype[m];
+        RPC.prototype[m] = function (d) { try { const x = (d && d.sdp) || ''; dbg(m + ' ' + (d && d.type) + ' sdp=' + x.length + ' cand=' + (x.match(/a=candidate/g) || []).length); } catch (e) {} return o.apply(this, arguments); };
+      });
       W.prototype = RPC.prototype; W.__alapx = true; W.generateCertificate = RPC.generateCertificate;
       window.RTCPeerConnection = W;
       if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = W;
@@ -614,7 +629,7 @@
     } catch (e) { return ''; }
   }
   const pcInfo = () => { try { return (window.__alapxPcs || []).map(pc => 'sig=' + pc.signalingState + ' ice=' + pc.iceConnectionState + ' conn=' + pc.connectionState + ' gather=' + pc.iceGatheringState + ' rcv=' + (pc.getReceivers ? pc.getReceivers().length : '?')).join(' ; '); } catch (e) { return 'pcInfo err'; } };
-  const mediaInfo = () => { try { return [...document.querySelectorAll('audio,video')].map(a => (a.tagName[0]) + ':paused=' + a.paused + ',src=' + !!a.srcObject + ',muted=' + a.muted).join(' ') || 'no media els'; } catch (e) { return ''; } };
+  const mediaInfo = () => { try { const m = [...document.querySelectorAll('audio,video')]; return 'media=' + m.length + ' src=' + m.filter(a => a.srcObject).length + ' playing=' + m.filter(a => !a.paused).length; } catch (e) { return ''; } };
   const snap = tag => dbg(tag + ': pcs=' + (window.__alapxPcs || []).length + ' [' + pcInfo() + '] ' + mediaInfo() + ' hangup=' + !!findHangup() + ' mic=' + micLive() + ' phase=' + (callPhase() || '-') + ' online=' + navigator.onLine + ' | ' + overlayText());
 
   async function waitActive(ms, base) {

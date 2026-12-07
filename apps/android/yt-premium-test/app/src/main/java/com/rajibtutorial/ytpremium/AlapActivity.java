@@ -122,6 +122,11 @@ public class AlapActivity extends Activity {
         root.setBackgroundColor(cHdr);
         root.setFitsSystemWindows(true);
         web = new WebView(this);
+        try {   // log WebSocket / Worker / WebRTC signalling from the very first script of the page
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(web, readAsset("alap-hook.js"), java.util.Collections.singleton("https://web.alaap.gov.bd"));
+            }
+        } catch (Throwable ignored) { }
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         buildNativeLayer();
         buildCallLayer();
