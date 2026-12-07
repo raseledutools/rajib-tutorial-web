@@ -1,3 +1,4 @@
+• Alap: dialer works without a visible dialer button (desktop layout): opens the dialpad modal directly and drives #telNumber / .dialNow even when hidden
 • Alap: forced desktop layout (1280px) for the hidden page; call history now comes from Alap's billing API read natively (fixes the CORS block) and fills the Calls tab; dial flow is logged (menu ⋮ → Page info), call state also follows the WebRTC connection, call audio uses communication mode
 • Alap: the real desktop site now runs hidden behind the WhatsApp-style screen and is connected through the Java bridge — Alap's own contacts and call history show in the native Contacts / Calls tabs, a contact call clicks the call icon on the page itself; new menu ⋮ → "Custom JS" to inject your own script into the Alap page
 • Alap: finds the dialer more reliably; if it cannot, a 3-tap guided setup (open dialer, number box, call button) teaches the app once; also in menu ⋮ → Dialer সেটআপ

@@ -173,8 +173,20 @@
   function openDialer() {
     const t = q(store.get('selOpen', ''));
     if (t && visible(t)) { t.click(); return; }
-    const b = [...document.querySelectorAll('button.dialBtn,.mob-dialBtn')].find(visible);
-    if (b) { b.click(); return; }
+    const all = [...document.querySelectorAll('button.dialBtn,.dialBtn,.mob-dialBtn')].filter(e => !e.closest('#alapx-host'));
+    const b = all.find(visible) || (NATIVE ? all[0] : null);
+    if (b) { b.click(); dbg('dialBtn click' + (visible(b) ? '' : ' (hidden)')); }
+    if (NATIVE) {
+      try {   // the desktop layout has no dialer button: open the dialpad modal directly
+        const m = document.getElementById('dialerShowingModal');
+        if (m && !visible(m)) {
+          const $j = window.jQuery || window.$;
+          if ($j && $j.fn && $j.fn.modal) { $j(m).modal('show'); dbg('modal show()'); }
+          else { m.classList.add('show', 'in'); m.style.display = 'block'; dbg('modal forced'); }
+        }
+      } catch (e) { dbg('modal err ' + e); }
+    }
+    if (b) return;
     const c = [...document.querySelectorAll('button,a,li,div,span,i')]
       .find(e => visible(e) && !e.closest('#alapx-host') && /dial|keypad|numpad/.test(sig(e)));
     if (c) c.click();
@@ -182,14 +194,14 @@
 
   function findDialInput() {
     const c = q(store.get('selInput', '')) || document.getElementById('telNumber');
-    if (c && visible(c)) return c;
+    if (c && (visible(c) || NATIVE)) return c;
     return [...document.querySelectorAll('input')].find(i => visible(i) && !i.closest('#alapx-host') &&
       (i.type === 'tel' || /tel|dial|phone|number/.test(sig(i))) && !/search/.test(sig(i))) || null;
   }
 
   function findCallBtn() {
-    const c = q(store.get('selCall', '')) || document.querySelector('#dialerShowingModal .dialNow');
-    return c && visible(c) ? c : null;
+    const c = q(store.get('selCall', '')) || document.querySelector('#dialerShowingModal .dialNow') || (NATIVE ? document.querySelector('.dialNow') : null);
+    return c && (visible(c) || NATIVE) ? c : null;
   }
 
   function setValue(inp, v) {
@@ -349,11 +361,13 @@
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
     dbg('dial ' + dial);
-    let inp = findDialInput();
+    let inp = NATIVE ? null : findDialInput();
     if (!inp) {
       openDialer(); dbg('openDialer');
+      if (NATIVE) await sleep(600);
       for (let i = 0; i < 12 && !inp; i++) { await sleep(300); inp = findDialInput(); }
     }
+    dbg('input ' + (inp ? 'found' : 'missing') + ', call btn ' + (findCallBtn() ? 'found' : 'missing'));
     if (!inp && NATIVE) { try { if (await dialViaRow(num)) { dbg('dialViaRow'); try { window.AlapBridge.dialClicked(); } catch (e) {} return; } } catch (e) {} }
     if (!inp) { dbg('no number box'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
     setValue(inp, dial); dbg('number set');
