@@ -20,6 +20,20 @@
       if (window.webkitRTCPeerConnection) window.webkitRTCPeerConnection = W;
     }
   } catch (e) {}
+  try {
+    const md = navigator.mediaDevices;
+    if (md && !md.__alapx) {
+      const og = md.getUserMedia.bind(md);
+      md.__alapx = true;
+      window.__alapxOrigGum = og;
+      md.getUserMedia = function (c) {
+        return og(c).then(st => { (window.__alapxStreams = window.__alapxStreams || []).push(st); dbg('page opened the microphone'); return st; });
+      };
+    }
+  } catch (e) {}
+  const micLive = () => {
+    try { return (window.__alapxStreams || []).some(st => st.getAudioTracks().some(t => t.readyState === 'live')); } catch (e) { return false; }
+  };
   const pcActive = () => {
     try {
       const pcs = window.__alapxPcs || [];
@@ -400,6 +414,26 @@
     return true;
   }
 
+  function findGreenCall() {
+    const m = document.getElementById('dialerShowingModal');
+    if (!m) return null;
+    const els = [...m.querySelectorAll('button,a,div,span,i,li')].filter(e => !(e.textContent || '').trim() && e.getBoundingClientRect().width > 20);
+    let best = null, score = 0;
+    for (const e of els) {
+      const c = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+      if (c.length < 3 || (c.length > 3 && c[3] === 0)) continue;
+      const sc = c[1] - Math.max(c[0], c[2]);
+      if (sc > score) { score = sc; best = e; }
+    }
+    return score > 40 ? best : null;
+  }
+  function realClick(el) {
+    try {
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(t =>
+        el.dispatchEvent(new (t.startsWith('pointer') && window.PointerEvent ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, view: window })));
+    } catch (e) { el.click(); }
+  }
+
   async function callNumber(num) {
     try { await callNumberInner(num); }
     catch (e) { dbg('ERROR ' + String(e && (e.stack || e.message || e)).replace(/\s+/g, ' ').slice(0, 300)); }
@@ -407,7 +441,7 @@
 
   async function waitActive(ms) {
     const t0 = Date.now();
-    while (Date.now() - t0 < ms) { if (findHangup() || pcActive()) return true; await sleep(400); }
+    while (Date.now() - t0 < ms) { if (findHangup() || pcActive() || micLive()) return true; await sleep(400); }
     return false;
   }
   const tellDialed = () => { try { window.AlapBridge.dialClicked(); } catch (e) {} };
@@ -433,7 +467,7 @@
       } catch (e) { dbg('chat route error ' + e); }
       dbg('falling back to the dialpad');
     }
-    try { navigator.mediaDevices.getUserMedia({ audio: true }).then(st => { dbg('mic ok'); st.getTracks().forEach(t => t.stop()); }).catch(e => dbg('MIC ERROR ' + (e && e.name))); } catch (e) { dbg('mic api missing'); }
+    try { (window.__alapxOrigGum ? window.__alapxOrigGum({ audio: true }) : navigator.mediaDevices.getUserMedia({ audio: true })).then(st => { dbg('mic ok'); st.getTracks().forEach(t => t.stop()); }).catch(e => dbg('MIC ERROR ' + (e && e.name))); } catch (e) { dbg('mic api missing'); }
     let inp = NATIVE ? null : findDialInput();
     if (!inp) {
       openDialer(); dbg('openDialer');
@@ -457,10 +491,15 @@
     if (!store.get('autoCall', true)) { toast('Number বসানো হয়েছে: ' + dial); hidePanel(); return; }
     await sleep(300);
     let btn = null;
-    for (let i = 0; i < 6 && !btn; i++) { btn = findCallBtn(); if (!btn) await sleep(250); }
+    try {
+      const mm = document.getElementById('dialerShowingModal');
+      dbg('modal icons: ' + (mm ? [...mm.querySelectorAll('button,a,i')].filter(e => !(e.textContent || '').trim()).slice(0, 8).map(e => e.tagName + '.' + String(e.className).slice(0, 25)).join(', ') : 'no modal'));
+    } catch (e) {}
+    for (let i = 0; i < 6 && !btn; i++) { btn = findGreenCall() || findCallBtn(); if (!btn) await sleep(250); }
+    dbg('call btn used: ' + (btn ? btn.tagName + '.' + String(btn.className).slice(0, 40) + (btn === findGreenCall() ? ' (green)' : '') : 'none'));
     if (!btn) { dbg('no call button'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
     hidePanel();
-    btn.click(); dbg('call button clicked');
+    realClick(btn); dbg('call button clicked');
     setTimeout(() => dbg('page says: ' + (pageSays() || '(nothing)')), 1500);
     setTimeout(() => dbg('after 4s: pcs=' + (window.__alapxPcs || []).length + ' hangup=' + (!!findHangup()) + ' | ' + (pageSays() || '(nothing)')), 4000);
     try { if (NATIVE) window.AlapBridge.dialClicked(); } catch (e) {}
@@ -689,7 +728,7 @@
     return null;
   }
   // a visible hang-up control = a call really exists on the Alap page
-  window.__alapxCallState = () => ((findHangup() || pcActive()) ? 'active' : 'idle');
+  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive()) ? 'active' : 'idle');
   window.__alapxHangup = () => {
     const b = findHangup();
     if (b) { b.click(); return true; }

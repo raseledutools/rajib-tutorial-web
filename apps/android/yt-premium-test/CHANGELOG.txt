@@ -1,3 +1,4 @@
+• Alap: a call is also detected when the page opens the microphone (stops the later routes from cancelling a running call); dialpad route presses the green call button with real pointer events
 • Alap: the native app ignores hand-taught selectors (a wrong one pointed the number box at a submit button, so numbers were never typed); dial log now shows the real #telNumber value
 • Alap: calls now first tap the contact's call icon on the Alap page (the same thing that works on the website), then the chat route, and only then the dialpad
 • Alap: dial flow no longer dies silently (errors are written to the dial log); number box filling works even if the box is not a plain input
