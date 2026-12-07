@@ -55,12 +55,21 @@
     try { const since = window.__alapxEngineStart || Infinity; return (window.__alapxStreams || []).some(st => (st.__t || 0) >= since && st.getAudioTracks().some(t => t.readyState === 'live')); } catch (e) { return false; }
   };
   // the page's own "Connecting... / Ringing..." call screen
-  const callUiVisible = () => {
+  const callPhase = () => {
     try {
-      return [...document.querySelectorAll('div,span,p,h6,h5,h4,small,b')].some(e => !e.children.length && !e.closest('#alapx-host') &&
-        /^(connecting|ringing|calling|dialing)\s*(\.{2,3}|…)?$/i.test((e.textContent || '').trim()) && visible(e));
-    } catch (e) { return false; }
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = w.nextNode())) {
+        const t = (n.nodeValue || '').trim();
+        if (t.length < 18 && /^(connecting|ringing|calling|dialing)\s*(\.{2,3}|…)?$/i.test(t)) {
+          const p = n.parentElement;
+          if (p && !p.closest('#alapx-host') && visible(p)) return t.toLowerCase().replace(/[^a-z]/g, '');
+        }
+      }
+    } catch (e) {}
+    return '';
   };
+  const callUiVisible = () => !!callPhase();
   const pcActive = () => {
     try {
       const pcs = window.__alapxPcs || [];
@@ -565,7 +574,7 @@
       if (await waitActive(pressed ? 7000 : 1200, pressed ? base : undefined)) {
         window.__alapxPlacedAt = Date.now();
         dbg('CALL PLACED (attempt ' + attempt + ', history shows ' + (outCount() - base) + ' new outgoing) — engine stops, nothing else is pressed');
-        setTimeout(() => snap('+5s'), 5000); setTimeout(() => snap('+15s'), 15000); setTimeout(() => snap('+30s'), 30000);
+        [2, 5, 10, 20, 30].forEach(sec => setTimeout(() => snap('+' + sec + 's'), sec * 1000));
         return;
       }
       dbg('no call yet; page says: ' + (pageSays() || '(nothing)'));
@@ -604,7 +613,9 @@
         .map(e => (e.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 80)).slice(-3).join(' || ');
     } catch (e) { return ''; }
   }
-  const snap = tag => dbg(tag + ': pcs=' + (window.__alapxPcs || []).length + ' hangup=' + !!findHangup() + ' mic=' + micLive() + ' ui=' + callUiVisible() + ' | ' + overlayText());
+  const pcInfo = () => { try { return (window.__alapxPcs || []).map(pc => 'sig=' + pc.signalingState + ' ice=' + pc.iceConnectionState + ' conn=' + pc.connectionState + ' gather=' + pc.iceGatheringState + ' rcv=' + (pc.getReceivers ? pc.getReceivers().length : '?')).join(' ; '); } catch (e) { return 'pcInfo err'; } };
+  const mediaInfo = () => { try { return [...document.querySelectorAll('audio,video')].map(a => (a.tagName[0]) + ':paused=' + a.paused + ',src=' + !!a.srcObject + ',muted=' + a.muted).join(' ') || 'no media els'; } catch (e) { return ''; } };
+  const snap = tag => dbg(tag + ': pcs=' + (window.__alapxPcs || []).length + ' [' + pcInfo() + '] ' + mediaInfo() + ' hangup=' + !!findHangup() + ' mic=' + micLive() + ' phase=' + (callPhase() || '-') + ' online=' + navigator.onLine + ' | ' + overlayText());
 
   async function waitActive(ms, base) {
     const t0 = Date.now();
@@ -895,7 +906,7 @@
     return null;
   }
   // a visible hang-up control = a call really exists on the Alap page
-  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive() || callUiVisible() || (window.__alapxPlacedAt && Date.now() - window.__alapxPlacedAt < 60000)) ? 'active' : 'idle');
+  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive() || callUiVisible() || (window.__alapxPlacedAt && Date.now() - window.__alapxPlacedAt < 60000)) ? 'active:' + callPhase() : 'idle');
   window.__alapxHangup = () => {
     const b = findHangup();
     if (b) { b.click(); return true; }

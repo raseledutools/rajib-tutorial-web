@@ -105,6 +105,7 @@ public class AlapActivity extends Activity {
     private long callStart;
     private boolean callActive = false;
     private long callDialAt = 0;
+    private long connectSince = 0;
     private int idleCount = 0;
 
     private static class Contact {
@@ -1325,14 +1326,21 @@ public class AlapActivity extends Activity {
             web.evaluateJavascript("(function(){try{return window.__alapxCallState?window.__alapxCallState():'idle'}catch(e){return 'idle'}})()", v -> {
                 if (!inCall) return;
                 boolean active = v != null && v.contains("active");
+                String phase = !active ? "" : v.contains("connecting") || v.contains("calling") || v.contains("dialing") ? "c" : v.contains("ringing") ? "r" : "";
                 long since = SystemClock.elapsedRealtime() - callDialAt;
                 if (active) {
                     idleCount = 0;
-                    if (!callActive) {
-                        callActive = true;
+                    if (!callActive) { callActive = true; callStart = SystemClock.elapsedRealtime(); }
+                    if (!phase.isEmpty()) {   // the page is still setting the call up: no timer yet
                         callStart = SystemClock.elapsedRealtime();
+                        callStatus.setText("c".equals(phase) ? "Connecting…" : "Ringing…");
+                        if ("c".equals(phase)) {
+                            if (connectSince == 0) connectSince = SystemClock.elapsedRealtime();
+                            else if (SystemClock.elapsedRealtime() - connectSince > 25000) { failCall("Alap এ কল Connecting… এ আটকে আছে"); return; }
+                        } else connectSince = 0;
+                    } else {
+                        connectSince = 0;
                         callStatus.setText("কল চলছে");
-                        callTimer.setText("00:00");
                     }
                 } else if (!callActive) {
                     if (since > (dialClicked ? 155000 : 20000)) failCall("Alap এ কল শুরু হয়নি — Alap পেজ দেখুন (লগইন আছে কিনা, মাইক্রোফোন অনুমতি)");
@@ -1439,6 +1447,7 @@ public class AlapActivity extends Activity {
         callActive = false;
         idleCount = 0;
         callDialAt = SystemClock.elapsedRealtime();
+        connectSince = 0;
         dialClicked = false;
         setCallAudio(true);
         callLayer.setVisibility(View.VISIBLE);
