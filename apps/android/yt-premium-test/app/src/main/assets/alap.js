@@ -478,6 +478,17 @@
     if (fn) { try { fn(n); } catch (e) { dbg('contactClicked error ' + e); } }
     await sleep(1600);
     const key = last10(num);
+    {   // the call button is .profileDial2 in the sibling column (.shortCutArea) of the number: press it directly
+      const rows = [...document.querySelectorAll('.contactPhoneInfo')].filter(e => visible(e) && !e.closest('#alapx-host') && (e.innerText || '').replace(/\D/g, '').includes(key));
+      const row = rows[rows.length - 1];
+      const direct = (row ? [...row.querySelectorAll('button.profileDial2,button.profileDial')] : [...document.querySelectorAll('button.profileDial2')]).find(visible);
+      if (direct) {
+        dbg('info card call button: ' + sig(direct).slice(0, 50));
+        if (press === 'tap') { if (!(await tapEl(direct))) direct.click(); } else if (press === 'real') realClick(direct); else direct.click();
+        dbg('info card call button pressed (' + press + ')');
+        return true;
+      }
+    }
     const cards = [...document.querySelectorAll('div,li,section,tr,td')].filter(e => visible(e) && !e.closest('#alapx-host') &&
       /mobile number/i.test(e.innerText || '') && (e.innerText || '').replace(/\D/g, '').includes(key));
     const card = cards.find(e => !cards.some(o => o !== e && e.contains(o)));
@@ -518,6 +529,7 @@
     if (!btn) { dbg('no call button'); return; }
     if (press === 'tap') { if (!(await tapEl(btn))) btn.click(); } else if (press === 'real') realClick(btn); else btn.click();
     dbg('dialpad call pressed (' + press + ')');
+    return true;
   }
 
   // keep trying different routes / click styles until a call really starts (or the user cancels)
@@ -525,7 +537,7 @@
     window.__alapxCancel = false;
     window.__alapxEngineStart = Date.now();
     window.__alapxPlacedAt = 0;
-    const base = outCount();
+    await sleep(1800);   // let the page finish loading its call history, otherwise old rows look like a new call
     tellDialed();
     const PLANS = [
       ['info card call icon, real tap', n => infoCardAttempt(n, 'tap')],
@@ -547,8 +559,10 @@
       const [name, run] = PLANS[attempt % PLANS.length];
       attempt++;
       dbg('attempt ' + attempt + ': ' + name);
-      try { await run(num); } catch (e) { dbg('attempt error ' + e); }
-      if (await waitActive(7000, base)) {
+      let pressed = false;
+      const base = outCount();
+      try { pressed = !!(await run(num)); } catch (e) { dbg('attempt error ' + e); }
+      if (await waitActive(pressed ? 7000 : 1200, pressed ? base : undefined)) {
         window.__alapxPlacedAt = Date.now();
         dbg('CALL PLACED (attempt ' + attempt + ', history shows ' + (outCount() - base) + ' new outgoing) — engine stops, nothing else is pressed');
         setTimeout(() => snap('+5s'), 5000); setTimeout(() => snap('+15s'), 15000); setTimeout(() => snap('+30s'), 30000);
