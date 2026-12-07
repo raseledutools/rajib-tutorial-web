@@ -30,8 +30,8 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:mergeReleaseShaders FROM-CACHE
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets FROM-CACHE
-> Task :app:compressReleaseAssets FROM-CACHE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
@@ -46,11 +46,11 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 w: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/chat/ServerActivity.kt:116:62 'onBackPressed(): Unit' is deprecated. Deprecated in Java
 
 > Task :app:compileReleaseJavaWithJavac FAILED
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/YtAuth.java:40: error: ';' expected
-    static final String SCOPE_YT = "https://www.googleapis.com/auth/youtube"   // read + subscribe / like / dislike;
-                                                                            ^
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/AlapActivity.java:1384: error: <identifier> expected
+        try { web.evaluateJavascript("window.__alapxCancel=true", null); } catch (ignored) { }
+                                                                                         ^
 1 error
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796489565959.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796605617465.json
 
 FAILURE: Build failed with an exception.
 
@@ -63,4 +63,4 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --scan to get full insights.
 
 BUILD FAILED in 30s
-34 actionable tasks: 19 executed, 15 from cache
+34 actionable tasks: 21 executed, 13 from cache
