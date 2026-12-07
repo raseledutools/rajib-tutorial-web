@@ -377,10 +377,27 @@
     } catch (e) { return ''; }
   }
 
+  // second route (what a person does from a contact): open the chat, then press "Paid Audio Call"
+  async function callViaChat(num) {
+    let n = String(num).replace(/\D/g, '');
+    if (/^0\d{10}$/.test(n)) n = '880' + n.slice(1);
+    const fn = window.contactClicked || window.chatListElementClicked;
+    dbg('chat route: ' + (fn ? (fn.name || 'fn') : 'no contactClicked/chatListElementClicked function'));
+    if (!fn) return false;
+    try { fn(n); } catch (e) { dbg('chat fn error: ' + e); return false; }
+    await sleep(1400);
+    const el = [...document.querySelectorAll('a,button,li,span,div')].find(e => /^paid audio call$/i.test((e.textContent || '').trim()) && e.children.length <= 2 && !e.closest('#alapx-host'));
+    if (!el) { dbg('"Paid Audio Call" item not found'); return false; }
+    (el.closest('a,button,li') || el).click();
+    dbg('Paid Audio Call clicked');
+    return true;
+  }
+
   async function callNumber(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
     dbg('dial ' + dial);
+    try { navigator.mediaDevices.getUserMedia({ audio: true }).then(st => { dbg('mic ok'); st.getTracks().forEach(t => t.stop()); }).catch(e => dbg('MIC ERROR ' + (e && e.name))); } catch (e) { dbg('mic api missing'); }
     let inp = NATIVE ? null : findDialInput();
     if (!inp) {
       openDialer(); dbg('openDialer');
@@ -406,6 +423,11 @@
     setTimeout(() => dbg('page says: ' + (pageSays() || '(nothing)')), 1500);
     setTimeout(() => dbg('after 4s: pcs=' + (window.__alapxPcs || []).length + ' hangup=' + (!!findHangup()) + ' | ' + (pageSays() || '(nothing)')), 4000);
     try { if (NATIVE) window.AlapBridge.dialClicked(); } catch (e) {}
+    if (NATIVE) setTimeout(async () => {
+      if (findHangup() || pcActive()) return;
+      dbg('dialpad did not start a call -> trying chat route');
+      try { if (await callViaChat(num)) { try { window.AlapBridge.dialClicked(); } catch (e) {} } } catch (e) { dbg('chat route error ' + e); }
+    }, 4500);
   }
 
   /* ---------- selector picker ---------- */

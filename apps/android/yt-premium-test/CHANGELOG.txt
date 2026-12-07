@@ -1,3 +1,4 @@
+• Alap: if the dialpad does not start a call, a second route runs (open the contact's chat and press Paid Audio Call); microphone check is written to the dial log
 • Alap: dialpad is typed key by key like a finger; a failed call shows a copyable Dial log with what the page said
 • Alap: dialer works without a visible dialer button (desktop layout): opens the dialpad modal directly and drives #telNumber / .dialNow even when hidden
 • Alap: forced desktop layout (1280px) for the hidden page; call history now comes from Alap's billing API read natively (fixes the CORS block) and fills the Calls tab; dial flow is logged (menu ⋮ → Page info), call state also follows the WebRTC connection, call audio uses communication mode
