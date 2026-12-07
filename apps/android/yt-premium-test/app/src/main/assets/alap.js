@@ -171,7 +171,7 @@
 
   /* ---------- dialing ---------- */
   function openDialer() {
-    const t = q(store.get('selOpen', ''));
+    const t = NATIVE ? null : q(store.get('selOpen', ''));
     if (t && visible(t)) { t.click(); return; }
     const all = [...document.querySelectorAll('button.dialBtn,.dialBtn,.mob-dialBtn')].filter(e => !e.closest('#alapx-host'));
     const b = all.find(visible) || (NATIVE ? all[0] : null);
@@ -193,14 +193,14 @@
   }
 
   function findDialInput() {
-    const c = q(store.get('selInput', '')) || document.getElementById('telNumber');
-    if (c && (visible(c) || NATIVE)) return c;
+    const c = (NATIVE ? null : q(store.get('selInput', ''))) || document.getElementById('telNumber');
+    if (c && (visible(c) || NATIVE) && (!NATIVE || /^(INPUT|TEXTAREA)$/.test(c.tagName))) return c;
     return [...document.querySelectorAll('input')].find(i => visible(i) && !i.closest('#alapx-host') &&
       (i.type === 'tel' || /tel|dial|phone|number/.test(sig(i))) && !/search/.test(sig(i))) || null;
   }
 
   function findCallBtn() {
-    const c = q(store.get('selCall', '')) || document.querySelector('#dialerShowingModal .dialNow') || (NATIVE ? document.querySelector('.dialNow') : null);
+    const c = (NATIVE ? null : q(store.get('selCall', ''))) || document.querySelector('#dialerShowingModal .dialNow') || (NATIVE ? document.querySelector('.dialNow') : null);
     return c && (visible(c) || NATIVE) ? c : null;
   }
 
@@ -449,7 +449,11 @@
     if (NATIVE) { try { typed = await typeOnKeypad(dial.replace(/\D/g, '')); } catch (e) {} }
     dbg(typed ? 'typed on keypad' : 'keypad not found, value set');
     if (!typed) setValue(inp, dial);
-    dbg('input value: ' + (inp.value || '(empty)'));
+    {
+      const real = document.getElementById('telNumber');
+      dbg('telNumber value: ' + (real ? (real.value || '(empty)') : 'no #telNumber') + ' | call btn: ' + (findCallBtn() ? findCallBtn().tagName + '.' + String(findCallBtn().className).slice(0, 30) : 'none'));
+      if (real && !String(real.value || '').replace(/\D/g, '')) { setValue(real, dial); dbg('telNumber filled directly'); }
+    }
     if (!store.get('autoCall', true)) { toast('Number বসানো হয়েছে: ' + dial); hidePanel(); return; }
     await sleep(300);
     let btn = null;

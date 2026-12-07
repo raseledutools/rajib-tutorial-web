@@ -1,3 +1,4 @@
+• Alap: the native app ignores hand-taught selectors (a wrong one pointed the number box at a submit button, so numbers were never typed); dial log now shows the real #telNumber value
 • Alap: calls now first tap the contact's call icon on the Alap page (the same thing that works on the website), then the chat route, and only then the dialpad
 • Alap: dial flow no longer dies silently (errors are written to the dial log); number box filling works even if the box is not a plain input
 • Alap: if the dialpad does not start a call, a second route runs (open the contact's chat and press Paid Audio Call); microphone check is written to the dial log
