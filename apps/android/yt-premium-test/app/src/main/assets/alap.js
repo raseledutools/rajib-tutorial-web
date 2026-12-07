@@ -34,6 +34,13 @@
   const micLive = () => {
     try { const since = window.__alapxEngineStart || Infinity; return (window.__alapxStreams || []).some(st => (st.__t || 0) >= since && st.getAudioTracks().some(t => t.readyState === 'live')); } catch (e) { return false; }
   };
+  // the page's own "Connecting... / Ringing..." call screen
+  const callUiVisible = () => {
+    try {
+      return [...document.querySelectorAll('div,span,p,h6,h5,h4,small,b')].some(e => !e.children.length && !e.closest('#alapx-host') &&
+        /^(connecting|ringing|calling|dialing)\s*(\.{2,3}|…)?$/i.test((e.textContent || '').trim()) && visible(e));
+    } catch (e) { return false; }
+  };
   const pcActive = () => {
     try {
       const pcs = window.__alapxPcs || [];
@@ -443,6 +450,30 @@
     } catch (e) { el.click(); }
   }
 
+  // the contact's info page: "Mobile Number 880…" with a call icon on the right (this icon starts the call)
+  async function infoCardAttempt(num, press) {
+    let n = String(num).replace(/\D/g, '');
+    if (/^0\d{10}$/.test(n)) n = '880' + n.slice(1);
+    const fn = window.contactClicked || window.chatListElementClicked;
+    if (fn) { try { fn(n); } catch (e) { dbg('contactClicked error ' + e); } }
+    await sleep(1600);
+    const key = last10(num);
+    const cards = [...document.querySelectorAll('div,li,section,tr,td')].filter(e => visible(e) && !e.closest('#alapx-host') &&
+      /mobile number/i.test(e.innerText || '') && (e.innerText || '').replace(/\D/g, '').includes(key));
+    const card = cards.find(e => !cards.some(o => o !== e && e.contains(o)));
+    if (!card) { dbg('info card (Mobile Number) not found'); return false; }
+    const icons = [...card.querySelectorAll('[onclick],button,a,i,svg,img')].filter(e => visible(e));
+    const leafs = icons.filter(e => !icons.some(o => o !== e && e.contains(o)));
+    if (!leafs.length) { dbg('no icon in the info card'); return false; }
+    const ic = leafs[leafs.length - 1];
+    const oc = ic.getAttribute('onclick') || (ic.closest('[onclick]') ? ic.closest('[onclick]').getAttribute('onclick') : '') || '';
+    dbg('info card icon: ' + sig(ic).slice(0, 70) + ' onclick=' + oc.slice(0, 70));
+    const tgt = ic.closest('[onclick],a,button') || ic;
+    if (press === 'tap') { if (!(await tapEl(tgt))) tgt.click(); } else if (press === 'real') realClick(tgt); else tgt.click();
+    dbg('info card call icon pressed (' + press + ')');
+    return true;
+  }
+
   function resetUi() {
     try {
       const m = document.getElementById('dialerShowingModal');
@@ -475,6 +506,9 @@
     window.__alapxEngineStart = Date.now();
     tellDialed();
     const PLANS = [
+      ['info card call icon, real tap', n => infoCardAttempt(n, 'tap')],
+      ['info card call icon, pointer events', n => infoCardAttempt(n, 'real')],
+      ['info card call icon, plain click', n => infoCardAttempt(n, 'click')],
       ['dialpad, keypad, real tap', n => dialpadAttempt(n, 'intl', true, 'tap')],
       ['chat route, real tap', n => callViaChat(n, 'tap')],
       ['contact icon, real tap', n => dialViaRow(n, 'tap')],
@@ -523,7 +557,7 @@
 
   async function waitActive(ms) {
     const t0 = Date.now();
-    while (Date.now() - t0 < ms) { if (findHangup() || pcActive() || micLive()) return true; await sleep(400); }
+    while (Date.now() - t0 < ms) { if (findHangup() || pcActive() || micLive() || callUiVisible()) return true; await sleep(400); }
     return false;
   }
   const tellDialed = () => { try { window.AlapBridge.dialClicked(); } catch (e) {} };
@@ -810,7 +844,7 @@
     return null;
   }
   // a visible hang-up control = a call really exists on the Alap page
-  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive()) ? 'active' : 'idle');
+  window.__alapxCallState = () => ((findHangup() || pcActive() || micLive() || callUiVisible()) ? 'active' : 'idle');
   window.__alapxHangup = () => {
     const b = findHangup();
     if (b) { b.click(); return true; }
