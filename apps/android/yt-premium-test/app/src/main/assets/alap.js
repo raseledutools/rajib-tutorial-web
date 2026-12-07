@@ -355,10 +355,11 @@
     t.contact.click(); await sleep(900);
     const key = last10(num);
     const row = listRows().find(r => (r.textContent || '').replace(/\D/g, '').includes(key));
-    if (!row) return false;
+    if (!row) { dbg('row route: contact row not in the list'); return false; }
     const icons = [...row.querySelectorAll('[onclick],button,a,i,svg')].filter(e => visible(e) && !e.closest('#alapx-host'));
     const leafs = icons.filter(e => !icons.some(o => o !== e && e.contains(o)));
     if (!leafs.length) return false;
+    dbg('row icons: ' + leafs.length + ', clicking last: ' + sig(leafs[leafs.length - 1]).slice(0, 60));
     leafs[leafs.length - 1].click();
     return true;
   }
@@ -404,10 +405,34 @@
     catch (e) { dbg('ERROR ' + String(e && (e.stack || e.message || e)).replace(/\s+/g, ' ').slice(0, 300)); }
   }
 
+  async function waitActive(ms) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) { if (findHangup() || pcActive()) return true; await sleep(400); }
+    return false;
+  }
+  const tellDialed = () => { try { window.AlapBridge.dialClicked(); } catch (e) {} };
+
   async function callNumberInner(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
     dbg('dial ' + dial);
+    if (NATIVE) {   // same as tapping the call icon on a contact in the website (this is known to work), then the chat route
+      try {
+        if (await dialViaRow(num)) {
+          dbg('contact call icon clicked'); tellDialed();
+          if (await waitActive(8000)) { dbg('call active (row route)'); return; }
+          dbg('row route: no call after 8s; page says: ' + (pageSays() || '(nothing)'));
+        }
+      } catch (e) { dbg('row route error ' + e); }
+      try {
+        if (await callViaChat(num)) {
+          tellDialed();
+          if (await waitActive(8000)) { dbg('call active (chat route)'); return; }
+          dbg('chat route: no call after 8s; page says: ' + (pageSays() || '(nothing)'));
+        }
+      } catch (e) { dbg('chat route error ' + e); }
+      dbg('falling back to the dialpad');
+    }
     try { navigator.mediaDevices.getUserMedia({ audio: true }).then(st => { dbg('mic ok'); st.getTracks().forEach(t => t.stop()); }).catch(e => dbg('MIC ERROR ' + (e && e.name))); } catch (e) { dbg('mic api missing'); }
     let inp = NATIVE ? null : findDialInput();
     if (!inp) {
@@ -435,11 +460,6 @@
     setTimeout(() => dbg('page says: ' + (pageSays() || '(nothing)')), 1500);
     setTimeout(() => dbg('after 4s: pcs=' + (window.__alapxPcs || []).length + ' hangup=' + (!!findHangup()) + ' | ' + (pageSays() || '(nothing)')), 4000);
     try { if (NATIVE) window.AlapBridge.dialClicked(); } catch (e) {}
-    if (NATIVE) setTimeout(async () => {
-      if (findHangup() || pcActive()) return;
-      dbg('dialpad did not start a call -> trying chat route');
-      try { if (await callViaChat(num)) { try { window.AlapBridge.dialClicked(); } catch (e) {} } } catch (e) { dbg('chat route error ' + e); }
-    }, 4500);
   }
 
   /* ---------- selector picker ---------- */
