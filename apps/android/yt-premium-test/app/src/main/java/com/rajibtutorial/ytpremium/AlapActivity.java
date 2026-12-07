@@ -17,6 +17,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.InputDevice;
 import android.view.ViewGroup.LayoutParams;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
@@ -365,6 +367,26 @@ public class AlapActivity extends Activity {
 
         @JavascriptInterface
         public void dialClicked() { if (isAlapUrl(currentUrl)) dialClicked = true; }
+
+        /** a real touch on the hidden page (trusted gesture), fx/fy = position as a fraction of the view */
+        @JavascriptInterface
+        public void tap(final double fx, final double fy) {
+            if (!isAlapUrl(currentUrl)) return;
+            runOnUiThread(() -> {
+                final float x = (float) (fx * web.getWidth()), y = (float) (fy * web.getHeight());
+                final long t = SystemClock.uptimeMillis();
+                MotionEvent d = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
+                d.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                web.dispatchTouchEvent(d);
+                d.recycle();
+                ui.postDelayed(() -> {
+                    MotionEvent u = MotionEvent.obtain(t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0);
+                    u.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                    web.dispatchTouchEvent(u);
+                    u.recycle();
+                }, 70);
+            });
+        }
 
         /** contacts + call history read from the (hidden) Alap page */
         @JavascriptInterface
@@ -1313,7 +1335,7 @@ public class AlapActivity extends Activity {
                         callTimer.setText("00:00");
                     }
                 } else if (!callActive) {
-                    if (since > (dialClicked ? 45000 : 15000)) failCall("Alap এ কল শুরু হয়নি — Alap পেজ দেখুন (লগইন আছে কিনা, মাইক্রোফোন অনুমতি)");
+                    if (since > (dialClicked ? 155000 : 20000)) failCall("Alap এ কল শুরু হয়নি — Alap পেজ দেখুন (লগইন আছে কিনা, মাইক্রোফোন অনুমতি)");
                 } else if (++idleCount >= 2) {
                     finishCallUi();
                 }
@@ -1336,6 +1358,9 @@ public class AlapActivity extends Activity {
         web.evaluateJavascript("(function(){try{return (window.__alapxLog||[]).join('\\n')+'\\n'+((window.__alapxPcs||[]).length+' peer connection(s)')}catch(e){return 'log error '+e}})()", val -> {
             String log;
             try { log = String.valueOf(new org.json.JSONTokener(val).nextValue()); } catch (Exception e) { log = String.valueOf(val); }
+            StringBuilder cons = new StringBuilder();
+            synchronized (consoleLog) { for (String l : consoleLog) cons.append(l).append('\n'); }
+            if (cons.length() > 0) log += "\n--- console errors ---\n" + cons;
             final String shown = log;
             new AlertDialog.Builder(AlapActivity.this).setTitle("Dial log")
                 .setMessage(shown)
@@ -1356,6 +1381,7 @@ public class AlapActivity extends Activity {
         }
         inCall = false;
         callActive = false;
+        try { web.evaluateJavascript("window.__alapxCancel=true", null); } catch (ignored) { }
         setCallAudio(false);
         ui.removeCallbacks(tick);
         ui.removeCallbacks(callWatch);

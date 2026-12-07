@@ -27,12 +27,12 @@
       md.__alapx = true;
       window.__alapxOrigGum = og;
       md.getUserMedia = function (c) {
-        return og(c).then(st => { (window.__alapxStreams = window.__alapxStreams || []).push(st); dbg('page opened the microphone'); return st; });
+        return og(c).then(st => { st.__t = Date.now(); (window.__alapxStreams = window.__alapxStreams || []).push(st); dbg('page opened the microphone'); return st; });
       };
     }
   } catch (e) {}
   const micLive = () => {
-    try { return (window.__alapxStreams || []).some(st => st.getAudioTracks().some(t => t.readyState === 'live')); } catch (e) { return false; }
+    try { const since = window.__alapxEngineStart || Infinity; return (window.__alapxStreams || []).some(st => (st.__t || 0) >= since && st.getAudioTracks().some(t => t.readyState === 'live')); } catch (e) { return false; }
   };
   const pcActive = () => {
     try {
@@ -363,7 +363,7 @@
   window.__alapxRows = () => { try { return listRows().slice(0, 2).map(r => r.outerHTML.slice(0, 900)); } catch (e) { return []; } };
 
   // dial straight from the contact list: the last call icon in a row is the paid (phone) call
-  async function dialViaRow(num) {
+  async function dialViaRow(num, press) {
     const t = tabIcons();
     if (!t) return false;
     t.contact.click(); await sleep(900);
@@ -374,7 +374,8 @@
     const leafs = icons.filter(e => !icons.some(o => o !== e && e.contains(o)));
     if (!leafs.length) return false;
     dbg('row icons: ' + leafs.length + ', clicking last: ' + sig(leafs[leafs.length - 1]).slice(0, 60));
-    leafs[leafs.length - 1].click();
+    const ic = leafs[leafs.length - 1];
+    if (press === 'tap') { if (!(await tapEl(ic))) ic.click(); } else if (press === 'real') realClick(ic); else ic.click();
     return true;
   }
 
@@ -399,18 +400,26 @@
   }
 
   // second route (what a person does from a contact): open the chat, then press "Paid Audio Call"
-  async function callViaChat(num) {
+  async function callViaChat(num, press) {
     let n = String(num).replace(/\D/g, '');
     if (/^0\d{10}$/.test(n)) n = '880' + n.slice(1);
     const fn = window.contactClicked || window.chatListElementClicked;
-    dbg('chat route: ' + (fn ? (fn.name || 'fn') : 'no contactClicked/chatListElementClicked function'));
-    if (!fn) return false;
+    if (!fn) { dbg('chat route: no contactClicked function'); return false; }
     try { fn(n); } catch (e) { dbg('chat fn error: ' + e); return false; }
-    await sleep(1400);
-    const el = [...document.querySelectorAll('a,button,li,span,div')].find(e => /^paid audio call$/i.test((e.textContent || '').trim()) && e.children.length <= 2 && !e.closest('#alapx-host'));
+    await sleep(1500);
+    const find = () => [...document.querySelectorAll('a,button,li,span,div')].find(e => /^paid audio call$/i.test((e.textContent || '').trim()) && e.children.length <= 2 && !e.closest('#alapx-host'));
+    let el = find();
     if (!el) { dbg('"Paid Audio Call" item not found'); return false; }
-    (el.closest('a,button,li') || el).click();
-    dbg('Paid Audio Call clicked');
+    let tgt = el.closest('a,button,li') || el;
+    if (!visible(tgt)) {   // the item lives in a closed dropdown: open it like a person would
+      const dd = tgt.closest('.dropdown,.btn-group,[class*="dropdown" i]');
+      const tg = dd && dd.querySelector('[data-toggle="dropdown"],.dropdown-toggle,button,a');
+      if (tg) { if (press === 'tap') { if (!(await tapEl(tg))) tg.click(); } else tg.click(); await sleep(500); dbg('opened call dropdown'); }
+    }
+    if (press === 'tap' && visible(tgt)) { if (!(await tapEl(tgt))) tgt.click(); }
+    else if (press === 'real') realClick(tgt);
+    else tgt.click();
+    dbg('Paid Audio Call pressed (' + press + ')');
     return true;
   }
 
@@ -434,9 +443,82 @@
     } catch (e) { el.click(); }
   }
 
+  function resetUi() {
+    try {
+      const m = document.getElementById('dialerShowingModal');
+      const $j = window.jQuery || window.$;
+      if (m && $j && $j.fn && $j.fn.modal) $j(m).modal('hide');
+      else if (m) { const x = m.querySelector('.close,[data-dismiss="modal"]'); if (x) x.click(); }
+    } catch (e) {}
+  }
+
+  async function dialpadAttempt(num, mode, keypad, press) {
+    const dial = format(num, mode);
+    openDialer(); await sleep(800);
+    const inp = findDialInput();
+    if (!inp) { dbg('no number box'); return; }
+    setValue(inp, '');
+    const digits = dial.replace(/\D/g, '');
+    if (keypad) { try { await typeOnKeypad(digits); } catch (e) { dbg('keypad error ' + e); } }
+    if (!String(inp.value || '').replace(/\D/g, '')) setValue(inp, dial);
+    dbg('box=' + inp.value);
+    await sleep(300);
+    const btn = findGreenCall() || findCallBtn();
+    if (!btn) { dbg('no call button'); return; }
+    if (press === 'tap') { if (!(await tapEl(btn))) btn.click(); } else if (press === 'real') realClick(btn); else btn.click();
+    dbg('dialpad call pressed (' + press + ')');
+  }
+
+  // keep trying different routes / click styles until a call really starts (or the user cancels)
+  async function callEngine(num) {
+    window.__alapxCancel = false;
+    window.__alapxEngineStart = Date.now();
+    tellDialed();
+    const PLANS = [
+      ['dialpad, keypad, real tap', n => dialpadAttempt(n, 'intl', true, 'tap')],
+      ['chat route, real tap', n => callViaChat(n, 'tap')],
+      ['contact icon, real tap', n => dialViaRow(n, 'tap')],
+      ['dialpad, keypad, pointer events', n => dialpadAttempt(n, 'intl', true, 'real')],
+      ['dialpad, typed value, real tap', n => dialpadAttempt(n, 'intl', false, 'tap')],
+      ['dialpad, local 01.. format, real tap', n => dialpadAttempt(n, 'local', true, 'tap')],
+      ['chat route, pointer events', n => callViaChat(n, 'real')],
+      ['contact icon, pointer events', n => dialViaRow(n, 'real')],
+      ['dialpad, plain click', n => dialpadAttempt(n, 'intl', true, 'click')],
+      ['dialpad, + format, real tap', n => dialpadAttempt(n, 'plus', true, 'tap')],
+    ];
+    let attempt = 0;
+    while (Date.now() - window.__alapxEngineStart < 150000 && !window.__alapxCancel) {
+      const [name, run] = PLANS[attempt % PLANS.length];
+      attempt++;
+      dbg('attempt ' + attempt + ': ' + name);
+      try { await run(num); } catch (e) { dbg('attempt error ' + e); }
+      if (await waitActive(7000)) { dbg('CALL ACTIVE (attempt ' + attempt + ')'); return; }
+      dbg('no call yet; page says: ' + (pageSays() || '(nothing)'));
+      resetUi();
+      await sleep(700);
+    }
+    dbg(window.__alapxCancel ? 'cancelled' : 'gave up after ' + attempt + ' attempts');
+  }
+
   async function callNumber(num) {
+    if (NATIVE) { try { await callEngine(num); } catch (e) { dbg('ERROR ' + String(e && (e.stack || e.message || e)).replace(/\s+/g, ' ').slice(0, 300)); } return; }
     try { await callNumberInner(num); }
     catch (e) { dbg('ERROR ' + String(e && (e.stack || e.message || e)).replace(/\s+/g, ' ').slice(0, 300)); }
+  }
+
+  // a REAL touch (trusted gesture) delivered by Java at the element's position
+  async function tapEl(el) {
+    if (!el) return false;
+    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+    await sleep(150);
+    const r = el.getBoundingClientRect();
+    const vv = window.visualViewport || { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight };
+    const fx = (r.left + r.width / 2 - vv.offsetLeft) / vv.width, fy = (r.top + r.height / 2 - vv.offsetTop) / vv.height;
+    if (!(r.width > 0 && r.height > 0) || fx < 0 || fx > 1 || fy < 0 || fy > 1) { dbg('tap target hidden/off-screen'); return false; }
+    try { window.AlapBridge.tap(fx, fy); } catch (e) { dbg('tap bridge missing'); return false; }
+    dbg('trusted tap ' + fx.toFixed(2) + ',' + fy.toFixed(2));
+    await sleep(300);
+    return true;
   }
 
   async function waitActive(ms) {
