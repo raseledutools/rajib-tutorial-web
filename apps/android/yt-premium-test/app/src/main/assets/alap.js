@@ -9,7 +9,27 @@
 
   /* ---------- debug log + WebRTC tracking + forced desktop layout ---------- */
   const dbgLog = (window.__alapxLog = window.__alapxLog || []);
-  const dbg = m => { try { dbgLog.push(new Date().toTimeString().slice(0, 8) + ' ' + m); if (dbgLog.length > 40) dbgLog.shift(); } catch (e) {} };
+  let lastDbg = '';
+  const dbg = m => { try { if (m === lastDbg) return; lastDbg = m; dbgLog.push(new Date().toTimeString().slice(0, 8) + ' ' + m); if (dbgLog.length > 160) dbgLog.shift(); } catch (e) {} };
+  // flight recorder: what the page does when a call is (or is not) started — taps, errors, requests, signalling
+  try {
+    if (!window.__alapxWatch) {
+      window.__alapxWatch = true;
+      const brief = e => { try { const t = e.target, oc = t.closest && t.closest('[onclick]'); return (t.tagName || '') + '.' + String(t.className && t.className.baseVal !== undefined ? t.className.baseVal : (t.className || '')).slice(0, 30) + (oc ? ' onclick=' + String(oc.getAttribute('onclick')).slice(0, 60) : ''); } catch (x) { return '?'; } };
+      ['pointerdown', 'click'].forEach(tp => document.addEventListener(tp, e => {
+        if (e.target && e.target.closest && e.target.closest('#alapx-host')) return;
+        dbg('EV ' + tp + (e.isTrusted ? ' TRUSTED ' : ' script ') + brief(e));
+      }, true));
+      window.addEventListener('error', e => dbg('JS error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
+      window.addEventListener('unhandledrejection', e => dbg('promise rejected: ' + String(e.reason && (e.reason.name || e.reason.message || e.reason)).slice(0, 100)));
+      const of = window.fetch;
+      if (of) window.fetch = function (u) { try { dbg('fetch ' + String((u && u.url) || u).replace(/\?.*/, '').slice(-70)); } catch (x) {} return of.apply(this, arguments); };
+      const xo = XMLHttpRequest.prototype.open;
+      XMLHttpRequest.prototype.open = function (m, u) { try { dbg('xhr ' + m + ' ' + String(u).replace(/\?.*/, '').slice(-70)); } catch (x) {} return xo.apply(this, arguments); };
+      const ws = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (d) { try { if (typeof d === 'string') dbg('ws send ' + d.slice(0, 50).replace(/\s+/g, ' ')); } catch (x) {} return ws.apply(this, arguments); };
+    }
+  } catch (e) {}
   try {
     const RPC = window.RTCPeerConnection;
     if (RPC && !RPC.__alapx) {
@@ -27,7 +47,7 @@
       md.__alapx = true;
       window.__alapxOrigGum = og;
       md.getUserMedia = function (c) {
-        return og(c).then(st => { st.__t = Date.now(); (window.__alapxStreams = window.__alapxStreams || []).push(st); dbg('page opened the microphone'); return st; });
+        return og(c).then(st => { st.__t = Date.now(); (window.__alapxStreams = window.__alapxStreams || []).push(st); dbg('page opened the microphone'); return st; }, err => { dbg('page microphone ERROR ' + (err && err.name)); throw err; });
       };
     }
   } catch (e) {}

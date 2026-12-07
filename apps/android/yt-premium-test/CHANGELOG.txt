@@ -1,3 +1,4 @@
+• Alap: flight recorder in the dial log (taps, page errors, requests, signalling start) so the exact working call tap can be copied
 • Alap: first route now presses the call icon on the contact's info page (Mobile Number card), the one that works by hand; the page's own Connecting/Ringing screen also counts as a started call
 • Alap: call engine — keeps trying different routes (dialpad / chat / contact icon) and click styles, including a real touch sent from Java (trusted gesture), until the call really starts or you hang up; failed-call log now includes the page's console errors
 • Alap: a call is also detected when the page opens the microphone (stops the later routes from cancelling a running call); dialpad route presses the green call button with real pointer events
