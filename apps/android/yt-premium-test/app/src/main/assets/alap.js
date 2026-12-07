@@ -205,12 +205,18 @@
   }
 
   function setValue(inp, v) {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    inp.focus();
-    setter.call(inp, '');
-    inp.dispatchEvent(new Event('input', { bubbles: true }));
-    setter.call(inp, v);
-    ['input', 'change', 'keyup'].forEach(t => inp.dispatchEvent(new Event(t, { bubbles: true })));
+    try {
+      const isIn = inp instanceof HTMLInputElement, isTa = inp instanceof HTMLTextAreaElement;
+      const d = (isIn || isTa) && Object.getOwnPropertyDescriptor(isTa ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value');
+      if (inp.focus) inp.focus();
+      if (d && d.set) {
+        d.set.call(inp, '');
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        d.set.call(inp, v);
+      } else if ('value' in inp) inp.value = v;
+      else inp.textContent = v;
+    } catch (e) { dbg('setValue error: ' + e); try { inp.value = v; } catch (e2) {} }
+    ['input', 'change', 'keyup'].forEach(t => { try { inp.dispatchEvent(new Event(t, { bubbles: true })); } catch (e) {} });
   }
 
 
@@ -394,6 +400,11 @@
   }
 
   async function callNumber(num) {
+    try { await callNumberInner(num); }
+    catch (e) { dbg('ERROR ' + String(e && (e.stack || e.message || e)).replace(/\s+/g, ' ').slice(0, 300)); }
+  }
+
+  async function callNumberInner(num) {
     const mode = store.get('fmt', 'intl');
     const dial = format(num, mode);
     dbg('dial ' + dial);
@@ -404,6 +415,7 @@
       if (NATIVE) await sleep(600);
       for (let i = 0; i < 12 && !inp; i++) { await sleep(300); inp = findDialInput(); }
     }
+    if (inp) dbg('input el: ' + inp.tagName + ' id=' + inp.id + ' type=' + (inp.type || '') + ' visible=' + visible(inp));
     dbg('input ' + (inp ? 'found' : 'missing') + ', call btn ' + (findCallBtn() ? 'found' : 'missing'));
     if (!inp && NATIVE) { try { if (await dialViaRow(num)) { dbg('dialViaRow'); try { window.AlapBridge.dialClicked(); } catch (e) {} return; } } catch (e) {} }
     if (!inp) { dbg('no number box'); needWeb(); setTimeout(() => window.__alapxTeach && window.__alapxTeach(), 400); return; }
