@@ -325,21 +325,44 @@ public class MainActivity extends Activity {
             boolean google = hasClone(it.pkg, it.userId) && hasClone(GmsCore.GMS_PKG, it.userId);
             ui.post(() -> {
                 if (isFinishing()) return;
+                java.util.List<String> labels = new ArrayList<>();
+                labels.add("হোম স্ক্রিনে আইকন যোগ");
+                labels.add(google ? "Google সার্ভিস সরান" : "Google সার্ভিস যোগ করুন (পরীক্ষামূলক)");
+                labels.add("মুছুন");
+                labels.add("নাম বদলান");
+                if (google) labels.add("Google অ্যাকাউন্ট যোগ (ওয়েব লগইন)");
                 new AlertDialog.Builder(this)
                         .setTitle(it.title)
-                        .setItems(new String[]{
-                                "হোম স্ক্রিনে আইকন যোগ",
-                                google ? "Google সার্ভিস সরান" : "Google সার্ভিস যোগ করুন (পরীক্ষামূলক)",
-                                "মুছুন",
-                                "নাম বদলান"}, (d, which) -> {
+                        .setItems(labels.toArray(new String[0]), (d, which) -> {
                             if (which == 0) Shortcuts.pin(this, it.pkg, it.name, it.icon, it.userId);
                             else if (which == 2) confirmDelete(it);
                             else if (which == 3) renameClone(it);
+                            else if (which == 4) addGoogleAccount(it);
                             else if (google) setGoogle(it, false);
                             else confirmGoogle(it);
                         })
                         .show();
             });
+        });
+    }
+
+    /** Opens the clone's own Google (GMS) login page; the account is saved only inside this clone. */
+    private void addGoogleAccount(Item it) {
+        io.execute(() -> {
+            String message = null;
+            try {
+                android.content.Intent i = new android.content.Intent();
+                i.setClassName(GmsCore.GMS_PKG, "com.google.android.gms.auth.uiflows.minutemaid.MinuteMaidActivity");
+                i.putExtra("accountTypes", new String[]{"com.google"});
+                i.putExtra("allowSkip", false);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                BlackBoxCore.get().startActivity(i, it.userId);
+            } catch (Throwable t) {
+                android.util.Log.e("RasClone", "add google account failed", t);
+                message = "লগইন পেজ খোলা গেল না। রিপোর্ট কপি করে পাঠান।";
+            }
+            final String m = message;
+            if (m != null) ui.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
         });
     }
 
