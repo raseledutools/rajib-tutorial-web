@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.core.GmsCore;
 import top.niunaijun.blackbox.core.system.user.BUserInfo;
 import top.niunaijun.blackbox.entity.pm.InstallResult;
 
@@ -152,6 +153,8 @@ public class MainActivity extends Activity {
                 if (problem != null) throw new IllegalStateException(problem);
                 for (BUserInfo user : BlackBoxCore.get().getUsers()) {
                     for (ApplicationInfo app : BlackBoxCore.get().getInstalledApplications(0, user.id)) {
+                        // Google services added for sign-in are not clones of their own
+                        if (GmsCore.isGoogleAppOrService(app.packageName)) continue;
                         Item it = describe(app.packageName);
                         it.userId = user.id;
                         it.title = it.title + "  (কপি " + (user.id + 1) + ")";
@@ -289,13 +292,61 @@ public class MainActivity extends Activity {
     }
 
     private void showOptions(Item it) {
+        io.execute(() -> {
+            boolean google = hasClone(it.pkg, it.userId) && hasClone(GmsCore.GMS_PKG, it.userId);
+            ui.post(() -> {
+                if (isFinishing()) return;
+                new AlertDialog.Builder(this)
+                        .setTitle(it.title)
+                        .setItems(new String[]{
+                                "হোম স্ক্রিনে আইকন যোগ",
+                                google ? "Google সার্ভিস সরান" : "Google সার্ভিস যোগ করুন (পরীক্ষামূলক)",
+                                "মুছুন"}, (d, which) -> {
+                            if (which == 0) Shortcuts.pin(this, it.pkg, it.name, it.icon, it.userId);
+                            else if (which == 2) confirmDelete(it);
+                            else if (google) setGoogle(it, false);
+                            else confirmGoogle(it);
+                        })
+                        .show();
+            });
+        });
+    }
+
+    private void confirmGoogle(Item it) {
         new AlertDialog.Builder(this)
-                .setTitle(it.title)
-                .setItems(new String[]{"হোম স্ক্রিনে আইকন যোগ", "মুছুন"}, (d, which) -> {
-                    if (which == 0) Shortcuts.pin(this, it.pkg, it.name, it.icon, it.userId);
-                    else confirmDelete(it);
-                })
+                .setTitle("Google সার্ভিস যোগ করবেন?")
+                .setMessage("সব ফোনে কাজ করে না। মূল Gmail না দিয়ে বাড়তি অ্যাকাউন্ট দিয়ে পরীক্ষা করুন। "
+                        + "অ্যাপ বন্ধ হতে থাকলে এখান থেকেই সরিয়ে দিন।")
+                .setPositiveButton("যোগ করুন", (d, w) -> setGoogle(it, true))
+                .setNegativeButton("থাক", null)
                 .show();
+    }
+
+    private void setGoogle(Item it, boolean add) {
+        status.setText(add ? "Google সার্ভিস যোগ হচ্ছে, কয়েক মিনিট লাগতে পারে…" : "সরানো হচ্ছে…");
+        io.execute(() -> {
+            String message;
+            try {
+                BlackBoxCore.get().stopPackage(it.pkg, it.userId);
+                if (!add) {
+                    message = BlackBoxCore.get().uninstallGms(it.userId) ? "সরানো হয়েছে" : "সরানো যায়নি";
+                } else if (!BlackBoxCore.get().isSupportGms()) {
+                    message = "এই ফোনে Google সার্ভিস পাওয়া যায়নি";
+                } else {
+                    InstallResult result = BlackBoxCore.get().installGms(it.userId);
+                    if (!result.success) message = "হয়নি: " + result.msg;
+                    else if (!hasClone(GmsCore.GMS_PKG, it.userId)) message = "হয়নি। রিপোর্ট কপি করে পাঠান।";
+                    else message = "যোগ হয়েছে। এবার অ্যাপ খুলে Google দিয়ে সাইন ইন করুন।";
+                }
+            } catch (Throwable t) {
+                message = "হয়নি: " + t;
+            }
+            final String m = message;
+            ui.post(() -> {
+                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        });
     }
 
     private void confirmDelete(Item it) {
