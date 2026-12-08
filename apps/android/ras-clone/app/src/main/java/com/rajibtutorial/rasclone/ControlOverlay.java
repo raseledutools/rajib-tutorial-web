@@ -73,18 +73,22 @@ public final class ControlOverlay extends AppLifecycleCallback {
     }
 
     private static View makeButton(final Activity activity, final ViewGroup decor) {
-        final int size = dp(activity, 44);
+        final int size = dp(activity, 40);
         TextView fab = new TextView(activity);
         fab.setTag(TAG_FAB);
         fab.setText("≡");
-        fab.setTextColor(Color.WHITE);
-        fab.setTextSize(22);
+        // look like part of the app: take the app's own theme colour, pick a readable icon colour
+        int base = appColor(activity);
+        int iconColor = isLight(base) ? 0xFF222222 : Color.WHITE;
+        fab.setTextColor(iconColor);
+        fab.setTextSize(20);
         fab.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(0xB32B2B3A);
+        bg.setColor((base & 0x00FFFFFF) | 0xE6000000);          // ~90% opaque
+        bg.setStroke(dp(activity, 1), (iconColor & 0x00FFFFFF) | 0x33000000); // faint edge
         fab.setBackground(bg);
-        fab.setElevation(dp(activity, 6));
+        fab.setElevation(dp(activity, 3));
 
         final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
         lp.gravity = Gravity.TOP | Gravity.START;
@@ -138,6 +142,28 @@ public final class ControlOverlay extends AppLifecycleCallback {
         return fab;
     }
 
+    /** The app's own accent colour: theme colorPrimary, else status-bar colour, else a neutral dark. */
+    private static int appColor(Activity activity) {
+        try {
+            android.util.TypedValue tv = new android.util.TypedValue();
+            if (activity.getTheme().resolveAttribute(android.R.attr.colorPrimary, tv, true)
+                    && tv.type >= android.util.TypedValue.TYPE_FIRST_COLOR_INT
+                    && tv.type <= android.util.TypedValue.TYPE_LAST_COLOR_INT) {
+                return tv.data | 0xFF000000;
+            }
+            int sb = activity.getWindow().getStatusBarColor();
+            if (Color.alpha(sb) > 0) return sb | 0xFF000000;
+        } catch (Throwable t) {
+            Log.e("RasClone", "app colour failed", t);
+        }
+        return 0xFF2B2B3A;
+    }
+
+    private static boolean isLight(int c) {
+        double lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0;
+        return lum > 0.6;
+    }
+
     // ---------- menu ----------
 
     private static String[] labels() {
@@ -148,7 +174,8 @@ public final class ControlOverlay extends AppLifecycleCallback {
                 "Ras Clone-এ ফিরুন",
                 "এই বাটন লুকান",
                 "অ্যাপ বন্ধ করুন",
-                "উজ্জ্বলতা"};
+                "উজ্জ্বলতা",
+                "Google দিয়ে সাইন ইন (ওয়েব)"};
     }
 
     private static void showMenu(final Activity activity, final View fab) {
@@ -203,6 +230,19 @@ public final class ControlOverlay extends AppLifecycleCallback {
                 brightStep = (brightStep + 1) % BRIGHT.length;
                 applyBrightness(activity);
                 break;
+            case 7: { // Google sign-in page in a WebView; redirect goes back to this clone
+                try {
+                    Context host = BlackBoxCore.getContext();
+                    Intent i = new Intent(host, WebLoginActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra("rc_url", "https://accounts.google.com/ServiceLogin?service=mail&continue=https%3A%2F%2Fmyaccount.google.com%2F")
+                            .putExtra("rc_user", userId);
+                    host.startActivity(i);
+                } catch (Throwable t) {
+                    Log.e("RasClone", "google web login failed", t);
+                }
+                break;
+            }
             default:
                 break;
         }
