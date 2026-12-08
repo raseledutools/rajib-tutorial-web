@@ -1891,9 +1891,30 @@ public class MainActivity extends Activity {
         drawerItem("🔞   Adult block", v -> startActivity(new Intent(this, AdultBlockActivity.class)), true);
         drawerItem("📞   Alap", v -> startActivity(new Intent(this, AlapActivity.class)), true);   // Alap web calling + all phone contacts
         drawerItem("🖥   Server", v -> startActivity(new Intent(this, com.rajibtutorial.ytpremium.chat.ServerActivity.class)), true);   // group chat server (built-in / LAN / remote)
+        drawerItem("🧬   App Clone", v -> openAppClone(), true);   // separate Ras Clone APK
         updItem = drawerItem("⟳   Apps update", v -> checkUpdate(true), true);
         drawerItem("⚙   Settings", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
 
+    }
+
+    /** opens the Ras Clone app; if it is not installed yet, downloads its APK in the browser */
+    private void openAppClone() {
+        Intent i = getPackageManager().getLaunchIntentForPackage("com.rajibtutorial.rasclone");
+        if (i == null) {
+            Toast.makeText(this, "Ras Clone ডাউনলোড হচ্ছে — নামলে ইনস্টল করুন", Toast.LENGTH_LONG).show();
+            i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "https://github.com/raseledutools/rajib-tutorial-web/releases/download/clone-latest/RasClone.apk"));
+            i.setPackage(browserPackage());
+        }
+        try { startActivity(i); }
+        catch (Exception e) { Toast.makeText(this, "খোলা গেল না", Toast.LENGTH_SHORT).show(); }
+    }
+
+    /** the default browser, so a github.com link never lands back inside this app */
+    private String browserPackage() {
+        android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://example.com")), 0);
+        return r == null || "android".equals(r.activityInfo.packageName) ? null : r.activityInfo.packageName;
     }
 
     private void rebuildDrawer() {
