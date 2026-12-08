@@ -1,0 +1,218 @@
+package com.rajibtutorial.rasclone;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+
+import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
+
+/**
+ * Our own control button inside every cloned app. It is a small draggable button on top of
+ * the app's screen; tap it to open the control menu. Runs only inside clone processes.
+ *
+ * To add a feature: add a label in {@link #labels()} and a case in {@link #onPick(Activity, int)}.
+ */
+public final class ControlOverlay extends AppLifecycleCallback {
+
+    private static final String TAG_FAB = "rasclone_control_button";
+
+    // kept per clone process, so the button stays where you dragged it
+    private static int posX = -1, posY = -1;
+    private static boolean rotationLocked = false;
+
+    /** Call once from App.onCreate. Does nothing outside clone processes. */
+    public static void install() {
+        try {
+            if (BlackBoxCore.get().isBlackProcess()) {
+                BlackBoxCore.get().addAppLifecycleCallback(new ControlOverlay());
+            }
+        } catch (Throwable t) {
+            Log.e("RasClone", "control overlay install failed", t);
+        }
+    }
+
+    @Override
+    public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+        try {
+            attach(activity);
+        } catch (Throwable t) {
+            Log.e("RasClone", "control button failed", t);
+        }
+    }
+
+    // ---------- button ----------
+
+    private static void attach(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        final ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+        decor.post(() -> {
+            if (activity.isFinishing() || decor.findViewWithTag(TAG_FAB) != null) return;
+            decor.addView(makeButton(activity, decor));
+        });
+    }
+
+    private static View makeButton(final Activity activity, final ViewGroup decor) {
+        final int size = dp(activity, 44);
+        TextView fab = new TextView(activity);
+        fab.setTag(TAG_FAB);
+        fab.setText("≡");
+        fab.setTextColor(Color.WHITE);
+        fab.setTextSize(22);
+        fab.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xB32B2B3A);
+        fab.setBackground(bg);
+        fab.setElevation(dp(activity, 6));
+
+        final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        int w = activity.getResources().getDisplayMetrics().widthPixels;
+        int h = activity.getResources().getDisplayMetrics().heightPixels;
+        lp.leftMargin = posX >= 0 ? posX : w - size - dp(activity, 8);
+        lp.topMargin = posY >= 0 ? posY : (int) (h * 0.6f);
+        fab.setLayoutParams(lp);
+
+        final int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
+        fab.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startLeft, startTop;
+            boolean dragging;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startLeft = lp.leftMargin;
+                        startTop = lp.topMargin;
+                        dragging = false;
+                        return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                        if (!dragging && Math.hypot(dx, dy) > slop) dragging = true;
+                        if (dragging) {
+                            int maxX = Math.max(0, decor.getWidth() - size);
+                            int maxY = Math.max(0, decor.getHeight() - size);
+                            lp.leftMargin = Math.min(maxX, Math.max(0, Math.round(startLeft + dx)));
+                            lp.topMargin = Math.min(maxY, Math.max(0, Math.round(startTop + dy)));
+                            v.setLayoutParams(lp);
+                        }
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                        if (dragging) {
+                            posX = lp.leftMargin;
+                            posY = lp.topMargin;
+                        } else {
+                            showMenu(activity, v);
+                        }
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+        });
+        return fab;
+    }
+
+    // ---------- menu ----------
+
+    private static String[] labels() {
+        return new String[]{
+                "নতুন চ্যাট (অ্যাপ নতুন করে চালু)",
+                "স্ক্রিন জাগিয়ে রাখা",
+                "স্ক্রিন ঘোরা বন্ধ করা",
+                "Ras Clone-এ ফিরুন",
+                "এই বাটন লুকান",
+                "অ্যাপ বন্ধ করুন"};
+    }
+
+    private static void showMenu(final Activity activity, final View fab) {
+        String[] items = labels();
+        boolean awake = (activity.getWindow().getAttributes().flags
+                & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+        items[1] = "স্ক্রিন জাগিয়ে রাখা: " + (awake ? "চালু ✓" : "বন্ধ");
+        items[2] = "স্ক্রিন ঘোরা বন্ধ: " + (rotationLocked ? "চালু ✓" : "বন্ধ");
+        new AlertDialog.Builder(activity)
+                .setItems(items, (d, which) -> onPick(activity, fab, which))
+                .show();
+    }
+
+    private static void onPick(Activity activity, View fab, int which) {
+        final String pkg = BActivityThread.getAppPackageName();
+        final int userId = BActivityThread.getUserId();
+        switch (which) {
+            case 0: // new chat = start the app fresh
+                hostStart(pkg, userId, true);
+                break;
+            case 1: { // keep screen on
+                boolean on = (activity.getWindow().getAttributes().flags
+                        & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+                if (on) activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                break;
+            }
+            case 2: // lock rotation
+                rotationLocked = !rotationLocked;
+                activity.setRequestedOrientation(rotationLocked
+                        ? ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                        : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                break;
+            case 3: { // back to the clone list
+                Context host = BlackBoxCore.getContext();
+                Intent i = new Intent(host, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                host.startActivity(i);
+                break;
+            }
+            case 4: // hide (comes back on the next screen of the app)
+                fab.setVisibility(View.GONE);
+                break;
+            case 5:
+                try {
+                    BlackBoxCore.get().stopPackage(pkg, userId);
+                } catch (Throwable t) {
+                    Log.e("RasClone", "stop failed", t);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Asks the host side (ShortcutActivity) to (re)start a clone: it survives the clone being stopped. */
+    private static void hostStart(String pkg, int userId, boolean restart) {
+        try {
+            Context host = BlackBoxCore.getContext();
+            Intent i = new Intent(host, ShortcutActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(ShortcutActivity.EXTRA_PKG, pkg)
+                    .putExtra(ShortcutActivity.EXTRA_USER, userId)
+                    .putExtra(ShortcutActivity.EXTRA_RESTART, restart);
+            host.startActivity(i);
+        } catch (Throwable t) {
+            Log.e("RasClone", "restart failed", t);
+        }
+    }
+
+    private static int dp(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+}

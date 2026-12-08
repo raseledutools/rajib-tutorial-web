@@ -33,6 +33,7 @@ public class App extends Application {
         super.onCreate();
         try {
             BlackBoxCore.get().doCreate();
+            ControlOverlay.install();
         } catch (Throwable t) {
             Log.e("RasClone", "engine start failed", t);
         }
