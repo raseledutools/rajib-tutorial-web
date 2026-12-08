@@ -22,6 +22,11 @@ public class ShortcutActivity extends Activity {
             finish();
             return;
         }
+        if (ChatActivity.CLAUDE_PKG.equals(pkg)) {
+            startActivity(new android.content.Intent(this, ChatActivity.class));
+            finish();
+            return;
+        }
         Toast.makeText(this, "চালু হচ্ছে…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             boolean ok = false;

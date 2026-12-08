@@ -24,6 +24,11 @@
         </activity>
 
         <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ShortcutActivity"
             android:exported="false"
             android:excludeFromRecents="true"
