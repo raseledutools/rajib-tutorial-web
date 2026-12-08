@@ -2,12 +2,15 @@ package com.rajibtutorial.rasclone;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +25,8 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -69,6 +74,11 @@ public class MainActivity extends Activity {
         perm.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + getPackageName()))));
         root.addView(perm);
+
+        Button report = new Button(this);
+        report.setText("রিপোর্ট কপি");
+        report.setOnClickListener(v -> copyReport());
+        root.addView(report);
 
         status = new TextView(this);
         status.setPadding(dp(4), dp(8), dp(4), dp(8));
@@ -135,6 +145,8 @@ public class MainActivity extends Activity {
             List<Item> found = new ArrayList<>();
             String error = null;
             try {
+                String problem = engineProblem();
+                if (problem != null) throw new IllegalStateException(problem);
                 for (BUserInfo user : BlackBoxCore.get().getUsers()) {
                     for (ApplicationInfo app : BlackBoxCore.get().getInstalledApplications(0, user.id)) {
                         Item it = describe(app.packageName);
@@ -179,8 +191,11 @@ public class MainActivity extends Activity {
         io.execute(() -> {
             String message;
             try {
+                String problem = engineProblem();
+                if (problem != null) throw new IllegalStateException("ইঞ্জিন চালু হয়নি। রিপোর্ট কপি করে পাঠান।");
+                // not isInstalled(): when its service fails it answers from the phone's own app list
                 int userId = 0;
-                while (userId < MAX_COPIES && BlackBoxCore.get().isInstalled(pkg, userId)) userId++;
+                while (userId < MAX_COPIES && hasClone(pkg, userId)) userId++;
                 if (userId == MAX_COPIES) {
                     message = "সর্বোচ্চ " + MAX_COPIES + "টা কপি হয়ে গেছে";
                 } else {
@@ -195,6 +210,57 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 Toast.makeText(this, m, Toast.LENGTH_LONG).show();
                 refresh();
+            });
+        });
+    }
+
+    private boolean hasClone(String pkg, int userId) {
+        for (ApplicationInfo app : BlackBoxCore.get().getInstalledApplications(0, userId)) {
+            if (pkg.equals(app.packageName)) return true;
+        }
+        return false;
+    }
+
+    /** asks the engine's background process for a service; null = it is working */
+    private String engineProblem() {
+        try {
+            Bundle ask = new Bundle();
+            ask.putString("_B_|_server_name_", "user_manager");
+            Bundle reply = getContentResolver().call(
+                    Uri.parse("content://" + getPackageName() + ".blackbox.SystemCallProvider"), "VM", null, ask);
+            if (reply == null) return "no reply from engine process";
+            if (reply.getBinder("_B_|_server_") == null) return "engine has no service: " + reply.getString("error");
+            return null;
+        } catch (Throwable t) {
+            return t.toString();
+        }
+    }
+
+    /** phone details + this app's own warning/error log lines, copied to the clipboard */
+    private void copyReport() {
+        Toast.makeText(this, "রিপোর্ট বানানো হচ্ছে…", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            StringBuilder log = new StringBuilder();
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-v", "brief", "*:W"});
+                try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                    String line;
+                    while ((line = in.readLine()) != null) {
+                        log.append(line).append('\n');
+                        if (log.length() > 40000) log.delete(0, log.length() - 20000);
+                    }
+                }
+            } catch (Exception e) {
+                log.append("logcat failed: ").append(e);
+            }
+            String tail = log.substring(Math.max(0, log.length() - 20000));
+            String text = "RasClone report\n" + Build.MANUFACTURER + " " + Build.MODEL
+                    + ", Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
+                    + "engine: " + engineProblem() + "\n\n" + tail;
+            ui.post(() -> {
+                ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                        .setPrimaryClip(ClipData.newPlainText("RasClone report", text));
+                Toast.makeText(this, "কপি হয়েছে। চ্যাটে পেস্ট করুন।", Toast.LENGTH_LONG).show();
             });
         });
     }
