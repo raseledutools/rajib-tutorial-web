@@ -92,6 +92,21 @@ public class ActivityManagerCommonProxy {
                         BActivityThread.getUserId());
                 if (resolveInfo == null) {
                     intent.setPackage(origPackage);
+                    if (isLoginWebLink(intent)) {
+                        // Google/OAuth page from inside a clone: show it in the host's WebView and
+                        // hand the redirect back to this clone instead of the real app.
+                        String url = intent.getDataString();
+                        int uid = BActivityThread.getUserId();
+                        intent.setAction(null);
+                        intent.setData(null);
+                        intent.setSelector(null);
+                        intent.setPackage(null);
+                        intent.setComponent(new ComponentName(BlackBoxCore.getHostPkg(),
+                                "com.rajibtutorial.rasclone.WebLoginActivity"));
+                        intent.putExtra("rc_url", url);
+                        intent.putExtra("rc_user", uid);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    }
                     return method.invoke(who, args);
                 }
             }
@@ -108,6 +123,24 @@ public class ActivityManagerCommonProxy {
                     StartActivityCompat.getFlags(args),
                     StartActivityCompat.getOptions(args));
             return 0;
+        }
+
+        private static boolean isLoginWebLink(Intent intent) {
+            try {
+                if (intent == null || intent.getComponent() != null) return false;
+                if (!Intent.ACTION_VIEW.equals(intent.getAction())) return false;
+                Uri data = intent.getData();
+                if (data == null) return false;
+                String scheme = data.getScheme();
+                if (!"http".equals(scheme) && !"https".equals(scheme)) return false;
+                String host = data.getHost() == null ? "" : data.getHost().toLowerCase();
+                String u = data.toString().toLowerCase();
+                return host.endsWith("google.com")
+                        || u.contains("oauth") || u.contains("login") || u.contains("signin")
+                        || u.contains("sso") || u.contains("auth");
+            } catch (Throwable t) {
+                return false;
+            }
         }
 
         private Intent getIntent(Object[] args) {
