@@ -18,10 +18,17 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -31,7 +38,9 @@ import java.util.Locale;
 /**
  * Our own chat screen, written in plain Java (no XML, no extra libraries).
  * Ras Clone opens this instead of the real Claude app when that app is cloned.
- * Messages are kept on the phone only.
+ * Messages are kept on the phone; replies come from our own server's /chat route
+ * (backend/server.js), which holds the Anthropic key. Set the server address and
+ * chat key once with the gear button.
  */
 public class ChatActivity extends Activity {
 
@@ -41,6 +50,11 @@ public class ChatActivity extends Activity {
     private static final String PREFS = "chat_ui";
     private static final String KEY = "messages";
     private static final int MAX_MESSAGES = 500;
+    private static final String DEFAULT_SERVER = "https://rasfocus-backend.onrender.com";
+    private static final String PREF_SERVER = "server_url";
+    private static final String PREF_CHAT_KEY = "chat_key";
+    private static final int HISTORY = 10;          // messages sent along for context
+    private static final int MAX_CHARS = 1200;      // per message sent (server body limit is 20 KB)
 
     private static final int COLOR_BG = 0xFFF5F5F7;
     private static final int COLOR_HEADER = 0xFF2B2B3A;
@@ -58,6 +72,9 @@ public class ChatActivity extends Activity {
     private BaseAdapter adapter;
     private ListView list;
     private EditText input;
+    private TextView titleView;
+    private Button sendBtn;
+    private boolean waiting;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -65,15 +82,6 @@ public class ChatActivity extends Activity {
         load();
         setContentView(buildUi());
         scrollToEnd();
-    }
-
-    /**
-     * Hook for a reply. Return the reply text, or null for no reply.
-     * Right now the screen only stores what you write; connect your own
-     * server or logic here.
-     */
-    protected String reply(String userText) {
-        return null;
     }
 
     // ---------- UI ----------
@@ -91,11 +99,21 @@ public class ChatActivity extends Activity {
         header.setPadding(dp(16), dp(12), dp(8), dp(12));
 
         TextView title = new TextView(this);
+        titleView = title;
         title.setText("চ্যাট");
         title.setTextColor(Color.WHITE);
         title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button gear = new Button(this);
+        gear.setText("সেটিংস");
+        gear.setAllCaps(false);
+        gear.setTextColor(Color.WHITE);
+        gear.setBackgroundColor(Color.TRANSPARENT);
+        gear.setOnClickListener(v -> showSettings());
+        header.addView(gear, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         Button clear = new Button(this);
         clear.setText("মুছুন");
@@ -149,6 +167,7 @@ public class ChatActivity extends Activity {
         bar.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Button send = new Button(this);
+        sendBtn = send;
         send.setText("পাঠান");
         send.setAllCaps(false);
         send.setTextColor(Color.WHITE);
@@ -206,15 +225,140 @@ public class ChatActivity extends Activity {
     // ---------- actions ----------
 
     private void send() {
+        if (waiting) return;
         String text = input.getText().toString().trim();
         if (text.isEmpty()) return;
+        if (prefs().getString(PREF_CHAT_KEY, "").isEmpty()) {
+            Toast.makeText(this, "আগে সেটিংসে Chat key দিন", Toast.LENGTH_LONG).show();
+            showSettings();
+            return;
+        }
         input.setText("");
         add(text, true);
-        String answer = reply(text);
-        if (answer != null && !answer.trim().isEmpty()) add(answer.trim(), false);
         save();
         adapter.notifyDataSetChanged();
         scrollToEnd();
+        setWaiting(true);
+
+        final JSONArray history = buildHistory();
+        final String server = prefs().getString(PREF_SERVER, DEFAULT_SERVER);
+        final String key = prefs().getString(PREF_CHAT_KEY, "");
+        new Thread(() -> {
+            String answer = null, error = null;
+            try {
+                answer = fetchReply(server, key, history);
+            } catch (Exception e) {
+                error = e.getMessage() == null ? "সার্ভারে যাওয়া গেল না" : e.getMessage();
+            }
+            final String a = answer, err = error;
+            runOnUiThread(() -> {
+                setWaiting(false);
+                if (a != null) {
+                    add(a, false);
+                    save();
+                    adapter.notifyDataSetChanged();
+                    scrollToEnd();
+                } else {
+                    Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private void setWaiting(boolean on) {
+        waiting = on;
+        sendBtn.setEnabled(!on);
+        sendBtn.setAlpha(on ? 0.5f : 1f);
+        titleView.setText(on ? "চ্যাট · উত্তর লিখছে…" : "চ্যাট");
+    }
+
+    /** Last few messages as [{role, content}], oldest first. */
+    private JSONArray buildHistory() {
+        JSONArray arr = new JSONArray();
+        int from = Math.max(0, messages.size() - HISTORY);
+        try {
+            for (int i = from; i < messages.size(); i++) {
+                Msg m = messages.get(i);
+                String t = m.text.length() > MAX_CHARS ? m.text.substring(0, MAX_CHARS) : m.text;
+                arr.put(new JSONObject().put("role", m.mine ? "user" : "assistant").put("content", t));
+            }
+        } catch (Exception ignored) {
+        }
+        return arr;
+    }
+
+    /** Blocking call to POST <server>/chat. Runs on a background thread. */
+    private static String fetchReply(String server, String key, JSONArray history) throws Exception {
+        String base = server.trim();
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        HttpURLConnection c = (HttpURLConnection) new URL(base + "/chat").openConnection();
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(70000); // a sleeping free server can take a while to wake up
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("x-chat-key", key);
+            byte[] body = new JSONObject().put("messages", history).toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(body);
+            }
+            int code = c.getResponseCode();
+            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            if (in != null) {
+                byte[] chunk = new byte[4096];
+                int n;
+                while ((n = in.read(chunk)) > 0) buf.write(chunk, 0, n);
+            }
+            String text = new String(buf.toByteArray(), StandardCharsets.UTF_8);
+            JSONObject json;
+            try {
+                json = new JSONObject(text);
+            } catch (Exception e) {
+                throw new Exception("সার্ভার ঠিক উত্তর দেয়নি (" + code + ")");
+            }
+            if (code >= 400) throw new Exception(json.optString("error", "সার্ভার সমস্যা (" + code + ")"));
+            String reply = json.optString("reply", "").trim();
+            if (reply.isEmpty()) throw new Exception("খালি উত্তর এসেছে");
+            return reply;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private void showSettings() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+
+        final EditText url = new EditText(this);
+        url.setHint("সার্ভারের ঠিকানা");
+        url.setSingleLine(true);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        url.setText(prefs().getString(PREF_SERVER, DEFAULT_SERVER));
+        box.addView(url);
+
+        final EditText key = new EditText(this);
+        key.setHint("Chat key");
+        key.setSingleLine(true);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key.setText(prefs().getString(PREF_CHAT_KEY, ""));
+        box.addView(key);
+
+        new AlertDialog.Builder(this)
+                .setTitle("সেটিংস")
+                .setView(box)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    String u = url.getText().toString().trim();
+                    if (u.isEmpty()) u = DEFAULT_SERVER;
+                    prefs().edit()
+                            .putString(PREF_SERVER, u)
+                            .putString(PREF_CHAT_KEY, key.getText().toString().trim())
+                            .apply();
+                })
+                .setNegativeButton("থাক", null)
+                .show();
     }
 
     private void add(String text, boolean mine) {

@@ -1,4 +1,4 @@
-// Push-only backend: /register, /notify, /history
+// Push backend: /register, /notify, /history (+ /chat → Claude reply for Ras Clone)
 // Firebase credential & ADMIN_KEY are embedded — no env vars needed for these.
 const crypto = require('crypto');
 const express = require('express');
@@ -229,6 +229,59 @@ app.post('/phone/lookup', async (req, res) => {
     const snaps = await fsdb.getAll(...refs);
     res.json({ registered: snaps.filter((x) => x.exists).map((x) => x.id) });
   } catch (e) { console.error('phone/lookup', e); res.status(500).json({ error: 'server error' }); }
+});
+
+// ── POST /chat  (Ras Clone chat screen → Claude reply) ───────────────────────
+// Env vars on the host: ANTHROPIC_API_KEY (secret), CHAT_KEY (any long random string the app sends),
+// optional CHAT_MODEL (default claude-sonnet-5-5). The Anthropic key never goes into the APK.
+const CHAT_MODEL = process.env.CHAT_MODEL || 'claude-sonnet-5-5';
+const CHAT_SYSTEM = process.env.CHAT_SYSTEM || 'You are a helpful assistant. Reply in the same language the user writes in. Keep answers clear and reasonably short.';
+const chatHits = new Map(); // ip -> [timestamps]
+
+app.post('/chat', async (req, res) => {
+  const apiKey = process.env.ANTHROPIC_API_KEY, chatKey = process.env.CHAT_KEY;
+  if (!apiKey || !chatKey) return res.status(503).json({ error: 'চ্যাট সার্ভারে সেট করা নেই (ANTHROPIC_API_KEY, CHAT_KEY)' });
+  if (!safeEq(req.get('x-chat-key'), chatKey)) return res.status(403).json({ error: 'Chat key ভুল' });
+
+  // 20 requests per minute per IP
+  const now = Date.now(), ip = req.ip;
+  const hits = (chatHits.get(ip) || []).filter((t) => now - t < 60000);
+  if (hits.length >= 20) return res.status(429).json({ error: 'একটু পরে আবার চেষ্টা করুন' });
+  hits.push(now); chatHits.set(ip, hits);
+  if (chatHits.size > 5000) chatHits.clear();
+
+  const raw = Array.isArray((req.body || {}).messages) ? req.body.messages.slice(-20) : [];
+  const messages = [];
+  for (const m of raw) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string') continue;
+    const content = m.content.trim().slice(0, 4000);
+    if (!content) continue;
+    const last = messages[messages.length - 1];
+    if (last && last.role === m.role) last.content += '\n' + content; // roles must alternate
+    else messages.push({ role: m.role, content });
+  }
+  while (messages.length && messages[0].role !== 'user') messages.shift();
+  if (!messages.length || messages[messages.length - 1].role !== 'user')
+    return res.status(400).json({ error: 'মেসেজ নেই' });
+
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: CHAT_MODEL, max_tokens: 1024, system: CHAT_SYSTEM, messages }),
+      signal: AbortSignal.timeout(55000),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error('chat upstream', r.status, JSON.stringify(data).slice(0, 300));
+      return res.status(502).json({ error: 'উত্তর আনা যায়নি (' + r.status + ')' });
+    }
+    const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    res.json({ reply: text || '…' });
+  } catch (e) {
+    console.error('chat', e);
+    res.status(504).json({ error: 'সার্ভার সাড়া দেয়নি, আবার চেষ্টা করুন' });
+  }
 });
 
 app.get('/', (_req, res) => res.send('ok'));
