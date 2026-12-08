@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -15,11 +17,13 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -27,6 +31,8 @@ import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -57,6 +63,9 @@ public class MainActivity extends Activity {
     private final List<Item> clones = new ArrayList<>();
     private ArrayAdapter<Item> adapter;
     private TextView status;
+    private AlertDialog lockDialog;
+    /** true after the PIN was entered, until this screen goes to the background */
+    private static boolean unlocked = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -87,6 +96,11 @@ public class MainActivity extends Activity {
         update.setOnClickListener(v -> Updater.start(this));
         root.addView(update);
 
+        Button lock = new Button(this);
+        lock.setText("অ্যাপ লক (PIN)");
+        lock.setOnClickListener(v -> lockSettings());
+        root.addView(lock);
+
         status = new TextView(this);
         status.setPadding(dp(4), dp(8), dp(4), dp(8));
         root.addView(status);
@@ -106,7 +120,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        requireLock();
         refresh();
+    }
+
+    @Override
+    protected void onStop() {
+        unlocked = false; // ask for the PIN again when coming back
+        super.onStop();
     }
 
     @Override
@@ -162,7 +183,10 @@ public class MainActivity extends Activity {
                         if (GmsCore.isGoogleAppOrService(app.packageName)) continue;
                         Item it = describe(app.packageName);
                         it.userId = user.id;
-                        it.title = it.title + "  (কপি " + (user.id + 1) + ")";
+                        String custom = cloneName(it.pkg, user.id);
+                        if (custom != null) it.name = custom;
+                        it.title = custom != null ? custom + "  (" + it.title + ")"
+                                : it.title + "  (কপি " + (user.id + 1) + ")";
                         found.add(it);
                     }
                 }
@@ -306,9 +330,11 @@ public class MainActivity extends Activity {
                         .setItems(new String[]{
                                 "হোম স্ক্রিনে আইকন যোগ",
                                 google ? "Google সার্ভিস সরান" : "Google সার্ভিস যোগ করুন (পরীক্ষামূলক)",
-                                "মুছুন"}, (d, which) -> {
+                                "মুছুন",
+                                "নাম বদলান"}, (d, which) -> {
                             if (which == 0) Shortcuts.pin(this, it.pkg, it.name, it.icon, it.userId);
                             else if (which == 2) confirmDelete(it);
+                            else if (which == 3) renameClone(it);
                             else if (google) setGoogle(it, false);
                             else confirmGoogle(it);
                         })
@@ -381,5 +407,126 @@ public class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // ---------- clone names ----------
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("rasclone_ui", Context.MODE_PRIVATE);
+    }
+
+    private static String nameKey(String pkg, int userId) {
+        return "name:" + pkg + "#" + userId;
+    }
+
+    /** The name the person gave this copy, or null if none. */
+    private String cloneName(String pkg, int userId) {
+        String v = prefs().getString(nameKey(pkg, userId), null);
+        return v == null || v.trim().isEmpty() ? null : v.trim();
+    }
+
+    private void renameClone(Item it) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("নতুন নাম (খালি রাখলে আগের নাম)");
+        String cur = cloneName(it.pkg, it.userId);
+        if (cur != null) input.setText(cur);
+        new AlertDialog.Builder(this)
+                .setTitle("ক্লোনের নাম")
+                .setView(input)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    String n = input.getText().toString().trim();
+                    SharedPreferences.Editor e = prefs().edit();
+                    if (n.isEmpty()) e.remove(nameKey(it.pkg, it.userId));
+                    else e.putString(nameKey(it.pkg, it.userId), n);
+                    e.apply();
+                    refresh();
+                })
+                .setNegativeButton("থাক", null)
+                .show();
+    }
+
+    // ---------- app lock (PIN for this clone list) ----------
+
+    private static String pinHash(String pin) {
+        try {
+            byte[] b = MessageDigest.getInstance("SHA-256")
+                    .digest(("rasclone:" + pin).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Exception e) {
+            return pin;
+        }
+    }
+
+    private EditText pinField() {
+        EditText in = new EditText(this);
+        in.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        in.setHint("PIN");
+        return in;
+    }
+
+    private void requireLock() {
+        if (unlocked || prefs().getString("pin", null) == null) return;
+        if (lockDialog != null && lockDialog.isShowing()) return;
+        EditText in = pinField();
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("PIN দিন")
+                .setView(in)
+                .setCancelable(false)
+                .setPositiveButton("খুলুন", null)
+                .setNegativeButton("বন্ধ", (d, w) -> finish())
+                .create();
+        dlg.setOnShowListener(x -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String saved = prefs().getString("pin", null);
+            if (saved != null && saved.equals(pinHash(in.getText().toString()))) {
+                unlocked = true;
+                dlg.dismiss();
+            } else {
+                in.setText("");
+                Toast.makeText(this, "PIN ঠিক নয়", Toast.LENGTH_SHORT).show();
+            }
+        }));
+        lockDialog = dlg;
+        dlg.show();
+    }
+
+    private void lockSettings() {
+        boolean has = prefs().getString("pin", null) != null;
+        if (!has) {
+            setPin();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("অ্যাপ লক")
+                .setItems(new String[]{"PIN বদলান", "লক বন্ধ করুন"}, (d, which) -> {
+                    if (which == 0) setPin();
+                    else {
+                        prefs().edit().remove("pin").apply();
+                        Toast.makeText(this, "লক বন্ধ হয়েছে", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void setPin() {
+        EditText in = pinField();
+        in.setHint("নতুন PIN (কমপক্ষে ৪ সংখ্যা)");
+        new AlertDialog.Builder(this)
+                .setTitle("PIN ঠিক করুন")
+                .setView(in)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    String pin = in.getText().toString();
+                    if (pin.length() < 4) {
+                        Toast.makeText(this, "কমপক্ষে ৪ সংখ্যা দিন", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    prefs().edit().putString("pin", pinHash(pin)).apply();
+                    unlocked = true;
+                    Toast.makeText(this, "লক চালু হয়েছে", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("থাক", null)
+                .show();
     }
 }

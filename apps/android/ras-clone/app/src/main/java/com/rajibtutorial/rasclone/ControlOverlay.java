@@ -35,6 +35,10 @@ public final class ControlOverlay extends AppLifecycleCallback {
     // kept per clone process, so the button stays where you dragged it
     private static int posX = -1, posY = -1;
     private static boolean rotationLocked = false;
+    // screen brightness steps: system default, 100%, 50%, 20%
+    private static final float[] BRIGHT = {-1f, 1.0f, 0.5f, 0.2f};
+    private static final String[] BRIGHT_LABEL = {"অটো", "১০০%", "৫০%", "২০%"};
+    private static int brightStep = 0;
 
     /** Call once from App.onCreate. Does nothing outside clone processes. */
     public static void install() {
@@ -51,6 +55,7 @@ public final class ControlOverlay extends AppLifecycleCallback {
     public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
         try {
             attach(activity);
+            if (brightStep != 0) applyBrightness(activity);
         } catch (Throwable t) {
             Log.e("RasClone", "control button failed", t);
         }
@@ -142,7 +147,8 @@ public final class ControlOverlay extends AppLifecycleCallback {
                 "স্ক্রিন ঘোরা বন্ধ করা",
                 "Ras Clone-এ ফিরুন",
                 "এই বাটন লুকান",
-                "অ্যাপ বন্ধ করুন"};
+                "অ্যাপ বন্ধ করুন",
+                "উজ্জ্বলতা"};
     }
 
     private static void showMenu(final Activity activity, final View fab) {
@@ -151,6 +157,7 @@ public final class ControlOverlay extends AppLifecycleCallback {
                 & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
         items[1] = "স্ক্রিন জাগিয়ে রাখা: " + (awake ? "চালু ✓" : "বন্ধ");
         items[2] = "স্ক্রিন ঘোরা বন্ধ: " + (rotationLocked ? "চালু ✓" : "বন্ধ");
+        items[6] = "উজ্জ্বলতা: " + BRIGHT_LABEL[brightStep];
         new AlertDialog.Builder(activity)
                 .setItems(items, (d, which) -> onPick(activity, fab, which))
                 .show();
@@ -192,8 +199,22 @@ public final class ControlOverlay extends AppLifecycleCallback {
                     Log.e("RasClone", "stop failed", t);
                 }
                 break;
+            case 6: // brightness: auto -> 100% -> 50% -> 20%
+                brightStep = (brightStep + 1) % BRIGHT.length;
+                applyBrightness(activity);
+                break;
             default:
                 break;
+        }
+    }
+
+    private static void applyBrightness(Activity activity) {
+        try {
+            WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
+            lp.screenBrightness = BRIGHT[brightStep];
+            activity.getWindow().setAttributes(lp);
+        } catch (Throwable t) {
+            Log.e("RasClone", "brightness failed", t);
         }
     }
 
