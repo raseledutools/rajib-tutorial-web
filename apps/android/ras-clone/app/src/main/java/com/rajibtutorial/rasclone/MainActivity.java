@@ -284,11 +284,6 @@ public class MainActivity extends Activity {
     }
 
     private void open(Item it) {
-        // a clone of the Claude app opens our own chat screen instead of the real one
-        if (ChatActivity.CLAUDE_PKG.equals(it.pkg)) {
-            startActivity(new Intent(this, ChatActivity.class));
-            return;
-        }
         Toast.makeText(this, "চালু হচ্ছে…", Toast.LENGTH_SHORT).show();
         io.execute(() -> {
             boolean ok = false;
