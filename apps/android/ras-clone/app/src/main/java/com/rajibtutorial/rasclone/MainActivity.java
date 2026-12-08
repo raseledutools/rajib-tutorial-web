@@ -351,12 +351,7 @@ public class MainActivity extends Activity {
         io.execute(() -> {
             String message = null;
             try {
-                android.content.Intent i = new android.content.Intent();
-                i.setClassName(GmsCore.GMS_PKG, "com.google.android.gms.auth.uiflows.minutemaid.MinuteMaidActivity");
-                i.putExtra("accountTypes", new String[]{"com.google"});
-                i.putExtra("allowSkip", false);
-                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                BlackBoxCore.get().startActivity(i, it.userId);
+                top.niunaijun.blackbox.fake.frameworks.BAccountManager.get().addAccountForUser("com.google", it.userId);
             } catch (Throwable t) {
                 android.util.Log.e("RasClone", "add google account failed", t);
                 message = "লগইন পেজ খোলা গেল না। রিপোর্ট কপি করে পাঠান।";

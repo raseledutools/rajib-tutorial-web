@@ -8,6 +8,7 @@ import android.os.RemoteException;
 
 import java.util.Map;
 
+import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.system.ServiceManager;
 import top.niunaijun.blackbox.core.system.accounts.IBAccountManagerService;
@@ -329,6 +330,44 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
             getService().unregisterAccountListener(accountTypes, opPackageName, BActivityThread.getUserId());
         } catch (RemoteException e) {
             e.printStackTrace();
+        }
+    }
+
+    /**
+     * Asks the clone's own (virtual) Google authenticator for its login screen and opens it
+     * inside the given clone user. Same flow the system Settings "Add account" uses.
+     */
+    public void addAccountForUser(String accountType, final int userId) {
+        try {
+            if (getService() == null) {
+                throw new IllegalStateException("account service unavailable");
+            }
+            IAccountManagerResponse.Stub response = new IAccountManagerResponse.Stub() {
+                @Override
+                public void onResult(Bundle value) {
+                    try {
+                        android.content.Intent intent = value == null ? null
+                                : (android.content.Intent) value.getParcelable(android.accounts.AccountManager.KEY_INTENT);
+                        if (intent != null) {
+                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                            BlackBoxCore.get().startActivity(intent, userId);
+                        } else {
+                            android.util.Log.w("BAccountManager", "addAccount: no login intent, result=" + value);
+                        }
+                    } catch (Throwable t) {
+                        android.util.Log.e("BAccountManager", "addAccount start failed", t);
+                    }
+                }
+
+                @Override
+                public void onError(int errorCode, String errorMessage) {
+                    android.util.Log.e("BAccountManager", "addAccount error " + errorCode + ": " + errorMessage);
+                }
+            };
+            getService().addAccount(response, accountType, null, null, true, new Bundle(), userId);
+        } catch (Throwable e) {
+            android.util.Log.e("BAccountManager", "addAccountForUser failed", e);
+            throw new RuntimeException(e);
         }
     }
 }
