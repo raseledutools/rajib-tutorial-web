@@ -354,10 +354,22 @@ public class MainActivity extends Activity {
                 top.niunaijun.blackbox.fake.frameworks.BAccountManager.get().addAccountForUser("com.google", it.userId);
             } catch (Throwable t) {
                 android.util.Log.e("RasClone", "add google account failed", t);
-                message = "লগইন পেজ খোলা গেল না। রিপোর্ট কপি করে পাঠান।";
+                // Fallback: open Google's own sign-in web page in our WebView
+                openGoogleWebLogin(it.userId);
+                return;
             }
             final String m = message;
             if (m != null) ui.post(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
+        });
+    }
+
+    /** Shows Google's sign-in web page in WebLoginActivity (WebView); the redirect goes back to the clone. */
+    private void openGoogleWebLogin(int userId) {
+        ui.post(() -> {
+            android.content.Intent i = new android.content.Intent(this, WebLoginActivity.class);
+            i.putExtra("rc_url", "https://accounts.google.com/ServiceLogin?service=mail&continue=https%3A%2F%2Fmyaccount.google.com%2F");
+            i.putExtra("rc_user", userId);
+            startActivity(i);
         });
     }
 
