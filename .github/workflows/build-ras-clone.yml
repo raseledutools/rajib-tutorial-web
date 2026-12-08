@@ -57,7 +57,9 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_output.txt
 
       - name: Rename APK
-        run: cp apps/android/ras-clone/app/build/outputs/apk/release/app-release.apk RasClone.apk
+        run: |
+          cp apps/android/ras-clone/app/build/outputs/apk/release/app-release.apk RasClone.apk
+          echo "${{ github.run_number }}" > version.txt   # read by the in-app update button
 
       - name: Push error log on failure
         if: failure()
@@ -84,5 +86,7 @@ jobs:
         with:
           tag_name: clone-latest
           name: "Ras Clone (latest build)"
-          files: RasClone.apk
+          files: |
+            RasClone.apk
+            version.txt
           make_latest: false

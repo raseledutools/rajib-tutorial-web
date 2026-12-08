@@ -82,6 +82,11 @@ public class MainActivity extends Activity {
         report.setOnClickListener(v -> copyReport());
         root.addView(report);
 
+        Button update = new Button(this);
+        update.setText("আপডেট (v" + versionName() + ")");
+        update.setOnClickListener(v -> Updater.start(this));
+        root.addView(update);
+
         status = new TextView(this);
         status.setPadding(dp(4), dp(8), dp(4), dp(8));
         root.addView(status);
@@ -364,6 +369,14 @@ public class MainActivity extends Activity {
                 }))
                 .setNegativeButton("থাক", null)
                 .show();
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
     }
 
     private int dp(int value) {
