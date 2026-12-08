@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     private static final class Item {
         String pkg;
         String title;
+        String name;
         Drawable icon;
         int userId;
     }
@@ -89,7 +90,7 @@ public class MainActivity extends Activity {
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, pos, id) -> open(clones.get(pos)));
         list.setOnItemLongClickListener((p, v, pos, id) -> {
-            confirmDelete(clones.get(pos));
+            showOptions(clones.get(pos));
             return true;
         });
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -129,10 +130,12 @@ public class MainActivity extends Activity {
         Item it = new Item();
         it.pkg = pkg;
         it.title = pkg;
+        it.name = pkg;
         try {
             PackageManager pm = getPackageManager();
             ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
             it.title = String.valueOf(pm.getApplicationLabel(info));
+            it.name = it.title;
             it.icon = pm.getApplicationIcon(info);
         } catch (PackageManager.NameNotFoundException ignored) {
             // original app was removed from the phone; the clone still works
@@ -160,7 +163,7 @@ public class MainActivity extends Activity {
             }
             final String message = error != null ? error
                     : found.isEmpty() ? "এখনো কোনো ক্লোন নেই।"
-                    : "চাপলে চালু হবে, চেপে ধরে রাখলে মুছবে।";
+                    : "চাপলে চালু হবে। চেপে ধরলে: হোমে আইকন বা মুছুন।";
             ui.post(() -> {
                 clones.clear();
                 clones.addAll(found);
@@ -190,6 +193,7 @@ public class MainActivity extends Activity {
         status.setText("ক্লোন হচ্ছে, অপেক্ষা করুন…");
         io.execute(() -> {
             String message;
+            int added = -1;
             try {
                 String problem = engineProblem();
                 if (problem != null) throw new IllegalStateException("ইঞ্জিন চালু হয়নি। রিপোর্ট কপি করে পাঠান।");
@@ -202,13 +206,19 @@ public class MainActivity extends Activity {
                     BlackBoxCore.get().createUser(userId);
                     InstallResult result = BlackBoxCore.get().installPackageAsUser(pkg, userId);
                     message = result.success ? "ক্লোন হয়েছে" : "হয়নি: " + result.msg;
+                    if (result.success) added = userId;
                 }
             } catch (Throwable t) {
                 message = "হয়নি: " + t;
             }
             final String m = message;
+            final int newUser = added;
             ui.post(() -> {
                 Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                if (newUser >= 0 && !isFinishing()) {
+                    Item it = describe(pkg);
+                    Shortcuts.pin(this, pkg, it.name, it.icon, newUser);
+                }
                 refresh();
             });
         });
@@ -278,6 +288,16 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showOptions(Item it) {
+        new AlertDialog.Builder(this)
+                .setTitle(it.title)
+                .setItems(new String[]{"হোম স্ক্রিনে আইকন যোগ", "মুছুন"}, (d, which) -> {
+                    if (which == 0) Shortcuts.pin(this, it.pkg, it.name, it.icon, it.userId);
+                    else confirmDelete(it);
+                })
+                .show();
+    }
+
     private void confirmDelete(Item it) {
         new AlertDialog.Builder(this)
                 .setTitle(it.title)
@@ -285,6 +305,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("মুছুন", (d, w) -> io.execute(() -> {
                     try {
                         BlackBoxCore.get().uninstallPackageAsUser(it.pkg, it.userId);
+                        Shortcuts.disable(this, it.pkg, it.userId);
                     } catch (Throwable t) {
                         android.util.Log.e("RasClone", "delete failed", t);
                     }
