@@ -7,6 +7,7 @@ const { Readable } = require('stream');
 const vidstore = require('./vidstore');
 const focus = require('./focus');
 const pdfreader = require('./pdfreader');
+const latex = require('./latex');   // LaTeX / TikZ quick compiler window (Ctrl+Shift+L), see latex.js
 const osk = require('./osk');   // on-screen keyboard for Wine / Winlator (Android phones), see osk.js
 
 const SITE = 'https://raseledutools.github.io/rajib-tutorial-web/';
@@ -196,7 +197,7 @@ const protectedWins = new WeakSet();
 function protect(w) {
   if (!w || protectedWins.has(w)) return;
   protectedWins.add(w);
-  const apply = () => { try { if (!w.isDestroyed()) w.setContentProtection(!!pref('screenProtect', true)); } catch (_) {} };
+  const apply = () => { try { if (!w.isDestroyed()) w.setContentProtection(w.rtNoProtect ? false : !!pref('screenProtect', true)); } catch (_) {} };   // rtNoProtect: the LaTeX compiler window (screenshots of the figure must work)
   let t = null;
   const soon = () => { clearTimeout(t); t = setTimeout(apply, 300); };
   apply();
@@ -213,6 +214,7 @@ function guard(wc) {
     const ctrl = input.control || input.meta;
     if (k === 'printscreen') { if (!pref('screenProtect', true)) return; e.preventDefault(); try { clipboard.clear(); } catch (_) {} return; }
     if (input.type !== 'keyDown') return;
+    if (ctrl && input.shift && k === 'l') { e.preventDefault(); latex.openWindow(); return; }   // Ctrl+Shift+L: LaTeX Compiler
     if (input.alt && (k === 'arrowleft' || k === 'arrowright')) {
       e.preventDefault();
       const h = wc.navigationHistory;
@@ -220,6 +222,7 @@ function guard(wc) {
       if (k === 'arrowright' && h.canGoForward()) h.goForward();
       return;
     }
+    if (wc.rtLatex) return;   // LaTeX Compiler window: Ctrl+S / Ctrl+P / F5 etc. are handled by the page itself
     if (k === 'f5' || (ctrl && k === 'r')) {
       e.preventDefault();
       if (wc.getURL().startsWith('file:') && win) win.loadURL(SITE);
@@ -487,6 +490,7 @@ function trayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Open Rajib Tutorial', click: showMain },
     { label: active ? 'Focus Mode (চলছে)' : 'Focus Mode', click: () => focus.openWindow() },
+    { label: 'LaTeX Compiler', click: () => latex.openWindow() },
     { type: 'separator' },
     {
       label: 'Start with Windows', type: 'checkbox', checked: autostartOn() || active, enabled: !active,
@@ -916,6 +920,7 @@ app.whenReady().then(() => {
   safety.persistCookies(session.defaultSession);
   extMgr.init().catch(() => {});
   try { pdfreader.init(pdfCtx); } catch (e) { console.error('pdfreader failed', e); }
+  try { latex.init(); } catch (e) { console.error('latex failed', e); }
   create();
   initTray();
   { const f = pdfreader.filesFromArgv(process.argv); if (f.length) { startHidden = false; pdfreader.openFile(pdfCtx, f); } }   // started by double-clicking a .pdf

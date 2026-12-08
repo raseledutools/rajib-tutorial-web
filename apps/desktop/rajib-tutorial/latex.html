@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>LaTeX Compiler</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font:14px "Segoe UI",system-ui,sans-serif;color:#1f2937;background:#f3f5f7}
+  #app{display:flex;flex-direction:column;height:100%}
+  #bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#fff;border-bottom:1px solid #e3e6ea;flex-wrap:wrap}
+  button{border:1px solid #cfd6dd;background:#fff;border-radius:8px;padding:7px 13px;font:600 13px inherit;cursor:pointer;color:#1f2937}
+  button:hover{background:#f1f5f9}
+  button.pri{background:#00959c;border-color:#00959c;color:#fff}
+  button.pri:hover{background:#007f85}
+  button:disabled{opacity:.5;cursor:default}
+  label{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
+  #status{margin-left:auto;font-size:13px;color:#64748b}
+  #status.ok{color:#15803d}#status.err{color:#b91c1c}
+  #main{flex:1;display:flex;min-height:0}
+  #left{width:46%;min-width:280px;display:flex;flex-direction:column;border-right:1px solid #e3e6ea;background:#fff}
+  #src{flex:1;width:100%;border:0;outline:0;resize:none;padding:12px;font:13px/1.5 Consolas,"Cascadia Mono",monospace;tab-size:2;white-space:pre;overflow:auto;color:#111}
+  #right{flex:1;display:flex;flex-direction:column;min-width:0;background:#e9edf0}
+  #pv{flex:1;border:0;width:100%;background:#e9edf0}
+  #empty{flex:1;display:flex;align-items:center;justify-content:center;color:#8a94a0;text-align:center;padding:20px}
+  #logwrap{border-top:1px solid #e3e6ea;background:#0f172a;color:#cbd5e1;display:none;flex-direction:column;max-height:42%}
+  #logwrap.show{display:flex}
+  #loghead{display:flex;justify-content:space-between;padding:4px 10px;font-size:12px;background:#1e293b;color:#94a3b8}
+  #log{margin:0;padding:8px 12px;overflow:auto;font:12px/1.45 Consolas,monospace;white-space:pre-wrap}
+  #log .e{color:#fca5a5;font-weight:600}
+  #ov{position:fixed;inset:0;background:#fffe;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;z-index:9;text-align:center;padding:24px}
+  #ov.show{display:flex}
+  #pb{width:min(420px,80vw);height:10px;border-radius:99px;background:#e2e8f0;overflow:hidden}
+  #pbi{height:100%;width:0;background:#00959c;transition:width .15s}
+  #hint{font-size:12px;color:#94a3b8;padding:5px 12px;border-top:1px solid #eef1f4}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <button class="pri" id="bCompile" title="Ctrl+Enter">Compile</button>
+    <button id="bPaste" title="Clipboard থেকে paste করে সাথে সাথে compile">Paste &amp; Compile</button>
+    <label><input type="checkbox" id="cAuto" checked> Auto compile</label>
+    <button id="bSave" disabled>Save PDF</button>
+    <button id="bOpen" disabled>Open PDF</button>
+    <button id="bFolder" disabled>Folder</button>
+    <button id="bLog">Log</button>
+    <span id="status">Ready</span>
+  </div>
+  <div id="main">
+    <div id="left">
+      <textarea id="src" spellcheck="false" placeholder="এখানে TikZ / LaTeX code paste করুন…"></textarea>
+      <div id="hint">Ctrl+Enter = compile · \documentclass না থাকলে নিজে standalone এ wrap হবে · একই code হলে cache থেকে সাথে সাথে আসে</div>
+    </div>
+    <div id="right">
+      <div id="empty">Compile করলে এখানে PDF দেখাবে</div>
+      <iframe id="pv" style="display:none"></iframe>
+      <div id="logwrap"><div id="loghead"><span>Compiler log</span><span id="logx" style="cursor:pointer">✕</span></div><pre id="log"></pre></div>
+    </div>
+  </div>
+</div>
+<div id="ov"><div id="ovt" style="font-size:16px;font-weight:600">Compiler engine প্রস্তুত করা হচ্ছে…</div><div id="pb"><div id="pbi"></div></div><div id="ovm" style="color:#64748b;max-width:480px"></div><button id="bRetry" style="display:none">আবার চেষ্টা করুন</button></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const src = $('src'), status = $('status');
+let seq = 0, cur = null, timer = null, installed = false;
+const SAMPLE = '\\begin{tikzpicture}[>=latex]\n  \\node[draw, rounded corners, fill=blue!10] (a) at (0,0) {Input};\n  \\node[draw, rounded corners, fill=teal!10] (b) at (3,0) {Output};\n  \\draw[->, thick] (a) -- (b);\n\\end{tikzpicture}\n';
+try { src.value = localStorage.getItem('rt_latex_src') || SAMPLE; } catch (_) { src.value = SAMPLE; }
+
+function setStatus(t, cls) { status.textContent = t; status.className = cls || ''; }
+function showLog(text, isErr) {
+  const el = $('log'); el.textContent = '';
+  String(text || '').split('\n').forEach((l) => {
+    const s = document.createElement('span'); if (/^(error|!)/i.test(l) || /^l\.\d+/.test(l)) s.className = 'e';
+    s.textContent = l + '\n'; el.appendChild(s);
+  });
+  if (isErr) $('logwrap').classList.add('show');
+}
+function setPdf(r) {
+  cur = r && r.ok ? r : cur;
+  const on = !!(cur && cur.path);
+  ['bSave', 'bOpen', 'bFolder'].forEach((id) => { $(id).disabled = !on; });
+  if (r && r.ok) {
+    $('empty').style.display = 'none'; $('pv').style.display = 'block';
+    $('pv').src = r.url + '#toolbar=0&navpanes=0&view=Fit';
+  }
+}
+async function compile() {
+  if (!installed) return;
+  const my = ++seq, code = src.value;
+  if (!code.trim()) return;
+  try { localStorage.setItem('rt_latex_src', code); } catch (_) {}
+  setStatus('Compiling…');
+  const t0 = performance.now();
+  let r;
+  try { r = await LatexAPI.compile(code); } catch (e) { r = { ok: false, log: String(e) }; }
+  if (my !== seq || (r && r.aborted)) return;   // a newer compile is already running
+  if (r.needEngine) { startInstall(); return; }
+  if (r.ok) {
+    setPdf(r); showLog(r.log, false);
+    setStatus(r.cached ? 'Done · cache থেকে' : 'Done · ' + (r.ms / 1000).toFixed(1) + ' s', 'ok');
+    if (!/\berror\b/i.test(r.log || '')) $('logwrap').classList.remove('show');
+  } else {
+    showLog(r.log || 'Compile failed.', true);
+    setStatus('Error — log দেখুন', 'err');
+  }
+}
+function later(ms) { clearTimeout(timer); timer = setTimeout(compile, ms); }
+
+src.addEventListener('input', () => { if ($('cAuto').checked) later(1000); else { try { localStorage.setItem('rt_latex_src', src.value); } catch (_) {} } });
+src.addEventListener('paste', () => { if ($('cAuto').checked) later(60); });   // pasted code compiles right away
+src.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { e.preventDefault(); const s = src.selectionStart; src.setRangeText('  ', s, src.selectionEnd, 'end'); }
+});
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); compile(); }
+  else if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (cur) LatexAPI.savePdf(cur.path); }
+});
+$('bCompile').onclick = () => { clearTimeout(timer); compile(); };
+$('bPaste').onclick = async () => { const t = await LatexAPI.pasteText(); if (t) { src.value = t; clearTimeout(timer); compile(); } };
+$('bSave').onclick = async () => { if (!cur) return; const r = await LatexAPI.savePdf(cur.path); if (r && r.ok) setStatus('Saved: ' + r.path, 'ok'); };
+$('bOpen').onclick = () => cur && LatexAPI.openPdf(cur.path);
+$('bFolder').onclick = () => cur && LatexAPI.reveal(cur.path);
+$('bLog').onclick = () => $('logwrap').classList.toggle('show');
+$('logx').onclick = () => $('logwrap').classList.remove('show');
+
+LatexAPI.onProgress((d) => { $('ovm').textContent = d.msg || ''; $('pbi').style.width = (d.stage === 'download' ? d.pct : 100) + '%'; });
+async function startInstall() {
+  $('ov').classList.add('show'); $('bRetry').style.display = 'none'; $('ovt').textContent = 'Compiler engine প্রস্তুত করা হচ্ছে…';
+  $('ovm').textContent = 'GitHub থেকে Tectonic নামানো হচ্ছে (একবারই লাগবে, প্রায় 19 MB)';
+  const r = await LatexAPI.install();
+  if (r && r.ok) { installed = true; $('ov').classList.remove('show'); setStatus(r.warn ? 'Engine ready (warm-up pending)' : 'Engine ready', 'ok'); if (r.warn) showLog(r.warn, true); compile(); }
+  else { $('ovt').textContent = 'Engine নামানো যায়নি'; $('ovm').textContent = (r && r.error) || 'Internet connection দেখুন'; $('bRetry').style.display = ''; }
+}
+$('bRetry').onclick = startInstall;
+(async () => {
+  const s = await LatexAPI.status();
+  if (!s) return;
+  if (!s.win) { setStatus('এই engine শুধু Windows এ চলে', 'err'); return; }
+  if (s.installed) { installed = true; setStatus('Ready'); if (src.value.trim()) compile(); }
+  else startInstall();
+})();
+</script>
+</body>
+</html>
