@@ -80,6 +80,11 @@ public class MainActivity extends Activity {
         add.setOnClickListener(v -> pickApp());
         root.addView(add);
 
+        Button sitesBtn = new Button(this);
+        sitesBtn.setText("🌐 ওয়েবসাইট ক্লোন");
+        sitesBtn.setOnClickListener(v -> startActivity(new Intent(this, SitesActivity.class)));
+        root.addView(sitesBtn);
+
         Button perm = new Button(this);
         perm.setText("Permission দিন (ক্যামেরা, মাইক, ফাইল)");
         perm.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
