@@ -17,21 +17,23 @@ import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/** Claude home: a long list (Claude 1, Claude 2, ...), each its own login. Tap to chat. */
+/**
+ * Claude home: Claude 1 .. Claude 5, each its own login and its own process, so several can run at once.
+ * Tap = full page. Long-press = floating window, rename, structure report, log out.
+ */
 public class AccountsActivity extends Activity {
 
     private static final int BG = 0xFF131313;
     private static final int CARD = 0xFF1F1F1F;
     private static final int ORANGE = 0xFFD97757;
 
-    private final List<AccountStore.Account> accounts = new ArrayList<>();
     private BaseAdapter adapter;
+    private Switch always;
+    private boolean updatingSwitch;
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -67,7 +69,7 @@ public class AccountsActivity extends Activity {
         root.addView(head);
 
         TextView hint = new TextView(this);
-        hint.setText("অ্যাকাউন্টে ট্যাপ করলে চ্যাট খুলবে। লং-প্রেসে আরও অপশন।");
+        hint.setText("ট্যাপ = পূর্ণ পেজ। লং-প্রেস = ভাসমান উইন্ডো, নাম বদল, লগ আউট। প্রতিটির লগইন আলাদা, একসাথে কয়েকটা চলে।");
         hint.setTextColor(0xFF8A8A8A);
         hint.setTextSize(13);
         hint.setPadding(0, dp(4), 0, dp(10));
@@ -75,17 +77,27 @@ public class AccountsActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.addView(pillButton("＋ অ্যাকাউন্ট যোগ", v -> askName(null)),
+        actions.addView(pillButton("🫧 ভাসমান বাটন চালু", v -> startHub()),
                 new LinearLayout.LayoutParams(0, -2, 1));
         View gap = new View(this);
         actions.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
-        actions.addView(pillButton("🫧 ভাসমান বাটন", v -> startFloating(null)),
+        actions.addView(pillButton("🎨 লুকানো বাটন", v -> editLook()),
                 new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(actions);
-        TextView look = pillButton("🎨 লুকানো বাটন / দেখতে বদলান", v -> editLook());
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
-        llp.setMargins(0, dp(8), 0, 0);
-        root.addView(look, llp);
+
+        always = new Switch(this);
+        always.setText("সবসময় ভাসমান বাটন (ফোন চালু হলেই)");
+        always.setTextColor(Color.WHITE);
+        always.setTextSize(14);
+        always.setPadding(dp(4), dp(12), dp(4), dp(4));
+        always.setChecked(AccountStore.always(this));
+        always.setOnCheckedChangeListener((b, on) -> {
+            if (updatingSwitch) return;
+            AccountStore.setAlways(this, on);
+            if (on) startHub();
+            else stopService(new Intent(this, FloatingHubService.class));
+        });
+        root.addView(always);
 
         ListView lv = new ListView(this);
         lv.setDivider(null);
@@ -95,12 +107,12 @@ public class AccountsActivity extends Activity {
         adapter = new BaseAdapter() {
             @Override
             public int getCount() {
-                return accounts.size();
+                return AccountStore.SLOTS;
             }
 
             @Override
             public Object getItem(int i) {
-                return accounts.get(i);
+                return i + 1;
             }
 
             @Override
@@ -110,32 +122,26 @@ public class AccountsActivity extends Activity {
 
             @Override
             public View getView(int i, View old, ViewGroup parent) {
-                AccountStore.Account a = accounts.get(i);
                 LinearLayout row = new LinearLayout(AccountsActivity.this);
                 row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(dp(18), dp(16), dp(18), dp(16));
+                row.setPadding(dp(18), dp(18), dp(18), dp(18));
                 GradientDrawable g = new GradientDrawable();
                 g.setColor(CARD);
                 g.setCornerRadius(dp(16));
                 row.setBackground(g);
                 TextView n = new TextView(AccountsActivity.this);
-                n.setText(a.name);
+                n.setText(AccountStore.name(AccountsActivity.this, i + 1));
                 n.setTextColor(Color.WHITE);
                 n.setTextSize(19);
                 n.setTypeface(Typeface.SERIF);
                 row.addView(n);
-                TextView s = new TextView(AccountsActivity.this);
-                s.setText(a.cookies.isEmpty() ? "লগইন করা নেই" : "লগইন আছে ✓");
-                s.setTextColor(a.cookies.isEmpty() ? 0xFF8A8A8A : 0xFF7BC47F);
-                s.setTextSize(13);
-                row.addView(s);
                 return row;
             }
         };
         lv.setAdapter(adapter);
-        lv.setOnItemClickListener((p, v, pos, id) -> openChat(accounts.get(pos)));
+        lv.setOnItemClickListener((p, v, pos, id) -> openFull(pos + 1));
         lv.setOnItemLongClickListener((p, v, pos, id) -> {
-            options(accounts.get(pos));
+            options(pos + 1);
             return true;
         });
         root.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -160,44 +166,57 @@ public class AccountsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        accounts.clear();
-        accounts.addAll(AccountStore.all(this));
         adapter.notifyDataSetChanged();
+        updatingSwitch = true;
+        always.setChecked(AccountStore.always(this));
+        updatingSwitch = false;
     }
 
-    private void openChat(AccountStore.Account a) {
-        AccountStore.setLast(this, a.id);
-        startActivity(new Intent(this, ClaudeWebChatActivity.class)
-                .putExtra(ClaudeWebChatActivity.EXTRA_ACCOUNT, a.id));
+    private void openFull(int slot) {
+        AccountStore.setLast(this, "full", slot);
+        startActivity(SlotRegistry.fullIntent(this, slot, null, AccountStore.name(this, slot),
+                AccountStore.lookCss(this), AccountStore.lookJs(this)));
     }
 
-    private void options(final AccountStore.Account a) {
+    private void options(final int slot) {
         new AlertDialog.Builder(this)
-                .setTitle(a.name)
+                .setTitle(AccountStore.name(this, slot))
                 .setItems(new String[]{"ভাসমান উইন্ডোতে খুলুন", "নাম বদলান", "স্ট্রাকচার রিপোর্ট (আমাকে পাঠাতে)",
-                        "লগইন মুছুন (লগ আউট)", "অ্যাকাউন্ট মুছুন"},
+                        "লগ আউট (এই Claude-এর লগইন মুছুন)"},
                         (d, which) -> {
-                            if (which == 0) startFloating(a);
-                            else if (which == 1) askName(a);
+                            if (which == 0) openFloating(slot);
+                            else if (which == 1) rename(slot);
                             else if (which == 2) {
-                                AccountStore.setLast(this, a.id);
-                                startActivity(new Intent(this, ClaudeWebChatActivity.class)
-                                        .putExtra(ClaudeWebChatActivity.EXTRA_ACCOUNT, a.id)
-                                        .putExtra(ClaudeWebChatActivity.EXTRA_DUMP, true));
-                            } else if (which == 3) {
-                                AccountStore.forgetLogin(this, a.id);
-                                onResume();
+                                startActivity(SlotRegistry.fullIntent(this, slot, null, AccountStore.name(this, slot),
+                                        AccountStore.lookCss(this), AccountStore.lookJs(this))
+                                        .putExtra(SlotActivity.EXTRA_DUMP, true));
                             } else {
-                                AccountStore.remove(this, a.id);
-                                onResume();
+                                startActivity(SlotRegistry.fullIntent(this, slot, null, AccountStore.name(this, slot), "", "")
+                                        .putExtra(SlotActivity.EXTRA_LOGOUT, true));
                             }
                         })
                 .show();
     }
 
-    /** Rules (CSS/JS) that hide buttons on claude.ai for every account. Empty = the built-in look. */
+    private void rename(final int slot) {
+        final EditText name = new EditText(this);
+        name.setText(AccountStore.name(this, slot));
+        new AlertDialog.Builder(this)
+                .setTitle("নাম বদলান")
+                .setView(name)
+                .setPositiveButton("ঠিক আছে", (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    if (!n.isEmpty()) AccountStore.setName(this, slot, n);
+                    adapter.notifyDataSetChanged();
+                })
+                .setNegativeButton("বাতিল", null)
+                .show();
+    }
+
+    /** Rules (CSS/JS) that hide buttons on claude.ai. Empty = the built-in look. */
     private void editLook() {
         final String[] preset = SiteStore.presetFor("https://claude.ai");
+        boolean none = AccountStore.lookCss(this).isEmpty() && AccountStore.lookJs(this).isEmpty();
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(8), dp(16), 0);
@@ -207,8 +226,7 @@ public class AccountsActivity extends Activity {
         final EditText css = new EditText(this);
         css.setMinLines(4);
         css.setGravity(Gravity.TOP);
-        css.setText(AccountStore.lookCss(this).isEmpty() && AccountStore.lookJs(this).isEmpty()
-                ? preset[0] : AccountStore.lookCss(this));
+        css.setText(none ? preset[0] : AccountStore.lookCss(this));
         box.addView(css);
         TextView h2 = new TextView(this);
         h2.setText("JavaScript (পেজ বদলালেই আবার চলে)");
@@ -216,8 +234,7 @@ public class AccountsActivity extends Activity {
         final EditText js = new EditText(this);
         js.setMinLines(4);
         js.setGravity(Gravity.TOP);
-        js.setText(AccountStore.lookCss(this).isEmpty() && AccountStore.lookJs(this).isEmpty()
-                ? preset[1] : AccountStore.lookJs(this));
+        js.setText(none ? preset[1] : AccountStore.lookJs(this));
         box.addView(js);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(box);
@@ -226,7 +243,7 @@ public class AccountsActivity extends Activity {
                 .setView(sv)
                 .setPositiveButton("সেভ", (d, w) -> {
                     AccountStore.setLook(this, css.getText().toString(), js.getText().toString());
-                    Toast.makeText(this, "সেভ হয়েছে। চ্যাট আবার খুলুন", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "সেভ হয়েছে। Claude আবার খুলুন", Toast.LENGTH_LONG).show();
                 })
                 .setNeutralButton("প্রিসেটে ফেরা", (d, w) -> {
                     AccountStore.setLook(this, "", "");
@@ -236,35 +253,27 @@ public class AccountsActivity extends Activity {
                 .show();
     }
 
-    private void askName(final AccountStore.Account existing) {
-        final EditText name = new EditText(this);
-        name.setHint("যেমন: Claude 6 বা অফিস");
-        if (existing != null) name.setText(existing.name);
-        new AlertDialog.Builder(this)
-                .setTitle(existing == null ? "নতুন অ্যাকাউন্ট" : "নাম বদলান")
-                .setView(name)
-                .setPositiveButton("ঠিক আছে", (d, w) -> {
-                    String n = name.getText().toString().trim();
-                    if (n.isEmpty()) return;
-                    if (existing == null) AccountStore.add(this, n);
-                    else AccountStore.rename(this, existing.id, n);
-                    onResume();
-                })
-                .setNegativeButton("বাতিল", null)
-                .show();
-    }
-
-    /** Floating bubble over every screen; needs the "display over other apps" permission once. */
-    private void startFloating(AccountStore.Account a) {
+    private boolean ensureOverlayPermission() {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "অন্য অ্যাপের ওপর দেখানোর অনুমতি দিন, তারপর আবার চাপুন", Toast.LENGTH_LONG).show();
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
-            return;
+            return false;
         }
-        String id = a != null ? a.id : AccountStore.last(this);
-        if (id == null && !accounts.isEmpty()) id = accounts.get(0).id;
-        Intent i = new Intent(this, FloatingChatService.class).putExtra(ClaudeWebChatActivity.EXTRA_ACCOUNT, id);
+        return true;
+    }
+
+    private void openFloating(int slot) {
+        if (!ensureOverlayPermission()) return;
+        AccountStore.setLast(this, "float", slot);
+        startService(SlotRegistry.floatIntent(this, slot, SlotFloatService.ACTION_SHOW,
+                AccountStore.name(this, slot), AccountStore.lookCss(this), AccountStore.lookJs(this)));
+    }
+
+    /** Starts the floating button that stays over every screen. */
+    private void startHub() {
+        if (!ensureOverlayPermission()) return;
+        Intent i = new Intent(this, FloatingHubService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
         else startService(i);
         Toast.makeText(this, "ভাসমান বাটন চালু হয়েছে", Toast.LENGTH_SHORT).show();

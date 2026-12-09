@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -39,15 +40,98 @@
             android:name=".AccountsActivity"
             android:exported="false" />
 
-        <service
-            android:name=".FloatingChatService"
-            android:exported="false" />
-
         <activity
-            android:name=".ClaudeWebChatActivity"
+            android:name=".Slot1Activity"
             android:exported="false"
+            android:process=":c1"
+            android:label="Claude 1"
+            android:taskAffinity="com.rajibtutorial.rasclone.c1"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".FloatService1"
+            android:exported="false"
+            android:process=":c1" />
+
+        <activity
+            android:name=".Slot2Activity"
+            android:exported="false"
+            android:process=":c2"
+            android:label="Claude 2"
+            android:taskAffinity="com.rajibtutorial.rasclone.c2"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".FloatService2"
+            android:exported="false"
+            android:process=":c2" />
+
+        <activity
+            android:name=".Slot3Activity"
+            android:exported="false"
+            android:process=":c3"
+            android:label="Claude 3"
+            android:taskAffinity="com.rajibtutorial.rasclone.c3"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".FloatService3"
+            android:exported="false"
+            android:process=":c3" />
+
+        <activity
+            android:name=".Slot4Activity"
+            android:exported="false"
+            android:process=":c4"
+            android:label="Claude 4"
+            android:taskAffinity="com.rajibtutorial.rasclone.c4"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".FloatService4"
+            android:exported="false"
+            android:process=":c4" />
+
+        <activity
+            android:name=".Slot5Activity"
+            android:exported="false"
+            android:process=":c5"
+            android:label="Claude 5"
+            android:taskAffinity="com.rajibtutorial.rasclone.c5"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".FloatService5"
+            android:exported="false"
+            android:process=":c5" />
+
+        <service
+            android:name=".FloatingHubService"
+            android:exported="false" />
+
+        <receiver
+            android:name=".StateReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+
 
         <activity
             android:name=".SitesActivity"
