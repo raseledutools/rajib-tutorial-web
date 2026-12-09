@@ -10,6 +10,8 @@ import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Toast;
 
 import java.util.Collections;
@@ -42,6 +44,35 @@ final class Shortcuts {
                     .setIntent(open)
                     .build();
             sm.enableShortcuts(Collections.singletonList(info.getId()));
+            sm.requestPinShortcut(info, null);
+        } catch (Exception e) {
+            Toast.makeText(c, "শর্টকাট হয়নি: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Home-screen icon for a saved website: its real icon (from the cache), else a letter tile. */
+    static void pinSite(final Context ctx, final SiteStore.Site s) {
+        final Context app = ctx.getApplicationContext();
+        IconCache.async(() -> {
+            Bitmap b = IconCache.resolve(app, s, false);
+            if (b == null) b = IconCache.letter(s.name, SiteStore.hostOf(s.url));
+            final Bitmap fin = b;
+            new Handler(Looper.getMainLooper()).post(() -> requestPinSite(app, s, fin));
+        });
+    }
+
+    private static void requestPinSite(Context c, SiteStore.Site s, Bitmap icon) {
+        ShortcutManager sm = Build.VERSION.SDK_INT >= 26 ? c.getSystemService(ShortcutManager.class) : null;
+        if (sm == null || !sm.isRequestPinShortcutSupported()) {
+            Toast.makeText(c, "এই ফোনের হোম স্ক্রিনে শর্টকাট যোগ করা যায় না", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            ShortcutInfo info = new ShortcutInfo.Builder(c, "site#" + s.id)
+                    .setShortLabel(s.name)
+                    .setIcon(Icon.createWithBitmap(icon))
+                    .setIntent(SiteActivity.intentFor(c, s))
+                    .build();
             sm.requestPinShortcut(info, null);
         } catch (Exception e) {
             Toast.makeText(c, "শর্টকাট হয়নি: " + e.getMessage(), Toast.LENGTH_LONG).show();

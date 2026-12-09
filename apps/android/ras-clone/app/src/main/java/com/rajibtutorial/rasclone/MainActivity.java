@@ -73,6 +73,8 @@ public class MainActivity extends Activity {
     private static final int ACCENT = 0xFFD97757;
 
     private TextView emptyView;
+    private LinearLayout webGrid;
+    private static boolean webWarm = false;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -146,6 +148,32 @@ public class MainActivity extends Activity {
                 0xFF4C7DFF, 0xFF2E4FB8, v -> startActivity(new Intent(this, SitesActivity.class))), clp2);
         header.addView(cards);
 
+        // web clones: app-style grid with each site's real, auto-synced icon
+        LinearLayout webHead = new LinearLayout(this);
+        webHead.setGravity(Gravity.CENTER_VERTICAL);
+        webHead.setPadding(0, dp(26), 0, dp(8));
+        TextView webTitle = new TextView(this);
+        webTitle.setText("ওয়েব ক্লোন");
+        webTitle.setTextColor(TEXT);
+        webTitle.setTextSize(17);
+        webTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        webHead.addView(webTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView webAdd = new TextView(this);
+        webAdd.setText("＋ নতুন সাইট");
+        webAdd.setTextColor(Color.WHITE);
+        webAdd.setTextSize(14);
+        webAdd.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        webAdd.setGravity(Gravity.CENTER);
+        webAdd.setPadding(dp(16), dp(9), dp(16), dp(9));
+        webAdd.setBackground(ripple(fill(0xFF4C7DFF, 20)));
+        webAdd.setOnClickListener(v -> SitesActivity.askNewSite(this, this::renderSites));
+        webHead.addView(webAdd);
+        header.addView(webHead);
+        webGrid = new LinearLayout(this);
+        webGrid.setOrientation(LinearLayout.VERTICAL);
+        header.addView(webGrid);
+        renderSites();
+
         // section title + add button
         LinearLayout section = new LinearLayout(this);
         section.setGravity(Gravity.CENTER_VERTICAL);
@@ -205,6 +233,83 @@ public class MainActivity extends Activity {
         });
         root.addView(list, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
+        // load the browser engine once while the home page is idle, so the first site opens at once
+        if (!webWarm) {
+            webWarm = true;
+            ui.postDelayed(() -> {
+                try {
+                    new android.webkit.WebView(getApplicationContext()).destroy();
+                } catch (Throwable ignored) {
+                    // warm-up only; sites still open normally
+                }
+            }, 1200);
+        }
+    }
+
+    // ---------- web clones ----------
+
+    private void renderSites() {
+        if (webGrid == null) return;
+        webGrid.removeAllViews();
+        final List<SiteStore.Site> sites = SiteStore.all(this);
+        if (sites.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("এখনো কোনো ওয়েবসাইট নেই\n\"＋ নতুন সাইট\" চেপে যেকোনো সাইট অ্যাপের মতো যোগ করুন");
+            t.setTextColor(MUTED);
+            t.setTextSize(14);
+            t.setGravity(Gravity.CENTER);
+            t.setLineSpacing(0, 1.2f);
+            t.setPadding(dp(16), dp(24), dp(16), dp(24));
+            t.setBackground(fill(SURFACE, 18));
+            webGrid.addView(t);
+            return;
+        }
+        final int cols = 4;
+        for (int i = 0; i < sites.size(); i += cols) {
+            LinearLayout row = new LinearLayout(this);
+            for (int j = 0; j < cols; j++) {
+                if (i + j < sites.size()) {
+                    row.addView(siteTile(sites.get(i + j)), new LinearLayout.LayoutParams(0, -2, 1));
+                } else {
+                    row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+                }
+            }
+            webGrid.addView(row);
+        }
+        IconCache.sync(this, sites);
+    }
+
+    private View siteTile(final SiteStore.Site s) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setPadding(dp(2), dp(12), dp(2), dp(10));
+        tile.setBackground(ripple(fill(SURFACE, 16)));
+        ImageView icon = new ImageView(this);
+        IconCache.bind(this, icon, s);
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        TextView label = new TextView(this);
+        label.setText(s.name);
+        label.setTextColor(TEXT);
+        label.setTextSize(11.5f);
+        label.setGravity(Gravity.CENTER);
+        label.setSingleLine(true);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setPadding(dp(4), dp(8), dp(4), 0);
+        tile.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        tile.setOnClickListener(v -> startActivity(SiteActivity.intentFor(this, s)));
+        tile.setOnLongClickListener(v -> {
+            SitesActivity.options(this, s, this::renderSites);
+            return true;
+        });
+        return withMargin(tile);
+    }
+
+    private View withMargin(View v) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        f.setPadding(dp(3), dp(3), dp(3), dp(3));
+        f.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        return f;
     }
 
     // ---------- design helpers ----------
@@ -341,6 +446,7 @@ public class MainActivity extends Activity {
         super.onResume();
         requireLock();
         refresh();
+        renderSites();
     }
 
     @Override

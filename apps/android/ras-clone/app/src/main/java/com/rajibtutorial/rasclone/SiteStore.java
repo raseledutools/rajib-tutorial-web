@@ -69,6 +69,8 @@ final class SiteStore {
         s.url = url;
         list.add(s);
         save(c, list);
+        final Context app = c.getApplicationContext();
+        IconCache.async(() -> IconCache.resolve(app, s, false)); // real icon ready before the list is drawn
         return s;
     }
 
