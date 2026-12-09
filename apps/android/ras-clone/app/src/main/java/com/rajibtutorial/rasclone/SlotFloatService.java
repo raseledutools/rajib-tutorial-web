@@ -73,7 +73,10 @@ public abstract class SlotFloatService extends Service {
         }
         if (panel == null) build();
         if (ACTION_HIDE.equals(action)) hideWindow();
-        else showWindow();
+        else {
+            showWindow();
+            chat.pasteNow(in.getStringExtra(SlotActivity.EXTRA_PASTE));
+        }
         return START_NOT_STICKY;
     }
 

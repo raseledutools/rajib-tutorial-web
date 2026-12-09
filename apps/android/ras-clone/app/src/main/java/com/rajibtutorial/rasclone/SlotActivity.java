@@ -18,6 +18,7 @@ public abstract class SlotActivity extends Activity {
     static final String EXTRA_JS = "js";
     static final String EXTRA_DUMP = "dump";
     static final String EXTRA_LOGOUT = "logout";
+    static final String EXTRA_PASTE = "paste";
     private static final int REQ_FILE = 72;
 
     abstract int slot();
@@ -53,6 +54,7 @@ public abstract class SlotActivity extends Activity {
         setContentView(chat);
         if (in.getBooleanExtra(EXTRA_DUMP, false)) chat.enableDump();
         chat.load(in.getStringExtra(EXTRA_URL));
+        chat.pasteNow(in.getStringExtra(EXTRA_PASTE));
         tellMainProcess();
     }
 
@@ -62,6 +64,7 @@ public abstract class SlotActivity extends Activity {
         setIntent(in);
         String url = in.getStringExtra(EXTRA_URL);
         if (url != null && chat != null) chat.load(url);
+        if (chat != null) chat.pasteNow(in.getStringExtra(EXTRA_PASTE));
         tellMainProcess();
     }
 

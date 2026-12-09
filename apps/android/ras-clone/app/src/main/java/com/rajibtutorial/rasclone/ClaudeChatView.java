@@ -39,6 +39,8 @@ class ClaudeChatView extends FrameLayout {
     private ValueCallback<Uri[]> chooser;
     private String css = "";
     private String js = "";
+    private boolean loaded;
+    private String pending;
 
     ClaudeChatView(Context c, boolean fitSystemWindows, Host host) {
         super(c);
@@ -60,6 +62,25 @@ class ClaudeChatView extends FrameLayout {
     String currentUrl() {
         String u = web == null ? null : web.getUrl();
         return u == null ? HOME : u;
+    }
+
+    /** Puts text into the chat box (no sending). Waits for the page if it is still loading. */
+    void pasteNow(String text) {
+        if (text == null || text.isEmpty()) return;
+        if (!loaded || web == null) {
+            pending = text;
+            return;
+        }
+        web.evaluateJavascript("(function(t){var n=0;(function go(){"
+                + "var e=document.querySelector('div[contenteditable=\"true\"].ProseMirror')"
+                + "||document.querySelector('[contenteditable=\"true\"]')||document.querySelector('textarea');"
+                + "if(!e){if(++n<60)setTimeout(go,250);return;}"
+                + "e.focus();"
+                + "if(e.tagName==='TEXTAREA'){var d=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+                + "d.call(e,(e.value?e.value+'\\n':'')+t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
+                + "else{var r=document.createRange();r.selectNodeContents(e);r.collapse(false);"
+                + "var s=window.getSelection();s.removeAllRanges();s.addRange(r);"
+                + "document.execCommand('insertText',false,t);}})();})(" + org.json.JSONObject.quote(text) + ")", null);
     }
 
     void flush() {
@@ -142,11 +163,18 @@ class ClaudeChatView extends FrameLayout {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                loaded = false;
                 inject(v);
             }
 
             @Override
             public void onPageFinished(WebView v, String url) {
+                loaded = true;
+                if (pending != null) {
+                    String t = pending;
+                    pending = null;
+                    pasteNow(t);
+                }
                 inject(v);
                 matchBars();
                 v.postDelayed(ClaudeChatView.this::matchBars, 1500);

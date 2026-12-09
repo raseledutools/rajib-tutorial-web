@@ -68,6 +68,10 @@ public class FloatingHubService extends Service {
             prefs = getSharedPreferences("hub", MODE_PRIVATE);
             buildBubble();
         }
+        if (intent != null && "open".equals(intent.getAction())) {
+            // the unlock screen finished: now really open
+            doOpen(intent.getIntExtra("slot", 1), intent.getBooleanExtra("full", false));
+        }
         return AccountStore.always(this) ? START_STICKY : START_NOT_STICKY;
     }
 
@@ -273,6 +277,16 @@ public class FloatingHubService extends Service {
     /** Opens one Claude as a floating window, or full page. */
     private void open(int slot, boolean full) {
         hideList();
+        if (AccountStore.needsUnlock(this)) {
+            startActivity(new Intent(this, UnlockActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("slot", slot).putExtra("full", full));
+            return;
+        }
+        doOpen(slot, full);
+    }
+
+    private void doOpen(int slot, boolean full) {
         String name = AccountStore.name(this, slot);
         String css = AccountStore.lookCss(this);
         String js = AccountStore.lookJs(this);

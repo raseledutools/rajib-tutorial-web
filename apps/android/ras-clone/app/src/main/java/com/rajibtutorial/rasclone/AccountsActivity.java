@@ -33,7 +33,11 @@ public class AccountsActivity extends Activity {
 
     private BaseAdapter adapter;
     private Switch always;
+    private Switch lock;
+    private LinearLayout rootView;
     private boolean updatingSwitch;
+    private boolean unlocking;
+    private static final int REQ_LOCK = 883;
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
@@ -51,6 +55,7 @@ public class AccountsActivity extends Activity {
         root.setBackgroundColor(BG);
         root.setFitsSystemWindows(true);
         root.setPadding(dp(16), dp(8), dp(16), dp(8));
+        rootView = root;
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -98,6 +103,26 @@ public class AccountsActivity extends Activity {
             else stopService(new Intent(this, FloatingHubService.class));
         });
         root.addView(always);
+
+        lock = new Switch(this);
+        lock.setText("অ্যাপ লক (ফোনের স্ক্রিন লক দিয়ে)");
+        lock.setTextColor(Color.WHITE);
+        lock.setTextSize(14);
+        lock.setPadding(dp(4), dp(8), dp(4), dp(4));
+        lock.setChecked(AccountStore.lockOn(this));
+        lock.setOnCheckedChangeListener((b, on) -> {
+            if (updatingSwitch) return;
+            if (on && UnlockActivity.credentialIntent(this) == null) {
+                Toast.makeText(this, "আগে ফোনে স্ক্রিন লক (PIN/প্যাটার্ন/ফিঙ্গারপ্রিন্ট) সেট করুন", Toast.LENGTH_LONG).show();
+                updatingSwitch = true;
+                b.setChecked(false);
+                updatingSwitch = false;
+                return;
+            }
+            AccountStore.setLockOn(this, on);
+            AccountStore.markUnlocked(this);
+        });
+        root.addView(lock);
 
         ListView lv = new ListView(this);
         lv.setDivider(null);
@@ -169,7 +194,36 @@ public class AccountsActivity extends Activity {
         adapter.notifyDataSetChanged();
         updatingSwitch = true;
         always.setChecked(AccountStore.always(this));
+        lock.setChecked(AccountStore.lockOn(this));
         updatingSwitch = false;
+        if (AccountStore.needsUnlock(this)) {
+            rootView.setVisibility(View.INVISIBLE);
+            Intent cred = UnlockActivity.credentialIntent(this);
+            if (cred == null) {
+                AccountStore.markUnlocked(this);
+                rootView.setVisibility(View.VISIBLE);
+            } else if (!unlocking) {
+                unlocking = true;
+                startActivityForResult(cred, REQ_LOCK);
+            }
+        } else {
+            rootView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_LOCK) {
+            unlocking = false;
+            if (res == RESULT_OK) {
+                AccountStore.markUnlocked(this);
+                rootView.setVisibility(View.VISIBLE);
+            } else {
+                finish();
+            }
+            return;
+        }
+        super.onActivityResult(req, res, data);
     }
 
     private void openFull(int slot) {

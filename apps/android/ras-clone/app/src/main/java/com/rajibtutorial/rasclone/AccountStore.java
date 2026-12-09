@@ -60,4 +60,25 @@ final class AccountStore {
     static void setAlways(Context c, boolean on) {
         sp(c).edit().putBoolean("always", on).apply();
     }
+
+    // ---------- app lock (phone's own screen lock) ----------
+
+    private static final long UNLOCK_MS = 2 * 60 * 1000;
+
+    static boolean lockOn(Context c) {
+        return sp(c).getBoolean("lock", false);
+    }
+
+    static void setLockOn(Context c, boolean on) {
+        sp(c).edit().putBoolean("lock", on).apply();
+    }
+
+    static void markUnlocked(Context c) {
+        sp(c).edit().putLong("unlocked_at", System.currentTimeMillis()).apply();
+    }
+
+    /** True when the lock is on and the last unlock is older than two minutes. */
+    static boolean needsUnlock(Context c) {
+        return lockOn(c) && System.currentTimeMillis() - sp(c).getLong("unlocked_at", 0) > UNLOCK_MS;
+    }
 }
