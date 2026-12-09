@@ -202,6 +202,18 @@ public class SiteActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        try {
+            initSite();
+        } catch (Throwable t) {
+            // never crash the app because one site failed to open
+            Log.e("RasClone", "site open failed", t);
+            App.saveCrash(this, t);
+            Toast.makeText(this, "সাইট খোলা যায়নি", Toast.LENGTH_LONG).show();
+            finish();
+        }
+    }
+
+    private void initSite() {
         url = getIntent().getStringExtra(EXTRA_URL);
         String name = getIntent().getStringExtra(EXTRA_NAME);
         if (url == null) {
@@ -359,9 +371,13 @@ public class SiteActivity extends Activity {
 
     @Override
     protected void onPause() {
-        captureSnapshot();
-        CookieManager.getInstance().flush();
-        if (web != null) web.onPause();
+        try {
+            captureSnapshot();
+            CookieManager.getInstance().flush();
+            if (web != null) web.onPause();
+        } catch (Throwable t) {
+            Log.e("RasClone", "pause failed", t);
+        }
         super.onPause();
     }
 

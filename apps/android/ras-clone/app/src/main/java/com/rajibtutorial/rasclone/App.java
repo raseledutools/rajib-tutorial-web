@@ -35,6 +35,21 @@ public class App extends Application {
         return 0;
     }
 
+    /** Saves a crash stack trace to files/crash.txt so the cause can be read later. */
+    static void saveCrash(Context c, Throwable t) {
+        try {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            t.printStackTrace(new java.io.PrintWriter(sw));
+            java.io.File dir = c.getExternalFilesDir(null);
+            if (dir == null) dir = c.getFilesDir();
+            try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(dir, "crash.txt"), true)) {
+                w.write(new java.util.Date() + " [" + processName() + "]\n" + sw + "\n\n");
+            }
+        } catch (Throwable ignored) {
+            // logging is best-effort
+        }
+    }
+
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
@@ -68,6 +83,11 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
+            saveCrash(this, ex);
+            if (prev != null) prev.uncaughtException(th, ex);
+        });
         if (slotOfProcess() > 0) return;
         try {
             BlackBoxCore.get().doCreate();
