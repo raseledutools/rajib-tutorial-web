@@ -10,6 +10,11 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +29,7 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -56,7 +62,17 @@ public class MainActivity extends Activity {
         String name;
         Drawable icon;
         int userId;
+        String label;
+        String sub;
     }
+
+    private static final int BG = 0xFF0F1012;
+    private static final int SURFACE = 0xFF1A1B1E;
+    private static final int TEXT = 0xFFF2F3F5;
+    private static final int MUTED = 0xFF8D929B;
+    private static final int ACCENT = 0xFFD97757;
+
+    private TextView emptyView;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -70,61 +86,254 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.setBackgroundColor(BG);
         root.setFitsSystemWindows(true);
 
-        Button add = new Button(this);
+        // ---- everything scrolls together: header + the list of clones ----
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(18), dp(10), dp(18), dp(4));
+
+        // top bar: logo, name, settings
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView logo = new TextView(this);
+        logo.setText("R");
+        logo.setTextColor(Color.WHITE);
+        logo.setTextSize(20);
+        logo.setTypeface(Typeface.DEFAULT_BOLD);
+        logo.setGravity(Gravity.CENTER);
+        GradientDrawable lg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFFE8895F, 0xFFB5543A});
+        lg.setCornerRadius(dp(14));
+        logo.setBackground(lg);
+        top.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+        TextView appName = new TextView(this);
+        appName.setText("Ras Clone");
+        appName.setTextColor(TEXT);
+        appName.setTextSize(22);
+        appName.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        names.addView(appName);
+        TextView ver = new TextView(this);
+        ver.setText("সংস্করণ " + versionName());
+        ver.setTextColor(MUTED);
+        ver.setTextSize(12);
+        names.addView(ver);
+        top.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView gear = roundIcon("⚙");
+        gear.setOnClickListener(v -> showMenu());
+        top.addView(gear, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        header.addView(top);
+
+        // feature cards
+        LinearLayout cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(128), 1);
+        clp.setMargins(0, dp(20), dp(6), 0);
+        cards.addView(featureCard("💬", "Claude", "৫টা আলাদা অ্যাকাউন্ট\nভাসমান উইন্ডো",
+                0xFFE8895F, 0xFFB5543A, v -> startActivity(new Intent(this, AccountsActivity.class))), clp);
+        LinearLayout.LayoutParams clp2 = new LinearLayout.LayoutParams(0, dp(128), 1);
+        clp2.setMargins(dp(6), dp(20), 0, 0);
+        cards.addView(featureCard("🌐", "ওয়েব অ্যাপ", "যেকোনো সাইট\nঅ্যাপের মতো",
+                0xFF4C7DFF, 0xFF2E4FB8, v -> startActivity(new Intent(this, SitesActivity.class))), clp2);
+        header.addView(cards);
+
+        // section title + add button
+        LinearLayout section = new LinearLayout(this);
+        section.setGravity(Gravity.CENTER_VERTICAL);
+        section.setPadding(0, dp(26), 0, dp(6));
+        TextView secTitle = new TextView(this);
+        secTitle.setText("আপনার ক্লোন");
+        secTitle.setTextColor(TEXT);
+        secTitle.setTextSize(17);
+        secTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        section.addView(secTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView add = new TextView(this);
         add.setText("＋ নতুন ক্লোন");
+        add.setTextColor(Color.WHITE);
+        add.setTextSize(14);
+        add.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        add.setGravity(Gravity.CENTER);
+        add.setPadding(dp(16), dp(9), dp(16), dp(9));
+        add.setBackground(ripple(fill(ACCENT, 20)));
         add.setOnClickListener(v -> pickApp());
-        root.addView(add);
-
-        Button chatBtn = new Button(this);
-        chatBtn.setText("💬 Claude অ্যাকাউন্টস");
-        chatBtn.setOnClickListener(v -> startActivity(new Intent(this, AccountsActivity.class)));
-        root.addView(chatBtn);
-
-        Button sitesBtn = new Button(this);
-        sitesBtn.setText("🌐 ওয়েবসাইট ক্লোন");
-        sitesBtn.setOnClickListener(v -> startActivity(new Intent(this, SitesActivity.class)));
-        root.addView(sitesBtn);
-
-        Button perm = new Button(this);
-        perm.setText("Permission দিন (ক্যামেরা, মাইক, ফাইল)");
-        perm.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:" + getPackageName()))));
-        root.addView(perm);
-
-        Button report = new Button(this);
-        report.setText("রিপোর্ট কপি");
-        report.setOnClickListener(v -> copyReport());
-        root.addView(report);
-
-        Button update = new Button(this);
-        update.setText("আপডেট (v" + versionName() + ")");
-        update.setOnClickListener(v -> Updater.start(this));
-        root.addView(update);
-
-        Button lock = new Button(this);
-        lock.setText("অ্যাপ লক (PIN)");
-        lock.setOnClickListener(v -> lockSettings());
-        root.addView(lock);
+        section.addView(add);
+        header.addView(section);
 
         status = new TextView(this);
-        status.setPadding(dp(4), dp(8), dp(4), dp(8));
-        root.addView(status);
+        status.setTextColor(MUTED);
+        status.setTextSize(12);
+        status.setPadding(0, 0, 0, dp(8));
+        header.addView(status);
 
-        adapter = appAdapter(clones);
+        emptyView = new TextView(this);
+        emptyView.setText("এখনো কোনো ক্লোন নেই\n\"＋ নতুন ক্লোন\" চেপে ফোনের যেকোনো অ্যাপের কপি বানান");
+        emptyView.setTextColor(MUTED);
+        emptyView.setTextSize(14);
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setLineSpacing(0, 1.2f);
+        emptyView.setPadding(dp(16), dp(30), dp(16), dp(30));
+        emptyView.setBackground(fill(SURFACE, 18));
+        emptyView.setVisibility(View.GONE);
+        header.addView(emptyView);
+
+        adapter = cloneAdapter(clones);
         ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setDividerHeight(0);
+        list.setSelector(android.R.color.transparent);
+        list.setClipToPadding(false);
+        list.setPadding(0, 0, 0, dp(24));
+        list.addHeaderView(header, null, false);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, pos, id) -> open(clones.get(pos)));
+        list.setOnItemClickListener((p, v, pos, id) -> {
+            Object o = p.getItemAtPosition(pos);
+            if (o instanceof Item) open((Item) o);
+        });
         list.setOnItemLongClickListener((p, v, pos, id) -> {
-            showOptions(clones.get(pos));
+            Object o = p.getItemAtPosition(pos);
+            if (o instanceof Item) showOptions((Item) o);
             return true;
         });
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(list, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
+    }
+
+    // ---------- design helpers ----------
+
+    private GradientDrawable fill(int color, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private RippleDrawable ripple(GradientDrawable content) {
+        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), content, null);
+    }
+
+    private TextView roundIcon(String glyph) {
+        TextView t = new TextView(this);
+        t.setText(glyph);
+        t.setTextColor(TEXT);
+        t.setTextSize(18);
+        t.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(SURFACE);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), g, null));
+        return t;
+    }
+
+    private View featureCard(String icon, String title, String sub, int from, int to, View.OnClickListener l) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(14), dp(14), dp(14));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{from, to});
+        g.setCornerRadius(dp(20));
+        c.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), g, null));
+        c.setElevation(dp(2));
+        TextView i = new TextView(this);
+        i.setText(icon);
+        i.setTextSize(26);
+        c.addView(i);
+        View spacer = new View(this);
+        c.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(17);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        c.addView(t);
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextColor(0xCCFFFFFF);
+        s.setTextSize(11.5f);
+        s.setLineSpacing(0, 1.1f);
+        c.addView(s);
+        c.setOnClickListener(l);
+        return c;
+    }
+
+    /** Rows of the clone list: icon, name, small grey line, arrow. */
+    private ArrayAdapter<Item> cloneAdapter(List<Item> items) {
+        return new ArrayAdapter<Item>(this, 0, items) {
+            @Override
+            public View getView(int position, View convert, ViewGroup parent) {
+                Item it = getItem(position);
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(14), dp(12), dp(14), dp(12));
+                row.setBackground(ripple(fill(SURFACE, 16)));
+                ImageView icon = new ImageView(MainActivity.this);
+                if (it.icon != null) icon.setImageDrawable(it.icon);
+                row.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                LinearLayout texts = new LinearLayout(MainActivity.this);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                texts.setPadding(dp(14), 0, dp(8), 0);
+                TextView name = new TextView(MainActivity.this);
+                name.setText(it.label != null ? it.label : it.title);
+                name.setTextColor(TEXT);
+                name.setTextSize(16);
+                name.setSingleLine(true);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                texts.addView(name);
+                TextView sub = new TextView(MainActivity.this);
+                sub.setText(it.sub != null ? it.sub : it.pkg);
+                sub.setTextColor(MUTED);
+                sub.setTextSize(12);
+                sub.setSingleLine(true);
+                sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                texts.addView(sub);
+                row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView arrow = new TextView(MainActivity.this);
+                arrow.setText("›");
+                arrow.setTextColor(MUTED);
+                arrow.setTextSize(24);
+                row.addView(arrow);
+                FrameLayoutHolder holder = new FrameLayoutHolder(MainActivity.this, row);
+                return holder;
+            }
+        };
+    }
+
+    /** Adds the gap between rows (a ListView divider would also draw above the first row). */
+    private static final class FrameLayoutHolder extends android.widget.FrameLayout {
+        FrameLayoutHolder(Context c, View child) {
+            super(c);
+            float d = c.getResources().getDisplayMetrics().density;
+            setPadding((int) (18 * d), (int) (4 * d), (int) (18 * d), (int) (4 * d));
+            addView(child, new LayoutParams(-1, -2));
+        }
+    }
+
+    /** Rare actions live behind the gear, so the page stays clean. */
+    private void showMenu() {
+        String[] items = {"Permission দিন (ক্যামেরা, মাইক, ফাইল)", "অ্যাপ লক (PIN)", "রিপোর্ট কপি",
+                "আপডেট (v" + versionName() + ")"};
+        new AlertDialog.Builder(this)
+                .setTitle("সেটিংস")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + getPackageName())));
+                    } else if (which == 1) {
+                        lockSettings();
+                    } else if (which == 2) {
+                        copyReport();
+                    } else {
+                        Updater.start(this);
+                    }
+                })
+                .show();
     }
 
     @Override
@@ -195,6 +404,8 @@ public class MainActivity extends Activity {
                         it.userId = user.id;
                         String custom = cloneName(it.pkg, user.id);
                         if (custom != null) it.name = custom;
+                        it.label = custom != null ? custom : it.title;
+                        it.sub = custom != null ? it.title : "কপি " + (user.id + 1);
                         it.title = custom != null ? custom + "  (" + it.title + ")"
                                 : it.title + "  (কপি " + (user.id + 1) + ")";
                         found.add(it);
@@ -211,6 +422,7 @@ public class MainActivity extends Activity {
                 clones.addAll(found);
                 adapter.notifyDataSetChanged();
                 status.setText(message);
+                emptyView.setVisibility(found.isEmpty() ? View.VISIBLE : View.GONE);
             });
         });
     }
