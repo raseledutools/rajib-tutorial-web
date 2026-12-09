@@ -175,7 +175,8 @@ public final class ControlOverlay extends AppLifecycleCallback {
                 "এই বাটন লুকান",
                 "অ্যাপ বন্ধ করুন",
                 "উজ্জ্বলতা",
-                "Google দিয়ে সাইন ইন (ওয়েব)"};
+                "Google দিয়ে সাইন ইন (ওয়েব)",
+                "চ্যাট লিখুন (কমান্ড/বসান)"};
     }
 
     private static void showMenu(final Activity activity, final View fab) {
@@ -243,8 +244,101 @@ public final class ControlOverlay extends AppLifecycleCallback {
                 }
                 break;
             }
+            case 8:
+                showChatPanel(activity, fab);
+                break;
             default:
                 break;
+        }
+    }
+
+    // ---------- chat panel ----------
+
+    /** Our own writing panel. "flash on/off" runs a command; anything else is typed into the app's chat box. */
+    private static void showChatPanel(final Activity activity, final View fab) {
+        final int base = appColor(activity);
+        final int fg = isLight(base) ? 0xFF222222 : Color.WHITE;
+
+        android.widget.LinearLayout box = new android.widget.LinearLayout(activity);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(base | 0xFF000000);
+        bg.setCornerRadius(dp(activity, 16));
+        box.setBackground(bg);
+
+        TextView hint = new TextView(activity);
+        hint.setText("লিখুন। \"flash on\" / \"flash off\" লিখলে ফোনের ফ্ল্যাশ চলবে, বাকি লেখা অ্যাপের চ্যাটে বসবে।");
+        hint.setTextColor(fg);
+        hint.setTextSize(12);
+        box.addView(hint);
+
+        final android.widget.EditText input = new android.widget.EditText(activity);
+        input.setTextColor(fg);
+        input.setHintTextColor((fg & 0x00FFFFFF) | 0x88000000);
+        input.setHint("এখানে লিখুন…");
+        input.setMinLines(2);
+        input.setMaxLines(6);
+        box.addView(input);
+
+        final AlertDialog dlg = new AlertDialog.Builder(activity).setView(box).create();
+        android.widget.Button go = new android.widget.Button(activity);
+        go.setText("পাঠান / চালান");
+        go.setOnClickListener(v -> {
+            String text = input.getText().toString().trim();
+            if (text.isEmpty()) return;
+            dlg.dismiss();
+            runChatText(activity, text);
+        });
+        box.addView(go);
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        }
+        input.requestFocus();
+    }
+
+    private static void runChatText(Activity activity, String text) {
+        String t = text.toLowerCase(java.util.Locale.ROOT).trim();
+        boolean on = t.equals("flash on") || t.equals("flashlight on") || t.equals("ফ্ল্যাশ অন") || t.equals("ফ্ল্যাশ চালু");
+        boolean off = t.equals("flash off") || t.equals("flashlight off") || t.equals("ফ্ল্যাশ অফ") || t.equals("ফ্ল্যাশ বন্ধ");
+        if (on || off) {
+            setTorch(activity, on);
+            return;
+        }
+        // ordinary text: put it into the chat box that has focus in the cloned app
+        android.view.View focus = activity.getCurrentFocus();
+        if (focus instanceof android.widget.EditText) {
+            android.widget.EditText et = (android.widget.EditText) focus;
+            et.append(text);
+            return;
+        }
+        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                activity.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("text", text));
+        android.widget.Toast.makeText(activity,
+                "চ্যাট বক্সে ট্যাপ করে ফোকাস দিন, লেখা কপি করা আছে — পেস্ট করুন",
+                android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    private static void setTorch(Activity activity, boolean on) {
+        try {
+            android.hardware.camera2.CameraManager cm = (android.hardware.camera2.CameraManager)
+                    BlackBoxCore.getContext().getSystemService(Context.CAMERA_SERVICE);
+            for (String id : cm.getCameraIdList()) {
+                Boolean flash = cm.getCameraCharacteristics(id)
+                        .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (flash != null && flash) {
+                    cm.setTorchMode(id, on);
+                    android.widget.Toast.makeText(activity, on ? "ফ্ল্যাশ চালু" : "ফ্ল্যাশ বন্ধ",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }
+            android.widget.Toast.makeText(activity, "এই ফোনে ফ্ল্যাশ পাওয়া যায়নি", android.widget.Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            Log.e("RasClone", "torch failed", t);
+            android.widget.Toast.makeText(activity, "ফ্ল্যাশ চালানো গেল না", android.widget.Toast.LENGTH_LONG).show();
         }
     }
 
