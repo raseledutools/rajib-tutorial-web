@@ -81,8 +81,8 @@ public class MainActivity extends Activity {
         root.addView(add);
 
         Button chatBtn = new Button(this);
-        chatBtn.setText("💬 Chat with Claude");
-        chatBtn.setOnClickListener(v -> startActivity(new Intent(this, ClaudeWebChatActivity.class)));
+        chatBtn.setText("💬 Claude অ্যাকাউন্টস");
+        chatBtn.setOnClickListener(v -> startActivity(new Intent(this, AccountsActivity.class)));
         root.addView(chatBtn);
 
         Button sitesBtn = new Button(this);

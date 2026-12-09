@@ -7,6 +7,8 @@
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
@@ -32,6 +34,14 @@
             android:name=".WebLoginActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".AccountsActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".FloatingChatService"
+            android:exported="false" />
 
         <activity
             android:name=".ClaudeWebChatActivity"
