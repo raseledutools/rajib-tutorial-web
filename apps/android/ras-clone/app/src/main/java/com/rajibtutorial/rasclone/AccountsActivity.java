@@ -82,6 +82,10 @@ public class AccountsActivity extends Activity {
         actions.addView(pillButton("🫧 ভাসমান বাটন", v -> startFloating(null)),
                 new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(actions);
+        TextView look = pillButton("🎨 লুকানো বাটন / দেখতে বদলান", v -> editLook());
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
+        llp.setMargins(0, dp(8), 0, 0);
+        root.addView(look, llp);
 
         ListView lv = new ListView(this);
         lv.setDivider(null);
@@ -170,11 +174,17 @@ public class AccountsActivity extends Activity {
     private void options(final AccountStore.Account a) {
         new AlertDialog.Builder(this)
                 .setTitle(a.name)
-                .setItems(new String[]{"ভাসমান উইন্ডোতে খুলুন", "নাম বদলান", "লগইন মুছুন (লগ আউট)", "অ্যাকাউন্ট মুছুন"},
+                .setItems(new String[]{"ভাসমান উইন্ডোতে খুলুন", "নাম বদলান", "স্ট্রাকচার রিপোর্ট (আমাকে পাঠাতে)",
+                        "লগইন মুছুন (লগ আউট)", "অ্যাকাউন্ট মুছুন"},
                         (d, which) -> {
                             if (which == 0) startFloating(a);
                             else if (which == 1) askName(a);
                             else if (which == 2) {
+                                AccountStore.setLast(this, a.id);
+                                startActivity(new Intent(this, ClaudeWebChatActivity.class)
+                                        .putExtra(ClaudeWebChatActivity.EXTRA_ACCOUNT, a.id)
+                                        .putExtra(ClaudeWebChatActivity.EXTRA_DUMP, true));
+                            } else if (which == 3) {
                                 AccountStore.forgetLogin(this, a.id);
                                 onResume();
                             } else {
@@ -182,6 +192,47 @@ public class AccountsActivity extends Activity {
                                 onResume();
                             }
                         })
+                .show();
+    }
+
+    /** Rules (CSS/JS) that hide buttons on claude.ai for every account. Empty = the built-in look. */
+    private void editLook() {
+        final String[] preset = SiteStore.presetFor("https://claude.ai");
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        TextView h1 = new TextView(this);
+        h1.setText("CSS (যা লুকাবেন, যেমন  .কোনো-ক্লাস{display:none!important} )");
+        box.addView(h1);
+        final EditText css = new EditText(this);
+        css.setMinLines(4);
+        css.setGravity(Gravity.TOP);
+        css.setText(AccountStore.lookCss(this).isEmpty() && AccountStore.lookJs(this).isEmpty()
+                ? preset[0] : AccountStore.lookCss(this));
+        box.addView(css);
+        TextView h2 = new TextView(this);
+        h2.setText("JavaScript (পেজ বদলালেই আবার চলে)");
+        box.addView(h2);
+        final EditText js = new EditText(this);
+        js.setMinLines(4);
+        js.setGravity(Gravity.TOP);
+        js.setText(AccountStore.lookCss(this).isEmpty() && AccountStore.lookJs(this).isEmpty()
+                ? preset[1] : AccountStore.lookJs(this));
+        box.addView(js);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle("claude.ai — লুকানো বাটন")
+                .setView(sv)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    AccountStore.setLook(this, css.getText().toString(), js.getText().toString());
+                    Toast.makeText(this, "সেভ হয়েছে। চ্যাট আবার খুলুন", Toast.LENGTH_LONG).show();
+                })
+                .setNeutralButton("প্রিসেটে ফেরা", (d, w) -> {
+                    AccountStore.setLook(this, "", "");
+                    Toast.makeText(this, "প্রিসেট ফিরেছে", Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("বাতিল", null)
                 .show();
     }
 

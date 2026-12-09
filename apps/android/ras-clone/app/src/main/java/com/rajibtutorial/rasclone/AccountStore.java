@@ -109,6 +109,19 @@ final class AccountStore {
         saveCookies(c, id, "");
     }
 
+    /** Your own hiding rules for claude.ai (empty = built-in look). */
+    static String lookCss(Context c) {
+        return sp(c).getString("look_css", "");
+    }
+
+    static String lookJs(Context c) {
+        return sp(c).getString("look_js", "");
+    }
+
+    static void setLook(Context c, String css, String js) {
+        sp(c).edit().putString("look_css", css).putString("look_js", js).apply();
+    }
+
     static String last(Context c) {
         return sp(c).getString("last", null);
     }

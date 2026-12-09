@@ -34,7 +34,7 @@ public class SiteActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private String injectScript = "";
 
-    private static final String DUMP_JS = "(function(){var out=[],n=0;"
+    static final String DUMP_JS = "(function(){var out=[],n=0;"
             + "function vis(e){var r=e.getBoundingClientRect();if(r.width<2||r.height<2)return false;"
             + "var cs=getComputedStyle(e);return cs.display!='none'&&cs.visibility!='hidden';}"
             + "function walk(e,d){if(n>500||d>14||!vis(e))return;var a=[];"
