@@ -17,6 +17,8 @@ final class SiteStore {
         String id;
         String name;
         String url;
+        String css = "";
+        String js = "";
     }
 
     private SiteStore() {
@@ -36,6 +38,8 @@ final class SiteStore {
                 s.id = o.getString("id");
                 s.name = o.getString("name");
                 s.url = o.getString("url");
+                s.css = o.optString("css", "");
+                s.js = o.optString("js", "");
                 out.add(s);
             }
         } catch (Exception ignored) {
@@ -48,7 +52,8 @@ final class SiteStore {
         try {
             JSONArray a = new JSONArray();
             for (Site s : list) {
-                a.put(new JSONObject().put("id", s.id).put("name", s.name).put("url", s.url));
+                a.put(new JSONObject().put("id", s.id).put("name", s.name).put("url", s.url)
+                        .put("css", s.css).put("js", s.js));
             }
             sp(c).edit().putString("list", a.toString()).apply();
         } catch (Exception ignored) {
@@ -71,6 +76,39 @@ final class SiteStore {
         List<Site> list = all(c);
         for (Site s : list) if (s.id.equals(id)) s.name = name;
         save(c, list);
+    }
+
+    static void setInject(Context c, String id, String css, String js) {
+        List<Site> list = all(c);
+        for (Site s : list) {
+            if (s.id.equals(id)) {
+                s.css = css;
+                s.js = js;
+            }
+        }
+        save(c, list);
+    }
+
+    static Site find(Context c, String id) {
+        if (id == null) return null;
+        for (Site s : all(c)) if (s.id.equals(id)) return s;
+        return null;
+    }
+
+    /** Built-in look for known sites: {css, js}. Empty strings when there is no preset. */
+    static String[] presetFor(String url) {
+        String host = hostOf(url);
+        if (host.equals("claude.ai") || host.endsWith(".claude.ai")) {
+            String css = "::-webkit-scrollbar{display:none!important}"
+                    + "html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}";
+            // hide web-only extras: app-download banners, cookie bars, small print under the chat box
+            String js = "var re=/^(get the app|download the (claude )?app|claude can make mistakes.*|accept all cookies|cookie settings)$/i;"
+                    + "document.querySelectorAll('div,p,span,a,button').forEach(function(e){"
+                    + "if(e.children.length>1)return;var t=(e.textContent||'').trim();"
+                    + "if(t.length>0&&t.length<80&&re.test(t)){e.style.setProperty('display','none','important');}});";
+            return new String[]{css, js};
+        }
+        return new String[]{"", ""};
     }
 
     static void remove(Context c, String id) {

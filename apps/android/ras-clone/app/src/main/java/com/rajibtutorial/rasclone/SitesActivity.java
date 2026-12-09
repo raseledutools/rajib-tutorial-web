@@ -71,7 +71,7 @@ public class SitesActivity extends Activity {
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, pos, id) -> {
             SiteStore.Site s = sites.get(pos);
-            startActivity(SiteActivity.intentFor(this, s.name, s.url));
+            startActivity(SiteActivity.intentFor(this, s));
         });
         list.setOnItemLongClickListener((p, v, pos, id) -> {
             options(sites.get(pos));
@@ -129,7 +129,7 @@ public class SitesActivity extends Activity {
                     if (n.isEmpty()) n = SiteStore.hostOf(u);
                     SiteStore.Site s = SiteStore.add(this, n, u);
                     reload();
-                    startActivity(SiteActivity.intentFor(this, s.name, s.url));
+                    startActivity(SiteActivity.intentFor(this, s));
                 })
                 .setNegativeButton("বাতিল", null)
                 .show();
@@ -138,11 +138,55 @@ public class SitesActivity extends Activity {
     private void options(final SiteStore.Site s) {
         new AlertDialog.Builder(this)
                 .setTitle(s.name)
-                .setItems(new String[]{"হোম স্ক্রিনে আইকন", "নাম বদলান", "মুছে ফেলুন"}, (d, which) -> {
+                .setItems(new String[]{"হোম স্ক্রিনে আইকন", "নাম বদলান", "দেখতে বদলান (CSS/JS)",
+                        "স্ট্রাকচার রিপোর্ট (আমাকে পাঠাতে)", "মুছে ফেলুন"}, (d, which) -> {
                     if (which == 0) pin(s);
                     else if (which == 1) rename(s);
+                    else if (which == 2) editLook(s);
+                    else if (which == 3) startActivity(SiteActivity.dumpIntentFor(this, s));
                     else confirmDelete(s);
                 })
+                .show();
+    }
+
+    /** Per-site CSS and JavaScript that are injected into the page every time it loads. */
+    private void editLook(final SiteStore.Site s) {
+        final String[] preset = SiteStore.presetFor(s.url);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        TextView h1 = new TextView(this);
+        h1.setText("CSS (যা লুকাবেন/বদলাবেন)");
+        box.addView(h1);
+        final EditText css = new EditText(this);
+        css.setMinLines(4);
+        css.setGravity(Gravity.TOP);
+        css.setText(s.css.isEmpty() ? preset[0] : s.css);
+        box.addView(css);
+        TextView h2 = new TextView(this);
+        h2.setText("JavaScript (পেজ বদলালেই আবার চলে, তাই একই কাজ দুবার করলেও যেন ক্ষতি না হয়)");
+        box.addView(h2);
+        final EditText js = new EditText(this);
+        js.setMinLines(4);
+        js.setGravity(Gravity.TOP);
+        js.setText(s.js.isEmpty() ? preset[1] : s.js);
+        box.addView(js);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle(s.name + " — দেখতে বদলান")
+                .setView(sv)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    SiteStore.setInject(this, s.id, css.getText().toString(), js.getText().toString());
+                    reload();
+                    Toast.makeText(this, "সেভ হয়েছে। সাইট আবার খুলুন", Toast.LENGTH_LONG).show();
+                })
+                .setNeutralButton("প্রিসেট", (d, w) -> {
+                    SiteStore.setInject(this, s.id, preset[0], preset[1]);
+                    reload();
+                    Toast.makeText(this, "প্রিসেট বসানো হয়েছে", Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("বাতিল", null)
                 .show();
     }
 
@@ -194,7 +238,7 @@ public class SitesActivity extends Activity {
             ShortcutInfo info = new ShortcutInfo.Builder(c, "site#" + s.id)
                     .setShortLabel(s.name)
                     .setIcon(Icon.createWithBitmap(icon))
-                    .setIntent(SiteActivity.intentFor(c, s.name, s.url))
+                    .setIntent(SiteActivity.intentFor(c, s))
                     .build();
             sm.requestPinShortcut(info, null);
         } catch (Exception e) {

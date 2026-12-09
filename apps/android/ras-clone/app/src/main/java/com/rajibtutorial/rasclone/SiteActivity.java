@@ -25,11 +25,52 @@ public class SiteActivity extends Activity {
 
     static final String EXTRA_URL = "url";
     static final String EXTRA_NAME = "name";
+    static final String EXTRA_ID = "id";
+    static final String EXTRA_DUMP = "dump";
     private static final int REQ_FILE = 71;
 
     private WebView web;
     private ProgressBar bar;
     private ValueCallback<Uri[]> chooser;
+    private String injectScript = "";
+
+    private static final String DUMP_JS = "(function(){var out=[],n=0;"
+            + "function vis(e){var r=e.getBoundingClientRect();if(r.width<2||r.height<2)return false;"
+            + "var cs=getComputedStyle(e);return cs.display!='none'&&cs.visibility!='hidden';}"
+            + "function walk(e,d){if(n>500||d>14||!vis(e))return;var a=[];"
+            + "['id','role','aria-label','data-testid','placeholder','type'].forEach(function(k){"
+            + "var v=e.getAttribute&&e.getAttribute(k);if(v)a.push(k+'='+String(v).slice(0,40));});"
+            + "var cls=(typeof e.className=='string'?e.className:'').split(/\\s+/).slice(0,4).join('.');"
+            + "var own='';for(var c=e.firstChild;c;c=c.nextSibling)if(c.nodeType==3)own+=c.nodeValue;"
+            + "own=own.trim().slice(0,40);var r=e.getBoundingClientRect();"
+            + "if(a.length||own||d<4){out.push(new Array(d+1).join(' ')+e.tagName.toLowerCase()"
+            + "+(cls?'.'+cls:'')+(a.length?' ['+a.join(' ')+']':'')+(own?' \"'+own+'\"':'')"
+            + "+' @'+Math.round(r.left)+','+Math.round(r.top)+' '+Math.round(r.width)+'x'+Math.round(r.height));n++;}"
+            + "for(var k=e.firstElementChild;k;k=k.nextElementSibling)walk(k,d+1);}"
+            + "walk(document.body,0);return location.href+'\\n'+out.join('\\n');})()";
+
+    /** Keeps our style tag on the page and re-runs the site's own tweaks whenever the page changes. */
+    static String buildInject(String css, String js) {
+        return "(function(){var CSS=" + org.json.JSONObject.quote(css) + ";"
+                + "function apply(){try{var s=document.getElementById('rc-style');"
+                + "if(!s){s=document.createElement('style');s.id='rc-style';"
+                + "(document.head||document.documentElement).appendChild(s);}"
+                + "if(s.textContent!==CSS)s.textContent=CSS;}catch(e){}"
+                + "try{(function(){" + js + "\n})();}catch(e){}}"
+                + "apply();"
+                + "if(!window.__rcObs&&document.documentElement){window.__rcObs=true;var t=null;"
+                + "new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;apply();},150);})"
+                + ".observe(document.documentElement,{childList:true,subtree:true});}"
+                + "})();";
+    }
+
+    static Intent intentFor(Context c, SiteStore.Site s) {
+        return intentFor(c, s.name, s.url).putExtra(EXTRA_ID, s.id);
+    }
+
+    static Intent dumpIntentFor(Context c, SiteStore.Site s) {
+        return intentFor(c, s).putExtra(EXTRA_DUMP, true);
+    }
 
     static Intent intentFor(Context c, String name, String url) {
         return new Intent(c, SiteActivity.class)
@@ -51,6 +92,20 @@ public class SiteActivity extends Activity {
         }
         if (name != null) setTitle(name);
 
+        String css = "";
+        String js = "";
+        SiteStore.Site saved = SiteStore.find(this, getIntent().getStringExtra(EXTRA_ID));
+        if (saved != null) {
+            css = saved.css;
+            js = saved.js;
+        }
+        if (css.isEmpty() && js.isEmpty()) {
+            String[] preset = SiteStore.presetFor(url);
+            css = preset[0];
+            js = preset[1];
+        }
+        if (!css.isEmpty() || !js.isEmpty()) injectScript = buildInject(css, js);
+
         FrameLayout root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
         web = new WebView(this);
@@ -60,6 +115,28 @@ public class SiteActivity extends Activity {
         bar.setMax(100);
         root.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, (int) (3 * getResources().getDisplayMetrics().density)));
+        if (getIntent().getBooleanExtra(EXTRA_DUMP, false)) {
+            android.widget.Button b = new android.widget.Button(this);
+            b.setText("📋 স্ট্রাকচার কপি");
+            b.setAllCaps(false);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.BOTTOM | android.view.Gravity.START);
+            lp.setMargins(16, 16, 16, 140);
+            b.setOnClickListener(v -> web.evaluateJavascript(DUMP_JS, value -> {
+                try {
+                    Object o = new org.json.JSONTokener(value).nextValue();
+                    String text = String.valueOf(o);
+                    android.content.ClipboardManager cm2 = (android.content.ClipboardManager)
+                            getSystemService(Context.CLIPBOARD_SERVICE);
+                    cm2.setPrimaryClip(android.content.ClipData.newPlainText("structure", text));
+                    android.widget.Toast.makeText(this, "কপি হয়েছে — চ্যাটে পেস্ট করুন", android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable t) {
+                    Log.e("RasClone", "dump failed", t);
+                }
+            }));
+            root.addView(b, lp);
+        }
         setContentView(root);
 
         WebSettings st = web.getSettings();
@@ -86,6 +163,16 @@ public class SiteActivity extends Activity {
             }
         });
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
+                if (!injectScript.isEmpty()) view.evaluateJavascript(injectScript, null);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String u) {
+                if (!injectScript.isEmpty()) view.evaluateJavascript(injectScript, null);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri uri = req.getUrl();
