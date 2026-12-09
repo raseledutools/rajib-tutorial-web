@@ -61,6 +61,15 @@ final class AccountStore {
         sp(c).edit().putBoolean("always", on).apply();
     }
 
+    /** Fast mode: every Claude is loaded in the background, so each opens at once (uses more memory). */
+    static boolean fast(Context c) {
+        return sp(c).getBoolean("fast", false);
+    }
+
+    static void setFast(Context c, boolean on) {
+        sp(c).edit().putBoolean("fast", on).apply();
+    }
+
     // ---------- app lock (phone's own screen lock) ----------
 
     private static final long UNLOCK_MS = 2 * 60 * 1000;

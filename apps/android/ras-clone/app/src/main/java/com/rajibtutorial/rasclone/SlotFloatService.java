@@ -27,6 +27,9 @@ public abstract class SlotFloatService extends Service {
     static final String ACTION_SHOW = "show";
     static final String ACTION_HIDE = "hide";
     static final String ACTION_CLOSE = "close";
+    /** Builds the window and loads the page without showing anything, so showing it later is instant. */
+    static final String ACTION_PRELOAD = "preload";
+    private static final String CHANNEL = "claude_slots";
 
     abstract int slot();
 
@@ -71,13 +74,36 @@ public abstract class SlotFloatService extends Service {
             closeAll();
             return START_NOT_STICKY;
         }
+        keepAlive();
         if (panel == null) build();
+        if (ACTION_PRELOAD.equals(action)) return START_NOT_STICKY;
         if (ACTION_HIDE.equals(action)) hideWindow();
         else {
             showWindow();
             chat.pasteNow(in.getStringExtra(SlotActivity.EXTRA_PASTE));
         }
         return START_NOT_STICKY;
+    }
+
+    /** A quiet notification keeps this Claude's process alive in the background, so it opens at once. */
+    private void keepAlive() {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            android.app.Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new android.app.NotificationChannel(CHANNEL, "Claude (ব্যাকগ্রাউন্ড)",
+                        android.app.NotificationManager.IMPORTANCE_MIN));
+                b = new android.app.Notification.Builder(this, CHANNEL);
+            } else {
+                b = new android.app.Notification.Builder(this);
+            }
+            b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(name + " চালু আছে")
+                    .setContentText("দ্রুত খোলার জন্য ব্যাকগ্রাউন্ডে রাখা হয়েছে");
+            startForeground(7100 + slot(), b.build());
+        } catch (Throwable t) {
+            android.util.Log.w("RasClone", "slot keep-alive not allowed", t);
+        }
     }
 
     private void build() {
@@ -91,8 +117,7 @@ public abstract class SlotFloatService extends Service {
         pg.setCornerRadius(dp(16));
         pg.setStroke(dp(1), 0xFF3A3A3A);
         panel.setBackground(pg);
-        panel.setElevation(dp(12));
-        panel.setClipToOutline(true);
+        panel.setElevation(dp(6));
 
         FrameLayout title = new FrameLayout(this);
         title.setBackgroundColor(0xFF1E1E1E);
@@ -137,7 +162,8 @@ public abstract class SlotFloatService extends Service {
                 prefs.getInt("ph", Math.min(dp(480), sh - dp(120))),
                 Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = prefs.getInt("px", dp(8) + (slot() - 1) * dp(14));

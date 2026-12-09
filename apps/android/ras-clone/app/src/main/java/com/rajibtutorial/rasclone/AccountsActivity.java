@@ -34,6 +34,7 @@ public class AccountsActivity extends Activity {
     private BaseAdapter adapter;
     private Switch always;
     private Switch lock;
+    private Switch fast;
     private LinearLayout rootView;
     private boolean updatingSwitch;
     private boolean unlocking;
@@ -103,6 +104,20 @@ public class AccountsActivity extends Activity {
             else stopService(new Intent(this, FloatingHubService.class));
         });
         root.addView(always);
+
+        fast = new Switch(this);
+        fast.setText("দ্রুত মোড (সব Claude আগে থেকে লোড রাখে, বেশি মেমরি লাগে)");
+        fast.setTextColor(Color.WHITE);
+        fast.setTextSize(14);
+        fast.setPadding(dp(4), dp(8), dp(4), dp(4));
+        fast.setChecked(AccountStore.fast(this));
+        fast.setOnCheckedChangeListener((b, on) -> {
+            if (updatingSwitch) return;
+            AccountStore.setFast(this, on);
+            Toast.makeText(this, on ? "পরের বার ভাসমান বাটন চালু হলে সব লোড হবে" : "শুধু শেষবারেরটা লোড থাকবে",
+                    Toast.LENGTH_LONG).show();
+        });
+        root.addView(fast);
 
         lock = new Switch(this);
         lock.setText("অ্যাপ লক (ফোনের স্ক্রিন লক দিয়ে)");
@@ -195,6 +210,7 @@ public class AccountsActivity extends Activity {
         updatingSwitch = true;
         always.setChecked(AccountStore.always(this));
         lock.setChecked(AccountStore.lockOn(this));
+        fast.setChecked(AccountStore.fast(this));
         updatingSwitch = false;
         if (AccountStore.needsUnlock(this)) {
             rootView.setVisibility(View.INVISIBLE);

@@ -51,15 +51,19 @@ public class SiteActivity extends Activity {
 
     /** Keeps our style tag on the page and re-runs the site's own tweaks whenever the page changes. */
     static String buildInject(String css, String js) {
-        return "(function(){var CSS=" + org.json.JSONObject.quote(css) + ";"
-                + "function apply(){try{var s=document.getElementById('rc-style');"
+        // style tag: cheap, kept on every change. The site's JS: at most once a second (long chats
+        // change the page constantly while Claude writes), with one trailing run so nothing is missed.
+        return "(function(){var CSS=" + org.json.JSONObject.quote(css) + ";var last=0,pend=null;"
+                + "function style(){try{var s=document.getElementById('rc-style');"
                 + "if(!s){s=document.createElement('style');s.id='rc-style';"
                 + "(document.head||document.documentElement).appendChild(s);}"
-                + "if(s.textContent!==CSS)s.textContent=CSS;}catch(e){}"
-                + "try{(function(){" + js + "\n})();}catch(e){}}"
+                + "if(s.textContent!==CSS)s.textContent=CSS;}catch(e){}}"
+                + "function apply(){style();var n=Date.now();"
+                + "if(last&&n-last<1000){if(!pend)pend=setTimeout(function(){pend=null;apply();},1000-(n-last));return;}"
+                + "last=n;try{(function(){" + js + "\n})();}catch(e){}}"
                 + "apply();"
                 + "if(!window.__rcObs&&document.documentElement){window.__rcObs=true;var t=null;"
-                + "new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;apply();},150);})"
+                + "new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;apply();},300);})"
                 + ".observe(document.documentElement,{childList:true,subtree:true});}"
                 + "})();";
     }

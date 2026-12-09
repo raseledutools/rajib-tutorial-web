@@ -67,6 +67,7 @@ public class FloatingHubService extends Service {
             wm = (WindowManager) getSystemService(WINDOW_SERVICE);
             prefs = getSharedPreferences("hub", MODE_PRIVATE);
             buildBubble();
+            main.postDelayed(this::preload, 2500);
         }
         if (intent != null && "open".equals(intent.getAction())) {
             // the unlock screen finished: now really open
@@ -114,7 +115,8 @@ public class FloatingHubService extends Service {
         bubble.setElevation(dp(6));
 
         bubbleLp = new WindowManager.LayoutParams(dp(54), dp(54), overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
         bubbleLp.gravity = Gravity.TOP | Gravity.START;
         bubbleLp.x = prefs.getInt("bx", dp(8));
@@ -170,6 +172,24 @@ public class FloatingHubService extends Service {
             }
         });
         wm.addView(bubble, bubbleLp);
+    }
+
+    /**
+     * Loads Claude in the background so opening it is instant: the one you used last,
+     * or all of them in fast mode.
+     */
+    private void preload() {
+        if (AccountStore.needsUnlock(this)) return;
+        int last = AccountStore.lastSlot(this);
+        for (int slot = 1; slot <= AccountStore.SLOTS; slot++) {
+            if (!AccountStore.fast(this) && slot != (last >= 1 ? last : 1)) continue;
+            try {
+                startService(SlotRegistry.floatIntent(this, slot, SlotFloatService.ACTION_PRELOAD,
+                        AccountStore.name(this, slot), AccountStore.lookCss(this), AccountStore.lookJs(this)));
+            } catch (Throwable t) {
+                android.util.Log.w("RasClone", "preload failed", t);
+            }
+        }
     }
 
     /** Tap: go back to where the user last was; otherwise show the list. */
