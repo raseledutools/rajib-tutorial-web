@@ -1,3 +1,4 @@
+• Native watch screen: new "↗ Share" button (title + youtu.be link) next to Save
 • New sidebar item "App Clone": run 2, 3 or more copies of an app (opens the separate Ras Clone app)
 • Alap: the call engine stops as soon as the Alap history shows a new Outgoing call (a call was placed) so later attempts cannot cancel it; call state logs at +5/15/30s
 • Alap: flight recorder in the dial log (taps, page errors, requests, signalling start) so the exact working call tap can be copied

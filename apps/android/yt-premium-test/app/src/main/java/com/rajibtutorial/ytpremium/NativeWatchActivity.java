@@ -344,6 +344,11 @@ public class NativeWatchActivity extends Activity {
         saveBtn = pill("⬇  Save");
         saveBtn.setOnClickListener(v -> save());
         actions.addView(saveBtn, new LinearLayout.LayoutParams(-2, dp(38)));
+        TextView shareBtn = pill("↗  Share");
+        shareBtn.setOnClickListener(v -> shareVideo());
+        LinearLayout.LayoutParams shl = new LinearLayout.LayoutParams(-2, dp(38));
+        shl.leftMargin = dp(8);
+        actions.addView(shareBtn, shl);
         TextView web = pill("🌐  Open in web");
         web.setOnClickListener(v -> openInWeb());
         LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-2, dp(38));
@@ -415,6 +420,21 @@ public class NativeWatchActivity extends Activity {
         SponsorBlock.listener = cat -> hint("⏭  Skipped " + SponsorBlock.label(cat));
         handleIntent(getIntent());
         ui.post(tick);
+    }
+
+    /** Share the video link (title + youtube.com link) through Android's share sheet */
+    private void shareVideo() {
+        if (curId == null || curId.isEmpty()) { Toast.makeText(this, "Nothing to share yet", Toast.LENGTH_SHORT).show(); return; }
+        String url = "https://youtu.be/" + curId;
+        String text = curTitle == null || curTitle.isEmpty() ? url : curTitle + "\n" + url;
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, curTitle == null ? "" : curTitle)
+                .putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(i, "Share video"));
+        } catch (Exception e) {
+            Toast.makeText(this, "Cannot share", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private String sbLabel() { return SponsorBlock.enabled(this) ? "⏭  SponsorBlock: ON" : "⏭  SponsorBlock: OFF"; }
