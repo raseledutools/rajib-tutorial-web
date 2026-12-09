@@ -80,6 +80,11 @@ public class MainActivity extends Activity {
         add.setOnClickListener(v -> pickApp());
         root.addView(add);
 
+        Button chatBtn = new Button(this);
+        chatBtn.setText("💬 Chat with Claude");
+        chatBtn.setOnClickListener(v -> startActivity(new Intent(this, ClaudeWebChatActivity.class)));
+        root.addView(chatBtn);
+
         Button sitesBtn = new Button(this);
         sitesBtn.setText("🌐 ওয়েবসাইট ক্লোন");
         sitesBtn.setOnClickListener(v -> startActivity(new Intent(this, SitesActivity.class)));
