@@ -72,6 +72,15 @@ public class App extends Application {
         try {
             BlackBoxCore.get().doCreate();
             ControlOverlay.install();
+            // warm up the Chromium engine while the app is idle, so the first site opens faster
+            android.os.Looper.myQueue().addIdleHandler(() -> {
+                try {
+                    new android.webkit.WebView(this).destroy();
+                } catch (Throwable ignored) {
+                    // prewarm is best-effort
+                }
+                return false;
+            });
         } catch (Throwable t) {
             Log.e("RasClone", "engine start failed", t);
         }

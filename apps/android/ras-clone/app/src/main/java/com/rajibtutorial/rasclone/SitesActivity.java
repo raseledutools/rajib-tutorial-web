@@ -133,6 +133,10 @@ public class SitesActivity extends Activity {
         final EditText name = new EditText(a);
         name.setHint("নাম (না দিলে ঠিকানা থেকে নেবে)");
         box.addView(name);
+        final android.widget.CheckBox pin = new android.widget.CheckBox(a);
+        pin.setText("হোম স্ক্রিনে আইকন যোগ করুন");
+        pin.setChecked(true);
+        box.addView(pin);
         new AlertDialog.Builder(a)
                 .setTitle("ওয়েবসাইট ক্লোন")
                 .setView(box)
@@ -146,7 +150,7 @@ public class SitesActivity extends Activity {
                     if (n.isEmpty()) n = SiteStore.hostOf(u);
                     SiteStore.Site s = SiteStore.add(a, n, u);
                     if (after != null) after.run();
-                    a.startActivity(SiteActivity.intentFor(a, s));
+                    a.startActivity(SiteActivity.intentFor(a, s).putExtra(SiteActivity.EXTRA_PIN, pin.isChecked()));
                 })
                 .setNegativeButton("বাতিল", null)
                 .show();
@@ -215,7 +219,10 @@ public class SitesActivity extends Activity {
                 .setView(name)
                 .setPositiveButton("ঠিক আছে", (d, w) -> {
                     String n = name.getText().toString().trim();
-                    if (!n.isEmpty()) SiteStore.rename(a, s.id, n);
+                    if (!n.isEmpty()) {
+                        SiteStore.rename(a, s.id, n);
+                        Shortcuts.updateSite(a, SiteStore.find(a, s.id));
+                    }
                     if (after != null) after.run();
                 })
                 .setNegativeButton("বাতিল", null)
@@ -225,9 +232,10 @@ public class SitesActivity extends Activity {
     private static void confirmDelete(final Activity a, final SiteStore.Site s, final Runnable after) {
         new AlertDialog.Builder(a)
                 .setTitle(s.name + " মুছবেন?")
-                .setMessage("শুধু সেভ করা ঠিকানা মুছবে। হোম স্ক্রিনের আইকন আলাদাভাবে সরাতে হবে।")
+                .setMessage("সেভ করা ঠিকানা মুছবে এবং হোম স্ক্রিনের আইকন কাজ করা বন্ধ করবে (আইকনটা আপনি হোম স্ক্রিন থেকে সরিয়ে দিন)।")
                 .setPositiveButton("মুছুন", (d, w) -> {
                     SiteStore.remove(a, s.id);
+                    Shortcuts.disableSite(a, s.id);
                     if (after != null) after.run();
                 })
                 .setNegativeButton("বাতিল", null)
