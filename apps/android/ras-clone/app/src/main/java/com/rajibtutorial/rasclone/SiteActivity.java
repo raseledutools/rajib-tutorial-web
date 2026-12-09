@@ -171,6 +171,8 @@ public class SiteActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String u) {
                 if (!injectScript.isEmpty()) view.evaluateJavascript(injectScript, null);
+                matchBarsToPage();
+                view.postDelayed(SiteActivity.this::matchBarsToPage, 1500);
             }
 
             @Override
@@ -210,6 +212,42 @@ public class SiteActivity extends Activity {
             }
         });
         web.loadUrl(url);
+    }
+
+    /** Paints the status and navigation bars in the page's own background colour, like a native app. */
+    private void matchBarsToPage() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){var e=document.body;var c=e?getComputedStyle(e).backgroundColor:'';"
+                + "if(!c||c.indexOf('rgba(0, 0, 0, 0)')===0){c=getComputedStyle(document.documentElement).backgroundColor;}"
+                + "return c;})()", value -> {
+            try {
+                String v = String.valueOf(new org.json.JSONTokener(value).nextValue());
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)").matcher(v);
+                if (!m.find()) return;
+                if (m.group(4) != null && Float.parseFloat(m.group(4)) == 0f) return;
+                int r = Integer.parseInt(m.group(1));
+                int g = Integer.parseInt(m.group(2));
+                int b = Integer.parseInt(m.group(3));
+                int color = 0xFF000000 | (r << 16) | (g << 8) | b;
+                getWindow().setStatusBarColor(color);
+                getWindow().setNavigationBarColor(color);
+                ((ViewGroup) findViewById(android.R.id.content)).setBackgroundColor(color);
+                boolean light = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 > 0.6;
+                int flags = getWindow().getDecorView().getSystemUiVisibility();
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    flags = light ? (flags | android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+                                  : (flags & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    flags = light ? (flags | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                                  : (flags & ~android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                }
+                getWindow().getDecorView().setSystemUiVisibility(flags);
+            } catch (Throwable t) {
+                Log.e("RasClone", "bar colour failed", t);
+            }
+        });
     }
 
     @Override

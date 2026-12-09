@@ -101,11 +101,21 @@ final class SiteStore {
         if (host.equals("claude.ai") || host.endsWith(".claude.ai")) {
             String css = "::-webkit-scrollbar{display:none!important}"
                     + "html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}";
-            // hide web-only extras: app-download banners, cookie bars, small print under the chat box
-            String js = "var re=/^(get the app|download the (claude )?app|claude can make mistakes.*|accept all cookies|cookie settings)$/i;"
-                    + "document.querySelectorAll('div,p,span,a,button').forEach(function(e){"
-                    + "if(e.children.length>1)return;var t=(e.textContent||'').trim();"
-                    + "if(t.length>0&&t.length<80&&re.test(t)){e.style.setProperty('display','none','important');}});";
+            // hide web-only extras by their visible text (class names change, words rarely do)
+            String js = "function hx(xp,up){var r=document.evaluate(xp,document,null,"
+                    + "XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null);"
+                    + "for(var i=0;i<r.snapshotLength;i++){var e=r.snapshotItem(i);"
+                    + "if(up&&e.closest){var b=e.closest(up);if(b)e=b;}"
+                    + "e.style.setProperty('display','none','important');}}"
+                    // small print under the chat box
+                    + "hx(\"//*[not(*)][contains(normalize-space(.),'can make mistakes')]\");"
+                    // model picker (Sonnet 5.5 / Medium ...)
+                    + "hx(\"//*[not(*)][starts-with(normalize-space(.),'Sonnet ') or starts-with(normalize-space(.),'Opus ')"
+                    + " or starts-with(normalize-space(.),'Haiku ') or starts-with(normalize-space(.),'Fable ')"
+                    + " or starts-with(normalize-space(.),'Mythos ')]\",'button');"
+                    // app-download and cookie banners
+                    + "hx(\"//*[not(*)][normalize-space(.)='Get the app' or normalize-space(.)='Download the app'"
+                    + " or normalize-space(.)='Accept all cookies' or normalize-space(.)='Cookie settings']\",'button,a');";
             return new String[]{css, js};
         }
         return new String[]{"", ""};
