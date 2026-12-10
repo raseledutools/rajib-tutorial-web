@@ -65,6 +65,15 @@ public class App extends Application {
             }
             return;
         }
+        // the engine's :black service process must not share the host's WebView data directory
+        // (Chromium allows one process per directory; sharing made every site crash)
+        if (android.os.Build.VERSION.SDK_INT >= 28 && processName().endsWith(":black")) {
+            try {
+                android.webkit.WebView.setDataDirectorySuffix("black");
+            } catch (Throwable t) {
+                Log.e("RasClone", "black data suffix failed", t);
+            }
+        }
         try {
             BlackBoxCore.get().closeCodeInit();
             BlackBoxCore.get().onBeforeMainApplicationAttach(this, base);
@@ -123,7 +132,7 @@ public class App extends Application {
             BlackBoxCore.get().doCreate();
             ControlOverlay.install();
             // warm up the Chromium engine while the app is idle, so the first site opens faster
-            android.os.Looper.myQueue().addIdleHandler(() -> {
+            if (getPackageName().equals(processName())) android.os.Looper.myQueue().addIdleHandler(() -> {
                 try {
                     new android.webkit.WebView(this).destroy();
                 } catch (Throwable ignored) {
