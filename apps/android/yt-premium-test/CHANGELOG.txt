@@ -1,3 +1,5 @@
+• Native mode: 5 new sidebar switches - Clean feed (no adult), News feed only, Hide feed, Black & white, Only video
+• Native mode: tap the channel name (feed row, or under the title on the watch screen) to open the channel
 • Search: a slow or failed search is retried automatically, gives up sooner, shows "Slow network… tap to try again" and tapping restarts it
 • New sidebar switch "Hide Shorts / Reels": hides Shorts in the native Home, Search and Up next lists (turns on the same "Block Shorts" setting)
 • Native watch screen: new "↗ Share" button (title + youtu.be link) next to Save

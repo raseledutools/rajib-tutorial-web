@@ -555,7 +555,9 @@ public class NativeWatchActivity extends Activity {
         }
         String up = si.getUploaderName() == null ? "" : si.getUploaderName();
         long views = si.getViewCount();
-        metaView.setText(up + (views > 0 ? "   •   " + fmtViews(views) : ""));
+        metaView.setText(up + (up.isEmpty() ? "" : " ›") + (views > 0 ? "   •   " + fmtViews(views) : ""));
+        upUrl = si.getUploaderUrl() == null ? "" : si.getUploaderUrl();
+        metaView.setOnClickListener(v -> openChannel());          // tap the channel name = open the channel
         if (voteView.getVisibility() != View.VISIBLE && si.getLikeCount() >= 0) {      // no dislike data: at least the likes
             voteView.setText("👍 " + Ryd.fmt(si.getLikeCount()));
             voteView.setVisibility(View.VISIBLE);
@@ -580,12 +582,15 @@ public class NativeWatchActivity extends Activity {
         List<InfoItem> items = si.getRelatedItems();
         int n = 0;
         final boolean hideShortsNow = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("blockShorts", false);
+        final boolean cleanNow = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("cleanFeed", false);
+        NativeFeed.gray(relatedBox, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("grayFeed", false));
         if (items != null) for (InfoItem it : items) {
             if (!(it instanceof StreamInfoItem) || n >= 25) continue;
             StreamInfoItem s = (StreamInfoItem) it;
             final String vid = idOf(s.getUrl());
             if (vid == null) continue;
             if (hideShortsNow && NativeFeed.isShort(s)) continue;
+            if (cleanNow && NativeFeed.isBlocked(this, s.getName(), s.getUploaderName())) continue;
             n++;
             related.add(new String[]{vid, s.getName()});
             relatedBox.addView(row(vid, s));
@@ -627,7 +632,19 @@ public class NativeWatchActivity extends Activity {
     }
 
     // ── Subscribe / Like / Dislike through the YouTube Data API (the native Google sign-in gives the token) ──
-    private String chanId = "", subId = "", myRating = "none";
+    private String chanId = "", subId = "", myRating = "none", upUrl = "";
+
+    /** the channel page opens in the app's main screen; its videos open natively again */
+    private void openChannel() {
+        String u = upUrl;
+        if (u == null || !u.startsWith("http")) u = chanId.isEmpty() ? "" : "https://www.youtube.com/channel/" + chanId;
+        if (u.isEmpty()) { Toast.makeText(this, "Channel not found", Toast.LENGTH_SHORT).show(); return; }
+        try {
+            startActivity(new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u))
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            finish();
+        } catch (Exception e) { Toast.makeText(this, "Cannot open the channel", Toast.LENGTH_SHORT).show(); }
+    }
     private TextView subBtn, likeBtn, dislikeBtn;
     private YtAuth.Cb<String> pendingTok;
     private static String tokCache = ""; private static long tokAt = 0;

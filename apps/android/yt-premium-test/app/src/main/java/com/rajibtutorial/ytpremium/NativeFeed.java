@@ -42,10 +42,11 @@ final class NativeFeed extends LinearLayout {
     interface Host {
         void openSearch();
         boolean hideShorts();
+        void openChannel(String url);
     }
 
     private static final class Row {
-        String id, title, sub;
+        String id, title, sub, up, upUrl;
         long dur;
         boolean sh;
     }
@@ -68,6 +69,61 @@ final class NativeFeed extends LinearLayout {
         }
     }
 
+    // ── sidebar modes: Clean feed / News feed / Hide feed / Black & white / Only video ──
+
+    private boolean pref(String k) { return act.getSharedPreferences("ytp", 0).getBoolean(k, false); }
+
+    /** the sidebar switches changed (or the feed was just built): re-apply them */
+    void applyModes(boolean reload) {
+        gray(this, pref("grayFeed"));
+        bar.setVisibility(pref("onlyVideo") ? GONE : VISIBLE);
+        if (!reload) return;
+        if (getVisibility() == VISIBLE && query.isEmpty()) reset("");
+        else if (pref("cleanFeed")) {
+            for (int i = rows.size() - 1; i >= 0; i--) if (isBlocked(act, rows.get(i).title, rows.get(i).up)) rows.remove(i);
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    static void gray(View v, boolean on) {
+        if (on) {
+            android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+            cm.setSaturation(0f);
+            android.graphics.Paint pt = new android.graphics.Paint();
+            pt.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+            v.setLayerType(View.LAYER_TYPE_HARDWARE, pt);
+        } else v.setLayerType(View.LAYER_TYPE_NONE, null);
+    }
+
+    private static final String[] EXTRA_BAD = {"sexy", "hot", "hot scene", "bhabi", "bhabhi", "boudi", "boudir", "garam", "uncut",
+        "adult", "romantic", "kiss", "kissing", "bikini", "nude", "lingerie", "bed scene", "mms", "leaked", "web series hot",
+        "বউদি", "বৌদি", "ভাবি", "গরম লাগে", "হট", "সেক্সি", "উত্তেজক", "রোমান্টিক", "চুমু", "বিকিনি", "খোলামেলা", "আনকাট"};
+    private static ArrayList<Pattern> badPats;
+    private static long badBuilt;
+
+    /** Clean feed: Adult block words (all layers, plus the user's own words and channels) and a few more, matched on title + channel.
+     *  It reads text only - it cannot see a thumbnail. */
+    static synchronized boolean isBlocked(android.content.Context c, String title, String up) {
+        if (badPats == null || System.currentTimeMillis() - badBuilt > 30000) {
+            ArrayList<String> ws = new ArrayList<>();
+            for (AdultGuard.Layer l : AdultGuard.LAYERS) { Collections.addAll(ws, l.words); ws.addAll(AdultGuard.custom(c, l)); }
+            Collections.addAll(ws, EXTRA_BAD);
+            ws.addAll(AdultGuard.channels(c));
+            ArrayList<Pattern> out = new ArrayList<>();
+            for (String w : ws) {
+                w = w == null ? "" : w.toLowerCase(Locale.ROOT).trim();
+                if (w.isEmpty()) continue;
+                boolean ascii = w.matches("[a-z0-9 +]+");
+                try { out.add(Pattern.compile(ascii ? "(?<![a-z0-9])" + Pattern.quote(w) + "(?![a-z0-9])" : Pattern.quote(w))); } catch (Exception ignored) { }
+            }
+            badPats = out;
+            badBuilt = System.currentTimeMillis();
+        }
+        String t = ((title == null ? "" : title) + " | " + (up == null ? "" : up)).toLowerCase(Locale.ROOT);
+        for (Pattern p : badPats) if (p.matcher(t).find()) return true;
+        return false;
+    }
+
     private static final String[] POOL = {"trending now", "new this week", "popular music", "technology news",
         "science explained", "documentary", "podcast highlights", "comedy sketches"};
     private static final Pattern VID = Pattern.compile("(?:[?&]v=|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{11})");
@@ -76,6 +132,7 @@ final class NativeFeed extends LinearLayout {
     private final Host host;
     private final ListView list;
     private final TextView head, status, backBtn;
+    private final LinearLayout bar;
     private final ArrayList<Row> rows = new ArrayList<>();
     private final HashSet<String> seen = new HashSet<>();
     private final ArrayList<String> queue = new ArrayList<>();
@@ -98,7 +155,7 @@ final class NativeFeed extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(Ui.BG);
 
-        LinearLayout bar = new LinearLayout(a);
+        bar = new LinearLayout(a);
         bar.setOrientation(HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(6), dp(2), dp(6), dp(2));
@@ -148,6 +205,7 @@ final class NativeFeed extends LinearLayout {
         });
         body.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         addView(body, new LayoutParams(-1, 0, 1f));
+        applyModes(false);
     }
 
     // ── public API ──
@@ -187,11 +245,23 @@ final class NativeFeed extends LinearLayout {
         done = false;
         loading = false;
         loadedAt = System.currentTimeMillis();
-        if (q.isEmpty()) queue.addAll(homeQueries());
+        if (q.isEmpty() && !pref("hideFeed")) queue.addAll(homeQueries());
         head.setText(q.isEmpty() ? "Home" : q);
         backBtn.setVisibility(q.isEmpty() ? GONE : VISIBLE);
         adapter.notifyDataSetChanged();
         list.setSelection(0);
+        if (q.isEmpty() && pref("hideFeed")) {
+            done = true;
+            status.setText("Feed hidden.\nসার্চ করো 🔍, অথবা sidebar থেকে \"Hide feed\" বন্ধ করো।");
+            status.setVisibility(VISIBLE);
+            return;
+        }
+        if (!q.isEmpty() && pref("cleanFeed") && isBlocked(act, q, "")) {
+            done = true;
+            status.setText("Clean feed: এই সার্চ বন্ধ করা আছে।");
+            status.setVisibility(VISIBLE);
+            return;
+        }
         status.setText("Loading…");
         status.setVisibility(VISIBLE);
         loadMore();
@@ -200,13 +270,20 @@ final class NativeFeed extends LinearLayout {
     /** Home = a few "more like what you watched" searches from the history, mixed with general topics */
     private List<String> homeQueries() {
         ArrayList<String> out = new ArrayList<>();
+        if (pref("newsFeed")) {            // today's news (the date in the query keeps the results fresh)
+            String d = new java.text.SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(new java.util.Date());
+            Collections.addAll(out, "আজকের খবর " + d, "bangla news today " + d, "Bangladesh news " + d, "সর্বশেষ সংবাদ আজ",
+                "breaking news today", "world news today " + d, "jamuna tv news", "somoy tv news", "ekattor tv news", "channel 24 news");
+            return out;
+        }
+        final boolean clean = pref("cleanFeed");
         ArrayList<String> fromHist = new ArrayList<>();
         try {
             ArrayList<History.Item> h = new ArrayList<>(History.all(act));
             Collections.sort(h, (x, y) -> Long.compare(y.ts, x.ts));
             for (History.Item it : h) {
                 String q = words(it.title, 5);
-                if (!q.isEmpty() && !fromHist.contains(q)) fromHist.add(q);
+                if (!q.isEmpty() && !fromHist.contains(q) && !(clean && isBlocked(act, it.title, ""))) fromHist.add(q);
                 if (fromHist.size() >= 3) break;
             }
         } catch (Exception ignored) { }
@@ -294,12 +371,16 @@ final class NativeFeed extends LinearLayout {
                     if (id == null || seen.contains(id)) continue;
                     boolean sh = isShort(s);
                     if (host.hideShorts() && sh) continue;
+                    String upn = s.getUploaderName() == null ? "" : s.getUploaderName();
+                    if (pref("cleanFeed") && isBlocked(act, s.getName(), upn)) continue;
                     seen.add(id);
                     Row r = new Row();
                     r.id = id;
                     r.title = String.valueOf(s.getName());
                     r.dur = d;
                     r.sh = sh;
+                    r.up = upn;
+                    r.upUrl = s.getUploaderUrl() == null ? "" : s.getUploaderUrl();
                     String sub = s.getUploaderName() == null ? "" : s.getUploaderName();
                     if (s.getViewCount() > 0) sub += (sub.isEmpty() ? "" : " • ") + views(s.getViewCount());
                     r.sub = sub;
@@ -373,6 +454,9 @@ final class NativeFeed extends LinearLayout {
             h.dur.setText(time(r.dur));
             h.t1.setText(r.title);
             h.t2.setText(r.sub);
+            final String cu = r.upUrl;
+            if (cu != null && cu.startsWith("http")) h.t2.setOnClickListener(x -> host.openChannel(cu));       // tap the channel name = open the channel
+            else { h.t2.setOnClickListener(null); h.t2.setClickable(false); }
             v.setOnClickListener(x -> {
                 NativePlayer.prefetch(r.id);                       // start resolving the stream before the watch screen is even up
                 YtResolver.prefetchInfo(r.id);

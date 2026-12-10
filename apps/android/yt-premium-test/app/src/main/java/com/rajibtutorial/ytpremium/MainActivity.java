@@ -346,13 +346,14 @@ public class MainActivity extends Activity {
 
     private boolean feedEnabled() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
-        return feed != null && p.getBoolean("nativeFeed", true) && !Kids.on(this) && !adultOn() && !p.getBoolean("focusMode", false);
+        return feed != null && p.getBoolean("nativeFeed", true) && !Kids.on(this) && (!adultOn() || p.getBoolean("cleanFeed", false)) && !p.getBoolean("focusMode", false);
     }
 
     private void buildFeed() {
         feed = new NativeFeed(this, new NativeFeed.Host() {
             @Override public void openSearch() { startActivity(new Intent(MainActivity.this, SearchActivity.class)); }
             @Override public boolean hideShorts() { return shortsOff(); }
+            @Override public void openChannel(String url) { feed.hide(); web.loadUrl(url); }
         });
         feed.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
@@ -383,6 +384,42 @@ public class MainActivity extends Activity {
     }
 
     private TextView shortsItem;
+
+    // ── native-mode switches: Clean feed / News feed / Hide feed / Black & white / Only video ──
+    private static final String[][] MODES = {
+        {"cleanFeed", "🧼   Clean feed (no adult)", "Clean feed ON — adult-looking videos are filtered from the feed (by title and channel)"},
+        {"newsFeed", "📰   News feed only", "News feed ON — Home shows today's news"},
+        {"hideFeed", "🙈   Hide feed", "Feed hidden — only search"},
+        {"grayFeed", "⬛   Black & white", "Black & white ON"},
+        {"onlyVideo", "🎥   Only video", "Only video ON — buttons hidden. সাইডবার খুলতে বাম কিনারা থেকে সোয়াইপ করো"},
+    };
+    private final java.util.HashMap<String, TextView> modeItems = new java.util.HashMap<>();
+
+    private void updateModeItems() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        for (String[] m : MODES) {
+            TextView t = modeItems.get(m[0]);
+            if (t != null) Ui.state(t, m[1] + (sp.getBoolean(m[0], false) ? ": ON" : ": OFF"));
+        }
+    }
+
+    private void toggleMode(String key, String msg) {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean(key, false);
+        android.content.SharedPreferences.Editor ed = sp.edit().putBoolean(key, now);
+        if (now && (key.equals("newsFeed") || key.equals("cleanFeed"))) ed.putBoolean("hideFeed", false);
+        if (now && key.equals("hideFeed")) ed.putBoolean("newsFeed", false);
+        ed.apply();
+        updateModeItems();
+        if (feed != null) {
+            if (feedEnabled()) feed.applyModes(true); else feed.hide();
+        }
+        if (web != null && web.getUrl() != null) { updateNav(web.getUrl()); }
+        relayout();
+        Toast.makeText(this, now ? msg : "OFF", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean onlyVideoOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("onlyVideo", false); }
 
     private void updateShortsItem() {
         if (shortsItem != null) Ui.state(shortsItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("blockShorts", false) ? "🎞   Hide Shorts / Reels: ON" : "🎞   Hide Shorts / Reels: OFF");
@@ -1342,6 +1379,11 @@ public class MainActivity extends Activity {
             mp.bottomMargin = navH;
             mini.setLayoutParams(mp);
         }
+        if (feed != null && feed.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) feed.getLayoutParams();
+            fp.bottomMargin = navH;
+            feed.setLayoutParams(fp);
+        }
         if (bar != null) {
             FrameLayout.LayoutParams bp = (FrameLayout.LayoutParams) bar.getLayoutParams();
             bp.bottomMargin = dp(40) + navH + miniLift;
@@ -1458,7 +1500,7 @@ public class MainActivity extends Activity {
             : (path.startsWith("/feed/you") || path.startsWith("/feed/library") || path.startsWith("/playlist") || path.startsWith("/feed/history")) ? 4
             : 0;
         highlightTab(sel);
-        boolean show = !watch && customView == null;
+        boolean show = !watch && customView == null && !onlyVideoOn();
         if (show != navOn || nav.getVisibility() != (show ? View.VISIBLE : View.GONE)) {
             navOn = show;
             nav.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -1890,6 +1932,9 @@ public class MainActivity extends Activity {
         updateFeedItem();
         shortsItem = drawerItem("🎞   Hide Shorts / Reels: OFF", v -> toggleShorts(), false);
         updateShortsItem();
+        modeItems.clear();
+        for (final String[] m : MODES) modeItems.put(m[0], drawerItem(m[1] + ": OFF", v -> toggleMode(m[0], m[2]), false));
+        updateModeItems();
         adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
         updateAdItem();
         bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
