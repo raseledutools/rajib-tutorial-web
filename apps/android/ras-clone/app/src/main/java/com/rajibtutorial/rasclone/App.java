@@ -80,6 +80,35 @@ public class App extends Application {
         }
     }
 
+    /** If the main thread is stuck for 3+ seconds (the "isn't responding" dialog), its stack is written to files/crash.txt. */
+    private void startFreezeWatch() {
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Thread mainThread = android.os.Looper.getMainLooper().getThread();
+        Thread t = new Thread(() -> {
+            final long[] lastTick = {System.currentTimeMillis()};
+            boolean logged = false;
+            while (true) {
+                try {
+                    main.post(() -> lastTick[0] = System.currentTimeMillis());
+                    Thread.sleep(1000);
+                    long stuck = System.currentTimeMillis() - lastTick[0];
+                    if (stuck >= 3000 && !logged) {
+                        logged = true;
+                        StringBuilder sb = new StringBuilder("MAIN THREAD FROZEN " + stuck + "ms\n");
+                        for (StackTraceElement e : mainThread.getStackTrace()) sb.append("  at ").append(e).append('\n');
+                        saveCrash(this, new Throwable(sb.toString()));
+                    } else if (stuck < 1500) {
+                        logged = false;
+                    }
+                } catch (Throwable ignored) {
+                    return;
+                }
+            }
+        }, "rc-freeze-watch");
+        t.setDaemon(true);
+        t.start();
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -88,6 +117,7 @@ public class App extends Application {
             saveCrash(this, ex);
             if (prev != null) prev.uncaughtException(th, ex);
         });
+        startFreezeWatch();
         if (slotOfProcess() > 0) return;
         try {
             BlackBoxCore.get().doCreate();
