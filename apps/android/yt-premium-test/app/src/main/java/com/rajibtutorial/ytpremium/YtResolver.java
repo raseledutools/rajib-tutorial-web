@@ -286,8 +286,8 @@ final class YtResolver {
         public Response execute(Request request) throws IOException, ReCaptchaException {
             HttpURLConnection c = (HttpURLConnection) new URL(request.url()).openConnection();
             try {
-                c.setConnectTimeout(20000);
-                c.setReadTimeout(30000);
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(20000);
                 c.setRequestMethod(request.httpMethod());
                 boolean hasUa = false;
                 for (Map.Entry<String, List<String>> h : request.headers().entrySet()) {

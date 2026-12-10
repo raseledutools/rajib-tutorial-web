@@ -47,6 +47,25 @@ final class NativeFeed extends LinearLayout {
     private static final class Row {
         String id, title, sub;
         long dur;
+        boolean sh;
+    }
+
+    /** a Short / Reel: short-form flag from the extractor when it has one, else a one-minute video */
+    static boolean isShort(StreamInfoItem s) {
+        try {
+            if ((Boolean) StreamInfoItem.class.getMethod("isShortFormContent").invoke(s)) return true;
+        } catch (Throwable ignored) { }
+        long d = s.getDuration();
+        return d > 0 && d <= 60;
+    }
+
+    /** the sidebar switch changed: drop the Shorts already on screen (or load more if nothing is left) */
+    void applyShortsFilter() {
+        if (host.hideShorts()) {
+            for (int i = rows.size() - 1; i >= 0; i--) if (rows.get(i).sh) rows.remove(i);
+            adapter.notifyDataSetChanged();
+            if (rows.isEmpty() && !done && !loading) loadMore();
+        }
     }
 
     private static final String[] POOL = {"trending now", "new this week", "popular music", "technology news",
@@ -123,7 +142,10 @@ final class NativeFeed extends LinearLayout {
         status.setGravity(Gravity.CENTER);
         status.setPadding(dp(24), dp(24), dp(24), dp(24));
         status.setVisibility(GONE);
-        status.setOnClickListener(v -> { if (!loading) { status.setText("Loading…"); loadMore(); } });
+        status.setOnClickListener(v -> {
+            if (loading && rows.isEmpty()) reset(query);           // a slow search: start it again
+            else if (!loading) { status.setText("Loading…"); loadMore(); }
+        });
         body.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         addView(body, new LayoutParams(-1, 0, 1f));
     }
@@ -214,11 +236,16 @@ final class NativeFeed extends LinearLayout {
         final Page n0 = next;
         final String hq = q.isEmpty() && !queue.isEmpty() ? queue.remove(0) : null;
         if (q.isEmpty() && hq == null) { loading = false; done = true; finish0(); return; }
+        if (rows.isEmpty()) ui.postDelayed(() -> {
+            if (g == gen && loading && rows.isEmpty()) { status.setText("Slow network… tap to try again"); status.setVisibility(VISIBLE); }
+        }, 10000);
         new Thread(() -> {
             List<InfoItem> items = null;
             SearchQueryHandler h1 = h0;
             Page n1 = n0;
             String err = null;
+            for (int attempt = 0; attempt < 2 && items == null; attempt++) {     // YouTube often fails once and works the second time
+            err = null;
             try {
                 YtResolver.ensureInit();
                 StreamingService yt = ServiceList.YouTube;
@@ -238,8 +265,11 @@ final class NativeFeed extends LinearLayout {
                     SearchInfo si = SearchInfo.getInfo(yt, yt.getSearchQHFactory().fromQuery(hq, filt, ""));
                     items = si.getRelatedItems();
                 }
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 err = String.valueOf(e.getMessage());
+                if (attempt == 0) { h1 = h0; try { Thread.sleep(400); } catch (InterruptedException ignored) { } }
+            }
+            if (items == null && n1 == n0 && attempt == 0 && err == null) break;   // nothing to fetch (end of results)
             }
             final List<InfoItem> fi = items;
             final SearchQueryHandler fh = h1;
@@ -262,12 +292,14 @@ final class NativeFeed extends LinearLayout {
                     String id = idOf(s.getUrl());
                     long d = s.getDuration();
                     if (id == null || seen.contains(id)) continue;
-                    if (host.hideShorts() && d > 0 && d <= 60) continue;
+                    boolean sh = isShort(s);
+                    if (host.hideShorts() && sh) continue;
                     seen.add(id);
                     Row r = new Row();
                     r.id = id;
                     r.title = String.valueOf(s.getName());
                     r.dur = d;
+                    r.sh = sh;
                     String sub = s.getUploaderName() == null ? "" : s.getUploaderName();
                     if (s.getViewCount() > 0) sub += (sub.isEmpty() ? "" : " • ") + views(s.getViewCount());
                     r.sub = sub;

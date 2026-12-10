@@ -579,11 +579,13 @@ public class NativeWatchActivity extends Activity {
         if (Kids.on(this)) { showEducational(curTitle.isEmpty() ? String.valueOf(si.getName()) : curTitle); return; }
         List<InfoItem> items = si.getRelatedItems();
         int n = 0;
+        final boolean hideShortsNow = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("blockShorts", false);
         if (items != null) for (InfoItem it : items) {
             if (!(it instanceof StreamInfoItem) || n >= 25) continue;
             StreamInfoItem s = (StreamInfoItem) it;
             final String vid = idOf(s.getUrl());
             if (vid == null) continue;
+            if (hideShortsNow && NativeFeed.isShort(s)) continue;
             n++;
             related.add(new String[]{vid, s.getName()});
             relatedBox.addView(row(vid, s));

@@ -1,3 +1,5 @@
+• Search: a slow or failed search is retried automatically, gives up sooner, shows "Slow network… tap to try again" and tapping restarts it
+• New sidebar switch "Hide Shorts / Reels": hides Shorts in the native Home, Search and Up next lists (turns on the same "Block Shorts" setting)
 • Native watch screen: new "↗ Share" button (title + youtu.be link) next to Save
 • New sidebar item "App Clone": run 2, 3 or more copies of an app (opens the separate Ras Clone app)
 • Alap: the call engine stops as soon as the Alap history shows a new Outgoing call (a call was placed) so later attempts cannot cancel it; call state logs at +5/15/30s

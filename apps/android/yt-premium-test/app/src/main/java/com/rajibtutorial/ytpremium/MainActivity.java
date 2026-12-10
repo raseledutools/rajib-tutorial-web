@@ -382,6 +382,21 @@ public class MainActivity extends Activity {
         if (feedItem != null) Ui.state(feedItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("nativeFeed", true) ? "🧭   Home & Search: Native" : "🌐   Home & Search: Web");
     }
 
+    private TextView shortsItem;
+
+    private void updateShortsItem() {
+        if (shortsItem != null) Ui.state(shortsItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("blockShorts", false) ? "🎞   Hide Shorts / Reels: ON" : "🎞   Hide Shorts / Reels: OFF");
+    }
+
+    private void toggleShorts() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean("blockShorts", false);
+        sp.edit().putBoolean("blockShorts", now).apply();
+        updateShortsItem();
+        if (feed != null) feed.applyShortsFilter();
+        Toast.makeText(this, now ? "Shorts / Reels hidden" : "Shorts / Reels shown (Home refresh করলে আবার আসবে)", Toast.LENGTH_SHORT).show();
+    }
+
     private boolean shortsOff() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
         return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false) || Kids.on(this);
@@ -1873,6 +1888,8 @@ public class MainActivity extends Activity {
         updatePlayerItem();
         feedItem = drawerItem("🧭   Home & Search: Native", v -> toggleFeed(), false);
         updateFeedItem();
+        shortsItem = drawerItem("🎞   Hide Shorts / Reels: OFF", v -> toggleShorts(), false);
+        updateShortsItem();
         adItem = drawerItem("🛡   Ad block: ON", v -> toggleAdBlock(), false);
         updateAdItem();
         bgAudioItem = drawerItem("🎧   Background audio", v -> toggleBgAudio(), false);
