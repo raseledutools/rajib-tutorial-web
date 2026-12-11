@@ -232,25 +232,54 @@ svg{display:block;flex-shrink:0}
 .manage-hdr h2{font-size:22px;font-weight:700;letter-spacing:-.02em}
 .manage-hdr .grp{display:flex;gap:10px;flex-wrap:wrap}
 
-/* ── GitHub (APK এর GitHub page এর মতো dark theme) ── */
+/* ── GitHub page (APK এর GitHubActivity এর হুবহু design) ── */
 #viewHome .hm-btn.gh{background:#0D1117;color:#E6EDF3;box-shadow:inset 0 0 0 1px #30363D}
-.gh-wrap{max-width:900px;margin:0 auto;padding:14px;background:#0D1117;color:#E6EDF3;border-radius:14px;min-height:60vh}
-.gh-head{display:flex;align-items:center;gap:12px;background:#7B2FF7;margin:-14px -14px 12px;padding:14px 16px;border-radius:14px 14px 0 0}
-.gh-head .gh-oct{font-size:26px}.gh-head b{display:block;font-size:17px;color:#fff}.gh-head small{color:rgba(255,255,255,.8);font-size:12px}
-.gh-open{margin-left:auto;font-size:12px;color:#fff;background:rgba(255,255,255,.18);padding:6px 10px;border-radius:8px;text-decoration:none;white-space:nowrap}
-.gh-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px}
-.gh-tabs span{flex:0 0 auto;padding:8px 14px;border-radius:18px;font-size:13px;font-weight:600;color:#8B949E;background:#161B22;border:1px solid #30363D;cursor:pointer}
-.gh-tabs span.on{background:#7B2FF7;border-color:#7B2FF7;color:#fff}
-.gh-card{background:#161B22;border:1px solid #30363D;border-radius:12px;padding:16px;font-size:14px;line-height:1.6}
-.gh-card .gh-dim{color:#8B949E;font-size:13px}
-.gh-lock{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
-.gh-lock>div{background:#161B22;color:#E6EDF3;border:1px solid #30363D;border-radius:14px;padding:22px;width:100%;max-width:320px}
-.gh-lock h3{margin:0 0 4px;font-size:17px}.gh-lock p{margin:0 0 12px;font-size:12.5px;color:#8B949E}
-.gh-lock input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #30363D;background:#0D1117;color:#E6EDF3;font-size:16px;letter-spacing:4px;text-align:center}
-.gh-lock .gh-err{color:#F85149;font-size:12.5px;min-height:18px;margin-top:6px}
-.gh-lock .gh-row{display:flex;gap:8px;margin-top:10px}
-.gh-lock button{flex:1;padding:10px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:14px}
-.gh-lock .ok{background:#7B2FF7;color:#fff}.gh-lock .no{background:#21262D;color:#E6EDF3}
+#viewGithub.active{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;background:#0D1117;color:#E6EDF3;margin:0;padding:0;max-width:none;animation:none;transform:none}
+#viewGithub *,.gh-modal *{box-sizing:border-box}
+.gh-head{display:flex;align-items:center;background:#7B2FF7;color:#fff;padding:10px 8px;flex-shrink:0}
+.gh-head b{flex:1;font-size:18px}
+.gh-head button{background:none;border:0;color:#fff;font-size:22px;font-weight:700;padding:4px 12px;cursor:pointer}
+.gh-head button.gh-out{font-size:13px;color:#FFD6D6}
+.gh-tabs{display:flex;overflow-x:auto;background:#161B22;flex-shrink:0;scrollbar-width:none}
+.gh-tabs span{flex:0 0 auto;padding:13px 18px;font-size:14px;font-weight:700;color:#8B949E;cursor:pointer}
+.gh-tabs span.on{color:#58A6FF;background:#1F2937}
+.gh-repobar{background:#1C2128;padding:10px 14px;font-size:13px;color:#8B949E;cursor:pointer;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gh-repobar b{color:#58A6FF;margin-left:6px}
+.gh-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px 4px;flex-shrink:0}
+.gh-actions input{flex:1;min-width:0;background:#161B22;border:1px solid #30363D;border-radius:18px;color:#E6EDF3;padding:8px 12px;font-size:13px}
+.gh-bar{height:3px;flex-shrink:0;visibility:hidden;background:linear-gradient(90deg,transparent,#58A6FF,transparent);background-size:50% 100%;background-repeat:no-repeat;animation:ghbar 1s linear infinite}
+.gh-bar.on{visibility:visible}
+@keyframes ghbar{from{background-position:-100% 0}to{background-position:200% 0}}
+.gh-list{flex:1;overflow-y:auto;padding:6px 0 20px}
+.gh-list>*,.gh-token{width:calc(100% - 24px);max-width:860px;margin:5px auto}
+.gh-card{background:#161B22;border:1px solid #30363D;border-radius:12px;padding:12px 14px;overflow-wrap:anywhere}
+.gh-card.tap{cursor:pointer}
+.gh-top{display:flex;align-items:center;gap:8px}.gh-top>:first-child{flex:1;min-width:0}
+.gh-title{font-size:15px;font-weight:700}
+.gh-dim{color:#8B949E;font-size:12px;margin-top:5px}
+.gh-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.gh-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.gh-btn{border:0;border-radius:18px;color:#fff;font-size:13px;font-weight:700;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.gh-asset{display:flex;gap:8px;background:#0D1117;border-radius:8px;padding:10px;margin-top:6px;font-size:13px;color:#58A6FF;text-decoration:none}
+.gh-asset span:first-child{flex:1;min-width:0}.gh-asset span:last-child{color:#8B949E;font-size:12px;white-space:nowrap}
+.gh-code{padding:0;overflow:auto}.gh-code pre{margin:0;padding:8px 10px;font:11px/1.5 monospace;white-space:pre}
+.gh-msg{padding:12px 6px;font-size:13px}
+.gh-token{margin:auto;padding:10px}
+.gh-token h2{margin:0;font-size:24px}.gh-token p{color:#8B949E;font-size:13px;margin:6px 0 20px}
+.gh-token input{width:100%;background:#161B22;border:1px solid #30363D;border-radius:10px;color:#E6EDF3;padding:12px 14px;font-size:16px}
+.gh-token button{width:100%;margin-top:16px;border-radius:12px;padding:14px;font-size:16px}
+.gh-token a{display:block;text-align:center;margin-top:16px;color:#58A6FF;font-size:13px}
+.gh-modal{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px}
+.gh-modal>div{background:#161B22;color:#E6EDF3;border:1px solid #30363D;border-radius:14px;padding:18px;width:100%;max-width:640px;max-height:90vh;overflow:auto}
+.gh-modal h3{margin:0 0 10px;font-size:16px;overflow-wrap:anywhere}
+.gh-modal p{margin:0 0 8px;font-size:13px;color:#8B949E;overflow-wrap:anywhere}
+.gh-modal input:not([type=checkbox]),.gh-modal textarea{width:100%;background:#0D1117;border:1px solid #30363D;border-radius:10px;color:#E6EDF3;padding:10px 12px;font-size:14px;margin-bottom:8px}
+.gh-modal textarea{font:12px/1.5 monospace;resize:vertical}
+.gh-modal label{display:flex;gap:8px;align-items:center;font-size:14px}
+.gh-modal .gh-item{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #30363D;color:#E6EDF3;padding:12px 4px;font-size:14px;cursor:pointer}
+.gh-modal .gh-err{color:#F85149;font-size:12.5px;min-height:18px}
+.gh-modal .gh-row{justify-content:flex-end}
+.gh-toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:100000;background:#E6EDF3;color:#0D1117;border-radius:20px;padding:10px 18px;font-size:13px;max-width:90vw}
 /* Admin → Server A / B Control */
 .sv-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px}
 .sv-card h3{font-size:15px;font-weight:700;margin-bottom:4px}
@@ -2420,14 +2449,7 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
 
   <!-- STUDY TOOLS (rendered by study-tools.js) -->
   <div class="view" id="viewStudy"></div>
-  <div class="view" id="viewGithub">
-    <div class="gh-wrap">
-      <div class="gh-head"><span class="gh-oct">🐙</span><div><b>GitHub</b><small>raseledutools/rajib-tutorial-web</small></div>
-        <a class="gh-open" href="https://github.com/raseledutools" target="_blank" rel="noopener">github.com/raseledutools ↗</a></div>
-      <div class="gh-tabs" id="ghTabs"></div>
-      <div class="gh-card" id="ghBody"></div>
-    </div>
-  </div>
+  <div class="view" id="viewGithub"></div>
 
   <!-- MANAGE (admin) -->
   <div class="view" id="viewExt">
@@ -3864,28 +3886,324 @@ window.addEventListener("popstate", function(e){
   history.replaceState({view:"viewHome", stack:JSON.stringify(_navStack)}, "", location.pathname+"#viewHome");
 })();
 
-// ── GitHub page: sidebar/home button → password (1111) → GitHub view ──
+// ── GitHub page: password (1111) → APK এর GitHubActivity এর web version ──
+// Token user নিজে বসায় (hardcoded না), শুধু এই browser এর localStorage এ থাকে।
 (function(){
+  const KEY="gh_token", DEF="raseledutools/rajib-tutorial-web", JSON_ACCEPT="application/vnd.github+json";
+  const GREEN="#3FB950",RED="#F85149",AMBER="#D29922",BLUE="#58A6FF",PURPLE="#7B2FF7",DIM="#8B949E",TXT="#E6EDF3";
   const TABS=["Repos","Code","Actions","Releases","Commits","Issues","PRs","Branches","Profile"];
-  let cur=0;
+  const T_REPOS=0,T_CODE=1,T_RUNS=2,T_REL=3,T_COMMITS=4,T_ISSUES=5,T_PRS=6,T_BRANCHES=7,T_PROFILE=8;
+  let token="",repo=DEF,tab=0,reqId=0,repos=[],filter="",codePath="",codeBranch="",codeFile=null;
+  let scopes="",rate="",root,list,tabBar,repoBar,actions,bar,toastEl,toastT;
+  try{token=localStorage.getItem(KEY)||""}catch(e){}
+
+  // সব text textContent দিয়ে বসে — GitHub থেকে আসা কিছু HTML হিসেবে চলে না
+  function el(tag,cls,text,color){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(color)e.style.color=color;return e}
+  function add(p,...c){c.forEach(x=>x&&p.appendChild(x));return p}
+  function btn(text,color,fn){const b=el("button","gh-btn",text);b.type="button";b.style.background=color;b.onclick=ev=>{ev.stopPropagation();fn()};return b}
+  function pill(text,color){const p=el("span","gh-pill",text,color);p.style.background=color+"26";return p}
+  const day=s=>(s||"").slice(0,10), sha7=s=>(s||"").slice(0,7);
+  const mb=n=>((n||0)/1048576).toFixed(1)+" MB";
+  const size=n=>n<1024?n+" B":n<1048576?Math.floor(n/1024)+" KB":mb(n);
+  const enc=p=>p.split("/").map(encodeURIComponent).join("/");
+  const parent=p=>p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";
+  const open=u=>{if(!/^https:\/\//.test(u||""))return;const a=el("a");a.href=u;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove()};
+  function toast(m){if(toastEl)toastEl.remove();toastEl=add(document.body,el("div","gh-toast",m)).lastChild;clearTimeout(toastT);toastT=setTimeout(()=>toastEl.remove(),2800)}
+  const fail=e=>toast("✗ "+(e.message||"Network error"));
+
+  // ── network ──
+  async function call(method,path,body,accept){
+    const r=await fetch("https://api.github.com"+path,{method,cache:"no-store",headers:Object.assign({Authorization:"Bearer "+token,Accept:accept||JSON_ACCEPT,"X-GitHub-Api-Version":"2022-11-28"},body?{"Content-Type":"application/json"}:{}),body:body?JSON.stringify(body):undefined});
+    if(!r.ok){let m=r.statusText;try{m=(await r.json()).message}catch(e){}throw new Error("HTTP "+r.status+": "+String(m).slice(0,120))}
+    return r;
+  }
+  const get=async p=>(await call("GET",p)).json();
+  async function act(method,path,body,ok,reload){toast("…");try{await call(method,path,body);toast(ok);if(reload)load()}catch(e){fail(e)}}
+
+  // ── dialogs ──
+  function modal(title,nodes,okText,onOk){
+    const back=el("div","gh-modal"),box=el("div"),close=()=>back.remove();
+    add(box,el("h3",null,title),...nodes);
+    const row=el("div","gh-row");
+    add(row,btn("Cancel","#21262D",close));
+    if(okText)add(row,btn(okText,PURPLE,()=>{if(onOk()!==false)close()}));
+    add(box,row);add(back,box);
+    back.addEventListener("click",e=>{if(e.target===back&&!okText)close()});
+    add(document.body,back);
+    return close;
+  }
+  function pick(title,labels,fn){
+    let close;
+    close=modal(title,labels.map((l,i)=>{const b=el("button","gh-item",l);b.onclick=()=>{close();fn(i)};return b}));
+  }
+  function field(hint,multi,value){const f=el(multi?"textarea":"input");f.placeholder=hint;if(multi)f.rows=8;f.value=value||"";return f}
+  function check(text,on){const l=el("label"),c=el("input");c.type="checkbox";c.checked=on;add(l,c,el("span",null,text));l.box=c;return l}
+
+  // ── screens ──
+  function header(withActions){
+    const h=el("div","gh-head"),b=(t,fn,cls)=>{const x=el("button",cls,t);x.type="button";x.onclick=fn;return x};
+    add(h,b("←",()=>goHome()),el("b",null,"🐙  GitHub"));
+    if(withActions)add(h,b("↻",()=>load()),b("Logout",()=>{try{localStorage.removeItem(KEY)}catch(e){}token="";repos=[];filter="";repo=DEF;resetCode();showToken()},"gh-out"));
+    return h;
+  }
+  function showToken(){
+    reqId++;root.textContent="";
+    const box=el("div","gh-token"),i=field("ghp_...");i.type="password";i.autocomplete="off";
+    const go=()=>{const t=i.value.trim();if(!t){toast("Token দাও");return}token=t;try{localStorage.setItem(KEY,t)}catch(e){}showMain()};
+    i.onkeydown=e=>{if(e.key==="Enter")go()};
+    const b=btn("Connect",GREEN,go);
+    const a=el("a",null,"github.com/raseledutools ↗");a.href="https://github.com/raseledutools";a.target="_blank";a.rel="noopener";
+    add(box,el("h2",null,"GitHub Connect"),el("p",null,"Personal Access Token দাও (scope: repo, workflow)। Token শুধু এই browser এ থাকবে।"),i,b,a);
+    add(root,header(false),box);
+  }
+  function showMain(){
+    root.textContent="";
+    tabBar=el("div","gh-tabs");
+    TABS.forEach((n,i)=>{const s=el("span",null,n);s.onclick=()=>setTab(i);add(tabBar,s)});
+    repoBar=el("div","gh-repobar");repoBar.onclick=()=>setTab(T_REPOS);
+    actions=el("div","gh-actions");bar=el("div","gh-bar");list=el("div","gh-list");
+    add(root,header(true),tabBar,repoBar,actions,bar,list);
+    setTab(T_REPOS);
+  }
+  function setTab(t){
+    tab=t;
+    [...tabBar.children].forEach((s,i)=>s.classList.toggle("on",i===t));
+    tabBar.children[t].scrollIntoView({block:"nearest",inline:"nearest"});
+    repoBar.textContent="Repo:";add(repoBar,el("b",null,repo));
+    repoBar.style.display=t===T_REPOS||t===T_PROFILE?"none":"";
+    buildActions(t);load();
+  }
+  function buildActions(t){
+    actions.textContent="";
+    if(t===T_REPOS){const s=field("🔍 Search repo",false,filter);s.oninput=()=>{filter=s.value.trim().toLowerCase();if(tab===T_REPOS&&!bar.classList.contains("on"))renderRepos()};add(actions,s,btn("＋ Repo",GREEN,newRepo))}
+    else if(t===T_CODE)add(actions,btn("⑂ "+(codeBranch||"default"),BLUE,pickBranch),btn("＋ File",GREEN,newFile));
+    else if(t===T_RUNS)add(actions,btn("▶ Run workflow",GREEN,runWorkflow));
+    else if(t===T_REL)add(actions,btn("＋ New release",GREEN,newRelease),el("span","gh-dim","long-press = delete"));
+    else if(t===T_ISSUES)add(actions,btn("＋ New issue",GREEN,newIssue));
+    actions.style.display=actions.children.length?"":"none";
+  }
+  function msg(m,color){list.textContent="";add(list,el("div","gh-msg",m,color||DIM))}
+  async function load(){
+    const id=++reqId,t=tab,r=repo,p=codePath;
+    bar.classList.add("on");msg("Loading…");
+    try{
+      let d;
+      if(t===T_REPOS)d=await get("/user/repos?per_page=100&sort=updated");
+      else if(t===T_CODE)d=await get("/repos/"+r+"/contents/"+enc(p)+(codeBranch?"?ref="+encodeURIComponent(codeBranch):""));
+      else if(t===T_RUNS)d=(await get("/repos/"+r+"/actions/runs?per_page=30")).workflow_runs;
+      else if(t===T_REL)d=await get("/repos/"+r+"/releases?per_page=20");
+      else if(t===T_COMMITS)d=await get("/repos/"+r+"/commits?per_page=30");
+      else if(t===T_ISSUES)d=await get("/repos/"+r+"/issues?state=open&per_page=40");
+      else if(t===T_PRS)d=await get("/repos/"+r+"/pulls?state=open&per_page=30");
+      else if(t===T_BRANCHES)d=await get("/repos/"+r+"/branches?per_page=50");
+      else{
+        const res=await call("GET","/user");scopes=res.headers.get("X-OAuth-Scopes")||"";d=await res.json();
+        try{const c=(await get("/rate_limit")).resources.core;rate=c.remaining+" / "+c.limit}catch(e){rate=""}
+      }
+      if(id!==reqId)return;
+      bar.classList.remove("on");list.textContent="";
+      if(t===T_REPOS){repos=d;renderRepos()}
+      else [null,renderCode,renderRuns,renderReleases,renderCommits,renderIssues,renderPrs,renderBranches,renderProfile][t](d);
+    }catch(e){if(id!==reqId)return;bar.classList.remove("on");msg(e.message||"Network error",RED)}
+  }
+
+  // ── renderers ──
+  function card(click){const c=el("div","gh-card"+(click?" tap":""));if(click)c.onclick=click;add(list,c);return c}
+  function rowCard(title,sub,pillText,pillColor,color,click){
+    const c=card(click),top=el("div","gh-top");
+    add(top,el("div","gh-title",title,color),pillText?pill(pillText,pillColor):null);
+    add(c,top,sub?el("div","gh-dim",sub):null);return c;
+  }
+  const goRepo=(full,t)=>{repo=full;resetCode();setTab(t)};
+  function renderRepos(){
+    list.textContent="";
+    const shown=repos.filter(o=>o.full_name.toLowerCase().includes(filter));
+    if(!shown.length)return msg("কোনো repo পাওয়া যায়নি");
+    shown.forEach(o=>{
+      const c=card(()=>goRepo(o.full_name,T_CODE)),top=el("div","gh-top");
+      add(top,el("div","gh-title",o.full_name,BLUE),pill(o.private?"Private":"Public",o.private?AMBER:DIM));
+      const meta=el("div","gh-dim",(o.language?"● "+o.language+"     ":"")+"★ "+o.stargazers_count+"     ⑂ "+o.forks_count+"     ⚠ "+o.open_issues_count,o.language?GREEN:DIM);
+      const q=add(el("div","gh-row"),btn("📁 Code",BLUE,()=>goRepo(o.full_name,T_CODE)),btn("🚀 Releases",PURPLE,()=>goRepo(o.full_name,T_REL)),btn("⚙ Actions",GREEN,()=>goRepo(o.full_name,T_RUNS)));c.oncontextmenu=e=>{e.preventDefault();open(o.html_url)};
+      add(c,top,o.description?el("div","gh-dim",o.description):null,meta,q);
+    });
+  }
+
+  // ── code browser / editor ──
+  function resetCode(){codePath="";codeBranch="";codeFile=null}
+  function renderCode(d){
+    add(list,el("div","gh-dim","📂  "+repo+"/"+codePath));
+    if(!Array.isArray(d))return renderFile(d);
+    codeFile=null;
+    if(codePath)rowCard("⬆  ..","",null,null,DIM,()=>{codePath=parent(codePath);load()});
+    [...d].sort((a,b)=>(b.type==="dir")-(a.type==="dir")).forEach(o=>{
+      const dir=o.type==="dir";
+      const c=rowCard((dir?"📁  ":"📄  ")+o.name,dir?"":size(o.size),null,null,dir?BLUE:TXT,()=>{if(!dir&&o.type!=="file")return open(o.html_url);codePath=o.path;load()});
+      if(!dir)c.oncontextmenu=e=>{e.preventDefault();confirmDelete(o.path,o.sha)};
+    });
+    if(!d.length)msg("ফোল্ডার ফাঁকা");
+  }
+  function renderFile(o){
+    codeFile=o;
+    let text=null;
+    if(o.encoding==="base64"){
+      const b=Uint8Array.from(atob(o.content.replace(/\s/g,"")),c=>c.charCodeAt(0));
+      if(!b.subarray(0,8000).includes(0))text=new TextDecoder("utf-8",{ignoreBOM:true}).decode(b);
+    }
+    const c=card();
+    add(c,el("div","gh-title",o.name,BLUE),el("div","gh-dim",size(o.size)+"  •  "+o.path));
+    const row=el("div","gh-row");
+    if(text!=null)add(row,btn("✏ Edit",GREEN,()=>editFile(o,text)),btn("📋 Copy",BLUE,()=>navigator.clipboard.writeText(text).then(()=>toast("Copied"),fail)));
+    add(row,btn("🗑 Delete",RED,()=>confirmDelete(o.path,o.sha)),btn("🌐 GitHub",PURPLE,()=>open(o.html_url)));
+    add(c,row);
+    if(text==null)return add(list,el("div","gh-msg","Binary বা বড় ফাইল (>1MB) — GitHub এ খুলুন",AMBER));
+    const lines=text.split("\n");
+    add(list,add(el("div","gh-card gh-code"),el("pre",null,lines.slice(0,3000).join("\n")+(lines.length>3000?"\n\n… ("+(lines.length-3000)+" লাইন আর দেখানো হয়নি)":""))));
+  }
+  function editFile(o,text){
+    const m=field("Commit message",false,"Update "+o.name),c=field("code",true,text);c.rows=16;c.spellcheck=false;
+    // textarea CRLF কে LF বানায় — আগের line ending ফিরিয়ে দিই
+    const crlf=text.includes("\r\n");
+    modal("✏ "+o.path,[m,c],"Commit",()=>{commit(o.path,o.sha,crlf?c.value.replace(/\n/g,"\r\n"):c.value,m.value.trim())});
+  }
+  function newFile(){
+    const p=field("path/to/file.ext",false,!codeFile&&codePath?codePath+"/":""),m=field("Commit message"),c=field("content",true);
+    modal("＋ নতুন ফাইল",[p,m,c],"Commit",()=>{const path=p.value.trim().replace(/^\/+/,"");if(!path){toast("Path দিন");return false}commit(path,null,c.value,m.value.trim())});
+  }
+  async function commit(path,sha,content,message){
+    const r=repo,body={message:message||(sha?"Update ":"Add ")+path};
+    let s="";new TextEncoder().encode(content).forEach(x=>s+=String.fromCharCode(x));
+    body.content=btoa(s);if(sha)body.sha=sha;if(codeBranch)body.branch=codeBranch;
+    toast("Committing…");
+    try{await call("PUT","/repos/"+r+"/contents/"+enc(path),body);toast("✓ Commit হয়েছে");if(tab===T_CODE&&r===repo){codePath=path;load()}}catch(e){fail(e)}
+  }
+  function confirmDelete(path,sha){
+    modal("ফাইল মুছবেন?",[el("p",null,path)],"Delete",()=>{
+      const r=repo,body={message:"Delete "+path,sha};if(codeBranch)body.branch=codeBranch;
+      toast("Deleting…");
+      call("DELETE","/repos/"+r+"/contents/"+enc(path),body).then(()=>{toast("✓ মুছে গেছে");if(tab===T_CODE&&r===repo){codePath=parent(path);codeFile=null;load()}},fail);
+    });
+  }
+  async function pickBranch(){
+    try{const a=await get("/repos/"+repo+"/branches?per_page=100");
+      pick("Branch",a.map(b=>b.name),i=>{codeBranch=a[i].name;codePath="";codeFile=null;buildActions(T_CODE);load()});
+    }catch(e){fail(e)}
+  }
+
+  function renderRuns(a){
+    if(!a.length)return msg("কোনো workflow run নেই");
+    a.forEach(o=>{
+      const k=o.conclusion||"";
+      const icon=k==="success"?"✅ ":k==="failure"?"❌ ":k==="cancelled"?"⛔ ":"⏳ ";
+      rowCard(icon+o.name+" #"+o.run_number,(o.head_branch||"")+"  •  "+o.event+"  •  "+day(o.created_at),k||o.status,k==="success"?GREEN:k==="failure"?RED:AMBER,TXT,()=>runMenu(o));
+    });
+  }
+  function renderReleases(a){
+    if(!a.length)return msg("কোনো release নেই");
+    a.forEach(o=>{
+      const c=card(),top=el("div","gh-top"),tag=el("div","gh-title",o.tag_name,GREEN),r=repo;
+      add(top,tag,o.prerelease?pill("Pre-release",AMBER):null);c.oncontextmenu=e=>{if(e.target.closest("a"))return;e.preventDefault();modal("Delete release?",[el("p",null,o.tag_name+" release মুছে যাবে (tag থেকে যাবে)।")],"Delete",()=>{act("DELETE","/repos/"+r+"/releases/"+o.id,null,"✓ Release মুছে গেছে",true)})};
+      add(c,top,o.name?el("div",null,o.name):null,el("div","gh-dim",day(o.published_at)));
+      (o.assets||[]).forEach(as=>{const l=el("a","gh-asset");l.href=as.browser_download_url;l.target="_blank";l.rel="noopener";add(c,add(l,el("span",null,"⬇  "+as.name),el("span",null,mb(as.size))))});
+    });
+  }
+  function renderCommits(a){
+    if(!a.length)return msg("কোনো commit নেই");
+    a.forEach(o=>{const au=o.commit.author||{};rowCard(o.commit.message.split("\n")[0],sha7(o.sha)+"  •  "+(au.name||"")+"  •  "+day(au.date),null,null,TXT,()=>open(o.html_url))});
+  }
+  function renderIssues(a){
+    const x=a.filter(o=>!o.pull_request);
+    if(!x.length)return msg("কোনো open issue নেই 🎉");
+    x.forEach(o=>rowCard("#"+o.number+"  "+o.title,((o.user||{}).login||"")+"  •  "+day(o.created_at),o.comments?"💬 "+o.comments:"",DIM,TXT,()=>open(o.html_url)));
+  }
+  function renderPrs(a){
+    if(!a.length)return msg("কোনো open pull request নেই");
+    a.forEach(o=>rowCard("#"+o.number+"  "+o.title,o.head.ref+" → "+o.base.ref+"  •  "+((o.user||{}).login||"")+"  •  "+day(o.created_at),o.draft?"Draft":"Open",o.draft?DIM:GREEN,TXT,()=>open(o.html_url)));
+  }
+  function renderBranches(a){
+    if(!a.length)return msg("কোনো branch নেই");
+    const r=repo;
+    a.forEach(o=>{const c=rowCard("⑂  "+o.name,sha7(o.commit.sha),o.protected?"protected":"",AMBER,BLUE,()=>{codeBranch=o.name;codePath="";codeFile=null;setTab(T_CODE)});
+      c.oncontextmenu=e=>{e.preventDefault();open("https://github.com/"+r+"/tree/"+enc(o.name))}});
+  }
+  function renderProfile(u){
+    const c=card(()=>open(u.html_url));
+    add(c,el("div","gh-title",u.name||u.login),el("div",null,"@"+u.login,BLUE),u.bio?el("div","gh-dim",u.bio):null);
+    const st=el("div",null,"Public repos: "+u.public_repos+"\nFollowers: "+u.followers+"   Following: "+u.following+"\nJoined: "+day(u.created_at));
+    st.style.cssText="white-space:pre-wrap;margin-top:10px;font-size:13px";add(c,st);
+    const c2=card();
+    add(c2,el("div","gh-title","Token"),el("div","gh-dim","Scopes: "+(scopes||"(fine-grained token — scopes দেখানো যায় না)")+(rate?"  •  API rate limit left: "+rate:"")));
+  }
+
+  // ── Actions: run menu ──
+  function runMenu(o){
+    const r=repo,base="/repos/"+r+"/actions/runs/"+o.id;
+    pick(o.name+" #"+o.run_number,["Open in browser","Jobs","Artifacts (download)","Re-run","Cancel run"],i=>{
+      if(i===0)open(o.html_url);
+      else if(i===1)showJobs(base);
+      else if(i===2)showArtifacts(r,base,o.html_url);
+      else if(i===3)act("POST",base+"/rerun",{},"✓ Re-run শুরু হয়েছে",true);
+      else act("POST",base+"/cancel",{},"✓ Cancel পাঠানো হয়েছে",true);
+    });
+  }
+  async function showJobs(base){
+    toast("Loading jobs…");
+    try{const a=(await get(base+"/jobs?per_page=50")).jobs;
+      if(!a.length)return toast("কোনো job নেই");
+      pick("Jobs",a.map(j=>{const c=j.conclusion||j.status;return(c==="success"?"✅ ":c==="failure"?"❌ ":"⏳ ")+j.name+" — "+c}),i=>open(a[i].html_url));
+    }catch(e){fail(e)}
+  }
+  async function showArtifacts(r,base,runUrl){
+    toast("Loading artifacts…");
+    try{const a=(await get(base+"/artifacts")).artifacts;
+      if(!a.length)return toast("কোনো artifact নেই");
+      pick("Artifacts",a.map(j=>"⬇  "+j.name+"  ("+mb(j.size_in_bytes)+")"+(j.expired?"  [expired]":"")),async i=>{
+        toast("Download শুরু হচ্ছে…");
+        try{
+          const blob=await(await call("GET","/repos/"+r+"/actions/artifacts/"+a[i].id+"/zip")).blob();
+          const l=el("a");l.href=URL.createObjectURL(blob);l.download=a[i].name+".zip";document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),60000);
+        }catch(e){ // browser সরাসরি নামাতে না পারলে run page থেকে
+          modal("Download হয়নি",[el("p",null,(e.message||"")+" — GitHub এর run page থেকে নামান।")],"Open",()=>{open(runUrl)});
+        }
+      });
+    }catch(e){fail(e)}
+  }
+  async function runWorkflow(){
+    const r=repo;toast("Loading workflows…");
+    try{const a=(await get("/repos/"+r+"/actions/workflows?per_page=100")).workflows;
+      if(!a.length)return toast("কোনো workflow নেই");
+      pick("Run workflow",a.map(w=>w.name),i=>{
+        const br=field("Branch",false,"main");
+        modal(a[i].name,[br],"Run",()=>{act("POST","/repos/"+r+"/actions/workflows/"+a[i].id+"/dispatches",{ref:br.value.trim()||"main"},"✓ Workflow trigger হয়েছে",false);setTimeout(()=>{if(tab===T_RUNS&&token)load()},3500)});
+      });
+    }catch(e){fail(e)}
+  }
+
+  // ── create: release / issue / repo ──
+  function newRelease(){
+    const r=repo,tag=field("Tag (e.g. v1.0.0)"),nm=field("Title"),notes=field("Notes",true),pre=check("Pre-release",false);
+    modal("New release",[tag,nm,notes,pre],"Create",()=>{const t=tag.value.trim();if(!t){toast("Tag দাও");return false}act("POST","/repos/"+r+"/releases",{tag_name:t,name:nm.value.trim()||t,body:notes.value,prerelease:pre.box.checked},"✓ Release তৈরি হয়েছে",true)});
+  }
+  function newIssue(){
+    const r=repo,t=field("Title"),b=field("Description",true);
+    modal("New issue",[t,b],"Create",()=>{if(!t.value.trim()){toast("Title দাও");return false}act("POST","/repos/"+r+"/issues",{title:t.value.trim(),body:b.value},"✓ Issue তৈরি হয়েছে",true)});
+  }
+  function newRepo(){
+    const n=field("Repo name"),d=field("Description (optional)"),p=check("Private",true);
+    modal("New repository",[n,d,p],"Create",()=>{if(!n.value.trim()){toast("Name দাও");return false}act("POST","/user/repos",{name:n.value.trim(),description:d.value.trim(),private:p.box.checked},"✓ Repo তৈরি হয়েছে",true)});
+  }
+
   window.ghRender=function(){
-    const t=document.getElementById("ghTabs"),b=document.getElementById("ghBody");if(!t||!b)return;
-    t.innerHTML=TABS.map((n,i)=>'<span class="'+(i===cur?"on":"")+'" onclick="ghTab('+i+')">'+n+'</span>').join("");
-    b.innerHTML='<b>'+TABS[cur]+'</b><div class="gh-dim" style="margin-top:6px">এই tab টি পরের ধাপে যোগ হবে (APK এর মতো)।</div>';
+    root=document.getElementById("viewGithub");
+    if(!root.firstChild){token?showMain():showToken()}
   };
-  window.ghTab=function(i){cur=i;ghRender()};
   window.openGithub=function(){
     try{closeSidebar()}catch(e){}
-    if(document.getElementById("ghLock"))return;
-    const d=document.createElement("div");d.className="gh-lock";d.id="ghLock";
-    d.innerHTML='<div><h3>🐙 GitHub</h3><p>ঢুকতে password দিন</p><input id="ghPw" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"><div class="gh-err" id="ghErr"></div><div class="gh-row"><button class="no" id="ghNo">Cancel</button><button class="ok" id="ghOk">Open</button></div></div>';
-    document.body.appendChild(d);
-    const pw=d.querySelector("#ghPw"),er=d.querySelector("#ghErr");
-    const close=()=>d.remove();
-    const go=()=>{if(pw.value==="1111"){close();goView("viewGithub")}else{er.textContent="ভুল password";pw.value="";pw.focus()}};
-    d.querySelector("#ghOk").onclick=go;d.querySelector("#ghNo").onclick=close;
-    pw.addEventListener("keydown",e=>{if(e.key==="Enter")go();if(e.key==="Escape")close()});
-    d.addEventListener("click",e=>{if(e.target===d)close()});
+    if(document.querySelector(".gh-modal"))return;
+    const pw=field("••••"),er=el("div","gh-err");pw.type="password";pw.inputMode="numeric";pw.autocomplete="off";
+    let close;
+    const go=()=>{if(pw.value==="1111"){goView("viewGithub");return true}er.textContent="ভুল password";pw.value="";pw.focus();return false};
+    close=modal("🐙 GitHub",[el("p",null,"ঢুকতে password দিন"),pw,er],"Open",go);
+    pw.onkeydown=e=>{if(e.key==="Enter"&&go())close();if(e.key==="Escape")close()};
     setTimeout(()=>pw.focus(),50);
   };
 })();
