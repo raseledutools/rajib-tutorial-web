@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-11 · diag-2";
+    private static final String BUILD = "2026-12-11 · fix-3";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -104,7 +104,7 @@ public class GroupChatActivity extends Activity {
         int depth;
         String prompt;
         Msg out;
-        int before, stable, attempts, same, resends;
+        int before, stable, attempts, same, resends, retype;
         long seenAt;        // messages up to this time are inside the prompt
         long created = System.currentTimeMillis();
         int polls;
@@ -157,9 +157,9 @@ public class GroupChatActivity extends Activity {
         bots.add(new Bot("chatgpt", "ChatGPT", "https://chatgpt.com/", 0xFF10A37F,
                 new String[]{"chatgpt", "gpt", "openai", "চ্যাটজিপিটি"},
                 new String[]{"#prompt-textarea", "div.ProseMirror[contenteditable=\"true\"]", "textarea"},
-                new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label*=\"Send\"]"},
+                new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label=\"Send prompt\"]", "form button[type=\"submit\"]", "button[aria-label*=\"Send\"]"},
                 new String[]{"[data-message-author-role=\"assistant\"]", "article[data-turn=\"assistant\"]",
-                        "[data-testid^=\"conversation-turn-\"] .markdown"},
+                        "[data-testid^=\"conversation-turn-\"] .markdown", "div.markdown.prose"},
                 new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
 
         Bot deepseek = new Bot("deepseek", "DeepSeek", "https://chat.deepseek.com/", 0xFF4D6BFE,
@@ -693,7 +693,8 @@ public class GroupChatActivity extends Activity {
     private void onSent(Bot b, Job j, int before) {
         j.before = before;
         prefs().edit().putLong("seen_" + b.id, j.seenAt).putBoolean("primed_" + b.id, true).apply();
-        j.out = add(b.id, "", true);
+        if (j.out == null) j.out = add(b.id, "", true);
+        j.started = System.currentTimeMillis();
         refresh();
         scrollToEnd();
         ui.postDelayed(() -> check(b, j), 2000);
@@ -785,6 +786,16 @@ public class GroupChatActivity extends Activity {
                 }
             } catch (Exception e) {
                 Log.e(TAG, "check " + b.id, e);
+            }
+            if (j.out != null && j.out.text.isEmpty() && System.currentTimeMillis() - j.started > 25000 && j.retype < 2
+                    && j.diag.startsWith("n=0") && j.diag.contains("busy=false") && j.diag.contains("roles=0") && j.diag.contains("art=0")) {
+                j.retype++;
+                jlog(j, "পেজে কোনো মেসেজই নেই — আবার লিখে পাঠাচ্ছি #" + j.retype);
+                j.out.text = "";
+                j.attempts = 1;     // odd: goes through native typing if the script cannot fill the box
+                trySend(b);
+                ui.postDelayed(() -> nativeEnter(b, j), 3500);
+                return;
             }
             if (j.out != null && j.out.text.isEmpty() && System.currentTimeMillis() - j.started > 90000 && !j.diag.contains("busy=true")
                     && j.diag.startsWith("n=0")) {
@@ -1008,6 +1019,11 @@ public class GroupChatActivity extends Activity {
                     return;
                 }
                 j.resends++;
+                if (j.resends >= 2) {
+                    nativeEnter(b, j);
+                    ui.postDelayed(() -> verifySend(b, j), 4000);
+                    return;
+                }
                 b.web.evaluateJavascript("(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                         + "var e=q(c.input);var b=q(c.send);"
                         + "if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return 'clicked';}"
@@ -1017,6 +1033,18 @@ public class GroupChatActivity extends Activity {
             } catch (Exception e) {
                 Log.e(TAG, "verify " + b.id, e);
             }
+        });
+    }
+
+    /** A real (trusted) Enter key press: some pages ignore scripted key events and button clicks. */
+    private void nativeEnter(Bot b, Job j) {
+        String focus = "(function(c){for(var i=0;i<c.input.length;i++){var e=document.querySelector(c.input[i]);if(e){e.focus();return 'f';}}return 'n';})(" + b.cfg + ")";
+        b.web.evaluateJavascript(focus, v -> {
+            if (b.job != j) return;
+            b.web.requestFocus();
+            b.web.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER));
+            b.web.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER));
+            jlog(j, "আসল Enter কী পাঠানো হয়েছে (resend #" + j.resends + ")");
         });
     }
 
@@ -1839,7 +1867,7 @@ public class GroupChatActivity extends Activity {
     }
 
     private boolean enabled(Bot b) {
-        return prefs().getBoolean("on_" + b.id, true);
+        return prefs().getBoolean("on_" + b.id, b.defOn);
     }
 
     private Bot bot(String id) {
