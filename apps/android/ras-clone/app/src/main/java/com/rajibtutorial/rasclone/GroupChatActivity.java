@@ -649,7 +649,8 @@ public class GroupChatActivity extends Activity {
                 + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
                 + "s.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
                 + "else{var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
-                + "document.execCommand('delete',false,null);document.execCommand('insertText',false,t);"
+                + "document.execCommand('delete',false,null);"
+                + "var pr=t.split('\\n');for(var k=0;k<pr.length;k++){if(k>0)document.execCommand('insertLineBreak');if(pr[k])document.execCommand('insertText',false,pr[k]);}"
                 + "if(!(e.innerText||'').trim()){try{var dt=new DataTransfer();dt.setData('text/plain',t);"
                 + "e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}catch(x){}}"
                 + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;"
@@ -690,7 +691,7 @@ public class GroupChatActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(str(v));
                 int n = o.optInt("n");
-                String text = o.optString("text");
+                String text = cleanReply(b, o.optString("text"));
                 boolean busy = o.optBoolean("busy");
                 j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length()
                         + ", vis=" + o.optString("vis") + ", roles=" + o.optInt("roles") + ", art=" + o.optInt("art");
@@ -719,6 +720,23 @@ public class GroupChatActivity extends Activity {
                 ui.postDelayed(() -> check(b, j), 1200);
             }
         });
+    }
+
+    /** Drops the hidden labels, timestamps and doubled first paragraph that scraping the page brings along. */
+    private String cleanReply(Bot b, String t) {
+        if (t == null) return "";
+        t = t.replace("\r", "").replaceFirst("(?is)^\\s*(claude responded|gemini said|chatgpt said)\\s*:?\\s*", "");
+        StringBuilder sb = new StringBuilder();
+        for (String ln : t.split("\n", -1)) {
+            String x = ln.trim();
+            if (x.matches("(?i)(just now|\\d+\\s*(seconds?|minutes?|hours?) ago|\\d{1,2}:\\d{2}\\s*(am|pm)?)")) continue;
+            if ("perplexity".equals(b.id) && x.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+(\\s*\\+\\d+)?")) continue;
+            sb.append(ln).append("\n");
+        }
+        t = sb.toString().replaceAll("\n{3,}", "\n\n").trim();
+        String[] paras = t.split("\n\n", 3);
+        if (paras.length >= 2 && paras[0].trim().equals(paras[1].trim())) t = t.substring(paras[0].length()).trim();
+        return t;
     }
 
     private void finish(Bot b, String text, String error) {
@@ -1350,7 +1368,7 @@ public class GroupChatActivity extends Activity {
                 body.append("প্রম্পট (").append(myName()).append("): ").append(m.text).append("\n");
             } else if (on) {
                 if ("sys".equals(m.who)) {
-                    if (m.text.startsWith("🗳") || m.text.startsWith("⭐")) body.append(m.text).append("\n");
+                    body.append("ℹ ").append(m.text).append("\n");
                 } else {
                     Bot from = bot(m.who);
                     body.append("\n• ").append(from == null ? m.who : from.name).append(":\n").append(m.text).append("\n");
