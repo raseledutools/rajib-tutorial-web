@@ -65,7 +65,7 @@ public class GroupChatActivity extends Activity {
     private static final long TURN_PAUSE_MS = 3000; // breathing room between two speakers
 
     private boolean discussing;   // mode 2 discussion running
-    private int discTurns, discId, votePending, votesFor, votesAgainst;
+    private int discTurns, discId, votePending, votesFor, votesAgainst, votesLost;
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
@@ -79,6 +79,8 @@ public class GroupChatActivity extends Activity {
         final JSONObject cfg = new JSONObject();
         boolean defOn = true;     // experimental AIs start switched off
         boolean ready;            // chat box found on the page = logged in and loaded
+        boolean polled;           // the page has been checked at least once
+        boolean failed;           // its last job failed (it sits out the discussion until it works again)
         WebView web;
         final ArrayDeque<Job> queue = new ArrayDeque<>();
         Job job;
@@ -102,6 +104,7 @@ public class GroupChatActivity extends Activity {
         String prompt;
         Msg out;
         int before, stable, attempts, same, resends;
+        long seenAt;        // messages up to this time are inside the prompt
         boolean disc;       // a turn in a mode-2/3 discussion (answering the other AIs)
         boolean vote;       // mode-3 final vote
         String custom, tag; // ready-made prompt (summary, retry, vote) and a label put in front of the answer
@@ -231,6 +234,7 @@ public class GroupChatActivity extends Activity {
             b.web.evaluateJavascript("(function(c){for(var i=0;i<c.input.length;i++){if(document.querySelector(c.input[i]))return 'y';}return 'n';})("
                     + b.cfg + ")", v -> {
                 boolean r = v != null && v.contains("y");
+                b.polled = true;
                 if (r != b.ready) {
                     b.ready = r;
                     renderChips();
@@ -508,12 +512,21 @@ public class GroupChatActivity extends Activity {
         if (targets.isEmpty() && !hasAnyMention(text)) {
             for (Bot b : bots) if (enabled(b)) targets.add(b);
         }
+        StringBuilder skipped = new StringBuilder();
+        for (java.util.Iterator<Bot> it = targets.iterator(); it.hasNext(); ) {
+            Bot b = it.next();
+            if (b.polled && !b.ready) {
+                skipped.append(skipped.length() == 0 ? "" : ", ").append(b.name);
+                it.remove();
+            }
+        }
+        if (skipped.length() > 0) add("sys", skipped + " বাদ — পেজ লোড বা লগইন নেই (⚠)। ⚙ → «পেজ খুলুন» দিয়ে দেখুন", false);
         if (targets.isEmpty()) add("sys", "কোনো AI চালু নেই — ⚙ থেকে চালু করুন", false);
         if (mode() >= 2 && targets.size() >= 2) {
             stopDiscussion(false);      // a new question replaces any talk still running
             discussing = true;
             discTurns = 0;
-            discDeadline = System.currentTimeMillis() + discMinutes() * 60000L;
+            discDeadline = 0;          // the clock starts when everybody has given a first answer
             renderChips();
         } else if (discussing) {
             stopDiscussion(false);
@@ -566,58 +579,64 @@ public class GroupChatActivity extends Activity {
         if (b.job != null || b.queue.isEmpty()) return;
         ensureWeb(b);
         b.job = b.queue.poll();
+        b.job.seenAt = lastMessageTime();
         b.job.prompt = b.job.custom != null ? b.job.custom : buildPrompt(b);
         b.job.started = System.currentTimeMillis();
         updateStatus();
         trySend(b);
     }
 
-    /** New messages this AI has not seen yet, with its instructions in front at the start of a chat. */
+    /** Instructions for this turn, repeated every time so a changed mode or direction applies at once. */
+    private String turnRules(Bot b, Job j) {
+        StringBuilder r = new StringBuilder();
+        r.append("[Instructions for ").append(b.name).append("] You are ").append(b.name).append(" in a group chat with ")
+                .append(myName()).append(" (the person) and other AIs. Write only your own reply: no name in front, no greeting, no @mentions. ")
+                .append("Reply in the language the person writes in. Be concise and clear.");
+        int m = mode();
+        if (m == 1) {
+            r.append(" Answer the person's latest message on your own, as if you were the only AI. Do not mention other AIs. ")
+                    .append("About 120 words at most unless the question truly needs more.");
+        } else if (m == 2) {
+            if (j != null && j.disc) {
+                r.append(" The messages below are the other AIs' replies. Answer them directly in at most 4 sentences: agree, disagree or add one new point; ")
+                        .append("do not repeat what was already said. Your part: ").append(discussRole(b));
+            } else {
+                r.append(" Give your own answer first (about 120 words at most). The other AIs will answer too and then you will all discuss. Your part: ")
+                        .append(discussRole(b));
+            }
+        } else {
+            if (j != null && j.disc) {
+                r.append(" Debate: rebut the other side's latest points in at most 4 sentences and stay in your role: ").append(debateRole(b));
+            } else {
+                r.append(" Debate: the person's message is the topic. Your role: ").append(debateRole(b))
+                        .append(". Argue it in at most 5 sentences and keep this role for the whole debate.");
+            }
+        }
+        String g = prefs().getString("group_direction", "").trim();
+        if (!g.isEmpty()) r.append("\nGroup rules: ").append(g);
+        String d = prefs().getString("dir_" + b.id, "").trim();
+        if (!d.isEmpty()) r.append("\nYour own instructions: ").append(d);
+        return r.toString();
+    }
+
+    /**
+     * Mode 1 forwards only what the person wrote (the AIs answer independently).
+     * Modes 2 and 3 also forward what the other AIs said since this AI last looked.
+     */
     private String buildPrompt(Bot b) {
         long seen = prefs().getLong("seen_" + b.id, 0);
+        boolean others = mode() >= 2;
         StringBuilder lines = new StringBuilder();
-        String me = myName();
         for (Msg m : messages) {
             if (m.t <= seen || m.pending || "sys".equals(m.who) || b.id.equals(m.who)) continue;
+            if (!others && !"me".equals(m.who)) continue;
             Bot from = bot(m.who);
-            lines.append("me".equals(m.who) ? me : (from == null ? m.who : from.name))
+            lines.append("me".equals(m.who) ? myName() : (from == null ? m.who : from.name))
                     .append(": ").append(m.text).append("\n\n");
         }
         String body = lines.toString().trim();
         if (body.length() > MAX_PROMPT) body = "…" + body.substring(body.length() - MAX_PROMPT);
-
-        StringBuilder p = new StringBuilder();
-        if (!prefs().getBoolean("primed_" + b.id, false)) {
-            StringBuilder others = new StringBuilder();
-            for (Bot o : bots) if (o != b && enabled(o)) others.append(", ").append(o.name).append(" (@").append(o.id).append(")");
-            p.append("[Group chat setup] You are ").append(b.name).append(" in a group chat. Members: ").append(me)
-                    .append(" (human)").append(others).append(". I will forward each new message to you as \"Name: text\". ")
-                    .append("Write only your own reply as ").append(b.name).append(", without putting your name in front. ")
-                    .append("Reply in the language the message is written in. To ask another AI, write its @name.");
-            String g = prefs().getString("group_direction", "").trim();
-            if (!g.isEmpty()) p.append("\n\nGroup rules: ").append(g);
-            String d = prefs().getString("dir_" + b.id, "").trim();
-            if (!d.isEmpty()) p.append("\n\nYour own instructions: ").append(d);
-            p.append("\n\n---\n\n");
-        }
-        p.append(body.isEmpty() ? "(continue)" : body);
-        if (mode() == 3 && b.job != null && b.job.custom == null) {
-            String role = debateRole(b);
-            if (b.job.disc) {
-                p.append("\n\n[Debate] Your role: ").append(role).append(". Rebut the other side's latest points, "
-                        + "at most 4 sentences, and stay in your role. Reply in the person's language.");
-            } else if (b.job.depth == 0) {
-                p.append("\n\n[Debate] The person's message is the debate topic. Your role: ").append(role)
-                        .append(". Argue it concisely (at most 5 sentences) and keep this role for the whole debate. "
-                        + "Reply in the person's language.");
-            }
-        }
-        if (mode() != 3 && b.job != null && b.job.disc) {
-            p.append("\n\n[Discussion] The messages above are the other AIs' replies. Answer them directly and briefly "
-                    + "(at most 4 sentences): agree, disagree, or add one new point. Do not repeat what was already said. "
-                    + "Stay on the person's original question and reply in their language.");
-        }
-        return p.toString();
+        return turnRules(b, b.job) + "\n\n---\n\n" + (body.isEmpty() ? "(continue)" : body);
     }
 
     private void trySend(Bot b) {
@@ -644,7 +663,7 @@ public class GroupChatActivity extends Activity {
             j.diag = "send=" + r;
             if (r.startsWith("ok:")) {
                 j.before = Integer.parseInt(r.substring(3));
-                prefs().edit().putLong("seen_" + b.id, lastMessageTime()).putBoolean("primed_" + b.id, true).apply();
+                prefs().edit().putLong("seen_" + b.id, j.seenAt).putBoolean("primed_" + b.id, true).apply();
                 j.out = add(b.id, "", true);
                 refresh();
                 scrollToEnd();
@@ -715,11 +734,8 @@ public class GroupChatActivity extends Activity {
         }
         if (error != null) add("sys", error, false);
         if (j != null && j.vote) voteDone(text);
-        if (text != null && j != null && j.custom == null) {
-            // an AI can call another AI with @name (one hop, so they cannot loop)
-            if (discussing) chainDiscussion(b);
-            else if (j.depth == 0) for (Bot o : mentioned(text, b)) enqueue(o, 1);
-        }
+        if (j != null) b.failed = text == null && error != null;
+        if (j != null && j.custom == null && discussing) chainDiscussion(b);
         rememberUrl(b);
         refresh();
         scrollToEnd();
@@ -756,7 +772,7 @@ public class GroupChatActivity extends Activity {
         int cur = discMinutes(), next = opts[0];
         for (int i = 0; i < opts.length; i++) if (opts[i] == cur) next = opts[(i + 1) % opts.length];
         prefs().edit().putInt("disc_min", next).apply();
-        if (discussing) discDeadline = System.currentTimeMillis() + next * 60000L;
+        if (discussing && discDeadline != 0) discDeadline = System.currentTimeMillis() + next * 60000L;
         renderChips();
     }
 
@@ -768,6 +784,7 @@ public class GroupChatActivity extends Activity {
     private void chainDiscussion(Bot from) {
         if (!discussing) return;
         for (Bot o : bots) if (o.job != null || !o.queue.isEmpty()) return; // someone is still writing
+        if (discDeadline == 0) discDeadline = System.currentTimeMillis() + discMinutes() * 60000L;
         if (System.currentTimeMillis() > discDeadline || ++discTurns > MAX_DISC_TURNS) {
             discussing = false;
             discId++;
@@ -779,7 +796,7 @@ public class GroupChatActivity extends Activity {
         int i = bots.indexOf(from);
         for (int k = 1; k < bots.size(); k++) {
             Bot next = bots.get((i + k) % bots.size());
-            if (next != from && enabled(next)) {
+            if (next != from && enabled(next) && !next.failed && !(next.polled && !next.ready)) {
                 final int id = discId;
                 ui.postDelayed(() -> {
                     if (discussing && id == discId) enqueue(next, 1, true);
@@ -787,6 +804,10 @@ public class GroupChatActivity extends Activity {
                 return;
             }
         }
+        discussing = false;
+        discId++;
+        add("sys", "আলাপ চালানোর মতো আর কোনো AI সচল নেই", false);
+        renderChips();
     }
 
     private void stopDiscussion(boolean announce) {
@@ -893,23 +914,45 @@ public class GroupChatActivity extends Activity {
         save();
     }
 
+    /** AIs that are switched on and whose page is loaded with a chat box. */
+    private List<Bot> participants() {
+        List<Bot> out = new ArrayList<>();
+        for (Bot b : bots) if (enabled(b) && !(b.polled && !b.ready)) out.add(b);
+        return out;
+    }
+
+    private int partIndex(Bot b) {
+        int i = participants().indexOf(b);
+        return i < 0 ? 3 : i;
+    }
+
     private String debateRole(Bot b) {
-        int i = 0;
-        for (Bot o : bots) {
-            if (!enabled(o)) continue;
-            if (o == b) break;
-            i++;
-        }
+        int i = partIndex(b);
         return i == 0 ? "FOR the topic (পক্ষে)" : i == 1 ? "AGAINST the topic (বিপক্ষে)" : "NEUTRAL judge (নিরপেক্ষ)";
+    }
+
+    private String discussRole(Bot b) {
+        int i = partIndex(b);
+        return i == 0 ? "Main answerer: give the clearest, most direct answer."
+                : i == 1 ? "Verifier: look for mistakes, gaps and missing angles in what the others said, and add what is missing."
+                : i == 2 ? "Synthesizer: compare the views, show where they agree and differ, and move toward a conclusion."
+                : "Contributor: add a new useful angle.";
+    }
+
+    private String roleLabel(Bot b) {
+        int i = partIndex(b);
+        String m2 = i == 0 ? "প্রধান উত্তরদাতা" : i == 1 ? "যাচাইকারী" : i == 2 ? "সমন্বয়কারী" : "সহযোগী";
+        String m3 = i == 0 ? "পক্ষে" : i == 1 ? "বিপক্ষে" : "নিরপেক্ষ বিচারক";
+        return "ডিফল্ট ভূমিকা — মোড ১: স্বাধীন উত্তরদাতা · মোড ২: " + m2 + " · মোড ৩: " + m3;
     }
 
     private void startVote() {
         add("sys", "বিতর্ক শেষ — এখন প্রতিটা AI ভোট দিচ্ছে", false);
         votesFor = 0;
         votesAgainst = 0;
+        votesLost = 0;
         votePending = 0;
-        for (Bot b : bots) {
-            if (!enabled(b)) continue;
+        for (Bot b : participants()) {
             votePending++;
             enqueueCustom(b, "[Vote] The debate is over. Weighing ALL arguments made, which side is stronger? "
                     + "Write the first line exactly as 'ভোট: পক্ষে' or 'ভোট: বিপক্ষে', then one sentence of reason in the person's language.",
@@ -926,12 +969,13 @@ public class GroupChatActivity extends Activity {
                 String v = m.group(1).toLowerCase(Locale.ROOT);
                 if (v.equals("বিপক্ষে") || v.equals("against")) votesAgainst++;
                 else votesFor++;
-            }
-        }
+            } else votesLost++;
+        } else votesLost++;
         if (--votePending <= 0) {
             votePending = 0;
             add("sys", "🗳 ভোটের ফল — পক্ষে: " + votesFor + " · বিপক্ষে: " + votesAgainst
-                    + (votesFor == votesAgainst ? " (সমান)" : votesFor > votesAgainst ? " → পক্ষে জিতেছে" : " → বিপক্ষে জিতেছে"), false);
+                    + (votesFor == votesAgainst ? " (সমান)" : votesFor > votesAgainst ? " → পক্ষে জিতেছে" : " → বিপক্ষে জিতেছে")
+                    + (votesLost > 0 ? " · গণনা হয়নি: " + votesLost : ""), false);
         }
     }
 
@@ -1308,16 +1352,20 @@ public class GroupChatActivity extends Activity {
         preset.setOnClickListener(v -> pickPreset(dir));
         box.addView(preset);
         TextView help = new TextView(this);
-        help.setText("নির্দেশনা নতুন চ্যাটের শুরুতে " + b.name + "-কে পাঠানো হয়। বদলালে পরের মেসেজ থেকে নতুন চ্যাট শুরু হবে।");
+        help.setText("এই নির্দেশনা প্রতিটা মেসেজের সাথে " + b.name + "-কে পাঠানো হয়, তাই বদলালে পরের মেসেজ থেকেই কাজ করবে। মোড অনুযায়ী ভূমিকা নিজে থেকেই বসে।");
         help.setTextSize(12.5f);
         box.addView(help);
+        TextView roleInfo = new TextView(this);
+        roleInfo.setText(roleLabel(b));
+        roleInfo.setTextSize(12.5f);
+        roleInfo.setPadding(0, dp(6), 0, 0);
+        box.addView(roleInfo);
         new AlertDialog.Builder(this).setTitle(b.name).setView(box)
                 .setPositiveButton("সেভ", (d, w) -> {
                     String nd = dir.getText().toString().trim();
                     boolean changed = !nd.equals(prefs().getString("dir_" + b.id, ""));
                     prefs().edit().putBoolean("on_" + b.id, on.isChecked()).putString("dir_" + b.id, nd).apply();
                     if (on.isChecked()) ensureWeb(b);
-                    if (changed) resetBot(b);
                     renderChips();
                     updateStatus();
                 })
@@ -1353,7 +1401,6 @@ public class GroupChatActivity extends Activity {
                             .putString("group_name", n.isEmpty() ? "AI গ্রুপ" : n)
                             .putString("group_direction", r).apply();
                     title.setText(prefs().getString("group_name", "AI গ্রুপ"));
-                    if (changed) for (Bot b : bots) resetBot(b);
                 })
                 .setNegativeButton("থাক", null).show();
     }
