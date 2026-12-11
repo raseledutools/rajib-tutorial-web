@@ -114,6 +114,7 @@ public class GroupChatActivity extends Activity {
 
     private static final class Msg {
         long t;
+        int mode;           // mode that was on when this message was written (0 = older chat)
         String who, text;   // who: "me", "sys" or a bot id
         boolean pending;
     }
@@ -1293,6 +1294,72 @@ public class GroupChatActivity extends Activity {
         }).show();
     }
 
+    private void showReport() {
+        new AlertDialog.Builder(this).setTitle("📊 কোন মোডের রিপোর্ট?")
+                .setItems(new String[]{"সব মোড", "মোড ১ · সবাই উত্তর", "মোড ২ · আলাপ", "মোড ৩ · বিতর্ক"}, (d, w) -> {
+                    String r = buildReport(w == 0 ? -1 : w);
+                    if (r == null) {
+                        android.widget.Toast.makeText(this, "এই মোডে কোনো প্রম্পট নেই", android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    new AlertDialog.Builder(this).setTitle("রিপোর্ট").setMessage(r)
+                            .setPositiveButton("কপি", (d2, w2) -> copyText(r))
+                            .setNeutralButton("শেয়ার", (d2, w2) -> shareText(r))
+                            .setNegativeButton("বন্ধ", null).show();
+                }).show();
+    }
+
+    /** For each mode: what the person asked and what every AI answered. only = -1 for all modes. */
+    private String buildReport(int only) {
+        SimpleDateFormat df = new SimpleDateFormat("d MMM, h:mm a", Locale.getDefault());
+        String[] modeName = {"আগের চ্যাট (মোড অজানা)", "মোড ১ · সবাই উত্তর", "মোড ২ · আলাপ", "মোড ৩ · বিতর্ক"};
+        int[] prompts = new int[4];
+        int[][] ans = new int[4][bots.size()];
+        int cur = -1;
+        for (Msg m : messages) {
+            if (m.pending) continue;
+            int md = Math.max(0, Math.min(3, m.mode));
+            if ("me".equals(m.who)) {
+                cur = md;
+                prompts[cur]++;
+            } else if (!"sys".equals(m.who) && cur >= 0) {
+                int bi = bots.indexOf(bot(m.who));
+                if (bi >= 0) ans[cur][bi]++;
+            }
+        }
+        StringBuilder head = new StringBuilder();
+        int total = 0;
+        for (int k = 0; k < 4; k++) {
+            if (prompts[k] == 0 || (only != -1 && only != k)) continue;
+            total += prompts[k];
+            head.append(modeName[k]).append(": ").append(prompts[k]).append("টা প্রম্পট");
+            for (int i = 0; i < bots.size(); i++) if (ans[k][i] > 0) head.append(" · ").append(bots.get(i).name).append(" ").append(ans[k][i]);
+            head.append("\n");
+        }
+        if (total == 0) return null;
+        StringBuilder body = new StringBuilder();
+        boolean on = false;
+        int n = 0;
+        for (Msg m : messages) {
+            if (m.pending) continue;
+            int md = Math.max(0, Math.min(3, m.mode));
+            if ("me".equals(m.who)) {
+                on = only == -1 || only == md;
+                if (!on) continue;
+                body.append("\n━━ ").append(++n).append(". ").append(modeName[md]).append(" · ").append(df.format(new Date(m.t))).append(" ━━\n");
+                body.append("প্রম্পট (").append(myName()).append("): ").append(m.text).append("\n");
+            } else if (on) {
+                if ("sys".equals(m.who)) {
+                    if (m.text.startsWith("🗳") || m.text.startsWith("⭐")) body.append(m.text).append("\n");
+                } else {
+                    Bot from = bot(m.who);
+                    body.append("\n• ").append(from == null ? m.who : from.name).append(":\n").append(m.text).append("\n");
+                }
+            }
+        }
+        return "📊 " + prefs().getString("group_name", "AI গ্রুপ") + " — রিপোর্ট (" + df.format(new Date()) + ")\n\n" + head + body;
+    }
+
     private void exportChat() {
         String t = transcript(Integer.MAX_VALUE - 10);
         if (t.isEmpty()) {
@@ -1314,6 +1381,7 @@ public class GroupChatActivity extends Activity {
         items.add("🔍 সার্চ (এই চ্যাট ও পুরনো চ্যাট)");
         items.add("🗂 পুরনো চ্যাট");
         items.add("📄 চ্যাট এক্সপোর্ট (টেক্সট)");
+        items.add("📊 রিপোর্ট (মোড অনুযায়ী প্রম্পট ও উত্তর)");
         items.add("✖ গ্রুপ বন্ধ করুন");
         final int n = bots.size();
         new AlertDialog.Builder(this).setItems(items.toArray(new String[0]), (d, w) -> {
@@ -1326,6 +1394,7 @@ public class GroupChatActivity extends Activity {
                 case 4: showSearch(); break;
                 case 5: showArchiveList(); break;
                 case 6: exportChat(); break;
+                case 7: showReport(); break;
                 default: finishAndRemoveTask();
             }
         }).show();
@@ -1599,6 +1668,7 @@ public class GroupChatActivity extends Activity {
         m.t = Math.max(System.currentTimeMillis(), lastMessageTime() + 1);
         m.who = who;
         m.text = text;
+        m.mode = mode();
         m.pending = pending;
         messages.add(m);
         while (messages.size() > MAX_MESSAGES) messages.remove(0);
@@ -1621,6 +1691,7 @@ public class GroupChatActivity extends Activity {
                 m.t = o.getLong("t");
                 m.who = o.getString("w");
                 m.text = o.getString("x");
+                m.mode = o.optInt("m", 0);
                 messages.add(m);
             }
         } catch (Exception e) {
@@ -1633,7 +1704,7 @@ public class GroupChatActivity extends Activity {
             JSONArray a = new JSONArray();
             for (Msg m : messages) {
                 if (m.pending) continue;
-                a.put(new JSONObject().put("t", m.t).put("w", m.who).put("x", m.text));
+                a.put(new JSONObject().put("t", m.t).put("w", m.who).put("x", m.text).put("m", m.mode));
             }
             prefs().edit().putString("messages", a.toString()).apply();
         } catch (Exception ignored) {
