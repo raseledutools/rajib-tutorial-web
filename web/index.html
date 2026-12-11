@@ -231,6 +231,26 @@ svg{display:block;flex-shrink:0}
 .manage-hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:24px}
 .manage-hdr h2{font-size:22px;font-weight:700;letter-spacing:-.02em}
 .manage-hdr .grp{display:flex;gap:10px;flex-wrap:wrap}
+
+/* ── GitHub (APK এর GitHub page এর মতো dark theme) ── */
+#viewHome .hm-btn.gh{background:#0D1117;color:#E6EDF3;box-shadow:inset 0 0 0 1px #30363D}
+.gh-wrap{max-width:900px;margin:0 auto;padding:14px;background:#0D1117;color:#E6EDF3;border-radius:14px;min-height:60vh}
+.gh-head{display:flex;align-items:center;gap:12px;background:#7B2FF7;margin:-14px -14px 12px;padding:14px 16px;border-radius:14px 14px 0 0}
+.gh-head .gh-oct{font-size:26px}.gh-head b{display:block;font-size:17px;color:#fff}.gh-head small{color:rgba(255,255,255,.8);font-size:12px}
+.gh-open{margin-left:auto;font-size:12px;color:#fff;background:rgba(255,255,255,.18);padding:6px 10px;border-radius:8px;text-decoration:none;white-space:nowrap}
+.gh-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px}
+.gh-tabs span{flex:0 0 auto;padding:8px 14px;border-radius:18px;font-size:13px;font-weight:600;color:#8B949E;background:#161B22;border:1px solid #30363D;cursor:pointer}
+.gh-tabs span.on{background:#7B2FF7;border-color:#7B2FF7;color:#fff}
+.gh-card{background:#161B22;border:1px solid #30363D;border-radius:12px;padding:16px;font-size:14px;line-height:1.6}
+.gh-card .gh-dim{color:#8B949E;font-size:13px}
+.gh-lock{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+.gh-lock>div{background:#161B22;color:#E6EDF3;border:1px solid #30363D;border-radius:14px;padding:22px;width:100%;max-width:320px}
+.gh-lock h3{margin:0 0 4px;font-size:17px}.gh-lock p{margin:0 0 12px;font-size:12.5px;color:#8B949E}
+.gh-lock input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #30363D;background:#0D1117;color:#E6EDF3;font-size:16px;letter-spacing:4px;text-align:center}
+.gh-lock .gh-err{color:#F85149;font-size:12.5px;min-height:18px;margin-top:6px}
+.gh-lock .gh-row{display:flex;gap:8px;margin-top:10px}
+.gh-lock button{flex:1;padding:10px;border-radius:10px;border:0;font-weight:700;cursor:pointer;font-size:14px}
+.gh-lock .ok{background:#7B2FF7;color:#fff}.gh-lock .no{background:#21262D;color:#E6EDF3}
 /* Admin → Server A / B Control */
 .sv-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px}
 .sv-card h3{font-size:15px;font-weight:700;margin-bottom:4px}
@@ -2176,6 +2196,7 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
     <div class="nav-item" id="navQB" onclick="openQB()"><span class="nav-ico">📝</span><span>MCQ Practice</span></div>
     <div class="nav-item" id="navBrowser" onclick="openBrowser()"><span class="nav-ico">🌐</span><span>Safe Browser</span></div>
     <div class="nav-item" id="navStudy" onclick="openStudyTools()"><span class="nav-ico">🧰</span><span>Study Tools</span></div>
+    <div class="nav-item" id="navGithub" onclick="openGithub()"><span class="nav-ico">🐙</span><span>GitHub</span></div>
     <div class="nav-item" id="navSettings"><span class="nav-ico">⚙️</span><span>Settings</span></div>
     <div class="nav-label">Courses</div>
     <div id="sidebarCourses"><div style="padding:6px 12px;font-size:12px;color:var(--sub)">Loading…</div></div>
@@ -2242,6 +2263,7 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
         <div class="hm-cta">
           <a class="hm-btn pri" href="#coursesAnchor" onclick="document.getElementById('coursesAnchor').scrollIntoView({behavior:'smooth'});return false">Browse Courses</a>
           <a class="hm-btn dark" href="https://github.com/raseledutools/rajib-tutorial-web/releases/latest/download/RajibTutorial.apk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg><span>Download App for Android</span></a>
+          <a class="hm-btn gh" href="#" onclick="openGithub();return false">🐙<span>GitHub</span></a>
         </div>
       </div>
       <div class="hm-herobox">
@@ -2398,6 +2420,14 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
 
   <!-- STUDY TOOLS (rendered by study-tools.js) -->
   <div class="view" id="viewStudy"></div>
+  <div class="view" id="viewGithub">
+    <div class="gh-wrap">
+      <div class="gh-head"><span class="gh-oct">🐙</span><div><b>GitHub</b><small>raseledutools/rajib-tutorial-web</small></div>
+        <a class="gh-open" href="https://github.com/raseledutools" target="_blank" rel="noopener">github.com/raseledutools ↗</a></div>
+      <div class="gh-tabs" id="ghTabs"></div>
+      <div class="gh-card" id="ghBody"></div>
+    </div>
+  </div>
 
   <!-- MANAGE (admin) -->
   <div class="view" id="viewExt">
@@ -3784,7 +3814,8 @@ window.goView=function(id, _fromPop){
   if(id==="viewHome") $("navHome").classList.add("active");
   if(id==="viewFocus"){try{focusEnsure();$("navFocus").classList.add("active")}catch(e){}}
   if(id==="viewPdf"){try{pdfEnsure();$("navPdf").classList.add("active")}catch(e){}}
-  const titles={viewFocus:"Focus Mode",viewPdf:"Office Reader",viewHome:"Rajib Tutorial",viewDisc:"Discussion",viewInbox:"Notifications",viewOffline:"Offline Lessons",viewCourse:curCourse?.title||"Course",viewManage:"Manage Courses",viewQB:"MCQ Practice",viewMembers:"Premium Members",viewServer:"Server Control",viewFeedback:"Feedback",viewNotify:"Notification Center",viewRes:(RES_META[resType]||{}).name||"Resources",viewLive:liveType==="exam"?"Live Exam":"Live Class",viewBrowser:"Safe Browser",viewStudy:"Study Tools"};
+  if(id==="viewGithub"){try{ghRender();$("navGithub").classList.add("active")}catch(e){}}
+  const titles={viewGithub:"GitHub",viewFocus:"Focus Mode",viewPdf:"Office Reader",viewHome:"Rajib Tutorial",viewDisc:"Discussion",viewInbox:"Notifications",viewOffline:"Offline Lessons",viewCourse:curCourse?.title||"Course",viewManage:"Manage Courses",viewQB:"MCQ Practice",viewMembers:"Premium Members",viewServer:"Server Control",viewFeedback:"Feedback",viewNotify:"Notification Center",viewRes:(RES_META[resType]||{}).name||"Resources",viewLive:liveType==="exam"?"Live Exam":"Live Class",viewBrowser:"Safe Browser",viewStudy:"Study Tools"};
   $("topbarTitle").textContent=titles[id]||"Rajib Tutorial";
   try{if(id!=="viewDisc")dLeave();if(id==="viewInbox")inboxLoad();if(id==="viewOffline")offRender()}catch(e){}
 
@@ -3831,6 +3862,32 @@ window.addEventListener("popstate", function(e){
 (function(){
   _navStack = [{view:"viewHome"}];
   history.replaceState({view:"viewHome", stack:JSON.stringify(_navStack)}, "", location.pathname+"#viewHome");
+})();
+
+// ── GitHub page: sidebar/home button → password (1111) → GitHub view ──
+(function(){
+  const TABS=["Repos","Code","Actions","Releases","Commits","Issues","PRs","Branches","Profile"];
+  let cur=0;
+  window.ghRender=function(){
+    const t=document.getElementById("ghTabs"),b=document.getElementById("ghBody");if(!t||!b)return;
+    t.innerHTML=TABS.map((n,i)=>'<span class="'+(i===cur?"on":"")+'" onclick="ghTab('+i+')">'+n+'</span>').join("");
+    b.innerHTML='<b>'+TABS[cur]+'</b><div class="gh-dim" style="margin-top:6px">এই tab টি পরের ধাপে যোগ হবে (APK এর মতো)।</div>';
+  };
+  window.ghTab=function(i){cur=i;ghRender()};
+  window.openGithub=function(){
+    try{closeSidebar()}catch(e){}
+    if(document.getElementById("ghLock"))return;
+    const d=document.createElement("div");d.className="gh-lock";d.id="ghLock";
+    d.innerHTML='<div><h3>🐙 GitHub</h3><p>ঢুকতে password দিন</p><input id="ghPw" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"><div class="gh-err" id="ghErr"></div><div class="gh-row"><button class="no" id="ghNo">Cancel</button><button class="ok" id="ghOk">Open</button></div></div>';
+    document.body.appendChild(d);
+    const pw=d.querySelector("#ghPw"),er=d.querySelector("#ghErr");
+    const close=()=>d.remove();
+    const go=()=>{if(pw.value==="1111"){close();goView("viewGithub")}else{er.textContent="ভুল password";pw.value="";pw.focus()}};
+    d.querySelector("#ghOk").onclick=go;d.querySelector("#ghNo").onclick=close;
+    pw.addEventListener("keydown",e=>{if(e.key==="Enter")go();if(e.key==="Escape")close()});
+    d.addEventListener("click",e=>{if(e.target===d)close()});
+    setTimeout(()=>pw.focus(),50);
+  };
 })();
 window.goHome=function(){curCourse=null;curVideo=null;_navStack=[];goView("viewHome");renderCourseGrid();renderSidebarCourses();closeSidebar()};
 window.openSidebar=()=>{$("sidebar").classList.add("open");$("overlay").classList.add("show")};
