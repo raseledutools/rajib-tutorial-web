@@ -27,6 +27,11 @@ public class App extends Application {
         return "";
     }
 
+    /** True in the AI group chat process (":grp"). */
+    static boolean isGroupProcess() {
+        return processName().endsWith(":grp");
+    }
+
     /** 1..5 when this is one of the Claude slot processes (":c1" .. ":c5"), else 0. */
     static int slotOfProcess() {
         String n = processName();
@@ -53,6 +58,17 @@ public class App extends Application {
     @Override
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
+        if (isGroupProcess()) {
+            // AI group chat: its own web data (own Claude / Gemini / ChatGPT logins), no clone engine
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                try {
+                    android.webkit.WebView.setDataDirectorySuffix("grp");
+                } catch (Throwable t) {
+                    Log.e("RasClone", "grp data suffix failed", t);
+                }
+            }
+            return;
+        }
         int slot = slotOfProcess();
         if (slot > 0) {
             // a Claude slot: its own web data (own login), and no clone engine
@@ -127,7 +143,7 @@ public class App extends Application {
             if (prev != null) prev.uncaughtException(th, ex);
         });
         startFreezeWatch();
-        if (slotOfProcess() > 0) return;
+        if (slotOfProcess() > 0 || isGroupProcess()) return;
         try {
             BlackBoxCore.get().doCreate();
             ControlOverlay.install();

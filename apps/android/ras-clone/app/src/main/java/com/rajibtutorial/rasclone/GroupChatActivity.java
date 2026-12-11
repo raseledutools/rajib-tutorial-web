@@ -2,157 +2,245 @@ package com.rajibtutorial.rasclone;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.net.Uri;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.BaseAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * One AI group: people and AIs (Claude / Gemini / ChatGPT) in the same chat. Messages come from the
- * server's /room routes, refreshed every few seconds while the screen is open. An AI answers when it
- * is @mentioned; the chips above the input put a mention in with one tap.
+ * AI group chat with no server. claude.ai, gemini.google.com and chatgpt.com stay open in hidden
+ * WebViews (logged in once by you, kept in this ":grp" process's own web data). A message typed here
+ * is put into each AI's page and sent; the answer is read back from the page and shown in this chat.
+ * @claude / @gemini / @chatgpt sends only to that AI, no mention sends to all switched-on AIs.
+ * Each AI can have its own instructions ("নির্দেশনা"), given at the start of every new chat.
  */
 public class GroupChatActivity extends Activity {
 
-    private static final int BG = GroupListActivity.BG;
-    private static final int SURFACE = GroupListActivity.SURFACE;
-    private static final int TEXT = GroupListActivity.TEXT;
-    private static final int MUTED = GroupListActivity.MUTED;
+    private static final String TAG = "RasGroup";
+    private static final int BG = 0xFF0F1012;
+    private static final int SURFACE = 0xFF1A1B1E;
+    private static final int TEXT = 0xFFF2F3F5;
+    private static final int MUTED = 0xFF8D929B;
     private static final int MINE = 0xFF3B6FE0;
-    private static final long POLL_MS = 2500;
+    private static final int MAX_MESSAGES = 400;
+    private static final int MAX_PROMPT = 6000;
+    private static final long TIMEOUT_MS = 4 * 60 * 1000;
 
-    private static final String[] KINDS = {"claude", "gemini", "openai"};
-    private static final String[] KIND_LABELS = {"Claude", "Gemini", "ChatGPT"};
-    private static final String[] KIND_MODELS = {"claude-sonnet-5-5", "gemini-flash-latest", "gpt-5-mini"};
-    private static final String[] KEY_PAGES = {
-            "https://console.anthropic.com/settings/keys",
-            "https://aistudio.google.com/apikey",
-            "https://platform.openai.com/api-keys"};
+    /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
+    private static final class Bot {
+        final String id, name, home;
+        final int color;
+        final String[] alias;
+        final JSONObject cfg = new JSONObject();
+        WebView web;
+        final ArrayDeque<Job> queue = new ArrayDeque<>();
+        Job job;
+        Bot(String id, String name, String home, int color, String[] alias,
+            String[] input, String[] send, String[] reply, String[] stop) {
+            this.id = id;
+            this.name = name;
+            this.home = home;
+            this.color = color;
+            this.alias = alias;
+            try {
+                cfg.put("input", new JSONArray(input)).put("send", new JSONArray(send))
+                        .put("reply", new JSONArray(reply)).put("stop", new JSONArray(stop));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static final class Job {
+        int depth;
+        String prompt;
+        Msg out;
+        int before, stable, attempts;
+        String last = "";
+        long started;
+    }
 
     private static final class Msg {
         long t;
-        String type, fromId, name, kind, text;
+        String who, text;   // who: "me", "sys" or a bot id
+        boolean pending;
     }
 
+    private final List<Bot> bots = new ArrayList<>();
     private final List<Msg> messages = new ArrayList<>();
-    private final Set<Long> seen = new HashSet<>();
-    private final SimpleDateFormat clock = new SimpleDateFormat("h:mm a", Locale.getDefault());
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final SimpleDateFormat clock = new SimpleDateFormat("h:mm a", Locale.getDefault());
 
-    private String roomId, token;
-    private String meId = "";
-    private boolean owner;
-    private long lastT;
-    private volatile boolean polling;
-    private boolean resumed, sending;
-    private JSONArray members = new JSONArray(), bots = new JSONArray();
-
-    private TextView titleView, subView;
+    private FrameLayout webLayer;
+    private LinearLayout chatUi, pageBar, chips;
+    private TextView pageTitle, statusView, sendBtn;
     private ListView list;
     private BaseAdapter adapter;
-    private LinearLayout chips;
     private EditText input;
-    private TextView sendBtn;
-
-    private final Runnable tick = new Runnable() {
-        @Override
-        public void run() {
-            poll();
-            if (resumed) ui.postDelayed(this, POLL_MS);
-        }
-    };
+    private Bot shown;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        roomId = getIntent().getStringExtra("room");
-        JSONObject g = roomId == null ? null : GroupStore.group(this, roomId);
-        if (g == null) {
-            finish();
-            return;
-        }
-        token = g.optString("token");
+        bots.add(new Bot("claude", "Claude", "https://claude.ai/new", 0xFFD97757,
+                new String[]{"claude", "ক্লড"},
+                new String[]{"div.ProseMirror[contenteditable=\"true\"]", "[contenteditable=\"true\"]", "textarea"},
+                new String[]{"button[aria-label=\"Send message\"]", "button[aria-label*=\"Send\"]", "button[type=\"submit\"]"},
+                new String[]{".font-claude-response", ".font-claude-message", "[data-testid=\"assistant-message\"]"},
+                new String[]{"button[aria-label*=\"Stop\"]", "[data-is-streaming=\"true\"]"}));
+        bots.add(new Bot("gemini", "Gemini", "https://gemini.google.com/app", 0xFF4C8DF6,
+                new String[]{"gemini", "জেমিনি"},
+                new String[]{"rich-textarea .ql-editor", "div.ql-editor[contenteditable=\"true\"]", "[contenteditable=\"true\"]", "textarea"},
+                new String[]{"button.send-button", "button[aria-label*=\"Send\"]", "button[aria-label*=\"পাঠান\"]"},
+                new String[]{"model-response message-content", "model-response .markdown", "model-response"},
+                new String[]{"button[aria-label*=\"Stop\"]", "button.stop", ".stop-icon"}));
+        bots.add(new Bot("chatgpt", "ChatGPT", "https://chatgpt.com/", 0xFF10A37F,
+                new String[]{"chatgpt", "gpt", "openai", "চ্যাটজিপিটি"},
+                new String[]{"#prompt-textarea", "div.ProseMirror[contenteditable=\"true\"]", "textarea"},
+                new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label*=\"Send\"]"},
+                new String[]{"[data-message-author-role=\"assistant\"]"},
+                new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
+
+        load();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(SURFACE);
-        setContentView(buildUi(g.optString("name")));
+
+        FrameLayout root = new FrameLayout(this);
+        root.setFitsSystemWindows(true);
+        root.setBackgroundColor(BG);
+
+        // AI pages: live behind the chat, covered by it; shown on top only to log in or look
+        webLayer = new FrameLayout(this);
+        for (Bot b : bots) {
+            b.web = makeWeb();
+            String last = prefs().getString("url_" + b.id, b.home);
+            b.web.loadUrl(last.startsWith("http") ? last : b.home);
+            webLayer.addView(b.web, new FrameLayout.LayoutParams(-1, -1));
+        }
+        root.addView(webLayer, new FrameLayout.LayoutParams(-1, -1));
+
+        chatUi = buildChat();
+        root.addView(chatUi, new FrameLayout.LayoutParams(-1, -1));
+
+        pageBar = new LinearLayout(this);
+        pageBar.setGravity(Gravity.CENTER_VERTICAL);
+        pageBar.setBackgroundColor(SURFACE);
+        pageBar.setPadding(dp(12), dp(6), dp(8), dp(6));
+        pageTitle = new TextView(this);
+        pageTitle.setTextColor(TEXT);
+        pageTitle.setTextSize(15);
+        pageBar.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView reload = pill("↻", 0xFF33353B);
+        reload.setOnClickListener(v -> { if (shown != null) shown.web.reload(); });
+        pageBar.addView(reload, new LinearLayout.LayoutParams(dp(44), dp(38)));
+        TextView back = pill("গ্রুপে ফিরুন", MINE);
+        back.setOnClickListener(v -> hidePage());
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(38));
+        bp.leftMargin = dp(8);
+        pageBar.addView(back, bp);
+        pageBar.setVisibility(View.GONE);
+        root.addView(pageBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        setContentView(root);
+        renderChips();
+        updateStatus();
+        scrollToEnd();
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        resumed = true;
-        ui.removeCallbacks(tick);
-        ui.post(tick);
+    public void onBackPressed() {
+        if (shown != null) {
+            if (shown.web.canGoBack()) shown.web.goBack();
+            else hidePage();
+            return;
+        }
+        // keep the AI pages alive in the background instead of closing them
+        moveTaskToBack(true);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        resumed = false;
-        ui.removeCallbacks(tick);
+        for (Bot b : bots) rememberUrl(b);
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
+        save();
     }
 
-    // ---------- UI ----------
+    @Override
+    protected void onDestroy() {
+        for (Bot b : bots) if (b.web != null) b.web.destroy();
+        super.onDestroy();
+    }
 
-    private View buildUi(String name) {
+    // ---------- chat UI ----------
+
+    private LinearLayout buildChat() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setFitsSystemWindows(true);
+        root.setClickable(true); // the pages underneath must not get touches
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(10), dp(6), dp(10));
+        header.setPadding(dp(16), dp(10), dp(6), dp(8));
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
-        titleView = new TextView(this);
-        titleView.setText(name);
-        titleView.setTextColor(TEXT);
-        titleView.setTextSize(18);
-        titleView.setSingleLine(true);
-        titleView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        names.addView(titleView);
-        subView = new TextView(this);
-        subView.setText("লোড হচ্ছে…");
-        subView.setTextColor(MUTED);
-        subView.setTextSize(12);
-        subView.setSingleLine(true);
-        names.addView(subView);
+        TextView title = new TextView(this);
+        title.setText(prefs().getString("group_name", "AI গ্রুপ"));
+        title.setTextColor(TEXT);
+        title.setTextSize(19);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        names.addView(title);
+        statusView = new TextView(this);
+        statusView.setTextColor(MUTED);
+        statusView.setTextSize(12);
+        statusView.setSingleLine(true);
+        names.addView(statusView);
         header.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         TextView menu = new TextView(this);
-        menu.setText("⋮");
+        menu.setText("⚙");
         menu.setTextColor(TEXT);
-        menu.setTextSize(22);
+        menu.setTextSize(20);
         menu.setGravity(Gravity.CENTER);
-        menu.setOnClickListener(v -> showMenu());
+        menu.setOnClickListener(v -> showMenu(title));
         header.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(header);
 
@@ -162,14 +250,16 @@ public class GroupChatActivity extends Activity {
         list.setSelector(android.R.color.transparent);
         list.setPadding(dp(10), dp(4), dp(10), dp(8));
         list.setClipToPadding(false);
-        list.setTranscriptMode(ListView.TRANSCRIPT_MODE_NORMAL);
         adapter = new Adapter();
         list.setAdapter(adapter);
         TextView empty = new TextView(this);
-        empty.setText("এখনো কোনো মেসেজ নেই।\nAI-কে ডাকতে @claude বা @gemini লিখুন।");
+        empty.setText("প্রথমবার: ⚙ → প্রতিটা AI → «পেজ খুলুন» দিয়ে লগইন করুন।\n\n"
+                + "তারপর লিখুন। মেনশন ছাড়া মেসেজ সব চালু AI-এর কাছে যাবে,\n@claude / @gemini / @chatgpt দিলে শুধু তার কাছে।");
         empty.setTextColor(MUTED);
-        empty.setGravity(Gravity.CENTER);
         empty.setTextSize(14);
+        empty.setGravity(Gravity.CENTER);
+        empty.setLineSpacing(0, 1.15f);
+        empty.setPadding(dp(24), 0, dp(24), 0);
         body.addView(empty);
         body.addView(list);
         list.setEmptyView(empty);
@@ -188,22 +278,18 @@ public class GroupChatActivity extends Activity {
         bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(8), dp(8), dp(8), dp(8));
         input = new EditText(this);
-        input.setHint("মেসেজ লিখুন… (@ দিয়ে ডাকুন)");
+        input.setHint("মেসেজ লিখুন…");
         input.setHintTextColor(MUTED);
         input.setTextColor(TEXT);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(5);
         input.setTextSize(15.5f);
-        input.setBackground(GroupListActivity.round(0xFF26272B, dp(22)));
+        input.setBackground(round(0xFF26272B, dp(22)));
         input.setPadding(dp(16), dp(10), dp(16), dp(10));
         bar.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        sendBtn = new TextView(this);
-        sendBtn.setText("পাঠান");
-        sendBtn.setTextColor(Color.WHITE);
-        sendBtn.setGravity(Gravity.CENTER);
+        sendBtn = pill("পাঠান", MINE);
         sendBtn.setPadding(dp(16), 0, dp(16), 0);
-        sendBtn.setBackground(GroupListActivity.round(MINE, dp(22)));
         sendBtn.setOnClickListener(v -> send());
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, dp(44));
         sp.leftMargin = dp(8);
@@ -214,31 +300,27 @@ public class GroupChatActivity extends Activity {
 
     private void renderChips() {
         chips.removeAllViews();
-        chips.addView(chip("@সবাই", 0xFF8B6CF6, "সবাই"));
-        for (int i = 0; i < bots.length(); i++) {
-            JSONObject b = bots.optJSONObject(i);
-            if (b != null) chips.addView(chip("🤖 " + b.optString("name"), kindColor(b.optString("kind")), b.optString("handle")));
-        }
-        for (int i = 0; i < members.length(); i++) {
-            JSONObject m = members.optJSONObject(i);
-            if (m != null && !meId.equals(m.optString("id")))
-                chips.addView(chip(m.optString("name"), 0xFF3A3C42, m.optString("handle")));
-        }
-        if (owner && bots.length() == 0) {
-            TextView add = chip("＋ AI যোগ করুন", 0xFF2E7D4F, null);
-            add.setOnClickListener(v -> askAddBot());
-            chips.addView(add);
+        chips.addView(chip("@সবাই", 0xFF8B6CF6, v -> mention("সবাই"), null));
+        for (Bot b : bots) {
+            boolean on = enabled(b);
+            TextView c = chip((on ? "● " : "○ ") + b.name, on ? b.color : 0xFF3A3C42,
+                    v -> mention(b.id), v -> {
+                        showBotSettings(b);
+                        return true;
+                    });
+            chips.addView(c);
         }
     }
 
-    private TextView chip(String label, int color, String handle) {
+    private TextView chip(String label, int color, View.OnClickListener tap, View.OnLongClickListener hold) {
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextColor(Color.WHITE);
         t.setTextSize(13);
         t.setPadding(dp(12), dp(6), dp(12), dp(6));
-        t.setBackground(GroupListActivity.round(color, dp(16)));
-        if (handle != null) t.setOnClickListener(v -> mention(handle));
+        t.setBackground(round(color, dp(16)));
+        t.setOnClickListener(tap);
+        if (hold != null) t.setOnLongClickListener(hold);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.rightMargin = dp(6);
         t.setLayoutParams(lp);
@@ -247,9 +329,7 @@ public class GroupChatActivity extends Activity {
 
     private void mention(String handle) {
         String cur = input.getText().toString();
-        String add = "@" + handle + " ";
-        if (!cur.isEmpty() && !cur.endsWith(" ")) add = " " + add;
-        input.append(add);
+        input.append((!cur.isEmpty() && !cur.endsWith(" ") ? " @" : "@") + handle + " ");
         input.requestFocus();
         input.setSelection(input.getText().length());
     }
@@ -266,8 +346,7 @@ public class GroupChatActivity extends Activity {
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(0, dp(4), 0, dp(4));
             row.setLayoutParams(new ListView.LayoutParams(-1, -2));
-
-            if ("system".equals(m.type)) {
+            if ("sys".equals(m.who)) {
                 row.setGravity(Gravity.CENTER_HORIZONTAL);
                 TextView s = new TextView(GroupChatActivity.this);
                 s.setText(m.text);
@@ -275,33 +354,31 @@ public class GroupChatActivity extends Activity {
                 s.setTextSize(12);
                 s.setGravity(Gravity.CENTER);
                 s.setPadding(dp(12), dp(4), dp(12), dp(4));
-                s.setBackground(GroupListActivity.round(0xFF1F2024, dp(10)));
+                s.setBackground(round(0xFF1F2024, dp(10)));
                 row.addView(s);
                 return row;
             }
-
-            boolean mine = "user".equals(m.type) && meId.equals(m.fromId);
-            boolean bot = "bot".equals(m.type);
+            boolean mine = "me".equals(m.who);
+            Bot b = bot(m.who);
             row.setGravity(mine ? Gravity.END : Gravity.START);
-
             if (!mine) {
                 TextView who = new TextView(GroupChatActivity.this);
-                who.setText(bot ? "🤖 " + m.name : m.name);
+                who.setText(b == null ? m.who : b.name);
                 who.setTextSize(12.5f);
                 who.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                who.setTextColor(bot ? kindColor(m.kind) : personColor(m.fromId));
+                who.setTextColor(b == null ? MUTED : b.color);
                 who.setPadding(dp(8), 0, 0, dp(2));
                 row.addView(who);
             }
             TextView bubble = new TextView(GroupChatActivity.this);
-            bubble.setText(m.text);
+            bubble.setText(m.pending && m.text.isEmpty() ? "লিখছে…" : m.text);
             bubble.setTextSize(15.5f);
-            bubble.setTextIsSelectable(true);
-            bubble.setTextColor(mine ? Color.WHITE : TEXT);
+            bubble.setTextIsSelectable(!m.pending);
+            bubble.setTextColor(mine ? Color.WHITE : (m.pending ? MUTED : TEXT));
             bubble.setLineSpacing(0, 1.1f);
-            bubble.setBackground(GroupListActivity.round(mine ? MINE : SURFACE, dp(16)));
+            bubble.setBackground(round(mine ? MINE : SURFACE, dp(16)));
             bubble.setPadding(dp(14), dp(9), dp(14), dp(9));
-            bubble.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.82f));
+            bubble.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.84f));
             row.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
             TextView time = new TextView(GroupChatActivity.this);
             time.setText(clock.format(new Date(m.t)));
@@ -313,284 +390,462 @@ public class GroupChatActivity extends Activity {
         }
     }
 
-    // ---------- server ----------
-
-    private void poll() {
-        if (polling) return;
-        polling = true;
-        final long after = lastT;
-        new Thread(() -> {
-            try {
-                JSONObject r = GroupStore.call(this, "GET", "/room/" + roomId + "/state?after=" + after, token, null);
-                runOnUiThread(() -> apply(r));
-            } catch (Exception e) {
-                final String msg = e.getMessage();
-                runOnUiThread(() -> {
-                    subView.setText("সংযোগ নেই — আবার চেষ্টা হচ্ছে");
-                    if (msg != null && (msg.contains("গ্রুপ পাওয়া যায়নি") || msg.contains("আপনি নেই"))) {
-                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-                        GroupStore.removeGroup(this, roomId);
-                        finish();
-                    }
-                });
-            } finally {
-                polling = false;
-            }
-        }).start();
+    private void refresh() {
+        adapter.notifyDataSetChanged();
+        updateStatus();
     }
 
-    private void apply(JSONObject r) {
-        meId = r.optString("me", meId);
-        owner = r.optBoolean("owner");
-        titleView.setText(r.optString("name"));
-        JSONArray nm = r.optJSONArray("members"), nb = r.optJSONArray("bots");
-        boolean peopleChanged = nm != null && nb != null
-                && (!nm.toString().equals(members.toString()) || !nb.toString().equals(bots.toString()));
-        if (nm != null) members = nm;
-        if (nb != null) bots = nb;
-        if (peopleChanged || chips.getChildCount() == 0) renderChips();
-
-        JSONArray thinking = r.optJSONArray("thinking");
-        if (thinking != null && thinking.length() > 0) {
-            StringBuilder s = new StringBuilder();
-            for (int i = 0; i < thinking.length(); i++) s.append(i == 0 ? "" : ", ").append(thinking.optString(i));
-            subView.setText(s + " লিখছে…");
-        } else {
-            subView.setText(members.length() + " জন · " + bots.length() + "টা AI");
-        }
-
-        JSONArray ms = r.optJSONArray("messages");
-        boolean added = false;
-        if (ms != null) {
-            for (int i = 0; i < ms.length(); i++) {
-                JSONObject o = ms.optJSONObject(i);
-                if (o == null) continue;
-                long t = o.optLong("t");
-                if (!seen.add(t)) continue;
-                JSONObject f = o.optJSONObject("from");
-                Msg m = new Msg();
-                m.t = t;
-                m.text = o.optString("text");
-                m.type = f == null ? "system" : f.optString("type");
-                m.fromId = f == null ? "" : f.optString("id");
-                m.name = f == null ? "" : f.optString("name");
-                m.kind = f == null ? "" : f.optString("kind");
-                messages.add(m);
-                lastT = Math.max(lastT, t);
-                added = true;
-            }
-        }
-        if (added) {
-            adapter.notifyDataSetChanged();
-            list.post(() -> list.setSelection(messages.size() - 1));
-        }
+    private void scrollToEnd() {
+        if (!messages.isEmpty()) list.post(() -> list.setSelection(messages.size() - 1));
     }
+
+    private void updateStatus() {
+        StringBuilder busy = new StringBuilder();
+        int on = 0;
+        for (Bot b : bots) {
+            if (enabled(b)) on++;
+            if (b.job != null) busy.append(busy.length() == 0 ? "" : ", ").append(b.name);
+        }
+        statusView.setText(busy.length() > 0 ? busy + " লিখছে…" : on + "টা AI চালু · নাম চাপলে মেনশন, চেপে ধরলে সেটিংস");
+    }
+
+    // ---------- sending ----------
 
     private void send() {
-        final String text = input.getText().toString().trim();
-        if (text.isEmpty() || sending) return;
-        sending = true;
-        sendBtn.setAlpha(0.5f);
+        String text = input.getText().toString().trim();
+        if (text.isEmpty()) return;
         input.setText("");
-        new Thread(() -> {
-            String err = null;
-            try {
-                GroupStore.call(this, "POST", "/room/" + roomId + "/send", token, new JSONObject().put("text", text));
-            } catch (Exception e) {
-                err = e.getMessage();
+        add("me", text, false);
+        Set<Bot> targets = mentioned(text, null);
+        if (targets.isEmpty() && !hasAnyMention(text)) {
+            for (Bot b : bots) if (enabled(b)) targets.add(b);
+        }
+        if (targets.isEmpty()) add("sys", "কোনো AI চালু নেই — ⚙ থেকে চালু করুন", false);
+        for (Bot b : targets) enqueue(b, 0);
+        refresh();
+        scrollToEnd();
+        save();
+    }
+
+    private boolean hasAnyMention(String text) {
+        Matcher m = Pattern.compile("@([\\p{L}\\p{M}\\p{N}_]+)").matcher(text);
+        while (m.find()) {
+            String t = m.group(1).toLowerCase(Locale.ROOT);
+            if (t.equals("সবাই") || t.equals("all")) return false;
+            for (Bot b : bots) for (String a : b.alias) if (a.equals(t)) return true;
+        }
+        return false;
+    }
+
+    /** AIs named in the text (@claude, @gemini, @chatgpt; @সবাই = all switched-on AIs). */
+    private Set<Bot> mentioned(String text, Bot except) {
+        Set<Bot> out = new LinkedHashSet<>();
+        Matcher m = Pattern.compile("@([\\p{L}\\p{M}\\p{N}_]+)").matcher(text);
+        while (m.find()) {
+            String t = m.group(1).toLowerCase(Locale.ROOT);
+            for (Bot b : bots) {
+                if (b == except || !enabled(b)) continue;
+                if (t.equals("সবাই") || t.equals("all")) out.add(b);
+                for (String a : b.alias) if (a.equals(t)) out.add(b);
             }
-            final String fe = err;
-            runOnUiThread(() -> {
-                sending = false;
-                sendBtn.setAlpha(1f);
-                if (fe != null) {
-                    input.setText(text);
-                    Toast.makeText(this, fe, Toast.LENGTH_LONG).show();
-                } else {
-                    poll();
+        }
+        return out;
+    }
+
+    private void enqueue(Bot b, int depth) {
+        for (Job q : b.queue) if (q.depth == depth) return; // one waiting job already covers the new messages
+        Job j = new Job();
+        j.depth = depth;
+        b.queue.add(j);
+        pump(b);
+    }
+
+    private void pump(Bot b) {
+        if (b.job != null || b.queue.isEmpty()) return;
+        b.job = b.queue.poll();
+        b.job.prompt = buildPrompt(b);
+        b.job.started = System.currentTimeMillis();
+        updateStatus();
+        trySend(b);
+    }
+
+    /** New messages this AI has not seen yet, with its instructions in front at the start of a chat. */
+    private String buildPrompt(Bot b) {
+        long seen = prefs().getLong("seen_" + b.id, 0);
+        StringBuilder lines = new StringBuilder();
+        String me = prefs().getString("my_name", "আমি");
+        for (Msg m : messages) {
+            if (m.t <= seen || m.pending || "sys".equals(m.who) || b.id.equals(m.who)) continue;
+            Bot from = bot(m.who);
+            lines.append("me".equals(m.who) ? me : (from == null ? m.who : from.name))
+                    .append(": ").append(m.text).append("\n\n");
+        }
+        String body = lines.toString().trim();
+        if (body.length() > MAX_PROMPT) body = "…" + body.substring(body.length() - MAX_PROMPT);
+
+        StringBuilder p = new StringBuilder();
+        if (!prefs().getBoolean("primed_" + b.id, false)) {
+            StringBuilder others = new StringBuilder();
+            for (Bot o : bots) if (o != b && enabled(o)) others.append(", ").append(o.name).append(" (@").append(o.id).append(")");
+            p.append("[Group chat setup] You are ").append(b.name).append(" in a group chat. Members: ").append(me)
+                    .append(" (human)").append(others).append(". I will forward each new message to you as \"Name: text\". ")
+                    .append("Write only your own reply as ").append(b.name).append(", without putting your name in front. ")
+                    .append("Reply in the language the message is written in. To ask another AI, write its @name.");
+            String g = prefs().getString("group_direction", "").trim();
+            if (!g.isEmpty()) p.append("\n\nGroup rules: ").append(g);
+            String d = prefs().getString("dir_" + b.id, "").trim();
+            if (!d.isEmpty()) p.append("\n\nYour own instructions: ").append(d);
+            p.append("\n\n---\n\n");
+        }
+        p.append(body.isEmpty() ? "(continue)" : body);
+        return p.toString();
+    }
+
+    private void trySend(Bot b) {
+        final Job j = b.job;
+        String js = "(function(c,t){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
+                + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
+                + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+                + "s.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
+                + "else{var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
+                + "document.execCommand('delete',false,null);document.execCommand('insertText',false,t);}"
+                + "setTimeout(function(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();}"
+                + "else{['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});}},700);"
+                + "return 'ok:'+n;})(" + b.cfg + "," + JSONObject.quote(j.prompt) + ")";
+        b.web.evaluateJavascript(js, v -> {
+            if (b.job != j) return;
+            String r = str(v);
+            if (r.startsWith("ok:")) {
+                j.before = Integer.parseInt(r.substring(3));
+                prefs().edit().putLong("seen_" + b.id, lastMessageTime()).putBoolean("primed_" + b.id, true).apply();
+                j.out = add(b.id, "", true);
+                refresh();
+                scrollToEnd();
+                ui.postDelayed(() -> check(b, j), 2000);
+            } else if (++j.attempts < 25) {
+                ui.postDelayed(() -> trySend(b), 1000);
+            } else {
+                finish(b, null, b.name + "-এর পেজে লেখার জায়গা পাওয়া যায়নি। ⚙ → " + b.name + " → «পেজ খুলুন» দিয়ে লগইন আছে কিনা দেখুন।");
+            }
+        });
+    }
+
+    private void check(Bot b, Job j) {
+        if (b.job != j) return;
+        String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
+                + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
+                + "return JSON.stringify({n:r.length,text:last?(last.innerText||'').trim():'',busy:!!q(c.stop)});})(" + b.cfg + ")";
+        b.web.evaluateJavascript(js, v -> {
+            if (b.job != j) return;
+            try {
+                JSONObject o = new JSONObject(str(v));
+                int n = o.optInt("n");
+                String text = o.optString("text");
+                boolean busy = o.optBoolean("busy");
+                if (n > j.before && !text.isEmpty()) {
+                    if (!text.equals(j.out.text)) {
+                        j.out.text = text;
+                        adapter.notifyDataSetChanged();
+                    }
+                    if (!busy && text.equals(j.last)) j.stable++;
+                    else j.stable = 0;
+                    j.last = text;
+                    if (j.stable >= 2) {
+                        finish(b, text, null);
+                        return;
+                    }
                 }
-            });
-        }).start();
-    }
-
-    private void post(String path, JSONObject body, String done, Runnable after) {
-        new Thread(() -> {
-            try {
-                GroupStore.call(this, "POST", path, token, body);
-                runOnUiThread(() -> {
-                    if (done != null) Toast.makeText(this, done, Toast.LENGTH_SHORT).show();
-                    if (after != null) after.run();
-                    poll();
-                });
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show());
+                Log.e(TAG, "check " + b.id, e);
             }
-        }).start();
+            if (System.currentTimeMillis() - j.started > TIMEOUT_MS) {
+                finish(b, j.out.text.isEmpty() ? null : j.out.text, b.name + " সময়মতো উত্তর দেয়নি");
+            } else {
+                ui.postDelayed(() -> check(b, j), 1200);
+            }
+        });
     }
 
-    // ---------- menu ----------
+    private void finish(Bot b, String text, String error) {
+        Job j = b.job;
+        b.job = null;
+        if (j != null && j.out != null) {
+            if (text == null) messages.remove(j.out);
+            else {
+                j.out.text = text;
+                j.out.pending = false;
+                j.out.t = System.currentTimeMillis();
+            }
+        }
+        if (error != null) add("sys", error, false);
+        if (text != null && j != null) {
+            // an AI can call another AI with @name (one hop, so they cannot loop)
+            if (j.depth == 0) for (Bot o : mentioned(text, b)) enqueue(o, 1);
+        }
+        rememberUrl(b);
+        refresh();
+        scrollToEnd();
+        save();
+        pump(b);
+    }
 
-    private void showMenu() {
-        final List<String> items = new ArrayList<>();
-        if (owner) items.add("🤖 AI যোগ করুন");
-        items.add("👥 সদস্য ও AI");
-        items.add("🔗 গ্রুপের কোড শেয়ার করুন");
-        items.add(owner ? "🗑 গ্রুপ মুছে ফেলুন" : "🚪 গ্রুপ ছাড়ুন");
+    // ---------- settings ----------
+
+    private void showMenu(TextView title) {
+        List<String> items = new ArrayList<>();
+        for (Bot b : bots) items.add((enabled(b) ? "● " : "○ ") + b.name + " — নির্দেশনা, লগইন");
+        items.add("👤 আমার নাম, গ্রুপের নাম ও গ্রুপের নিয়ম");
+        items.add("🆕 নতুন চ্যাট (সব AI নতুন করে শুরু)");
+        items.add("🧹 মেসেজ মুছুন");
+        items.add("✖ গ্রুপ বন্ধ করুন");
         new AlertDialog.Builder(this).setItems(items.toArray(new String[0]), (d, w) -> {
-            String s = items.get(w);
-            if (s.contains("AI যোগ")) askAddBot();
-            else if (s.contains("সদস্য")) showPeople();
-            else if (s.contains("কোড")) shareCode();
-            else askLeave();
+            if (w < bots.size()) showBotSettings(bots.get(w));
+            else if (w == bots.size()) showGroupSettings(title);
+            else if (w == bots.size() + 1) newChat();
+            else if (w == bots.size() + 2) confirmClear();
+            else finishAndRemoveTask();
         }).show();
     }
 
-    private void shareCode() {
-        JSONObject g = GroupStore.group(this, roomId);
-        String code = g == null ? "" : g.optString("code");
-        String text = "Ras Clone-এ আমার AI গ্রুপে আসুন। AI গ্রুপ চ্যাট → কোড দিয়ে যোগ দিন → " + code;
-        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
-                .setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "কোড শেয়ার"));
-    }
-
-    private void showPeople() {
-        final List<String> labels = new ArrayList<>();
-        final List<String> botIds = new ArrayList<>();
-        for (int i = 0; i < bots.length(); i++) {
-            JSONObject b = bots.optJSONObject(i);
-            if (b == null) continue;
-            String model = b.optString("model");
-            labels.add("🤖 " + b.optString("name") + "  @" + b.optString("handle")
-                    + (model.isEmpty() ? "" : "  (" + model + ")"));
-            botIds.add(b.optString("id"));
-        }
-        for (int i = 0; i < members.length(); i++) {
-            JSONObject m = members.optJSONObject(i);
-            if (m == null) continue;
-            labels.add("👤 " + m.optString("name") + "  @" + m.optString("handle") + (m.optBoolean("owner") ? "  · মালিক" : ""));
-            botIds.add(null);
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(owner ? "সদস্য ও AI (AI সরাতে চাপুন)" : "সদস্য ও AI")
-                .setItems(labels.toArray(new String[0]), (d, w) -> {
-                    String id = botIds.get(w);
-                    if (!owner || id == null) return;
-                    new AlertDialog.Builder(this).setTitle("এই AI সরাবেন?").setMessage(labels.get(w))
-                            .setPositiveButton("সরান", (x, y) -> {
-                                try {
-                                    post("/room/" + roomId + "/bot/remove", new JSONObject().put("botId", id), "সরানো হয়েছে", null);
-                                } catch (Exception ignored) {
-                                }
-                            })
-                            .setNegativeButton("থাক", null).show();
-                })
-                .setPositiveButton("ঠিক আছে", null).show();
-    }
-
-    private void askAddBot() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-
-        final RadioGroup kinds = new RadioGroup(this);
-        kinds.setOrientation(RadioGroup.HORIZONTAL);
-        for (int i = 0; i < KINDS.length; i++) {
-            RadioButton rb = new RadioButton(this);
-            rb.setId(1000 + i);
-            rb.setText(KIND_LABELS[i]);
-            kinds.addView(rb);
-        }
-        kinds.check(1000);
-        box.addView(kinds);
-
-        final EditText name = new EditText(this);
-        name.setHint("নাম (খালি রাখলে Claude)");
-        name.setSingleLine(true);
-        box.addView(name);
-        final EditText key = new EditText(this);
-        key.setHint("API key");
-        key.setSingleLine(true);
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(key);
-        final EditText model = new EditText(this);
-        model.setHint("মডেল (খালি = " + KIND_MODELS[0] + ")");
-        model.setSingleLine(true);
-        box.addView(model);
+    private void showBotSettings(Bot b) {
+        LinearLayout box = form();
+        CheckBox on = new CheckBox(this);
+        on.setText("চালু (গ্রুপে উত্তর দেবে)");
+        on.setChecked(enabled(b));
+        box.addView(on);
+        EditText dir = new EditText(this);
+        dir.setHint("কাস্টম নির্দেশনা, যেমন: তুমি একজন কড়া শিক্ষক, সংক্ষেপে বাংলায় উত্তর দেবে");
+        dir.setMinLines(3);
+        dir.setGravity(Gravity.TOP);
+        dir.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        dir.setText(prefs().getString("dir_" + b.id, ""));
+        box.addView(dir);
         TextView help = new TextView(this);
-        help.setText("নিচের «কী আনুন» চাপলে সেই কোম্পানির পেজ খুলবে — সেখানে নিজের অ্যাকাউন্টে সাইন ইন করে একটা API key বানিয়ে এখানে পেস্ট করুন। Gemini-র key ফ্রি।");
+        help.setText("নির্দেশনা নতুন চ্যাটের শুরুতে " + b.name + "-কে পাঠানো হয়। বদলালে পরের মেসেজ থেকে নতুন চ্যাট শুরু হবে।");
         help.setTextSize(12.5f);
-        help.setPadding(dp(4), dp(8), dp(4), 0);
         box.addView(help);
-
-        kinds.setOnCheckedChangeListener((g, id) -> {
-            int k = Math.max(0, id - 1000);
-            name.setHint("নাম (খালি রাখলে " + KIND_LABELS[k] + ")");
-            model.setHint("মডেল (খালি = " + KIND_MODELS[k] + ")");
-        });
-
-        final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("AI যোগ করুন")
-                .setView(box)
-                .setPositiveButton("যোগ করুন", null)
-                .setNeutralButton("কী আনুন", null)
-                .setNegativeButton("থাক", null)
-                .create();
-        dlg.setOnShowListener(x -> {
-            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                int k = Math.max(0, kinds.getCheckedRadioButtonId() - 1000);
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(KEY_PAGES[k])));
-                } catch (Exception e) {
-                    Toast.makeText(this, KEY_PAGES[k], Toast.LENGTH_LONG).show();
-                }
-            });
-            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                int k = Math.max(0, kinds.getCheckedRadioButtonId() - 1000);
-                String kv = key.getText().toString().trim();
-                if (kv.length() < 10) {
-                    Toast.makeText(this, "API key দিন", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                try {
-                    JSONObject b = new JSONObject().put("kind", KINDS[k])
-                            .put("name", name.getText().toString().trim())
-                            .put("key", kv)
-                            .put("model", model.getText().toString().trim());
-                    post("/room/" + roomId + "/bot", b, KIND_LABELS[k] + " যোগ হয়েছে", null);
-                } catch (Exception ignored) {
-                }
-                dlg.dismiss();
-            });
-        });
-        dlg.show();
+        new AlertDialog.Builder(this).setTitle(b.name).setView(box)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    String nd = dir.getText().toString().trim();
+                    boolean changed = !nd.equals(prefs().getString("dir_" + b.id, ""));
+                    prefs().edit().putBoolean("on_" + b.id, on.isChecked()).putString("dir_" + b.id, nd).apply();
+                    if (changed) resetBot(b);
+                    renderChips();
+                    updateStatus();
+                })
+                .setNeutralButton("পেজ খুলুন (লগইন)", (d, w) -> showPage(b))
+                .setNegativeButton("থাক", null).show();
     }
 
-    private void askLeave() {
-        new AlertDialog.Builder(this)
-                .setTitle(owner ? "গ্রুপটা সবার জন্য মুছে যাবে" : "গ্রুপ ছাড়বেন?")
-                .setPositiveButton(owner ? "মুছুন" : "ছাড়ুন", (d, w) ->
-                        post("/room/" + roomId + "/leave", new JSONObject(), null, () -> {
-                            GroupStore.removeGroup(this, roomId);
-                            finish();
-                        }))
+    private void showGroupSettings(TextView title) {
+        LinearLayout box = form();
+        EditText me = new EditText(this);
+        me.setHint("আপনার নাম");
+        me.setSingleLine(true);
+        me.setText(prefs().getString("my_name", ""));
+        box.addView(me);
+        EditText name = new EditText(this);
+        name.setHint("গ্রুপের নাম");
+        name.setSingleLine(true);
+        name.setText(prefs().getString("group_name", "AI গ্রুপ"));
+        box.addView(name);
+        EditText rules = new EditText(this);
+        rules.setHint("সব AI-এর জন্য নিয়ম, যেমন: একে অন্যের ভুল ধরিয়ে দাও");
+        rules.setMinLines(3);
+        rules.setGravity(Gravity.TOP);
+        rules.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        rules.setText(prefs().getString("group_direction", ""));
+        box.addView(rules);
+        new AlertDialog.Builder(this).setTitle("গ্রুপ").setView(box)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    String r = rules.getText().toString().trim();
+                    boolean changed = !r.equals(prefs().getString("group_direction", ""));
+                    String n = name.getText().toString().trim();
+                    prefs().edit().putString("my_name", me.getText().toString().trim())
+                            .putString("group_name", n.isEmpty() ? "AI গ্রুপ" : n)
+                            .putString("group_direction", r).apply();
+                    title.setText(prefs().getString("group_name", "AI গ্রুপ"));
+                    if (changed) for (Bot b : bots) resetBot(b);
+                })
                 .setNegativeButton("থাক", null).show();
+    }
+
+    /** The AI starts a fresh chat on its site next time, with the instructions in front again. */
+    private void resetBot(Bot b) {
+        prefs().edit().putBoolean("primed_" + b.id, false).putLong("seen_" + b.id, lastMessageTime())
+                .putString("url_" + b.id, b.home).apply();
+        if (b.job == null) b.web.loadUrl(b.home);
+    }
+
+    private void newChat() {
+        for (Bot b : bots) resetBot(b);
+        add("sys", "নতুন চ্যাট শুরু — প্রতিটা AI এখন থেকে নতুন করে শুরু করবে", false);
+        refresh();
+        scrollToEnd();
+        save();
+    }
+
+    private void confirmClear() {
+        new AlertDialog.Builder(this).setTitle("সব মেসেজ মুছবেন?")
+                .setPositiveButton("মুছুন", (d, w) -> {
+                    messages.clear();
+                    for (Bot b : bots) resetBot(b);
+                    refresh();
+                    save();
+                })
+                .setNegativeButton("থাক", null).show();
+    }
+
+    private void showPage(Bot b) {
+        shown = b;
+        b.web.bringToFront();
+        chatUi.setVisibility(View.GONE);
+        pageTitle.setText(b.name + " — লগইন করে «গ্রুপে ফিরুন» চাপুন");
+        pageBar.setVisibility(View.VISIBLE);
+        pageBar.post(() -> webLayer.setPadding(0, pageBar.getHeight(), 0, 0));
+    }
+
+    private void hidePage() {
+        if (shown != null) rememberUrl(shown);
+        shown = null;
+        pageBar.setVisibility(View.GONE);
+        webLayer.setPadding(0, 0, 0, 0);
+        chatUi.setVisibility(View.VISIBLE);
+        chatUi.bringToFront();
+        pageBar.bringToFront();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // ---------- web pages ----------
+
+    private WebView makeWeb() {
+        WebView w = new WebView(this);
+        WebSettings st = w.getSettings();
+        st.setJavaScriptEnabled(true);
+        st.setDomStorageEnabled(true);
+        st.setDatabaseEnabled(true);
+        st.setMediaPlaybackRequiresUserGesture(false);
+        st.setSupportMultipleWindows(false);
+        // Google refuses sign-in inside an embedded WebView (the "wv" marker); present as normal Chrome
+        st.setUserAgentString(WebSettings.getDefaultUserAgent(this)
+                .replace("; wv", "")
+                .replaceAll(" Version/\\d+\\.\\d+", ""));
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(w, true);
+        w.setWebViewClient(new WebViewClient());
+        w.setWebChromeClient(new WebChromeClient());
+        return w;
+    }
+
+    private void rememberUrl(Bot b) {
+        String u = b.web == null ? null : b.web.getUrl();
+        if (u != null && u.startsWith("http")) prefs().edit().putString("url_" + b.id, u).apply();
+    }
+
+    // ---------- storage ----------
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("ai_group", MODE_PRIVATE);
+    }
+
+    private boolean enabled(Bot b) {
+        return prefs().getBoolean("on_" + b.id, true);
+    }
+
+    private Bot bot(String id) {
+        for (Bot b : bots) if (b.id.equals(id)) return b;
+        return null;
+    }
+
+    private Msg add(String who, String text, boolean pending) {
+        Msg m = new Msg();
+        m.t = Math.max(System.currentTimeMillis(), lastMessageTime() + 1);
+        m.who = who;
+        m.text = text;
+        m.pending = pending;
+        messages.add(m);
+        while (messages.size() > MAX_MESSAGES) messages.remove(0);
+        return m;
+    }
+
+    private long lastMessageTime() {
+        long t = 0;
+        for (Msg m : messages) if (!m.pending) t = Math.max(t, m.t);
+        return t;
+    }
+
+    private void load() {
+        messages.clear();
+        try {
+            JSONArray a = new JSONArray(prefs().getString("messages", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Msg m = new Msg();
+                m.t = o.getLong("t");
+                m.who = o.getString("w");
+                m.text = o.getString("x");
+                messages.add(m);
+            }
+        } catch (Exception e) {
+            messages.clear();
+        }
+    }
+
+    private void save() {
+        try {
+            JSONArray a = new JSONArray();
+            for (Msg m : messages) {
+                if (m.pending) continue;
+                a.put(new JSONObject().put("t", m.t).put("w", m.who).put("x", m.text));
+            }
+            prefs().edit().putString("messages", a.toString()).apply();
+        } catch (Exception ignored) {
+        }
     }
 
     // ---------- helpers ----------
 
-    private static int kindColor(String kind) {
-        if ("claude".equals(kind)) return 0xFFD97757;
-        if ("gemini".equals(kind)) return 0xFF4C8DF6;
-        if ("openai".equals(kind)) return 0xFF10A37F;
-        return 0xFF8B6CF6;
+    private static String str(String jsValue) {
+        try {
+            Object o = new JSONTokener(jsValue).nextValue();
+            return o == null || o == JSONObject.NULL ? "" : String.valueOf(o);
+        } catch (Exception e) {
+            return "";
+        }
     }
 
-    private static int personColor(String id) {
-        int[] c = {0xFFE5A54B, 0xFF5CC8C8, 0xFFE07AB8, 0xFF9AD05C, 0xFFB39DFF, 0xFFF08A6E};
-        return c[Math.floorMod(id == null ? 0 : id.hashCode(), c.length)];
+    private LinearLayout form() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        return box;
+    }
+
+    private TextView pill(String text, int color) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(14);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(14), 0, dp(14), 0);
+        t.setBackground(round(color, dp(20)));
+        return t;
     }
 
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable round(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        return g;
     }
 }

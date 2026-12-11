@@ -39,12 +39,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".GroupListActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".GroupChatActivity"
             android:exported="false"
+            android:process=":grp"
+            android:label="AI গ্রুপ"
+            android:taskAffinity="com.rajibtutorial.rasclone.grp"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
