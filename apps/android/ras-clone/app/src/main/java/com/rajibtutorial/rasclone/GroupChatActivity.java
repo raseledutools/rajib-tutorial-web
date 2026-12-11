@@ -61,10 +61,12 @@ public class GroupChatActivity extends Activity {
     private static final int MAX_MESSAGES = 400;
     private static final int MAX_PROMPT = 6000;
     private static final long TIMEOUT_MS = 4 * 60 * 1000;
-    private static final int MAX_DISC_TURNS = 12;   // mode 2: most follow-up replies before the talk stops by itself
+    private static final int MAX_DISC_TURNS = 40;   // safety cap; the real limit is the time the person picks
+    private static final long TURN_PAUSE_MS = 3000; // breathing room between two speakers
 
     private boolean discussing;   // mode 2 discussion running
-    private int discTurns;
+    private int discTurns, discId;
+    private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
     private static final class Bot {
@@ -317,6 +319,7 @@ public class GroupChatActivity extends Activity {
     private void renderChips() {
         chips.removeAllViews();
         if (discussing) chips.addView(chip("⏹ আলাপ বন্ধ", 0xFFD64545, v -> stopDiscussion(true), null));
+        if (mode() == 2) chips.addView(chip("⏱ " + discMinutes() + " মিনিট", 0xFF5A5D66, v -> cycleDiscTime(), null));
         chips.addView(chip(mode() == 2 ? "🗣 মোড ২ · আলাপ" : "💬 মোড ১ · সবাই উত্তর", 0xFF2E7D6B, v -> toggleMode(), null));
         chips.addView(chip("@সবাই", 0xFF8B6CF6, v -> mention("সবাই"), null));
         for (Bot b : bots) {
@@ -445,6 +448,7 @@ public class GroupChatActivity extends Activity {
             stopDiscussion(false);      // a new question replaces any talk still running
             discussing = true;
             discTurns = 0;
+            discDeadline = System.currentTimeMillis() + discMinutes() * 60000L;
             renderChips();
         } else if (discussing) {
             stopDiscussion(false);
@@ -647,7 +651,7 @@ public class GroupChatActivity extends Activity {
         int m = mode() == 1 ? 2 : 1;
         prefs().edit().putInt("mode", m).apply();
         add("sys", m == 2
-                ? "মোড ২: প্রশ্ন করলে সব AI উত্তর দিয়ে নিজেদের মধ্যে আলাপ করবে — «⏹ আলাপ বন্ধ» চাপলে থামবে"
+                ? "মোড ২: সবাই উত্তর দেওয়ার পর AI-রা একজন একজন করে নিজেদের মধ্যে আলাপ করবে। ⏱ চাপলে আলাপের সময় বদলায়, «⏹ আলাপ বন্ধ» চাপলে থামে"
                 : "মোড ১: একটা প্রম্পটে সব AI আলাদা আলাদা উত্তর দেবে", false);
         renderChips();
         refresh();
@@ -655,12 +659,31 @@ public class GroupChatActivity extends Activity {
         save();
     }
 
-    /** After one AI has spoken, the next AI in the list answers it (round robin). */
+    private int discMinutes() {
+        return prefs().getInt("disc_min", 3);
+    }
+
+    private void cycleDiscTime() {
+        int[] opts = {1, 3, 5, 10, 20};
+        int cur = discMinutes(), next = opts[0];
+        for (int i = 0; i < opts.length; i++) if (opts[i] == cur) next = opts[(i + 1) % opts.length];
+        prefs().edit().putInt("disc_min", next).apply();
+        if (discussing) discDeadline = System.currentTimeMillis() + next * 60000L;
+        renderChips();
+    }
+
+    /**
+     * Mode 2 turn-taking. First everyone answers the question; only when all of them are done does the talk start.
+     * Then one AI speaks at a time (so it has really read the others), with a short pause in between,
+     * until the time the person picked runs out or they press stop.
+     */
     private void chainDiscussion(Bot from) {
         if (!discussing) return;
-        if (++discTurns > MAX_DISC_TURNS) {
+        for (Bot o : bots) if (o.job != null || !o.queue.isEmpty()) return; // someone is still writing
+        if (System.currentTimeMillis() > discDeadline || ++discTurns > MAX_DISC_TURNS) {
             discussing = false;
-            add("sys", "আলাপ শেষ — সর্বোচ্চ সীমায় পৌঁছেছে। নতুন প্রশ্ন করলে আবার শুরু হবে", false);
+            discId++;
+            add("sys", "আলাপের সময় শেষ। নতুন প্রশ্ন করলে আবার শুরু হবে", false);
             renderChips();
             return;
         }
@@ -668,7 +691,10 @@ public class GroupChatActivity extends Activity {
         for (int k = 1; k < bots.size(); k++) {
             Bot next = bots.get((i + k) % bots.size());
             if (next != from && enabled(next)) {
-                enqueue(next, 1, true);
+                final int id = discId;
+                ui.postDelayed(() -> {
+                    if (discussing && id == discId) enqueue(next, 1, true);
+                }, TURN_PAUSE_MS);
                 return;
             }
         }
@@ -677,6 +703,7 @@ public class GroupChatActivity extends Activity {
     private void stopDiscussion(boolean announce) {
         if (!discussing) return;
         discussing = false;
+        discId++;
         for (Bot b : bots) {
             for (java.util.Iterator<Job> it = b.queue.iterator(); it.hasNext(); ) if (it.next().disc) it.remove();
             Job j = b.job;
