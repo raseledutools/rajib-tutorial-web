@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-11 · diag-1";
+    private static final String BUILD = "2026-12-11 · diag-2";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -662,9 +662,10 @@ public class GroupChatActivity extends Activity {
                 + "else{var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
                 + "document.execCommand('delete',false,null);"
                 + "var pr=t.split('\\n');for(var k=0;k<pr.length;k++){if(k>0)document.execCommand('insertLineBreak');if(pr[k])document.execCommand('insertText',false,pr[k]);}"
+                + "window.__rcPath='exec:'+(e.innerText||'').trim().length;"
                 + "if(!(e.innerText||'').trim()){try{var dt=new DataTransfer();dt.setData('text/plain',t);"
-                + "e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}catch(x){}}"
-                + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;"
+                + "e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}catch(x){}window.__rcPath+=' paste:'+(e.innerText||'').trim().length;}"
+                + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;window.__rcPath+=' html';"
                 + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}}"
                 + "if(!((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim())return 'noinsert:'+n;"
                 + "setTimeout(function(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();}"
@@ -676,17 +677,75 @@ public class GroupChatActivity extends Activity {
             j.diag = "send=" + r;
             jlog(j, "পাঠানো #" + (j.attempts + 1) + ": " + r);
             if (r.startsWith("ok:")) {
-                j.before = Integer.parseInt(r.substring(3));
-                prefs().edit().putLong("seen_" + b.id, j.seenAt).putBoolean("primed_" + b.id, true).apply();
-                j.out = add(b.id, "", true);
-                refresh();
-                scrollToEnd();
-                ui.postDelayed(() -> check(b, j), 2000);
-                ui.postDelayed(() -> verifySend(b, j), 4500);
+                onSent(b, j, Integer.parseInt(r.substring(3)));
+            } else if (r.startsWith("noinsert:") && j.attempts % 2 == 1) {
+                j.attempts++;
+                nativeType(b, j, Integer.parseInt(r.substring(9)));
             } else if (++j.attempts < 25) {
                 ui.postDelayed(() -> trySend(b), 1000);
             } else {
                 finish(b, null, b.name + "-এর পেজে লেখা বসানো যায়নি [" + j.diag + "]। ⚙ → " + b.name + " → «পেজ খুলুন» দিয়ে লগইন আছে কিনা দেখুন।");
+            }
+        });
+    }
+
+    /** The message left the box: start watching for the reply. */
+    private void onSent(Bot b, Job j, int before) {
+        j.before = before;
+        prefs().edit().putLong("seen_" + b.id, j.seenAt).putBoolean("primed_" + b.id, true).apply();
+        j.out = add(b.id, "", true);
+        refresh();
+        scrollToEnd();
+        ui.postDelayed(() -> check(b, j), 2000);
+        ui.postDelayed(() -> verifySend(b, j), 4500);
+    }
+
+    /**
+     * Last resort when the page ignores scripted typing: put the focus in the chat box and type through the
+     * WebView's own input connection, exactly like a keyboard would, then press send.
+     */
+    private void nativeType(Bot b, Job j, int before) {
+        jlog(j, "নেটিভ টাইপিং চেষ্টা (কিবোর্ডের মতো InputConnection)");
+        String focus = "(function(c){for(var i=0;i<c.input.length;i++){var e=document.querySelector(c.input[i]);if(e){e.focus();return 'f';}}return 'n';})(" + b.cfg + ")";
+        b.web.evaluateJavascript(focus, v -> {
+            if (b.job != j) return;
+            try {
+                b.web.requestFocus();
+                android.view.inputmethod.InputConnection ic = b.web.onCreateInputConnection(new android.view.inputmethod.EditorInfo());
+                if (ic == null) {
+                    jlog(j, "InputConnection পাওয়া যায়নি");
+                } else {
+                    ic.commitText(j.prompt, 1);
+                    jlog(j, "commitText করা হয়েছে (" + j.prompt.length() + " অক্ষর)");
+                }
+            } catch (Exception ex) {
+                jlog(j, "নেটিভ টাইপিং এরর: " + ex);
+            }
+            ui.postDelayed(() -> nativeSend(b, j, before), 700);
+        });
+    }
+
+    private void nativeSend(Bot b, Job j, int before) {
+        if (b.job != j) return;
+        String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + "var e=q(c.input);var len=e?((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length:-1;"
+                + "if(len>0){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return 'clicked:'+len;}return 'nobtn:'+len;}"
+                + "return 'empty:'+len;})(" + b.cfg + ")";
+        b.web.evaluateJavascript(js, v -> {
+            if (b.job != j) return;
+            String r = str(v);
+            jlog(j, "নেটিভ টাইপিংয়ের পর: " + r);
+            if (r.startsWith("clicked:")) {
+                onSent(b, j, before);
+            } else if (r.startsWith("nobtn:")) {
+                b.web.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER));
+                b.web.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER));
+                jlog(j, "Enter কী পাঠানো হয়েছে");
+                onSent(b, j, before);
+            } else if (j.attempts < 25) {
+                ui.postDelayed(() -> trySend(b), 1000);
+            } else {
+                finish(b, null, b.name + "-এ লেখা বসানো যায়নি (নেটিভ টাইপিংও কাজ করেনি) [" + r + "]");
             }
         });
     }
@@ -727,6 +786,11 @@ public class GroupChatActivity extends Activity {
             } catch (Exception e) {
                 Log.e(TAG, "check " + b.id, e);
             }
+            if (j.out != null && j.out.text.isEmpty() && System.currentTimeMillis() - j.started > 90000 && !j.diag.contains("busy=true")
+                    && j.diag.startsWith("n=0")) {
+                finish(b, null, b.name + " — মেসেজ পাঠানোর ৯০ সেকেন্ড পরও কোনো উত্তর শুরু হয়নি [" + j.diag + "]");
+                return;
+            }
             if (System.currentTimeMillis() - j.started > TIMEOUT_MS) {
                 finish(b, j.out.text.isEmpty() ? null : j.out.text, b.name + " সময়মতো উত্তর দেয়নি [" + j.diag + "]");
             } else {
@@ -753,7 +817,8 @@ public class GroupChatActivity extends Activity {
                 + "function first(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return [l[i],e];}return null;}"
                 + "var inp=first(c.input),sb=first(c.send);"
                 + "var r={url:location.href.slice(0,90),rs:document.readyState,vis:document.visibilityState,focus:document.hasFocus(),"
-                + "input:inp?(inp[0]+' <'+inp[1].tagName+'> len='+((inp[1].tagName==='TEXTAREA'?inp[1].value:inp[1].innerText)||'').trim().length):'NONE',"
+                + "path:(window.__rcPath||''),active:(document.activeElement?document.activeElement.tagName+'#'+document.activeElement.id:''),"
+                + "input:inp?(inp[0]+' <'+inp[1].tagName+'> size='+Math.round(inp[1].getBoundingClientRect().width)+'x'+Math.round(inp[1].getBoundingClientRect().height)+' len='+((inp[1].tagName==='TEXTAREA'?inp[1].value:inp[1].innerText)||'').trim().length):'NONE',"
                 + "send:sb?(sb[0]+(sb[1].disabled?' disabled':' enabled')):'NONE',reply:cnt(c.reply),stop:cnt(c.stop),"
                 + "msgs:document.querySelectorAll('[data-message-author-role=\"user\"]').length+'u/'+document.querySelectorAll('[data-message-author-role=\"assistant\"]').length+'a',"
                 + "page:((document.body?document.body.innerText:'')+'').replace(/\\s+/g,' ').slice(0,100)};"
@@ -1471,6 +1536,9 @@ public class GroupChatActivity extends Activity {
             dg.append("\n").append(ok ? "✅ " : "❌ ").append(o.optString("n")).append(" · মোড ").append(o.optInt("m")).append(" · ")
                     .append(df.format(new Date(o.optLong("t")))).append(" · ").append(o.optString("o")).append("\n");
             if (!ok) dg.append(o.optString("l"));
+        }
+        for (Bot b : bots) {
+            if (b.job != null) dg.append("\n⏳ ").append(b.name).append(" · এখনো চলছে\n").append(b.job.log);
         }
         return "📊 " + prefs().getString("group_name", "AI গ্রুপ") + " — রিপোর্ট (" + df.format(new Date()) + ")\n\n" + env + "\n" + head + body
                 + "\n\n══ 🔧 ডায়াগনস্টিক (কোন AI কেন আসেনি) ══" + dg;
