@@ -69,6 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
+    private static final String BUILD = "2026-12-11 · diag-1";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -105,6 +106,10 @@ public class GroupChatActivity extends Activity {
         Msg out;
         int before, stable, attempts, same, resends;
         long seenAt;        // messages up to this time are inside the prompt
+        long created = System.currentTimeMillis();
+        int polls;
+        boolean probedAfter;
+        final StringBuilder log = new StringBuilder();   // step-by-step trace, shown in the report
         boolean disc;       // a turn in a mode-2/3 discussion (answering the other AIs)
         boolean vote;       // mode-3 final vote
         String custom, tag; // ready-made prompt (summary, retry, vote) and a label put in front of the answer
@@ -519,6 +524,9 @@ public class GroupChatActivity extends Activity {
             if (b.polled && !b.ready) {
                 skipped.append(skipped.length() == 0 ? "" : ", ").append(b.name);
                 it.remove();
+                final Job pj = new Job();
+                jlog(pj, "বাদ দেওয়া হয়েছে: ready=false (চ্যাট বক্স পাওয়া যায়নি)");
+                probe(b, pj, "বাদ দেওয়ার সময়", () -> storeDiag(b, pj, false, "বাদ — পেজ লোড/লগইন নেই"));
             }
         }
         if (skipped.length() > 0) add("sys", skipped + " বাদ — পেজ লোড বা লগইন নেই (⚠)। ⚙ → «পেজ খুলুন» দিয়ে দেখুন", false);
@@ -582,6 +590,8 @@ public class GroupChatActivity extends Activity {
         b.job = b.queue.poll();
         b.job.seenAt = lastMessageTime();
         b.job.prompt = b.job.custom != null ? b.job.custom : buildPrompt(b);
+        jlog(b.job, "শুরু · মোড " + mode() + " · depth=" + b.job.depth + (b.job.disc ? " (আলাপ)" : "") + " · প্রম্পট " + b.job.prompt.length()
+                + " অক্ষর · ready=" + b.ready + " polled=" + b.polled);
         b.job.started = System.currentTimeMillis();
         updateStatus();
         trySend(b);
@@ -643,6 +653,7 @@ public class GroupChatActivity extends Activity {
     private void trySend(Bot b) {
         final Job j = b.job;
         if (j == null) return;
+        if (j.attempts == 0) probe(b, j, "পাঠানোর আগে", null);
         String js = "(function(c,t){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
                 + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
@@ -663,6 +674,7 @@ public class GroupChatActivity extends Activity {
             if (b.job != j) return;
             String r = str(v);
             j.diag = "send=" + r;
+            jlog(j, "পাঠানো #" + (j.attempts + 1) + ": " + r);
             if (r.startsWith("ok:")) {
                 j.before = Integer.parseInt(r.substring(3));
                 prefs().edit().putLong("seen_" + b.id, j.seenAt).putBoolean("primed_" + b.id, true).apply();
@@ -695,6 +707,7 @@ public class GroupChatActivity extends Activity {
                 boolean busy = o.optBoolean("busy");
                 j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length()
                         + ", vis=" + o.optString("vis") + ", roles=" + o.optInt("roles") + ", art=" + o.optInt("art");
+                if (j.polls++ < 3 || j.polls % 15 == 0) jlog(j, "পোল: " + j.diag);
                 if (n > j.before && !text.isEmpty()) {
                     if (!text.equals(j.out.text)) {
                         j.out.text = text;
@@ -722,6 +735,49 @@ public class GroupChatActivity extends Activity {
         });
     }
 
+    // ---------- diagnostics (they go into the report) ----------
+
+    private void jlog(Job j, String s) {
+        if (j == null || j.log.length() > 6000) return;
+        j.log.append("+").append((System.currentTimeMillis() - j.created) / 1000).append("s ").append(s).append("\n");
+    }
+
+    /** Looks at the AI page right now (address, chat box, send button, reply counts, first words of the page). */
+    private void probe(Bot b, Job j, String label, Runnable then) {
+        if (b.web == null) {
+            jlog(j, "[" + label + "] পেজ খোলা নেই");
+            if (then != null) then.run();
+            return;
+        }
+        String js = "(function(c){function cnt(l){var o=[];for(var i=0;i<l.length;i++){o.push(l[i]+'='+document.querySelectorAll(l[i]).length);}return o.join(' | ');}"
+                + "function first(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return [l[i],e];}return null;}"
+                + "var inp=first(c.input),sb=first(c.send);"
+                + "var r={url:location.href.slice(0,90),rs:document.readyState,vis:document.visibilityState,focus:document.hasFocus(),"
+                + "input:inp?(inp[0]+' <'+inp[1].tagName+'> len='+((inp[1].tagName==='TEXTAREA'?inp[1].value:inp[1].innerText)||'').trim().length):'NONE',"
+                + "send:sb?(sb[0]+(sb[1].disabled?' disabled':' enabled')):'NONE',reply:cnt(c.reply),stop:cnt(c.stop),"
+                + "msgs:document.querySelectorAll('[data-message-author-role=\"user\"]').length+'u/'+document.querySelectorAll('[data-message-author-role=\"assistant\"]').length+'a',"
+                + "page:((document.body?document.body.innerText:'')+'').replace(/\\s+/g,' ').slice(0,100)};"
+                + "return JSON.stringify(r);})(" + b.cfg + ")";
+        b.web.evaluateJavascript(js, v -> {
+            jlog(j, "[" + label + "] " + (v == null ? "null" : str(v)));
+            if (then != null) then.run();
+        });
+    }
+
+    private void storeDiag(Bot b, Job j, boolean ok, String outcome) {
+        try {
+            JSONArray a = jsonPref("diag");
+            JSONArray out = new JSONArray();
+            for (int i = Math.max(0, a.length() - 59); i < a.length(); i++) out.put(a.get(i));
+            String lg = j.log.toString();
+            if (lg.length() > 3500) lg = lg.substring(0, 3500) + "…";
+            out.put(new JSONObject().put("t", System.currentTimeMillis()).put("id", b.id).put("n", b.name)
+                    .put("m", mode()).put("ok", ok).put("o", outcome).put("l", lg));
+            prefs().edit().putString("diag", out.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Drops the hidden labels, timestamps and doubled first paragraph that scraping the page brings along. */
     private String cleanReply(Bot b, String t) {
         if (t == null) return "";
@@ -742,6 +798,14 @@ public class GroupChatActivity extends Activity {
     private void finish(Bot b, String text, String error) {
         Job j = b.job;
         b.job = null;
+        if (j != null) {
+            boolean okk = error == null && text != null;
+            String outc = error != null ? error : (text == null ? "বাতিল/খালি" : text.length() + " অক্ষর");
+            jlog(j, "শেষ: " + (okk ? "✅ " : "❌ ") + outc);
+            final Job fj = j;
+            if (!okk && b.web != null) probe(b, j, "ব্যর্থ হওয়ার সময়", () -> storeDiag(b, fj, false, outc));
+            else storeDiag(b, j, okk, outc);
+        }
         if (j != null && j.tag != null && text != null) text = j.tag + "\n" + text;
         if (j != null && j.out != null) {
             if (text == null) messages.remove(j.out);
@@ -858,6 +922,10 @@ public class GroupChatActivity extends Activity {
     private void verifySend(Bot b, Job j) {
         if (b.job != j) return;
         if (j.out != null && !j.out.text.isEmpty()) return;
+        if (!j.probedAfter) {
+            j.probedAfter = true;
+            probe(b, j, "পাঠানোর কিছুক্ষণ পর", null);
+        }
         String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
                 + "var e=q(c.input);var len=-1;if(e){len=((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length;}"
@@ -867,6 +935,8 @@ public class GroupChatActivity extends Activity {
             try {
                 JSONObject o = new JSONObject(str(v));
                 boolean stuck = o.optInt("len") > 0 && !o.optBoolean("busy") && o.optInt("n") <= j.before;
+                jlog(j, "যাচাই: বক্সে লেখা=" + o.optInt("len") + " উত্তর-নোড=" + o.optInt("n") + " busy=" + o.optBoolean("busy")
+                        + (stuck ? " → আবার সেন্ড চাপছি #" + (j.resends + 1) : ""));
                 if (!stuck) return;
                 if (j.resends >= 4) {
                     finish(b, null, b.name + "-এ মেসেজ পাঠানো যায়নি (সেন্ড বাটন কাজ করেনি)");
@@ -1358,12 +1428,14 @@ public class GroupChatActivity extends Activity {
         StringBuilder body = new StringBuilder();
         boolean on = false;
         int n = 0;
+        long since = Long.MAX_VALUE;
         for (Msg m : messages) {
             if (m.pending) continue;
             int md = Math.max(0, Math.min(3, m.mode));
             if ("me".equals(m.who)) {
                 on = only == -1 || only == md;
                 if (!on) continue;
+                if (m.t < since) since = m.t;
                 body.append("\n━━ ").append(++n).append(". ").append(modeName[md]).append(" · ").append(df.format(new Date(m.t))).append(" ━━\n");
                 body.append("প্রম্পট (").append(myName()).append("): ").append(m.text).append("\n");
             } else if (on) {
@@ -1375,7 +1447,33 @@ public class GroupChatActivity extends Activity {
                 }
             }
         }
-        return "📊 " + prefs().getString("group_name", "AI গ্রুপ") + " — রিপোর্ট (" + df.format(new Date()) + ")\n\n" + head + body;
+        StringBuilder env = new StringBuilder();
+        env.append("অ্যাপ সংস্করণ: ").append(BUILD).append("\nডিভাইস: Android ").append(android.os.Build.VERSION.RELEASE)
+                .append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(") · ").append(android.os.Build.MODEL).append("\n");
+        for (Bot b : bots) {
+            if (b.web != null) {
+                env.append("WebView: ").append(b.web.getSettings().getUserAgentString()).append("\n");
+                break;
+            }
+        }
+        env.append("AI অবস্থা: ");
+        for (Bot b : bots) {
+            env.append(b.name).append(!enabled(b) ? " বন্ধ" : !b.polled ? " যাচাই হয়নি" : b.ready ? " ready" : " NOT-ready (চ্যাট বক্স নেই)").append(" · ");
+        }
+        env.append("\n");
+        StringBuilder dg = new StringBuilder();
+        JSONArray da = jsonPref("diag");
+        for (int i = 0; i < da.length(); i++) {
+            JSONObject o = da.optJSONObject(i);
+            if (o == null || o.optLong("t") < since - 60000) continue;
+            if (only != -1 && o.optInt("m") != only) continue;
+            boolean ok = o.optBoolean("ok");
+            dg.append("\n").append(ok ? "✅ " : "❌ ").append(o.optString("n")).append(" · মোড ").append(o.optInt("m")).append(" · ")
+                    .append(df.format(new Date(o.optLong("t")))).append(" · ").append(o.optString("o")).append("\n");
+            if (!ok) dg.append(o.optString("l"));
+        }
+        return "📊 " + prefs().getString("group_name", "AI গ্রুপ") + " — রিপোর্ট (" + df.format(new Date()) + ")\n\n" + env + "\n" + head + body
+                + "\n\n══ 🔧 ডায়াগনস্টিক (কোন AI কেন আসেনি) ══" + dg;
     }
 
     private void exportChat() {
