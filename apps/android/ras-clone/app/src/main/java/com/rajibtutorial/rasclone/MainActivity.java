@@ -147,6 +147,10 @@ public class MainActivity extends Activity {
         cards.addView(featureCard("🌐", "ওয়েব অ্যাপ", "যেকোনো সাইট\nঅ্যাপের মতো",
                 0xFF4C7DFF, 0xFF2E4FB8, v -> startActivity(new Intent(this, SitesActivity.class))), clp2);
         header.addView(cards);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, dp(96));
+        glp.setMargins(0, dp(12), 0, 0);
+        header.addView(featureCard("👥", "AI গ্রুপ চ্যাট", "মানুষ + Claude, Gemini, ChatGPT এক চ্যাটে · @নাম দিয়ে ডাকুন",
+                0xFF8B6CF6, 0xFF5B3FC4, v -> startActivity(new Intent(this, GroupListActivity.class))), glp);
 
         // web clones: app-style grid with each site's real, auto-synced icon
         LinearLayout webHead = new LinearLayout(this);

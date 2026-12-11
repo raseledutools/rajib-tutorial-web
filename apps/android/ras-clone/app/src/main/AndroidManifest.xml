@@ -39,6 +39,15 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".GroupListActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GroupChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".WebLoginActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
