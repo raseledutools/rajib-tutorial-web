@@ -65,7 +65,10 @@ public class GroupChatActivity extends Activity {
     private static final long TURN_PAUSE_MS = 3000; // breathing room between two speakers
 
     private boolean discussing;   // mode 2 discussion running
-    private int discTurns, discId;
+    private int discTurns, discId, votePending, votesFor, votesAgainst;
+    private android.speech.tts.TextToSpeech tts;
+    private String ttsPending;
+    private static final int REQ_VOICE = 77;
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -74,6 +77,8 @@ public class GroupChatActivity extends Activity {
         final int color;
         final String[] alias;
         final JSONObject cfg = new JSONObject();
+        boolean defOn = true;     // experimental AIs start switched off
+        boolean ready;            // chat box found on the page = logged in and loaded
         WebView web;
         final ArrayDeque<Job> queue = new ArrayDeque<>();
         Job job;
@@ -97,7 +102,9 @@ public class GroupChatActivity extends Activity {
         String prompt;
         Msg out;
         int before, stable, attempts, same, resends;
-        boolean disc;       // a turn in a mode-2 discussion (answering the other AIs)
+        boolean disc;       // a turn in a mode-2/3 discussion (answering the other AIs)
+        boolean vote;       // mode-3 final vote
+        String custom, tag; // ready-made prompt (summary, retry, vote) and a label put in front of the answer
         String last = "", diag = "";
         long started;
     }
@@ -146,6 +153,23 @@ public class GroupChatActivity extends Activity {
                         "[data-testid^=\"conversation-turn-\"] .markdown"},
                 new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
 
+        Bot deepseek = new Bot("deepseek", "DeepSeek", "https://chat.deepseek.com/", 0xFF4D6BFE,
+                new String[]{"deepseek", "ডিপসিক"},
+                new String[]{"textarea#chat-input", "textarea"},
+                new String[]{"button[data-testid=\"send\"]"},   // none: the Enter key is used
+                new String[]{".ds-markdown", "div.ds-markdown--block"},
+                new String[]{"div[role=\"button\"][aria-label*=\"Stop\"]"});
+        deepseek.defOn = false;
+        bots.add(deepseek);
+        Bot pplx = new Bot("perplexity", "Perplexity", "https://www.perplexity.ai/", 0xFF20B8CD,
+                new String[]{"perplexity", "পারপ্লেক্সিটি"},
+                new String[]{"#ask-input", "div[contenteditable=\"true\"]", "textarea"},
+                new String[]{"button[aria-label=\"Submit\"]", "button[data-testid=\"submit-button\"]"},
+                new String[]{"div[id^=\"markdown-content\"]", ".prose"},
+                new String[]{"button[aria-label*=\"Stop\"]"});
+        pplx.defOn = false;
+        bots.add(pplx);
+
         load();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(SURFACE);
@@ -156,12 +180,7 @@ public class GroupChatActivity extends Activity {
 
         // AI pages: live behind the chat, covered by it; shown on top only to log in or look
         webLayer = new FrameLayout(this);
-        for (Bot b : bots) {
-            b.web = makeWeb();
-            String last = prefs().getString("url_" + b.id, b.home);
-            b.web.loadUrl(last.startsWith("http") ? last : b.home);
-            webLayer.addView(b.web, new FrameLayout.LayoutParams(-1, -1));
-        }
+        for (Bot b : bots) if (enabled(b)) ensureWeb(b);
         root.addView(webLayer, new FrameLayout.LayoutParams(-1, -1));
 
         chatUi = buildChat();
@@ -193,6 +212,32 @@ public class GroupChatActivity extends Activity {
         renderChips();
         updateStatus();
         scrollToEnd();
+        ui.postDelayed(this::pollReady, 5000);
+    }
+
+    /** Pages are opened only for AIs that are switched on. */
+    private void ensureWeb(Bot b) {
+        if (b.web != null) return;
+        b.web = makeWeb();
+        String last = prefs().getString("url_" + b.id, b.home);
+        b.web.loadUrl(last.startsWith("http") ? last : b.home);
+        webLayer.addView(b.web, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** Marks which AI pages are loaded with a chat box (logged in). */
+    private void pollReady() {
+        for (Bot b : bots) {
+            if (b.web == null || !enabled(b)) continue;
+            b.web.evaluateJavascript("(function(c){for(var i=0;i<c.input.length;i++){if(document.querySelector(c.input[i]))return 'y';}return 'n';})("
+                    + b.cfg + ")", v -> {
+                boolean r = v != null && v.contains("y");
+                if (r != b.ready) {
+                    b.ready = r;
+                    renderChips();
+                }
+            });
+        }
+        ui.postDelayed(this::pollReady, 8000);
     }
 
     @Override
@@ -224,6 +269,8 @@ public class GroupChatActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        if (tts != null) tts.shutdown();
         for (Bot b : bots) if (b.web != null) b.web.destroy();
         super.onDestroy();
     }
@@ -306,6 +353,12 @@ public class GroupChatActivity extends Activity {
         input.setBackground(round(0xFF26272B, dp(22)));
         input.setPadding(dp(16), dp(10), dp(16), dp(10));
         bar.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView mic = pill("🎤", 0xFF33353B);
+        mic.setPadding(0, 0, 0, 0);
+        mic.setOnClickListener(v -> startVoice());
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        mp.leftMargin = dp(8);
+        bar.addView(mic, mp);
         sendBtn = pill("পাঠান", MINE);
         sendBtn.setPadding(dp(16), 0, dp(16), 0);
         sendBtn.setOnClickListener(v -> send());
@@ -319,12 +372,15 @@ public class GroupChatActivity extends Activity {
     private void renderChips() {
         chips.removeAllViews();
         if (discussing) chips.addView(chip("⏹ আলাপ বন্ধ", 0xFFD64545, v -> stopDiscussion(true), null));
-        if (mode() == 2) chips.addView(chip("⏱ " + discMinutes() + " মিনিট", 0xFF5A5D66, v -> cycleDiscTime(), null));
-        chips.addView(chip(mode() == 2 ? "🗣 মোড ২ · আলাপ" : "💬 মোড ১ · সবাই উত্তর", 0xFF2E7D6B, v -> toggleMode(), null));
+        if (mode() >= 2) chips.addView(chip("⏱ " + discMinutes() + " মিনিট", 0xFF5A5D66, v -> cycleDiscTime(), null));
+        chips.addView(chip(mode() == 3 ? "⚖ মোড ৩ · বিতর্ক" : mode() == 2 ? "🗣 মোড ২ · আলাপ" : "💬 মোড ১ · সবাই উত্তর",
+                0xFF2E7D6B, v -> toggleMode(), null));
+        chips.addView(chip("📝 সারসংক্ষেপ", 0xFF8A5A00, v -> summarize(), null));
+        chips.addView(chip("⇄ তুলনা", 0xFF5A5D66, v -> showCompare(), null));
         chips.addView(chip("@সবাই", 0xFF8B6CF6, v -> mention("সবাই"), null));
         for (Bot b : bots) {
             boolean on = enabled(b);
-            TextView c = chip((on ? "● " : "○ ") + b.name, on ? b.color : 0xFF3A3C42,
+            TextView c = chip((on ? (b.ready ? "● " : "⚠ ") : "○ ") + b.name, on ? b.color : 0xFF3A3C42,
                     v -> mention(b.id), v -> {
                         showBotSettings(b);
                         return true;
@@ -401,6 +457,15 @@ public class GroupChatActivity extends Activity {
             bubble.setPadding(dp(14), dp(9), dp(14), dp(9));
             bubble.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.84f));
             row.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
+            if (!mine && b != null && !m.pending && !m.text.isEmpty()) {
+                LinearLayout acts = new LinearLayout(GroupChatActivity.this);
+                acts.setPadding(dp(4), dp(2), 0, 0);
+                acts.addView(act("📋", v -> copyText(m.text)));
+                acts.addView(act("📤", v -> shareText(m.text)));
+                acts.addView(act("🔊", v -> speak(m.text)));
+                acts.addView(act("🔄", v -> retry(m)));
+                row.addView(acts);
+            }
             TextView time = new TextView(GroupChatActivity.this);
             time.setText(clock.format(new Date(m.t)));
             time.setTextSize(10.5f);
@@ -444,7 +509,7 @@ public class GroupChatActivity extends Activity {
             for (Bot b : bots) if (enabled(b)) targets.add(b);
         }
         if (targets.isEmpty()) add("sys", "কোনো AI চালু নেই — ⚙ থেকে চালু করুন", false);
-        if (mode() == 2 && targets.size() >= 2) {
+        if (mode() >= 2 && targets.size() >= 2) {
             stopDiscussion(false);      // a new question replaces any talk still running
             discussing = true;
             discTurns = 0;
@@ -499,8 +564,9 @@ public class GroupChatActivity extends Activity {
 
     private void pump(Bot b) {
         if (b.job != null || b.queue.isEmpty()) return;
+        ensureWeb(b);
         b.job = b.queue.poll();
-        b.job.prompt = buildPrompt(b);
+        b.job.prompt = b.job.custom != null ? b.job.custom : buildPrompt(b);
         b.job.started = System.currentTimeMillis();
         updateStatus();
         trySend(b);
@@ -510,7 +576,7 @@ public class GroupChatActivity extends Activity {
     private String buildPrompt(Bot b) {
         long seen = prefs().getLong("seen_" + b.id, 0);
         StringBuilder lines = new StringBuilder();
-        String me = prefs().getString("my_name", "আমি");
+        String me = myName();
         for (Msg m : messages) {
             if (m.t <= seen || m.pending || "sys".equals(m.who) || b.id.equals(m.who)) continue;
             Bot from = bot(m.who);
@@ -535,7 +601,18 @@ public class GroupChatActivity extends Activity {
             p.append("\n\n---\n\n");
         }
         p.append(body.isEmpty() ? "(continue)" : body);
-        if (b.job != null && b.job.disc) {
+        if (mode() == 3 && b.job != null && b.job.custom == null) {
+            String role = debateRole(b);
+            if (b.job.disc) {
+                p.append("\n\n[Debate] Your role: ").append(role).append(". Rebut the other side's latest points, "
+                        + "at most 4 sentences, and stay in your role. Reply in the person's language.");
+            } else if (b.job.depth == 0) {
+                p.append("\n\n[Debate] The person's message is the debate topic. Your role: ").append(role)
+                        .append(". Argue it concisely (at most 5 sentences) and keep this role for the whole debate. "
+                        + "Reply in the person's language.");
+            }
+        }
+        if (mode() != 3 && b.job != null && b.job.disc) {
             p.append("\n\n[Discussion] The messages above are the other AIs' replies. Answer them directly and briefly "
                     + "(at most 4 sentences): agree, disagree, or add one new point. Do not repeat what was already said. "
                     + "Stay on the person's original question and reply in their language.");
@@ -619,6 +696,7 @@ public class GroupChatActivity extends Activity {
     private void finish(Bot b, String text, String error) {
         Job j = b.job;
         b.job = null;
+        if (j != null && j.tag != null && text != null) text = j.tag + "\n" + text;
         if (j != null && j.out != null) {
             if (text == null) messages.remove(j.out);
             else {
@@ -628,7 +706,8 @@ public class GroupChatActivity extends Activity {
             }
         }
         if (error != null) add("sys", error, false);
-        if (text != null && j != null) {
+        if (j != null && j.vote) voteDone(text);
+        if (text != null && j != null && j.custom == null) {
             // an AI can call another AI with @name (one hop, so they cannot loop)
             if (discussing) chainDiscussion(b);
             else if (j.depth == 0) for (Bot o : mentioned(text, b)) enqueue(o, 1);
@@ -648,10 +727,11 @@ public class GroupChatActivity extends Activity {
 
     private void toggleMode() {
         stopDiscussion(false);
-        int m = mode() == 1 ? 2 : 1;
+        int m = mode() % 3 + 1;
         prefs().edit().putInt("mode", m).apply();
         add("sys", m == 2
                 ? "মোড ২: সবাই উত্তর দেওয়ার পর AI-রা একজন একজন করে নিজেদের মধ্যে আলাপ করবে। ⏱ চাপলে আলাপের সময় বদলায়, «⏹ আলাপ বন্ধ» চাপলে থামে"
+                : m == 3 ? "মোড ৩ (বিতর্ক): প্রথম AI পক্ষে, দ্বিতীয় বিপক্ষে, বাকিরা নিরপেক্ষ বিচারক। সময় শেষে সবাই ভোট দেবে"
                 : "মোড ১: একটা প্রম্পটে সব AI আলাদা আলাদা উত্তর দেবে", false);
         renderChips();
         refresh();
@@ -683,7 +763,8 @@ public class GroupChatActivity extends Activity {
         if (System.currentTimeMillis() > discDeadline || ++discTurns > MAX_DISC_TURNS) {
             discussing = false;
             discId++;
-            add("sys", "আলাপের সময় শেষ। নতুন প্রশ্ন করলে আবার শুরু হবে", false);
+            if (mode() == 3) startVote();
+            else add("sys", "আলাপের সময় শেষ। নতুন প্রশ্ন করলে আবার শুরু হবে", false);
             renderChips();
             return;
         }
@@ -756,6 +837,419 @@ public class GroupChatActivity extends Activity {
         });
     }
 
+    // ---------- summary, vote, compare ----------
+
+    private String myName() {
+        String me = prefs().getString("my_name", "").trim();
+        return me.isEmpty() ? "আমি" : me;
+    }
+
+    private String transcript(int max) {
+        StringBuilder sb = new StringBuilder();
+        for (Msg m : messages) {
+            if (m.pending || "sys".equals(m.who)) continue;
+            Bot from = bot(m.who);
+            sb.append("me".equals(m.who) ? myName() : (from == null ? m.who : from.name))
+                    .append(": ").append(m.text).append("\n\n");
+        }
+        String t = sb.toString().trim();
+        if (t.length() > max) t = "…" + t.substring(t.length() - max);
+        return t;
+    }
+
+    private void enqueueCustom(Bot b, String prompt, String tag, boolean vote) {
+        Job j = new Job();
+        j.depth = 5;
+        j.custom = prompt;
+        j.tag = tag;
+        j.vote = vote;
+        b.queue.add(j);
+        pump(b);
+    }
+
+    private void summarize() {
+        stopDiscussion(false);
+        String t = transcript(MAX_PROMPT);
+        Bot who = null;
+        for (Bot b : bots) if (enabled(b)) { who = b; break; }
+        if (t.isEmpty() || who == null) {
+            android.widget.Toast.makeText(this, "সারসংক্ষেপ করার মতো কিছু নেই", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        add("sys", who.name + " সবার কথা মিলিয়ে সারসংক্ষেপ লিখছে…", false);
+        enqueueCustom(who, "[Task] Below is a conversation between a person and several AIs. Combine everything into ONE best final answer: "
+                + "remove repetition, keep the correct points, and mention real disagreements briefly. Reply in the person's language.\n\n"
+                + t, "📝 সারসংক্ষেপ", false);
+        refresh();
+        scrollToEnd();
+        save();
+    }
+
+    private String debateRole(Bot b) {
+        int i = 0;
+        for (Bot o : bots) {
+            if (!enabled(o)) continue;
+            if (o == b) break;
+            i++;
+        }
+        return i == 0 ? "FOR the topic (পক্ষে)" : i == 1 ? "AGAINST the topic (বিপক্ষে)" : "NEUTRAL judge (নিরপেক্ষ)";
+    }
+
+    private void startVote() {
+        add("sys", "বিতর্ক শেষ — এখন প্রতিটা AI ভোট দিচ্ছে", false);
+        votesFor = 0;
+        votesAgainst = 0;
+        votePending = 0;
+        for (Bot b : bots) {
+            if (!enabled(b)) continue;
+            votePending++;
+            enqueueCustom(b, "[Vote] The debate is over. Weighing ALL arguments made, which side is stronger? "
+                    + "Write the first line exactly as 'ভোট: পক্ষে' or 'ভোট: বিপক্ষে', then one sentence of reason in the person's language.",
+                    null, true);
+        }
+        refresh();
+        scrollToEnd();
+    }
+
+    private void voteDone(String text) {
+        if (text != null) {
+            Matcher m = Pattern.compile("(?i)(?:ভোট|vote)\\s*[:：]\\s*(বিপক্ষে|পক্ষে|against|for)").matcher(text);
+            if (m.find()) {
+                String v = m.group(1).toLowerCase(Locale.ROOT);
+                if (v.equals("বিপক্ষে") || v.equals("against")) votesAgainst++;
+                else votesFor++;
+            }
+        }
+        if (--votePending <= 0) {
+            votePending = 0;
+            add("sys", "🗳 ভোটের ফল — পক্ষে: " + votesFor + " · বিপক্ষে: " + votesAgainst
+                    + (votesFor == votesAgainst ? " (সমান)" : votesFor > votesAgainst ? " → পক্ষে জিতেছে" : " → বিপক্ষে জিতেছে"), false);
+        }
+    }
+
+    private void showCompare() {
+        int lastMe = -1;
+        for (int i = 0; i < messages.size(); i++) if ("me".equals(messages.get(i).who)) lastMe = i;
+        if (lastMe < 0) {
+            android.widget.Toast.makeText(this, "আগে একটা প্রশ্ন করুন", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(8), dp(8), dp(8), dp(8));
+        int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.78f);
+        int count = 0;
+        final AlertDialog[] dlg = new AlertDialog[1];
+        for (Bot b : bots) {
+            String ans = null;
+            for (int i = messages.size() - 1; i > lastMe; i--) {
+                Msg m = messages.get(i);
+                if (b.id.equals(m.who) && !m.pending && !m.text.isEmpty()) { ans = m.text; break; }
+            }
+            if (ans == null) continue;
+            count++;
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(dp(8), 0, dp(8), 0);
+            TextView nm = new TextView(this);
+            nm.setText(b.name);
+            nm.setTextColor(b.color);
+            nm.setTextSize(16);
+            nm.setTypeface(Typeface.DEFAULT_BOLD);
+            col.addView(nm);
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            TextView tv = new TextView(this);
+            tv.setText(ans);
+            tv.setTextSize(14.5f);
+            tv.setTextIsSelectable(true);
+            tv.setPadding(0, dp(6), 0, dp(6));
+            sv.addView(tv);
+            col.addView(sv, new LinearLayout.LayoutParams(-1, dp(360)));
+            TextView best = pill("⭐ এটাই সেরা", b.color);
+            best.setOnClickListener(v -> {
+                add("sys", "⭐ সেরা উত্তর: " + b.name, false);
+                refresh();
+                scrollToEnd();
+                save();
+                if (dlg[0] != null) dlg[0].dismiss();
+            });
+            col.addView(best, new LinearLayout.LayoutParams(-1, dp(40)));
+            row.addView(col, new LinearLayout.LayoutParams(w, -2));
+        }
+        if (count == 0) {
+            android.widget.Toast.makeText(this, "তুলনা করার মতো উত্তর নেই", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.addView(row);
+        dlg[0] = new AlertDialog.Builder(this).setTitle("⇄ উত্তর তুলনা — সোয়াইপ করুন").setView(hs)
+                .setNegativeButton("বন্ধ", null).show();
+    }
+
+    // ---------- message actions, voice ----------
+
+    private TextView act(String label, View.OnClickListener tap) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(16);
+        t.setPadding(dp(8), dp(4), dp(8), dp(4));
+        t.setOnClickListener(tap);
+        return t;
+    }
+
+    private void copyText(String text) {
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("AI", text));
+        android.widget.Toast.makeText(this, "কপি হয়েছে", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void shareText(String text) {
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(android.content.Intent.EXTRA_TEXT, text);
+        startActivity(android.content.Intent.createChooser(i, "শেয়ার"));
+    }
+
+    private void speak(String text) {
+        if (tts != null && tts.isSpeaking()) {
+            tts.stop();
+            return;
+        }
+        ttsPending = text;
+        if (tts == null) {
+            tts = new android.speech.tts.TextToSpeech(this, st -> {
+                if (st == android.speech.tts.TextToSpeech.SUCCESS && ttsPending != null) speakNow(ttsPending);
+            });
+        } else {
+            speakNow(text);
+        }
+    }
+
+    private void speakNow(String text) {
+        boolean bn = false;
+        for (int i = 0; i < text.length() && !bn; i++) bn = text.charAt(i) >= 0x0980 && text.charAt(i) <= 0x09FF;
+        int r = tts.setLanguage(bn ? new Locale("bn", "BD") : Locale.getDefault());
+        if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+            android.widget.Toast.makeText(this, "এই ভাষার ভয়েস ফোনে নেই", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "ai");
+    }
+
+    /** Ask the same AI the last question again. */
+    private void retry(Msg m) {
+        Bot b = bot(m.who);
+        if (b == null) return;
+        String q = null;
+        for (int i = messages.indexOf(m); i >= 0; i--) {
+            if ("me".equals(messages.get(i).who)) { q = messages.get(i).text; break; }
+        }
+        if (q == null) return;
+        enqueueCustom(b, q, null, false);
+        refresh();
+        scrollToEnd();
+    }
+
+    private void startVoice() {
+        android.content.Intent i = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "বলুন…");
+        try {
+            startActivityForResult(i, REQ_VOICE);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "ভয়েস ইনপুট এই ফোনে চালু নেই", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_VOICE && res == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) {
+                String cur = input.getText().toString();
+                input.append((cur.isEmpty() || cur.endsWith(" ") ? "" : " ") + r.get(0));
+                input.requestFocus();
+                input.setSelection(input.getText().length());
+            }
+        }
+    }
+
+    private void pickPreset(EditText dir) {
+        final String[] names = {"শিক্ষক", "সমালোচক", "গবেষক", "সংক্ষিপ্ত", "অনুবাদক", "শয়তানের উকিল", "খালি করুন"};
+        final String[] texts = {
+                "তুমি একজন ধৈর্যশীল শিক্ষক। সহজ ভাষায় ধাপে ধাপে বুঝিয়ে বলবে, দরকারে উদাহরণ দেবে।",
+                "তুমি একজন কড়া সমালোচক। অন্যদের উত্তরের ভুল ও দুর্বলতা খুঁজে বের করে যুক্তি দিয়ে দেখাবে।",
+                "তুমি একজন গবেষক। তথ্যের উৎস ও অনিশ্চয়তা উল্লেখ করে যাচাই করা তথ্য দেবে।",
+                "সবসময় সর্বোচ্চ ৩ বাক্যে সংক্ষেপে উত্তর দেবে।",
+                "তুমি অনুবাদক। মেসেজ বাংলা হলে ইংরেজিতে, ইংরেজি হলে বাংলায় অনুবাদ করবে।",
+                "তুমি শয়তানের উকিল। সবার মতের বিপক্ষে যুক্তি দিয়ে বিকল্প দৃষ্টিকোণ তুলে ধরবে।",
+                ""};
+        new AlertDialog.Builder(this).setTitle("রোল প্রিসেট").setItems(names, (d, w) -> dir.setText(texts[w])).show();
+    }
+
+    // ---------- templates, history, search, export ----------
+
+    private JSONArray jsonPref(String key) {
+        try {
+            return new JSONArray(prefs().getString(key, "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    private void showTemplates() {
+        JSONArray a = jsonPref("templates");
+        List<String> items = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) items.add(a.optString(i));
+        items.add("➕ নতুন টেমপ্লেট যোগ করুন");
+        items.add("🗑 টেমপ্লেট মুছুন");
+        new AlertDialog.Builder(this).setTitle("প্রম্পট টেমপ্লেট").setItems(items.toArray(new String[0]), (d, w) -> {
+            if (w < a.length()) {
+                input.append(a.optString(w));
+                input.requestFocus();
+                input.setSelection(input.getText().length());
+            } else if (w == a.length()) addTemplate();
+            else deleteTemplate();
+        }).show();
+    }
+
+    private void addTemplate() {
+        EditText e = new EditText(this);
+        e.setHint("প্রম্পটটা লিখুন");
+        e.setMinLines(3);
+        e.setGravity(Gravity.TOP);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        LinearLayout box = form();
+        box.addView(e);
+        new AlertDialog.Builder(this).setTitle("নতুন টেমপ্লেট").setView(box)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    String t = e.getText().toString().trim();
+                    if (t.isEmpty()) return;
+                    JSONArray a = jsonPref("templates");
+                    a.put(t);
+                    prefs().edit().putString("templates", a.toString()).apply();
+                }).setNegativeButton("থাক", null).show();
+    }
+
+    private void deleteTemplate() {
+        JSONArray a = jsonPref("templates");
+        if (a.length() == 0) return;
+        String[] items = new String[a.length()];
+        for (int i = 0; i < items.length; i++) items[i] = a.optString(i);
+        new AlertDialog.Builder(this).setTitle("কোনটা মুছবেন?").setItems(items, (d, w) -> {
+            JSONArray cur = jsonPref("templates");
+            cur.remove(w);
+            prefs().edit().putString("templates", cur.toString()).apply();
+        }).show();
+    }
+
+    private void archiveCurrent() {
+        String title = null;
+        for (Msg m : messages) if ("me".equals(m.who)) { title = m.text; break; }
+        if (title == null) return;
+        String t = title.replace("\n", " ");
+        if (t.length() > 40) t = t.substring(0, 40) + "…";
+        try {
+            JSONArray a = jsonPref("archive");
+            JSONArray out = new JSONArray();
+            for (int i = Math.max(0, a.length() - 29); i < a.length(); i++) out.put(a.get(i));
+            out.put(new JSONObject().put("t", System.currentTimeMillis()).put("title", t).put("x", transcript(60000)));
+            prefs().edit().putString("archive", out.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void showArchiveList() {
+        JSONArray a = jsonPref("archive");
+        if (a.length() == 0) {
+            android.widget.Toast.makeText(this, "কোনো পুরনো চ্যাট নেই", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] items = new String[a.length()];
+        for (int i = 0; i < items.length; i++) {
+            JSONObject o = a.optJSONObject(items.length - 1 - i);
+            items[i] = o == null ? "?" : new SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(new Date(o.optLong("t")))
+                    + " · " + o.optString("title");
+        }
+        new AlertDialog.Builder(this).setTitle("🗂 পুরনো চ্যাট").setItems(items, (d, w) -> showArchive(items.length - 1 - w)).show();
+    }
+
+    private void showArchive(int k) {
+        JSONArray a = jsonPref("archive");
+        JSONObject o = a.optJSONObject(k);
+        if (o == null) return;
+        final String text = o.optString("x");
+        new AlertDialog.Builder(this).setTitle(o.optString("title")).setMessage(text)
+                .setPositiveButton("কপি", (d, w) -> copyText(text))
+                .setNeutralButton("মুছুন", (d, w) -> {
+                    JSONArray cur = jsonPref("archive");
+                    cur.remove(k);
+                    prefs().edit().putString("archive", cur.toString()).apply();
+                })
+                .setNegativeButton("বন্ধ", null).show();
+    }
+
+    private void showSearch() {
+        EditText q = new EditText(this);
+        q.setHint("যা খুঁজবেন");
+        q.setSingleLine(true);
+        LinearLayout box = form();
+        box.addView(q);
+        new AlertDialog.Builder(this).setTitle("সার্চ").setView(box)
+                .setPositiveButton("খুঁজুন", (d, w) -> runSearch(q.getText().toString().trim()))
+                .setNegativeButton("থাক", null).show();
+    }
+
+    private String snippet(String text, String ql) {
+        String flat = text.replace("\n", " ");
+        int i = flat.toLowerCase(Locale.getDefault()).indexOf(ql);
+        if (i < 0) i = 0;
+        int st = Math.max(0, i - 20), en = Math.min(flat.length(), i + ql.length() + 50);
+        return (st > 0 ? "…" : "") + flat.substring(st, en) + (en < flat.length() ? "…" : "");
+    }
+
+    private void runSearch(String query) {
+        if (query.isEmpty()) return;
+        String ql = query.toLowerCase(Locale.getDefault());
+        List<String> labels = new ArrayList<>();
+        List<Integer> msgIdx = new ArrayList<>(), archIdx = new ArrayList<>();
+        for (int i = 0; i < messages.size(); i++) {
+            Msg m = messages.get(i);
+            if ("sys".equals(m.who) || !m.text.toLowerCase(Locale.getDefault()).contains(ql)) continue;
+            Bot from = bot(m.who);
+            labels.add("এই চ্যাট · " + ("me".equals(m.who) ? myName() : from == null ? m.who : from.name) + ": " + snippet(m.text, ql));
+            msgIdx.add(i);
+            archIdx.add(-1);
+        }
+        JSONArray a = jsonPref("archive");
+        for (int k = a.length() - 1; k >= 0; k--) {
+            JSONObject o = a.optJSONObject(k);
+            if (o == null || !o.optString("x").toLowerCase(Locale.getDefault()).contains(ql)) continue;
+            labels.add("🗂 " + o.optString("title") + " · " + snippet(o.optString("x"), ql));
+            msgIdx.add(-1);
+            archIdx.add(k);
+        }
+        if (labels.isEmpty()) {
+            android.widget.Toast.makeText(this, "কিছু পাওয়া যায়নি", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(labels.size() + "টা ফল").setItems(labels.toArray(new String[0]), (d, w) -> {
+            if (msgIdx.get(w) >= 0) list.setSelection(msgIdx.get(w));
+            else showArchive(archIdx.get(w));
+        }).show();
+    }
+
+    private void exportChat() {
+        String t = transcript(Integer.MAX_VALUE - 10);
+        if (t.isEmpty()) {
+            android.widget.Toast.makeText(this, "এক্সপোর্ট করার মতো কিছু নেই", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        shareText(prefs().getString("group_name", "AI গ্রুপ") + "\n\n" + t);
+    }
+
     // ---------- settings ----------
 
     private void showMenu(TextView title) {
@@ -764,13 +1258,24 @@ public class GroupChatActivity extends Activity {
         items.add("👤 আমার নাম, গ্রুপের নাম ও গ্রুপের নিয়ম");
         items.add("🆕 নতুন চ্যাট (সব AI নতুন করে শুরু)");
         items.add("🧹 মেসেজ মুছুন");
+        items.add("📌 প্রম্পট টেমপ্লেট");
+        items.add("🔍 সার্চ (এই চ্যাট ও পুরনো চ্যাট)");
+        items.add("🗂 পুরনো চ্যাট");
+        items.add("📄 চ্যাট এক্সপোর্ট (টেক্সট)");
         items.add("✖ গ্রুপ বন্ধ করুন");
+        final int n = bots.size();
         new AlertDialog.Builder(this).setItems(items.toArray(new String[0]), (d, w) -> {
-            if (w < bots.size()) showBotSettings(bots.get(w));
-            else if (w == bots.size()) showGroupSettings(title);
-            else if (w == bots.size() + 1) newChat();
-            else if (w == bots.size() + 2) confirmClear();
-            else finishAndRemoveTask();
+            if (w < n) { showBotSettings(bots.get(w)); return; }
+            switch (w - n) {
+                case 0: showGroupSettings(title); break;
+                case 1: newChat(); break;
+                case 2: confirmClear(); break;
+                case 3: showTemplates(); break;
+                case 4: showSearch(); break;
+                case 5: showArchiveList(); break;
+                case 6: exportChat(); break;
+                default: finishAndRemoveTask();
+            }
         }).show();
     }
 
@@ -787,6 +1292,13 @@ public class GroupChatActivity extends Activity {
         dir.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         dir.setText(prefs().getString("dir_" + b.id, ""));
         box.addView(dir);
+        TextView preset = new TextView(this);
+        preset.setText("🎭 রোল প্রিসেট বেছে নিন");
+        preset.setTextSize(14);
+        preset.setTextColor(0xFF3B6FE0);
+        preset.setPadding(0, dp(8), 0, dp(8));
+        preset.setOnClickListener(v -> pickPreset(dir));
+        box.addView(preset);
         TextView help = new TextView(this);
         help.setText("নির্দেশনা নতুন চ্যাটের শুরুতে " + b.name + "-কে পাঠানো হয়। বদলালে পরের মেসেজ থেকে নতুন চ্যাট শুরু হবে।");
         help.setTextSize(12.5f);
@@ -796,6 +1308,7 @@ public class GroupChatActivity extends Activity {
                     String nd = dir.getText().toString().trim();
                     boolean changed = !nd.equals(prefs().getString("dir_" + b.id, ""));
                     prefs().edit().putBoolean("on_" + b.id, on.isChecked()).putString("dir_" + b.id, nd).apply();
+                    if (on.isChecked()) ensureWeb(b);
                     if (changed) resetBot(b);
                     renderChips();
                     updateStatus();
@@ -841,10 +1354,12 @@ public class GroupChatActivity extends Activity {
     private void resetBot(Bot b) {
         prefs().edit().putBoolean("primed_" + b.id, false).putLong("seen_" + b.id, lastMessageTime())
                 .putString("url_" + b.id, b.home).apply();
-        if (b.job == null) b.web.loadUrl(b.home);
+        if (b.job == null && b.web != null) b.web.loadUrl(b.home);
     }
 
     private void newChat() {
+        archiveCurrent();
+        messages.clear();
         for (Bot b : bots) resetBot(b);
         add("sys", "নতুন চ্যাট শুরু — প্রতিটা AI এখন থেকে নতুন করে শুরু করবে", false);
         refresh();
@@ -855,6 +1370,7 @@ public class GroupChatActivity extends Activity {
     private void confirmClear() {
         new AlertDialog.Builder(this).setTitle("সব মেসেজ মুছবেন?")
                 .setPositiveButton("মুছুন", (d, w) -> {
+                    archiveCurrent();
                     messages.clear();
                     for (Bot b : bots) resetBot(b);
                     refresh();
@@ -865,6 +1381,7 @@ public class GroupChatActivity extends Activity {
 
     private void showPage(Bot b) {
         shown = b;
+        ensureWeb(b);
         b.web.bringToFront();
         chatUi.setVisibility(View.GONE);
         pageTitle.setText(b.name + " — লগইন করে «গ্রুপে ফিরুন» চাপুন");
