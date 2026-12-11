@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-11 · fix-3";
+    private static final String BUILD = "2026-12-11 · fix-4";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -382,7 +382,7 @@ public class GroupChatActivity extends Activity {
     private void renderChips() {
         chips.removeAllViews();
         if (discussing) chips.addView(chip("⏹ আলাপ বন্ধ", 0xFFD64545, v -> stopDiscussion(true), null));
-        if (mode() >= 2) chips.addView(chip("⏱ " + discMinutes() + " মিনিট", 0xFF5A5D66, v -> cycleDiscTime(), null));
+        if (mode() >= 2) chips.addView(chip(discMinutes() == 0 ? "⏱ চলতেই থাকবে" : "⏱ " + discMinutes() + " মিনিট", 0xFF5A5D66, v -> cycleDiscTime(), null));
         chips.addView(chip(mode() == 3 ? "⚖ মোড ৩ · বিতর্ক" : mode() == 2 ? "🗣 মোড ২ · আলাপ" : "💬 মোড ১ · সবাই উত্তর",
                 0xFF2E7D6B, v -> toggleMode(), null));
         chips.addView(chip("📝 সারসংক্ষেপ", 0xFF8A5A00, v -> summarize(), null));
@@ -540,6 +540,7 @@ public class GroupChatActivity extends Activity {
         } else if (discussing) {
             stopDiscussion(false);
         }
+        for (Bot b : bots) b.failed = false;
         for (Bot b : targets) enqueue(b, 0);
         refresh();
         scrollToEnd();
@@ -623,6 +624,12 @@ public class GroupChatActivity extends Activity {
                         .append(". Argue it in at most 5 sentences and keep this role for the whole debate.");
             }
         }
+        if (j != null && j.disc && m >= 2) {
+            String topic = "";
+            for (Msg x : messages) if ("me".equals(x.who)) topic = x.text;
+            if (topic.length() > 600) topic = topic.substring(0, 600) + "…";
+            r.append("\nTopic of this discussion (the person's last message; keep discussing it with the other AIs, never ask for a new topic, never stop the talk): ").append(topic);
+        }
         String g = prefs().getString("group_direction", "").trim();
         if (!g.isEmpty()) r.append("\nGroup rules: ").append(g);
         String d = prefs().getString("dir_" + b.id, "").trim();
@@ -692,7 +699,9 @@ public class GroupChatActivity extends Activity {
     /** The message left the box: start watching for the reply. */
     private void onSent(Bot b, Job j, int before) {
         j.before = before;
-        prefs().edit().putLong("seen_" + b.id, j.seenAt).putBoolean("primed_" + b.id, true).apply();
+        android.content.SharedPreferences.Editor ed = prefs().edit().putBoolean("primed_" + b.id, true);
+        if (j.custom == null) ed.putLong("seen_" + b.id, j.seenAt);
+        ed.apply();
         if (j.out == null) j.out = add(b.id, "", true);
         j.started = System.currentTimeMillis();
         refresh();
@@ -923,15 +932,15 @@ public class GroupChatActivity extends Activity {
     }
 
     private int discMinutes() {
-        return prefs().getInt("disc_min", 3);
+        return prefs().getInt("disc_min", 0);   // 0 = keeps going until the person presses stop
     }
 
     private void cycleDiscTime() {
-        int[] opts = {1, 3, 5, 10, 20};
+        int[] opts = {0, 1, 3, 5, 10, 20};
         int cur = discMinutes(), next = opts[0];
         for (int i = 0; i < opts.length; i++) if (opts[i] == cur) next = opts[(i + 1) % opts.length];
         prefs().edit().putInt("disc_min", next).apply();
-        if (discussing && discDeadline != 0) discDeadline = System.currentTimeMillis() + next * 60000L;
+        if (discussing && discDeadline != 0) discDeadline = next == 0 ? Long.MAX_VALUE : System.currentTimeMillis() + next * 60000L;
         renderChips();
     }
 
@@ -943,8 +952,8 @@ public class GroupChatActivity extends Activity {
     private void chainDiscussion(Bot from) {
         if (!discussing) return;
         for (Bot o : bots) if (o.job != null || !o.queue.isEmpty()) return; // someone is still writing
-        if (discDeadline == 0) discDeadline = System.currentTimeMillis() + discMinutes() * 60000L;
-        if (System.currentTimeMillis() > discDeadline || ++discTurns > MAX_DISC_TURNS) {
+        if (discDeadline == 0) discDeadline = discMinutes() == 0 ? Long.MAX_VALUE : System.currentTimeMillis() + discMinutes() * 60000L;
+        if (System.currentTimeMillis() > discDeadline || ++discTurns > (discMinutes() == 0 ? 2000 : MAX_DISC_TURNS)) {
             discussing = false;
             discId++;
             if (mode() == 3) startVote();
@@ -983,6 +992,7 @@ public class GroupChatActivity extends Activity {
             }
         }
         if (announce) add("sys", "আলাপ বন্ধ করা হয়েছে", false);
+        if (announce && mode() == 3) startVote();
         renderChips();
         refresh();
         scrollToEnd();
@@ -1168,20 +1178,17 @@ public class GroupChatActivity extends Activity {
             android.widget.Toast.makeText(this, "আগে একটা প্রশ্ন করুন", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
+        final int base = lastMe;
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
         int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.78f);
-        int count = 0;
+        final List<Bot> cols = new ArrayList<>();
+        final List<TextView> answers = new ArrayList<>();
+        final List<TextView> asks = new ArrayList<>();
         final AlertDialog[] dlg = new AlertDialog[1];
         for (Bot b : bots) {
-            String ans = null;
-            for (int i = messages.size() - 1; i > lastMe; i--) {
-                Msg m = messages.get(i);
-                if (b.id.equals(m.who) && !m.pending && !m.text.isEmpty()) { ans = m.text; break; }
-            }
-            if (ans == null) continue;
-            count++;
+            if (!enabled(b)) continue;
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setPadding(dp(8), 0, dp(8), 0);
@@ -1191,14 +1198,44 @@ public class GroupChatActivity extends Activity {
             nm.setTextSize(16);
             nm.setTypeface(Typeface.DEFAULT_BOLD);
             col.addView(nm);
+            TextView ask = new TextView(this);
+            ask.setTextSize(12);
+            ask.setTextColor(MUTED);
+            ask.setVisibility(View.GONE);
+            col.addView(ask);
             android.widget.ScrollView sv = new android.widget.ScrollView(this);
             TextView tv = new TextView(this);
-            tv.setText(ans);
             tv.setTextSize(14.5f);
             tv.setTextIsSelectable(true);
             tv.setPadding(0, dp(6), 0, dp(6));
             sv.addView(tv);
-            col.addView(sv, new LinearLayout.LayoutParams(-1, dp(360)));
+            col.addView(sv, new LinearLayout.LayoutParams(-1, dp(300)));
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            EditText et = new EditText(this);
+            et.setHint(b.name + "-কে আলাদা করে বলুন…");
+            et.setTextSize(14);
+            et.setMaxLines(3);
+            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            line.addView(et, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView go = pill("➤", b.color);
+            go.setPadding(0, 0, 0, 0);
+            go.setOnClickListener(v -> {
+                String t = et.getText().toString().trim();
+                if (t.isEmpty()) return;
+                if (b.polled && !b.ready) {
+                    android.widget.Toast.makeText(this, b.name + "-এর পেজ লোড/লগইন নেই (⚠)", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                et.setText("");
+                ask.setText("আপনি → " + b.name + ": " + t);
+                ask.setVisibility(View.VISIBLE);
+                sendPrivate(b, t);
+            });
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(42), dp(42));
+            gp.leftMargin = dp(6);
+            line.addView(go, gp);
+            col.addView(line);
             TextView best = pill("⭐ এটাই সেরা", b.color);
             best.setOnClickListener(v -> {
                 add("sys", "⭐ সেরা উত্তর: " + b.name, false);
@@ -1207,17 +1244,61 @@ public class GroupChatActivity extends Activity {
                 save();
                 if (dlg[0] != null) dlg[0].dismiss();
             });
-            col.addView(best, new LinearLayout.LayoutParams(-1, dp(40)));
+            LinearLayout.LayoutParams bpp = new LinearLayout.LayoutParams(-1, dp(40));
+            bpp.topMargin = dp(6);
+            col.addView(best, bpp);
             row.addView(col, new LinearLayout.LayoutParams(w, -2));
+            cols.add(b);
+            answers.add(tv);
+            asks.add(ask);
         }
-        if (count == 0) {
-            android.widget.Toast.makeText(this, "তুলনা করার মতো উত্তর নেই", android.widget.Toast.LENGTH_SHORT).show();
+        if (cols.isEmpty()) {
+            android.widget.Toast.makeText(this, "কোনো AI চালু নেই", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.addView(row);
-        dlg[0] = new AlertDialog.Builder(this).setTitle("⇄ উত্তর তুলনা — সোয়াইপ করুন").setView(hs)
-                .setNegativeButton("বন্ধ", null).show();
+        dlg[0] = new AlertDialog.Builder(this).setTitle("⇄ তুলনা — সোয়াইপ করুন, নিচের বক্স দিয়ে প্রত্যেককে আলাদা বলুন")
+                .setView(hs).setNegativeButton("বন্ধ", null).create();
+        dlg[0].getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dlg[0].show();
+        // let the text boxes take the keyboard
+        dlg[0].getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (dlg[0] == null || !dlg[0].isShowing()) return;
+            for (int k = 0; k < cols.size(); k++) {
+                Bot b = cols.get(k);
+                String ans = null;
+                boolean pending = false;
+                for (int i = messages.size() - 1; i > base; i--) {
+                    Msg m = messages.get(i);
+                    if (b.id.equals(m.who)) {
+                        pending = m.pending;
+                        ans = m.text;
+                        if (!m.text.isEmpty() || m.pending) break;
+                    }
+                }
+                String shown = ans == null ? (b.job != null || !b.queue.isEmpty() ? "লিখছে…" : "(এই প্রশ্নের উত্তর নেই)")
+                        : (ans.isEmpty() && pending ? "লিখছে…" : ans);
+                TextView tv = answers.get(k);
+                if (!shown.contentEquals(tv.getText())) tv.setText(shown);
+            }
+            ui.postDelayed(tick[0], 1000);
+        };
+        tick[0].run();
+    }
+
+    /** A message to one AI only (from the compare window): the others never see it and no group talk starts. */
+    private void sendPrivate(Bot b, String text) {
+        stopDiscussion(false);
+        add("me", "@" + b.alias[0] + " " + text, false);
+        enqueueCustom(b, "[Private message from " + myName() + " to you only; the other AIs do not see it. Reply directly in the person's language.]\n" + text,
+                null, false);
+        refresh();
+        scrollToEnd();
+        save();
     }
 
     // ---------- message actions, voice ----------
