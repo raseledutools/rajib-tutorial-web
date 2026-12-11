@@ -61,6 +61,10 @@ public class GroupChatActivity extends Activity {
     private static final int MAX_MESSAGES = 400;
     private static final int MAX_PROMPT = 6000;
     private static final long TIMEOUT_MS = 4 * 60 * 1000;
+    private static final int MAX_DISC_TURNS = 12;   // mode 2: most follow-up replies before the talk stops by itself
+
+    private boolean discussing;   // mode 2 discussion running
+    private int discTurns;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
     private static final class Bot {
@@ -90,8 +94,9 @@ public class GroupChatActivity extends Activity {
         int depth;
         String prompt;
         Msg out;
-        int before, stable, attempts;
-        String last = "";
+        int before, stable, attempts, same, resends;
+        boolean disc;       // a turn in a mode-2 discussion (answering the other AIs)
+        String last = "", diag = "";
         long started;
     }
 
@@ -135,7 +140,8 @@ public class GroupChatActivity extends Activity {
                 new String[]{"chatgpt", "gpt", "openai", "চ্যাটজিপিটি"},
                 new String[]{"#prompt-textarea", "div.ProseMirror[contenteditable=\"true\"]", "textarea"},
                 new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label*=\"Send\"]"},
-                new String[]{"[data-message-author-role=\"assistant\"]"},
+                new String[]{"[data-message-author-role=\"assistant\"]", "article[data-turn=\"assistant\"]",
+                        "[data-testid^=\"conversation-turn-\"] .markdown"},
                 new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
 
         load();
@@ -310,6 +316,8 @@ public class GroupChatActivity extends Activity {
 
     private void renderChips() {
         chips.removeAllViews();
+        if (discussing) chips.addView(chip("⏹ আলাপ বন্ধ", 0xFFD64545, v -> stopDiscussion(true), null));
+        chips.addView(chip(mode() == 2 ? "🗣 মোড ২ · আলাপ" : "💬 মোড ১ · সবাই উত্তর", 0xFF2E7D6B, v -> toggleMode(), null));
         chips.addView(chip("@সবাই", 0xFF8B6CF6, v -> mention("সবাই"), null));
         for (Bot b : bots) {
             boolean on = enabled(b);
@@ -416,7 +424,9 @@ public class GroupChatActivity extends Activity {
             if (enabled(b)) on++;
             if (b.job != null) busy.append(busy.length() == 0 ? "" : ", ").append(b.name);
         }
-        statusView.setText(busy.length() > 0 ? busy + " লিখছে…" : on + "টা AI চালু · নাম চাপলে মেনশন, চেপে ধরলে সেটিংস");
+        String talk = discussing ? "আলাপ চলছে · " : "";
+        statusView.setText(busy.length() > 0 ? talk + busy + " লিখছে…"
+                : (discussing ? "AI-রা আলাপ করছে…" : on + "টা AI চালু · নাম চাপলে মেনশন, চেপে ধরলে সেটিংস"));
     }
 
     // ---------- sending ----------
@@ -431,6 +441,14 @@ public class GroupChatActivity extends Activity {
             for (Bot b : bots) if (enabled(b)) targets.add(b);
         }
         if (targets.isEmpty()) add("sys", "কোনো AI চালু নেই — ⚙ থেকে চালু করুন", false);
+        if (mode() == 2 && targets.size() >= 2) {
+            stopDiscussion(false);      // a new question replaces any talk still running
+            discussing = true;
+            discTurns = 0;
+            renderChips();
+        } else if (discussing) {
+            stopDiscussion(false);
+        }
         for (Bot b : targets) enqueue(b, 0);
         refresh();
         scrollToEnd();
@@ -463,9 +481,14 @@ public class GroupChatActivity extends Activity {
     }
 
     private void enqueue(Bot b, int depth) {
-        for (Job q : b.queue) if (q.depth == depth) return; // one waiting job already covers the new messages
+        enqueue(b, depth, false);
+    }
+
+    private void enqueue(Bot b, int depth, boolean disc) {
+        for (Job q : b.queue) if (q.depth == depth && q.disc == disc) return; // one waiting job already covers the new messages
         Job j = new Job();
         j.depth = depth;
+        j.disc = disc;
         b.queue.add(j);
         pump(b);
     }
@@ -508,11 +531,17 @@ public class GroupChatActivity extends Activity {
             p.append("\n\n---\n\n");
         }
         p.append(body.isEmpty() ? "(continue)" : body);
+        if (b.job != null && b.job.disc) {
+            p.append("\n\n[Discussion] The messages above are the other AIs' replies. Answer them directly and briefly "
+                    + "(at most 4 sentences): agree, disagree, or add one new point. Do not repeat what was already said. "
+                    + "Stay on the person's original question and reply in their language.");
+        }
         return p.toString();
     }
 
     private void trySend(Bot b) {
         final Job j = b.job;
+        if (j == null) return;
         String js = "(function(c,t){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
                 + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
@@ -533,6 +562,7 @@ public class GroupChatActivity extends Activity {
                 refresh();
                 scrollToEnd();
                 ui.postDelayed(() -> check(b, j), 2000);
+                ui.postDelayed(() -> verifySend(b, j), 4500);
             } else if (++j.attempts < 25) {
                 ui.postDelayed(() -> trySend(b), 1000);
             } else {
@@ -546,7 +576,7 @@ public class GroupChatActivity extends Activity {
         String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
                 + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
-                + "return JSON.stringify({n:r.length,text:last?(last.innerText||'').trim():'',busy:!!q(c.stop)});})(" + b.cfg + ")";
+                + "return JSON.stringify({n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop)});})(" + b.cfg + ")";
         b.web.evaluateJavascript(js, v -> {
             if (b.job != j) return;
             try {
@@ -554,15 +584,19 @@ public class GroupChatActivity extends Activity {
                 int n = o.optInt("n");
                 String text = o.optString("text");
                 boolean busy = o.optBoolean("busy");
+                j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length();
                 if (n > j.before && !text.isEmpty()) {
                     if (!text.equals(j.out.text)) {
                         j.out.text = text;
                         adapter.notifyDataSetChanged();
                     }
+                    if (text.equals(j.last)) j.same++;
+                    else j.same = 0;
                     if (!busy && text.equals(j.last)) j.stable++;
                     else j.stable = 0;
                     j.last = text;
-                    if (j.stable >= 2) {
+                    // a "stop" button that never goes away must not block the reply forever
+                    if (j.stable >= 2 || j.same >= 12) {
                         finish(b, text, null);
                         return;
                     }
@@ -571,7 +605,7 @@ public class GroupChatActivity extends Activity {
                 Log.e(TAG, "check " + b.id, e);
             }
             if (System.currentTimeMillis() - j.started > TIMEOUT_MS) {
-                finish(b, j.out.text.isEmpty() ? null : j.out.text, b.name + " সময়মতো উত্তর দেয়নি");
+                finish(b, j.out.text.isEmpty() ? null : j.out.text, b.name + " সময়মতো উত্তর দেয়নি [" + j.diag + "]");
             } else {
                 ui.postDelayed(() -> check(b, j), 1200);
             }
@@ -592,13 +626,107 @@ public class GroupChatActivity extends Activity {
         if (error != null) add("sys", error, false);
         if (text != null && j != null) {
             // an AI can call another AI with @name (one hop, so they cannot loop)
-            if (j.depth == 0) for (Bot o : mentioned(text, b)) enqueue(o, 1);
+            if (discussing) chainDiscussion(b);
+            else if (j.depth == 0) for (Bot o : mentioned(text, b)) enqueue(o, 1);
         }
         rememberUrl(b);
         refresh();
         scrollToEnd();
         save();
         pump(b);
+    }
+
+    // ---------- mode 2: the AIs talk to each other ----------
+
+    private int mode() {
+        return prefs().getInt("mode", 1);
+    }
+
+    private void toggleMode() {
+        stopDiscussion(false);
+        int m = mode() == 1 ? 2 : 1;
+        prefs().edit().putInt("mode", m).apply();
+        add("sys", m == 2
+                ? "মোড ২: প্রশ্ন করলে সব AI উত্তর দিয়ে নিজেদের মধ্যে আলাপ করবে — «⏹ আলাপ বন্ধ» চাপলে থামবে"
+                : "মোড ১: একটা প্রম্পটে সব AI আলাদা আলাদা উত্তর দেবে", false);
+        renderChips();
+        refresh();
+        scrollToEnd();
+        save();
+    }
+
+    /** After one AI has spoken, the next AI in the list answers it (round robin). */
+    private void chainDiscussion(Bot from) {
+        if (!discussing) return;
+        if (++discTurns > MAX_DISC_TURNS) {
+            discussing = false;
+            add("sys", "আলাপ শেষ — সর্বোচ্চ সীমায় পৌঁছেছে। নতুন প্রশ্ন করলে আবার শুরু হবে", false);
+            renderChips();
+            return;
+        }
+        int i = bots.indexOf(from);
+        for (int k = 1; k < bots.size(); k++) {
+            Bot next = bots.get((i + k) % bots.size());
+            if (next != from && enabled(next)) {
+                enqueue(next, 1, true);
+                return;
+            }
+        }
+    }
+
+    private void stopDiscussion(boolean announce) {
+        if (!discussing) return;
+        discussing = false;
+        for (Bot b : bots) {
+            for (java.util.Iterator<Job> it = b.queue.iterator(); it.hasNext(); ) if (it.next().disc) it.remove();
+            Job j = b.job;
+            if (j != null && j.disc) {
+                clickStop(b);
+                String partial = j.out == null ? "" : j.out.text;
+                finish(b, partial == null || partial.isEmpty() ? null : partial, null);
+            }
+        }
+        if (announce) add("sys", "আলাপ বন্ধ করা হয়েছে", false);
+        renderChips();
+        refresh();
+        scrollToEnd();
+        save();
+    }
+
+    private void clickStop(Bot b) {
+        b.web.evaluateJavascript("(function(c){for(var i=0;i<c.stop.length;i++){var e=document.querySelector(c.stop[i]);"
+                + "if(e&&e.click){e.click();return 'x';}}return '';})(" + b.cfg + ")", null);
+    }
+
+    /** The message was typed but the AI never started answering: press send again. */
+    private void verifySend(Bot b, Job j) {
+        if (b.job != j) return;
+        if (j.out != null && !j.out.text.isEmpty()) return;
+        String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
+                + "var e=q(c.input);var len=-1;if(e){len=((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length;}"
+                + "return JSON.stringify({len:len,n:all(c.reply).length,busy:!!q(c.stop)});})(" + b.cfg + ")";
+        b.web.evaluateJavascript(js, v -> {
+            if (b.job != j) return;
+            try {
+                JSONObject o = new JSONObject(str(v));
+                boolean stuck = o.optInt("len") > 0 && !o.optBoolean("busy") && o.optInt("n") <= j.before;
+                if (!stuck) return;
+                if (j.resends >= 4) {
+                    finish(b, null, b.name + "-এ মেসেজ পাঠানো যায়নি (সেন্ড বাটন কাজ করেনি)");
+                    return;
+                }
+                j.resends++;
+                b.web.evaluateJavascript("(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                        + "var e=q(c.input);var b=q(c.send);"
+                        + "if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return 'clicked';}"
+                        + "if(e){e.focus();['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});return 'enter';}"
+                        + "return 'none';})(" + b.cfg + ")", null);
+                ui.postDelayed(() -> verifySend(b, j), 4000);
+            } catch (Exception e) {
+                Log.e(TAG, "verify " + b.id, e);
+            }
+        });
     }
 
     // ---------- settings ----------
