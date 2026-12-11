@@ -113,6 +113,8 @@ public class GroupChatActivity extends Activity {
     private BaseAdapter adapter;
     private EditText input;
     private Bot shown;
+    private FrameLayout root;
+    private WebView popup;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -140,7 +142,7 @@ public class GroupChatActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(SURFACE);
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
         root.setBackgroundColor(BG);
 
@@ -169,7 +171,10 @@ public class GroupChatActivity extends Activity {
         reload.setOnClickListener(v -> { if (shown != null) shown.web.reload(); });
         pageBar.addView(reload, new LinearLayout.LayoutParams(dp(44), dp(38)));
         TextView back = pill("গ্রুপে ফিরুন", MINE);
-        back.setOnClickListener(v -> hidePage());
+        back.setOnClickListener(v -> {
+            if (popup != null) closePopup();
+            else hidePage();
+        });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(38));
         bp.leftMargin = dp(8);
         pageBar.addView(back, bp);
@@ -184,6 +189,11 @@ public class GroupChatActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (popup != null) {
+            if (popup.canGoBack()) popup.goBack();
+            else closePopup();
+            return;
+        }
         if (shown != null) {
             if (shown.web.canGoBack()) shown.web.goBack();
             else hidePage();
@@ -723,24 +733,110 @@ public class GroupChatActivity extends Activity {
 
     // ---------- web pages ----------
 
-    private WebView makeWeb() {
-        WebView w = new WebView(this);
+    /** Same settings as the web clones (SiteActivity), where claude.ai / Google sign-in already works. */
+    private void configure(WebView w) {
         WebSettings st = w.getSettings();
         st.setJavaScriptEnabled(true);
         st.setDomStorageEnabled(true);
         st.setDatabaseEnabled(true);
+        st.setLoadWithOverviewMode(true);
+        st.setUseWideViewPort(true);
         st.setMediaPlaybackRequiresUserGesture(false);
-        st.setSupportMultipleWindows(false);
-        // Google refuses sign-in inside an embedded WebView (the "wv" marker); present as normal Chrome
+        st.setSupportZoom(false);
+        st.setAllowFileAccess(false);
+        // "Continue with Google" opens a sign-in popup; without these the login is refused
+        st.setSupportMultipleWindows(true);
+        st.setJavaScriptCanOpenWindowsAutomatically(true);
+        st.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        if (android.os.Build.VERSION.SDK_INT >= 23) st.setOffscreenPreRaster(true);
+        // present as normal Chrome (Google sign-in refuses the "wv" marker)
         st.setUserAgentString(WebSettings.getDefaultUserAgent(this)
                 .replace("; wv", "")
                 .replaceAll(" Version/\\d+\\.\\d+", ""));
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(w, true);
-        w.setWebViewClient(new WebViewClient());
-        w.setWebChromeClient(new WebChromeClient());
+    }
+
+    private WebViewClient makeClient() {
+        return new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest req) {
+                android.net.Uri uri = req.getUrl();
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme();
+                if (scheme.equals("http") || scheme.equals("https")) return false;
+                try {
+                    startActivity(scheme.equals("intent")
+                            ? android.content.Intent.parseUri(uri.toString(), android.content.Intent.URI_INTENT_SCHEME)
+                            : new android.content.Intent(android.content.Intent.ACTION_VIEW, uri));
+                } catch (Throwable t) {
+                    Log.e(TAG, "link not opened: " + uri, t);
+                }
+                return true;
+            }
+        };
+    }
+
+    private WebView makeWeb() {
+        WebView w = new WebView(this);
+        configure(w);
+        w.setWebViewClient(makeClient());
+        w.setWebChromeClient(new WebChromeClient() {
+            // popups / sign-in windows (Google, Apple) — shown over the page, like in the web clones
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message msg) {
+                closePopup();
+                WebView pw = new WebView(GroupChatActivity.this);
+                configure(pw);
+                pw.setBackgroundColor(Color.WHITE);
+                pw.setWebViewClient(makeClient());
+                pw.setWebChromeClient(new WebChromeClient() {
+                    @Override
+                    public void onCloseWindow(WebView window) {
+                        closePopup();
+                    }
+                });
+                popup = pw;
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+                lp.topMargin = pageBar.getVisibility() == View.VISIBLE ? pageBar.getHeight() : 0;
+                root.addView(pw, lp);
+                if (shown == null) {
+                    // a hidden page asked for a window (e.g. a link in an answer): show it with the bar
+                    chatUi.setVisibility(View.GONE);
+                    pageTitle.setText("পপআপ — শেষ হলে «গ্রুপে ফিরুন»");
+                    pageBar.setVisibility(View.VISIBLE);
+                    pageBar.post(() -> {
+                        FrameLayout.LayoutParams p2 = (FrameLayout.LayoutParams) pw.getLayoutParams();
+                        p2.topMargin = pageBar.getHeight();
+                        pw.setLayoutParams(p2);
+                    });
+                }
+                pageBar.bringToFront();
+                WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
+                t.setWebView(pw);
+                msg.sendToTarget();
+                return true;
+            }
+
+            @Override
+            public void onCloseWindow(WebView window) {
+                if (window == popup) closePopup();
+            }
+        });
         return w;
+    }
+
+    private void closePopup() {
+        if (popup == null) return;
+        WebView p = popup;
+        popup = null;
+        root.removeView(p);
+        p.destroy();
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
+        if (shown == null) hidePage();
     }
 
     private void rememberUrl(Bot b) {
