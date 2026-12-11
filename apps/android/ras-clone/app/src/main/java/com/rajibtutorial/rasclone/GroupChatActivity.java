@@ -629,13 +629,19 @@ public class GroupChatActivity extends Activity {
                 + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
                 + "s.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
                 + "else{var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
-                + "document.execCommand('delete',false,null);document.execCommand('insertText',false,t);}"
+                + "document.execCommand('delete',false,null);document.execCommand('insertText',false,t);"
+                + "if(!(e.innerText||'').trim()){try{var dt=new DataTransfer();dt.setData('text/plain',t);"
+                + "e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}catch(x){}}"
+                + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;"
+                + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}}"
+                + "if(!((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim())return 'noinsert:'+n;"
                 + "setTimeout(function(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();}"
                 + "else{['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});}},700);"
                 + "return 'ok:'+n;})(" + b.cfg + "," + JSONObject.quote(j.prompt) + ")";
         b.web.evaluateJavascript(js, v -> {
             if (b.job != j) return;
             String r = str(v);
+            j.diag = "send=" + r;
             if (r.startsWith("ok:")) {
                 j.before = Integer.parseInt(r.substring(3));
                 prefs().edit().putLong("seen_" + b.id, lastMessageTime()).putBoolean("primed_" + b.id, true).apply();
@@ -647,7 +653,7 @@ public class GroupChatActivity extends Activity {
             } else if (++j.attempts < 25) {
                 ui.postDelayed(() -> trySend(b), 1000);
             } else {
-                finish(b, null, b.name + "-এর পেজে লেখার জায়গা পাওয়া যায়নি। ⚙ → " + b.name + " → «পেজ খুলুন» দিয়ে লগইন আছে কিনা দেখুন।");
+                finish(b, null, b.name + "-এর পেজে লেখা বসানো যায়নি [" + j.diag + "]। ⚙ → " + b.name + " → «পেজ খুলুন» দিয়ে লগইন আছে কিনা দেখুন।");
             }
         });
     }
@@ -657,7 +663,8 @@ public class GroupChatActivity extends Activity {
         String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
                 + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
-                + "return JSON.stringify({n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop)});})(" + b.cfg + ")";
+                + "return JSON.stringify({n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
+                + "vis:document.visibilityState,roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})(" + b.cfg + ")";
         b.web.evaluateJavascript(js, v -> {
             if (b.job != j) return;
             try {
@@ -665,7 +672,8 @@ public class GroupChatActivity extends Activity {
                 int n = o.optInt("n");
                 String text = o.optString("text");
                 boolean busy = o.optBoolean("busy");
-                j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length();
+                j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length()
+                        + ", vis=" + o.optString("vis") + ", roles=" + o.optInt("roles") + ", art=" + o.optInt("art");
                 if (n > j.before && !text.isEmpty()) {
                     if (!text.equals(j.out.text)) {
                         j.out.text = text;
@@ -1432,6 +1440,14 @@ public class GroupChatActivity extends Activity {
 
     private WebViewClient makeClient() {
         return new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                super.onPageStarted(view, url, icon);
+                view.evaluateJavascript("try{Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});"
+                        + "Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});"
+                        + "document.hasFocus=function(){return true;};}catch(e){}", null);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest req) {
                 android.net.Uri uri = req.getUrl();
