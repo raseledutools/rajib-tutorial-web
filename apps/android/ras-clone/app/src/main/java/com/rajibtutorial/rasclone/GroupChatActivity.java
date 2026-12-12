@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-11 · fix-4";
+    private static final String BUILD = "2026-12-12 · fix-5";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -454,7 +454,11 @@ public class GroupChatActivity extends Activity {
                 who.setTextSize(12.5f);
                 who.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                 who.setTextColor(b == null ? MUTED : b.color);
-                who.setPadding(dp(8), 0, 0, dp(2));
+                who.setPadding(dp(8), 0, dp(12), dp(2));
+                if (b != null) {
+                    who.setText(b.name + " ↗");
+                    who.setOnClickListener(v -> showPage(b));
+                }
                 row.addView(who);
             }
             TextView bubble = new TextView(GroupChatActivity.this);
@@ -474,6 +478,7 @@ public class GroupChatActivity extends Activity {
                 acts.addView(act("📤", v -> shareText(m.text)));
                 acts.addView(act("🔊", v -> speak(m.text)));
                 acts.addView(act("🔄", v -> retry(m)));
+                acts.addView(act("🌐", v -> showPage(b)));
                 row.addView(acts);
             }
             TextView time = new TextView(GroupChatActivity.this);
@@ -675,8 +680,9 @@ public class GroupChatActivity extends Activity {
                 + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;window.__rcPath+=' html';"
                 + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}}"
                 + "if(!((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim())return 'noinsert:'+n;"
-                + "setTimeout(function(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();}"
-                + "else{['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});}},700);"
+                + "var tries=0;setTimeout(function go(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return;}"
+                + "if(++tries<12){setTimeout(go,350);return;}"
+                + "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});},500);"
                 + "return 'ok:'+n;})(" + b.cfg + "," + JSONObject.quote(j.prompt) + ")";
         b.web.evaluateJavascript(js, v -> {
             if (b.job != j) return;
@@ -866,17 +872,23 @@ public class GroupChatActivity extends Activity {
     /** Drops the hidden labels, timestamps and doubled first paragraph that scraping the page brings along. */
     private String cleanReply(Bot b, String t) {
         if (t == null) return "";
-        t = t.replace("\r", "").replaceFirst("(?is)^\\s*(claude responded|gemini said|chatgpt said)\\s*:?\\s*", "");
+        t = t.replace("\r", "").replaceAll("[\\p{Co}\\uFFFC\\uFFFD\\u200B\\u2060\\uFEFF]", "").replaceFirst("(?is)^\\s*(claude responded|gemini said|chatgpt said)\\s*:?\\s*", "");
         StringBuilder sb = new StringBuilder();
         for (String ln : t.split("\n", -1)) {
             String x = ln.trim();
+            // lines holding only invisible / unassigned / private-use characters show as empty boxes (tofu)
+            if (!x.isEmpty() && x.matches("[\\p{Co}\\p{Cn}\\p{Cf}\\uFFFC\\uFFFD\\s]*")) continue;
             if (x.matches("(?i)(just now|\\d+\\s*(seconds?|minutes?|hours?) ago|\\d{1,2}:\\d{2}\\s*(am|pm)?)")) continue;
             if ("perplexity".equals(b.id) && x.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+(\\s*\\+\\d+)?")) continue;
             sb.append(ln).append("\n");
         }
         t = sb.toString().replaceAll("\n{3,}", "\n\n").trim();
         String[] paras = t.split("\n\n", 3);
-        if (paras.length >= 2 && paras[0].trim().equals(paras[1].trim())) t = t.substring(paras[0].length()).trim();
+        if (paras.length >= 2) {
+            String a0 = paras[0].trim(), a1 = paras[1].trim();
+            // the page often holds a short copy of the first paragraph before the full text
+            if (!a0.isEmpty() && (a1.equals(a0) || a1.startsWith(a0))) t = t.substring(paras[0].length()).trim();
+        }
         return t;
     }
 
@@ -1801,7 +1813,7 @@ public class GroupChatActivity extends Activity {
         ensureWeb(b);
         b.web.bringToFront();
         chatUi.setVisibility(View.GONE);
-        pageTitle.setText(b.name + " — লগইন করে «গ্রুপে ফিরুন» চাপুন");
+        pageTitle.setText(b.name + " — নিজস্ব পেজ (শেষে «গ্রুপে ফিরুন»)");
         pageBar.setVisibility(View.VISIBLE);
         pageBar.post(() -> webLayer.setPadding(0, pageBar.getHeight(), 0, 0));
     }
@@ -1855,6 +1867,38 @@ public class GroupChatActivity extends Activity {
                 view.evaluateJavascript("try{Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});"
                         + "Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});"
                         + "document.hasFocus=function(){return true;};}catch(e){}", null);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail d) {
+                if (view == popup) {
+                    closePopup();
+                    return true;
+                }
+                for (Bot b : bots) {
+                    if (b.web != view) continue;
+                    final Job j = b.job;
+                    jlog(j, "WebView রেন্ডারার বন্ধ হয়ে গেছে (crash=" + d.didCrash() + ") — পেজ নতুন করে খুলছি");
+                    webLayer.removeView(view);
+                    try {
+                        view.destroy();
+                    } catch (Throwable ignored) {
+                    }
+                    b.web = null;
+                    b.ready = false;
+                    b.polled = false;
+                    ensureWeb(b);
+                    if (shown == b) b.web.bringToFront();
+                    if (j != null) {
+                        j.attempts = 0;
+                        j.polls = 0;
+                        j.retype = 0;
+                        if (j.out != null) j.out.text = "";
+                        ui.postDelayed(() -> { if (b.job == j) trySend(b); }, 8000);
+                    }
+                    return true;
+                }
+                return true;
             }
 
             @Override
