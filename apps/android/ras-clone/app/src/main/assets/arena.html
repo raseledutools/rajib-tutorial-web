@@ -550,8 +550,10 @@ window.arena={ev:function(e){
     $("status").textContent="⚖ বিচারকের রায়";showSheet("judge","রায়","");typeText(e.x,e.ms);addLog("judge","রায়",e.x);break;
   case"word":S.wf=+e.x;S.wordAt=performance.now();break;
   case"intro":
-    S.speaker=e.ai;S.target=null;S.thinking={};setShot("wide");$("status").textContent="🎬 বিতর্ক শুরু";
-    showSheet(e.ai,"শুরু","");typeText(e.x,e.ms);break;
+    S.speaker=e.ai;S.target=null;S.thinking={};S.mood="happy";S.bubText="";S.sayT=performance.now()/1000;
+    if(e.ai==="judge")setShot("judge");else{side=-side;setShot("close",e.ai)}
+    $("status").textContent=e.ai==="judge"?"⚖ বিচারক স্বাগত জানাচ্ছেন":"🎬 "+(c?c.name:"")+" পরিচয় দিচ্ছে";
+    showSheet(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়","");typeText(e.x,e.ms);addLog(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়",e.x);break;
   case"say":
     S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);

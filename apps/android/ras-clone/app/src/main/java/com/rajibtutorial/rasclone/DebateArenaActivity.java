@@ -566,7 +566,7 @@ public class DebateArenaActivity extends Activity {
             }).start();
         }
         // the voice starts immediately, while the pages are still writing
-        say(id, "intro", chosen.get(0), "আজকের বিতর্কের বিষয়: " + topic + "। দেখা যাক কে জেতে!", null, null);
+        introductions(id, chosen, topic);
         emit("thinkall", "", "");
         final Map<String, Reply> got = new HashMap<>();
         for (final Ai turn : chosen) {
@@ -712,6 +712,37 @@ public class DebateArenaActivity extends Activity {
     // ---------- the judge ----------
 
     private static final Ai JUDGE = new Ai("judge", "বিচারক", "", 0.82f, 0.92f);
+
+    /** Opening: the judge (or the first AI, without a judge) welcomes everyone, then each debater introduces itself in speaking order. */
+    private void introductions(int id, List<Ai> chosen, String topic) {
+        boolean judge = !judgeId().isEmpty();
+        if (judge) {
+            say(id, "intro", JUDGE, "সবাইকে স্বাগতম! আমি আজকের বিচারক। আজকের বিতর্কের বিষয়: " + topic
+                    + "। শুরুতে সবাই নিজের পরিচয় দিন।", null, null);
+        } else {
+            say(id, "intro", chosen.get(0), "আজকের বিতর্কের বিষয়: " + topic + "। শুরুতে সবাই নিজের পরিচয় দিই।", null, null);
+        }
+        for (Ai ai : chosen) {
+            if (!alive(id)) return;
+            say(id, "intro", ai, introLine(ai), null, null);
+        }
+        if (judge && alive(id)) say(id, "intro", JUDGE, "ধন্যবাদ সবাইকে। এবার বিতর্ক শুরু হোক!", null, null);
+    }
+
+    private static String introLine(Ai ai) {
+        switch (ai.id) {
+            case "chatgpt":
+                return "নমস্কার, আমি ChatGPT। আমাকে তৈরি করেছে OpenAI। আজকের বিতর্কে আমি আমার সেরা যুক্তি দেব।";
+            case "gemini":
+                return "হ্যালো সবাই, আমি Gemini। আমাকে তৈরি করেছে Google। আজ আমি তথ্য আর যুক্তি নিয়ে প্রস্তুত।";
+            case "claude":
+                return "সবাইকে শুভেচ্ছা, আমি Claude। আমাকে তৈরি করেছে Anthropic। আমি ভেবেচিন্তে সৎভাবে আমার মত জানাব।";
+            case "deepseek":
+                return "সবাইকে সালাম, আমি DeepSeek। আমাকে তৈরি করেছে DeepSeek কোম্পানি। আজ আমি গুছিয়ে যুক্তি দেব।";
+            default:
+                return "আমি " + ai.name + "। আজকের বিতর্কে আমি আমার সেরা যুক্তি দেব।";
+        }
+    }
 
     private String judgeId() {
         return prefs().getString("judge", "chatgpt");
