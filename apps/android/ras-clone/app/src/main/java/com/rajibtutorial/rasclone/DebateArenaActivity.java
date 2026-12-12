@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -22,12 +23,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -254,11 +258,13 @@ public class DebateArenaActivity extends Activity {
                 for (Ai ai : AIS) {
                     a.put(new JSONObject().put("id", ai.id).put("name", ai.name)
                             .put("on", prefs().getBoolean("on_" + ai.id, true))
-                            .put("ready", pool != null && pool.isReady(ai.id)));
+                            .put("ready", pool != null && pool.isReady(ai.id))
+                            .put("role", prefs().getString("role_" + ai.id, "")));
                 }
                 o.put("ais", a);
                 o.put("rounds", prefs().getInt("rounds", 2));
                 o.put("tts", ttsOn());
+                o.put("live", liveMode());
             } catch (Exception ignored) {
             }
             return o.toString();
@@ -273,8 +279,10 @@ public class DebateArenaActivity extends Activity {
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.getJSONObject(i);
                     e.putBoolean("on_" + x.getString("id"), x.optBoolean("on", true));
+                    e.putString("role_" + x.getString("id"), x.optString("role", ""));
                 }
-                e.putInt("rounds", Math.max(1, Math.min(4, o.optInt("rounds", 2))));
+                e.putInt("rounds", Math.max(1, Math.min(6, o.optInt("rounds", 2))));
+                e.putBoolean("live", o.optBoolean("live", false));
                 e.apply();
                 ui.post(DebateArenaActivity.this::startPages);
             } catch (Exception ignored) {
@@ -314,6 +322,80 @@ public class DebateArenaActivity extends Activity {
             runId++;
             stopTts();
             ui.post(DebateArenaActivity.this::finish);
+        }
+    }
+
+    // ---------- turns ----------
+
+    private static final class Reply {
+        final Ai ai;
+        final String text, error;
+        Reply(Ai ai, String text, String error) {
+            this.ai = ai; this.text = text; this.error = error;
+        }
+    }
+
+    /** An answer being written in the background. */
+    private final class Pending {
+        final CountDownLatch done = new CountDownLatch(1);
+        volatile Reply reply;
+
+        Reply await(int id) {
+            while (alive(id)) {
+                try {
+                    if (done.await(500, TimeUnit.MILLISECONDS)) return reply;
+                } catch (InterruptedException ignored) {
+                }
+            }
+            return null;
+        }
+    }
+
+    private Reply ask(int id, Ai ai, String prompt) {
+        String[] err = new String[1];
+        String out = call(id, ai, prompt, err);
+        return new Reply(ai, out, out != null ? null : err[0] == null ? "ব্যর্থ" : err[0]);
+    }
+
+    private Pending startTurn(int id, Ai ai, String topic, CharSequence log, String style) {
+        final Pending p = new Pending();
+        final String prompt = "Topic from the user: " + topic + "\n\nDebate so far:\n" + tail(log)
+                + "\nYou are " + ai.name + ". " + role(ai)
+                + "Answer the others directly by name: say what is wrong or missing, admit what is right, and push your position. "
+                + style;
+        new Thread(() -> {
+            p.reply = ask(id, ai, prompt);
+            p.done.countDown();
+        }).start();
+        return p;
+    }
+
+    /** The person's own instruction for this AI (side to take, tone, role). */
+    private String role(Ai ai) {
+        String r = prefs().getString("role_" + ai.id, "").trim();
+        return r.isEmpty() ? "" : "Your personal instruction from the user for this debate: " + r + "\n";
+    }
+
+    private boolean liveMode() {
+        return prefs().getBoolean("live", false);
+    }
+
+    /** A different installed voice of the phone for every AI (as far as the phone has enough). */
+    private void pickVoice(Ai ai, String language) {
+        try {
+            List<Voice> list = new ArrayList<>();
+            for (Voice v : tts.getVoices()) {
+                if (!v.getLocale().getLanguage().equals(language)) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                list.add(v);
+            }
+            if (list.isEmpty()) return;
+            Collections.sort(list, (x, y) -> x.isNetworkConnectionRequired() != y.isNetworkConnectionRequired()
+                    ? (x.isNetworkConnectionRequired() ? 1 : -1) : x.getName().compareTo(y.getName()));
+            int i = 0;
+            while (i < AIS.length - 1 && AIS[i] != ai) i++;
+            tts.setVoice(list.get(i % list.size()));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -362,6 +444,7 @@ public class DebateArenaActivity extends Activity {
                 r = tts.setLanguage(Locale.US);
                 if (r < 0) tts.setLanguage(Locale.getDefault());
             }
+            pickVoice(ai, bn ? "bn" : "en");
             tts.setPitch(ai.pitch);
             tts.setSpeechRate(ai.rate);
             int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
@@ -469,63 +552,63 @@ public class DebateArenaActivity extends Activity {
         Map<String, String> last = new HashMap<>();
         final String lang = "Reply in the same language the person used for the topic.";
 
-        // ---- round 1: everybody thinks at the same time, then they speak one by one ----
+        final boolean live = liveMode();
+        final String style = live
+                ? "This is a LIVE spoken debate. Talk like a person arguing face to face: at most 45 words, 2-3 short sentences, no lists, no markdown. "
+                : "Be concrete, at most 90 words. ";
+
+        // ---- round 1: everybody thinks at the same time, whoever is ready first speaks first ----
         emit("round", on.get(0).id, "1");
         emit("thinkall", "", "");
-        final Map<String, String> first = new ConcurrentHashMap<>();
-        final Map<String, String> errs = new ConcurrentHashMap<>();
-        final String p1 = "Topic from the user: " + topic + "\n\nGive your best, honest answer or position in at most 120 words. "
-                + "Be concrete. " + lang;
-        List<Thread> ths = new ArrayList<>();
+        final BlockingQueue<Reply> ready = new LinkedBlockingQueue<>();
         for (final Ai ai : on) {
-            Thread th = new Thread(() -> {
-                String[] err = new String[1];
-                String o = call(id, ai, p1, err);
-                if (o != null) first.put(ai.id, o);
-                else errs.put(ai.id, err[0] == null ? "ব্যর্থ" : err[0]);
-            });
-            th.start();
-            ths.add(th);
+            final String p1 = "Topic from the user: " + topic + "\n\n" + role(ai)
+                    + "Give your own honest position. " + style + lang;
+            new Thread(() -> ready.add(ask(id, ai, p1))).start();
         }
-        for (Thread th : ths) {
-            try {
-                th.join();
-            } catch (InterruptedException ignored) {
+        for (int i = 0; i < on.size(); i++) {
+            Reply rp = null;
+            while (rp == null) {
+                if (!alive(id)) return;
+                try {
+                    rp = ready.poll(500, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ignored) {
+                }
             }
-        }
-        for (Ai ai : on) {
-            if (!alive(id)) return;
-            emit("round", ai.id, "1");
-            String o = first.get(ai.id);
-            if (o == null) {
-                emit("fail", ai.id, errs.get(ai.id));
+            emit("round", rp.ai.id, "1");
+            if (rp.text == null) {
+                emit("fail", rp.ai.id, rp.error);
                 continue;
             }
-            log.append("[").append(ai.name).append(" · round 1]\n").append(o).append("\n\n");
-            last.put(ai.id, o);
-            say(id, "say", ai, o, null, null);
+            log.append("[").append(rp.ai.name).append(" · round 1]\n").append(rp.text).append("\n\n");
+            last.put(rp.ai.id, rp.text);
+            say(id, "say", rp.ai, rp.text, null, null);
         }
 
-        // ---- rounds 2+: each one reads the others and answers back ----
-        for (int r = 2; r <= rounds; r++) {
-            for (Ai ai : on) {
-                if (!alive(id)) return;
+        // ---- rounds 2+: the next speaker writes while the current one is still talking ----
+        final int turns = (rounds - 1) * on.size();
+        Pending next = null;
+        for (int i = 0; i < turns; i++) {
+            if (!alive(id)) return;
+            Ai ai = on.get(i % on.size());
+            int r = 2 + i / on.size();
+            if (next == null) next = startTurn(id, ai, topic, log, style + lang);
+            if (next.done.getCount() > 0) {
                 emit("round", ai.id, String.valueOf(r));
                 emit("think", ai.id, "");
-                String prompt = "Topic from the user: " + topic + "\n\nDebate so far:\n" + log
-                        + "\nYou are " + ai.name + ". Read the other AIs carefully. In at most 120 words: point out what is wrong or missing in their answers, "
-                        + "admit what they got right, and give your improved answer. " + lang;
-                String[] err = new String[1];
-                String out = call(id, ai, prompt, err);
-                if (!alive(id)) return;
-                if (out == null) {
-                    emit("fail", ai.id, err[0]);
-                    continue;
-                }
-                log.append("[").append(ai.name).append(" · round ").append(r).append("]\n").append(out).append("\n\n");
-                last.put(ai.id, out);
-                say(id, "say", ai, out, null, null);
             }
+            Reply rp = next.await(id);
+            if (rp == null) return;
+            next = null;
+            if (rp.text != null) {
+                log.append("[").append(ai.name).append(" · round ").append(r).append("]\n").append(rp.text).append("\n\n");
+                last.put(ai.id, rp.text);
+            }
+            // ask the following speaker now: it already sees this answer
+            if (i + 1 < turns) next = startTurn(id, on.get((i + 1) % on.size()), topic, log, style + lang);
+            emit("round", ai.id, String.valueOf(r));
+            if (rp.text == null) emit("fail", ai.id, rp.error);
+            else say(id, "say", ai, rp.text, null, null);
         }
 
         // ---- vote: all AIs vote at the same time (not for themselves), then the votes are shown one by one ----

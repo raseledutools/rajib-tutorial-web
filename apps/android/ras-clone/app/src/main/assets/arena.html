@@ -88,7 +88,7 @@ textarea{min-height:96px;resize:none}
   <p>আগে বিষয় বলুন। ChatGPT, Gemini, Claude, DeepSeek নিজেদের মধ্যে তর্ক করবে (গলা দিয়ে বলবে), তারপর ভোট দিয়ে সেরা উত্তর ঠিক করবে।</p>
   <textarea id="inTopic" placeholder="যেমন: নতুন ব্যবসা শুরু করতে কোনটা ভালো — অনলাইন নাকি দোকান?"></textarea>
   <div class="row"><span style="font-size:13px;color:#9aa3c4">তর্কের রাউন্ড</span>
-    <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+    <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
   <div class="row"><button class="btn pri" style="flex:1;padding:14px" id="bGo">🚀 বিতর্ক শুরু</button></div>
   <div id="warn" style="margin-top:12px;color:#ff9aa2;font-size:13px"></div>
 </div>
@@ -96,6 +96,8 @@ textarea{min-height:96px;resize:none}
 <div class="panel hide" id="set">
   <h2>⚙ AI পেজ</h2>
   <p>কোনো API key লাগে না। প্রতিটা AI-এর ওয়েবসাইটে একবার লগইন করুন («পেজ খুলুন»); AI গ্রুপে লগইন থাকলে এখানেও চলবে। কমপক্ষে ২টা চালু রাখুন।</p>
+  <div class="cfg"><div class="h">তর্কের মোড</div>
+    <select id="inMode"><option value="0">সাধারণ বিতর্ক</option><option value="1">⚡ লাইভ তর্ক (ছোট, দ্রুত, মুখোমুখি)</option></select></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -118,11 +120,11 @@ var W=window.innerWidth,H=Math.round(window.innerHeight*0.62);
 var renderer=null,scene,camera,clock,spot,glOk=false;
 try{
   if(!window.THREE)throw new Error("three.js লোড হয়নি");
-  renderer=new THREE.WebGLRenderer({canvas:$("gl"),antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer=new THREE.WebGLRenderer({canvas:$("gl"),antialias:(window.devicePixelRatio||1)<2,alpha:true,powerPreference:"high-performance"});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
   renderer.setSize(W,H,false);
   renderer.outputEncoding=THREE.sRGBEncoding;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   glOk=true;
 }catch(err){$("warn").textContent="3D চালু হয়নি: "+err}
 
@@ -370,6 +372,7 @@ var last=0;
 function frame(now){
   requestAnimationFrame(frame);
   if(!glOk)return;
+  if(now-last<30)return; // steady 30 fps is smoother than a stuttering 60
   var dt=Math.min(.05,(now-last)/1000||.016);last=now;var t=now/1000;
   shot(t);
   var kc=1-Math.exp(-dt*2.4);
@@ -442,7 +445,7 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.thinking={};S.thinking[e.ai]=true;S.thoughtId=e.ai;S.thoughtTxt=PHR[0];
     $("status").textContent="🤔 "+(c?c.name:"")+" ভাবছে…";setShot("medium",e.ai);break;
   case"say":
-    S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
+    S.out[e.ai]=false;S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
     if(S.target){for(var k=0;k<3;k++)fire(e.ai,S.target,false,500+k*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
@@ -451,7 +454,7 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.bubText="";
     if(S.winner)setShot("win",S.winner);else if(S.shot==="vote")setShot("vote");else setShot("wide");break;
   case"fail":
-    S.thinking[e.ai]=false;S.out[e.ai]=true;showSheet(e.ai,"ব্যর্থ",e.x);addLog(e.ai,"ব্যর্থ",e.x);break;
+    S.thinking[e.ai]=false;S.out[e.ai]=true;note((c?c.name:"")+": "+e.x);showSheet(e.ai,"ব্যর্থ",e.x);addLog(e.ai,"ব্যর্থ",e.x);break;
   case"phase":
     banner("🗳 ভোট","প্রতিটা AI সেরা উত্তরে ভোট দেবে");$("status").textContent="🗳 ভোট চলছে";setShot("vote");break;
   case"vote":
@@ -485,13 +488,15 @@ function fillCfg(){
   cfg.ais.forEach(function(a){
     h+='<div class="cfg" style="--c:'+COL[a.id]+'"><div class="h"><input type="checkbox" id="on_'+a.id+'"'+(a.on?" checked":"")+'>'+a.name
      +'<span style="margin-left:auto;font-size:12px;font-weight:600;color:'+(a.ready?"#4cf0b2":"#ffb36b")+'">'+(a.ready?"✓ লগইন আছে":"লগইন দরকার")+'</span></div>'
-     +'<button class="btn" style="width:100%;margin-top:4px" data-site="'+a.id+'">🌐 পেজ খুলুন / লগইন</button></div>';
+     +'<button class="btn" style="width:100%;margin-top:4px" data-site="'+a.id+'">🌐 পেজ খুলুন / লগইন</button>'
+     +'<textarea id="role_'+a.id+'" style="min-height:60px;margin-top:8px;font-size:13px" placeholder="'+a.name+'-কে আলাদা করে বলুন: কোন পক্ষে, কী সুরে তর্ক করবে">'+esc(a.role||"")+'</textarea></div>';
   });
   $("cfgList").innerHTML=h;
+  $("inMode").value=cfg.live?"1":"0";
   Array.prototype.forEach.call($("cfgList").querySelectorAll("button[data-site]"),function(b){b.onclick=function(){readCfg();A.save(JSON.stringify(cfg));A.openSite(b.getAttribute("data-site"))}});
 }
 function readCfg(){
-  if($("on_"+cfg.ais[0].id)){cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked})}
+  if($("on_"+cfg.ais[0].id)){cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked;a.role=$("role_"+a.id).value.trim()});cfg.live=$("inMode").value==="1"}
   cfg.rounds=parseInt($("inRounds").value,10)||2;
 }
 $("inRounds").value=String(cfg.rounds||2);
@@ -499,7 +504,7 @@ function ttsBtn(){$("bTts").textContent=cfg.tts?"🔊":"🔇"}
 ttsBtn();
 $("bTts").onclick=function(){cfg.tts=!cfg.tts;A.setTts(cfg.tts);ttsBtn()};
 $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
-$("bSetX").onclick=function(){$("set").classList.add("hide")};
+$("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML=""};
 $("bSave").onclick=function(){readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
 $("bGo").onclick=function(){
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
