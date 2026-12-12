@@ -35,6 +35,11 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 #who{font-size:13px;font-weight:800;margin-bottom:6px;display:flex;gap:8px;align-items:center}
 #who span.r{font-weight:600;color:#9aa3c4;font-size:11px}
 #say{overflow:auto;font-size:14.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;flex:1}
+#say .s{opacity:.38;transition:opacity .3s,color .3s}
+#say .s.done{opacity:.8}
+#say .s.on{opacity:1;color:#fff;background:#ffffff14;border-radius:5px}
+#say.all .s{opacity:1;background:none}
+#who{padding-bottom:7px;border-bottom:1px solid #ffffff14}
 #finalbar{display:none;gap:8px;margin-top:10px}
 #log{position:fixed;inset:0;background:#05060df2;z-index:8;display:none;flex-direction:column;padding:14px}
 #log .body{flex:1;overflow:auto}
@@ -174,6 +179,35 @@ if(glOk){
   }
   var stars=pts(350,22,40,.16,.8,0xffffff);scene.add(stars);
   var floaters=pts(110,3,9,.07,.6,0x9fb0ff);scene.add(floaters);
+}
+
+/* ---------- studio backdrop ---------- */
+var wall=null,beam=null,wallKey="";
+if(glOk){
+  var wc=document.createElement("canvas");wc.width=1024;wc.height=384;
+  var wt=new THREE.CanvasTexture(wc);wt.encoding=THREE.sRGBEncoding;
+  wall={x:wc.getContext("2d"),t:wt};
+  var scr=new THREE.Mesh(new THREE.PlaneGeometry(8.4,3.15),new THREE.MeshBasicMaterial({map:wt,fog:false}));
+  scr.position.set(0,3.5,-6.4);scene.add(scr);
+  [0x6a5cff,0xb04bff,0x2bd4ff].forEach(function(col,i){
+    var arch=new THREE.Mesh(new THREE.TorusGeometry(5.2+i*.75,.035,8,96,Math.PI),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.75-i*.18}));
+    arch.position.set(0,0,-6.6-i*.5);scene.add(arch);
+  });
+  beam=new THREE.Mesh(new THREE.CylinderGeometry(.18,1,6,32,1,true),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+  beam.position.y=3;scene.add(beam);
+}
+function drawWall(){
+  if(!wall)return;
+  var id=S.speaker||S.winner,c=id?byId(id):null,topic=$("topic").textContent;
+  var key=(c?c.id:"")+"|"+topic+"|"+(S.winner||"");
+  if(key===wallKey)return;wallKey=key;
+  var x=wall.x,col=c?COL[c.id]:"#7a8bff";
+  var g=x.createLinearGradient(0,0,0,384);g.addColorStop(0,"#0b1035");g.addColorStop(1,"#05060d");x.fillStyle=g;x.fillRect(0,0,1024,384);
+  x.strokeStyle=col;x.lineWidth=10;x.strokeRect(5,5,1014,374);
+  x.textAlign="center";x.textBaseline="middle";
+  x.fillStyle=col;x.font="900 120px system-ui,sans-serif";x.fillText(c?(S.winner===c.id?"🏆 ":"")+c.name:"বিতর্ক আরেনা",512,150,960);
+  x.fillStyle="#dfe4ff";x.font="600 46px system-ui,sans-serif";x.fillText(topic.length>52?topic.slice(0,52)+"…":topic,512,290,960);
+  wall.t.needsUpdate=true;
 }
 
 /* ---------- characters ---------- */
@@ -357,7 +391,7 @@ function shot(t){
   }else if(S.shot==="vote"){
     tPos.set(Math.sin(t*.1)*1.5,7.4,wideZ()+.6);tLook.set(0,.9,0);tFov=50;
   }else{
-    var a=t*.13;tPos.set(Math.sin(a)*2.4,6.2,wideZ()+Math.cos(a)*.7);tLook.set(0,1.1,0);tFov=48;
+    var a=t*.13;tPos.set(Math.sin(a*.6)*1.6,4.9,wideZ()+Math.cos(a)*.4);tLook.set(0,1.5,0);tFov=47;
   }
 }
 function setShot(kind,id){S.shot=kind;S.shotId=id||null}
@@ -405,6 +439,9 @@ function frame(now){
   var sc=S.speaker?byId(S.speaker):(S.winner?byId(S.winner):null);
   if(sc){spot.target.position.lerp(new THREE.Vector3(sc.x,1.2,sc.z),.15);spot.color.setHex(COLI[sc.id]);spot.intensity=lerp(spot.intensity,2.4,.08);spot.position.set(sc.x*.4,9,sc.z*.4)}
   else spot.intensity=lerp(spot.intensity,0,.08);
+  drawWall();
+  if(sc){beam.position.x=lerp(beam.position.x,sc.x,.15);beam.position.z=lerp(beam.position.z,sc.z,.15);beam.material.color.setHex(COLI[sc.id])}
+  beam.material.opacity=lerp(beam.material.opacity,sc?.11:0,.08);
   stepFx(now,dt);
   renderer.render(scene,camera);
   overlay();
@@ -417,14 +454,20 @@ window.addEventListener("resize",function(){
 /* ---------- ui helpers ---------- */
 function who(id,extra){var a=byId(id);$("who").innerHTML='<span style="color:'+(COL[id]||"#fff")+'">'+(a?a.name:"")+'</span>'+(extra?'<span class="r">'+extra+'</span>':"")}
 function showSheet(id,extra,text){clearInterval(typer);$("sheet").classList.remove("hide");who(id,extra);$("say").textContent=text;$("say").scrollTop=0}
+function clean(t){return String(t||"").replace(/\*\*|__|`|^#{1,6}\s*/gm,"").replace(/^\s*[-*]\s+/gm,"• ").replace(/\n{3,}/g,"\n\n").trim()}
 function typeText(text,ms){
-  clearInterval(typer);var i=0,step=Math.max(1,Math.ceil(text.length/Math.max(10,(ms||3000)*.9/32)));
-  typer=setInterval(function(){
-    i=Math.min(text.length,i+step);var s=text.slice(0,i);
-    $("say").textContent=s;$("say").scrollTop=$("say").scrollHeight;
-    S.bubText=(s.length>120?"…":"")+s.slice(-120);
-    if(i>=text.length)clearInterval(typer);
-  },32);
+  clearInterval(typer);
+  var box=$("say"),parts=clean(text).match(/[^।.!?\n]+[।.!?]*\s*|\n+/g)||[clean(text)],spans=[],ends=[],total=0,cur=-1;
+  box.textContent="";box.classList.remove("all");
+  parts.forEach(function(p){var e=document.createElement("span");e.className="s";e.textContent=p;box.appendChild(e);spans.push(e);total+=p.length;ends.push(total)});
+  var t0=Date.now(),D=Math.max(1500,(ms||3000)*.92);
+  function step(){
+    var at=Math.min(1,(Date.now()-t0)/D)*total,i=0;
+    while(i<ends.length-1&&ends[i]<at)i++;
+    if(i!==cur){if(cur>=0)spans[cur].className="s done";cur=i;spans[i].className="s on";box.scrollTop=Math.max(0,spans[i].offsetTop-box.offsetTop-box.clientHeight/3)}
+    if(at>=total)clearInterval(typer);
+  }
+  step();typer=setInterval(step,120);
 }
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
 function addLog(id,tag,text){
@@ -471,6 +514,7 @@ window.arena={ev:function(e){
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
     showSheet(e.ai,"রাউন্ড "+curRound,"");typeText(e.x,e.ms);addLog(e.ai,"রাউন্ড "+curRound,e.x);break;
   case"speakend":
+    clearInterval(typer);$("say").classList.add("all");
     S.speaker=null;S.target=null;S.bubText="";
     if(S.winner)setShot("win",S.winner);else if(S.shot==="vote")setShot("vote");else setShot("wide");break;
   case"fail":
