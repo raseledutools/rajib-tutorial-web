@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>3D বিতর্ক আরেনা</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#05060d;color:#eef0f6;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 30%,#141a3a 0%,#080b1c 55%,#04050b 100%)}
+.stars{position:fixed;inset:0;background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff8,transparent),radial-gradient(1px 1px at 90px 120px,#fff6,transparent),radial-gradient(1.5px 1.5px at 160px 60px,#9bf8,transparent),radial-gradient(1px 1px at 230px 180px,#fff6,transparent);background-size:260px 220px;animation:drift 90s linear infinite;opacity:.7}
+@keyframes drift{to{background-position:-520px 440px}}
+#scene{position:fixed;left:0;right:0;top:9vh;height:52vh;perspective:850px;perspective-origin:50% 38%}
+#stage{position:absolute;left:50%;top:52%;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-14deg)}
+#ring{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+#table{position:absolute;left:-190px;top:70px;width:380px;height:380px;border-radius:50%;transform:rotateX(90deg);
+ background:radial-gradient(circle,#1b2350 0%,#0d1230 55%,#070a1c 70%,transparent 71%);
+ box-shadow:0 0 60px #3b52ff55 inset;border:2px solid #4b63ff66}
+#table:after{content:"";position:absolute;inset:34px;border-radius:50%;border:1px dashed #6f86ff77;animation:spin 24s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.av{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.in{position:absolute;left:-46px;top:-78px;width:92px;text-align:center;transform-style:preserve-3d;transition:opacity .4s,filter .4s}
+.in.dim{opacity:.5;filter:saturate(.6)}
+.orb{width:74px;height:74px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px;color:#fff;
+ background:radial-gradient(circle at 32% 28%,#fff9 0,transparent 38%),radial-gradient(circle at 50% 55%,var(--c),#000d 125%);
+ box-shadow:0 10px 26px #000a,0 0 18px var(--c);transition:transform .35s,box-shadow .35s;position:relative}
+.in.speak .orb{transform:scale(1.28);box-shadow:0 10px 30px #000a,0 0 46px var(--c),0 0 90px var(--c)}
+.in.speak .orb:after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--c);animation:pulse 1.1s ease-out infinite}
+@keyframes pulse{from{transform:scale(.9);opacity:1}to{transform:scale(1.55);opacity:0}}
+.in.out .orb{filter:grayscale(1);opacity:.5}
+.in.win .orb{transform:scale(1.5);box-shadow:0 0 60px gold,0 0 120px var(--c)}
+.nm{margin-top:7px;font-size:12px;font-weight:700;color:var(--c);text-shadow:0 1px 6px #000}
+.dots{height:14px;margin-top:2px;display:none}
+.in.think .dots{display:block}
+.dots i{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--c);animation:bl 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bl{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-6px);opacity:1}}
+.crown{position:absolute;left:0;right:0;top:-40px;font-size:30px;display:none;animation:bob 1.2s ease-in-out infinite}
+.in.win .crown{display:block}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.pips{position:absolute;left:0;right:0;top:-14px;height:14px;font-size:12px;letter-spacing:2px}
+.ball{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--c));box-shadow:0 0 14px var(--c),0 0 28px var(--c)}
+#hud{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;align-items:center;gap:8px;background:linear-gradient(#05060dee,transparent);z-index:5}
+#hud .t{flex:1;min-width:0}
+#status{font-size:14px;font-weight:700}
+#topic{font-size:12px;color:#9aa3c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{border:0;border-radius:12px;padding:9px 13px;font-size:14px;font-weight:700;color:#fff;background:#2a3050;font-family:inherit}
+.btn.pri{background:linear-gradient(135deg,#6a5cff,#b04bff)}
+.btn.red{background:#c23a46}
+.btn.sm{padding:7px 10px;font-size:13px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:44vh;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(#0a0e24ee,#070a1cf8);border-top:1px solid #2a3260;border-radius:20px 20px 0 0;z-index:5;display:flex;flex-direction:column}
+#who{font-size:13px;font-weight:800;margin-bottom:6px;display:flex;gap:8px;align-items:center}
+#who span.r{font-weight:600;color:#9aa3c4;font-size:11px}
+#say{overflow:auto;font-size:14.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;flex:1}
+#finalbar{display:none;gap:8px;margin-top:10px}
+#log{position:fixed;inset:0;background:#05060df2;z-index:8;display:none;flex-direction:column;padding:14px}
+#log .body{flex:1;overflow:auto}
+.msg{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#10163a;border-left:4px solid var(--c);font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.msg b{display:block;color:var(--c);margin-bottom:3px;font-size:12px}
+.panel{position:fixed;inset:0;z-index:9;background:radial-gradient(ellipse at 50% 20%,#1a1f4a,#05060d 70%);overflow:auto;padding:18px 16px 30px}
+.panel h2{margin:6px 0 4px;font-size:22px}
+.panel p{margin:0 0 14px;color:#9aa3c4;font-size:13px}
+textarea,input[type=text],input[type=password],select{width:100%;border-radius:12px;border:1px solid #333b6e;background:#0c1130;color:#fff;padding:11px 12px;font-size:15px;font-family:inherit;outline:none}
+textarea{min-height:96px;resize:none}
+.row{display:flex;gap:8px;margin-top:12px;align-items:center}
+.cfg{border:1px solid #2a3260;border-radius:14px;padding:10px;margin-bottom:10px;background:#0b1030}
+.cfg .h{display:flex;align-items:center;gap:8px;font-weight:800;margin-bottom:8px;color:var(--c)}
+.cfg input[type=checkbox]{width:20px;height:20px}
+.cfg input[type=password],.cfg input[type=text]{margin-top:6px;font-size:13px;padding:9px 10px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="stars"></div>
+
+<div id="scene"><div id="stage"><div id="ring"><div id="table"></div></div></div></div>
+
+<div id="hud">
+  <button class="btn sm" id="bBack">←</button>
+  <div class="t"><div id="status">বিষয় দিন</div><div id="topic"></div></div>
+  <button class="btn sm" id="bLog">📜</button>
+  <button class="btn sm red hide" id="bStop">■</button>
+  <button class="btn sm" id="bSet">⚙</button>
+</div>
+
+<div id="sheet" class="hide">
+  <div id="who"></div>
+  <div id="say"></div>
+  <div id="finalbar"><button class="btn pri" id="bCopy">কপি</button><button class="btn" id="bNew">নতুন বিতর্ক</button></div>
+</div>
+
+<div id="log"><div class="row" style="margin:0 0 10px"><b style="flex:1;font-size:16px">পুরো বিতর্ক</b><button class="btn sm" id="bLogX">✕</button></div><div class="body" id="logBody"></div></div>
+
+<div class="panel" id="start">
+  <h2>🎬 3D বিতর্ক আরেনা</h2>
+  <p>আগে বিষয় বলুন। ChatGPT, Gemini, Claude, DeepSeek নিজেদের মধ্যে তর্ক করবে, তারপর ভোট দিয়ে সেরা উত্তর ঠিক করবে।</p>
+  <textarea id="inTopic" placeholder="যেমন: নতুন ব্যবসা শুরু করতে কোনটা ভালো — অনলাইন নাকি দোকান?"></textarea>
+  <div class="row"><span style="font-size:13px;color:#9aa3c4">তর্কের রাউন্ড</span>
+    <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+  <div class="row"><button class="btn pri" style="flex:1;padding:14px" id="bGo">🚀 বিতর্ক শুরু</button></div>
+  <div id="warn" style="margin-top:12px;color:#ff9aa2;font-size:13px"></div>
+</div>
+
+<div class="panel hide" id="set">
+  <h2>⚙ API key</h2>
+  <p>প্রতিটা AI-এর নিজের key লাগবে। key শুধু এই ফোনে থাকে। কমপক্ষে ২টা চালু রাখুন।</p>
+  <div id="cfgList"></div>
+  <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
+</div>
+
+<script>
+(function(){
+var COL={chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe"};
+var ABR={chatgpt:"GPT",gemini:"Gem",claude:"Cl",deepseek:"DS"};
+var R=165;
+var $=function(i){return document.getElementById(i)};
+var A=window.Android||{config:function(){return JSON.stringify({ais:[{id:"chatgpt",name:"ChatGPT",key:"",model:"",on:true},{id:"gemini",name:"Gemini",key:"",model:"",on:true},{id:"claude",name:"Claude",key:"",model:"",on:true},{id:"deepseek",name:"DeepSeek",key:"",model:"",on:true}],rounds:2})},save:function(){},start:function(){},stop:function(){},close:function(){history.back()}};
+var cfg=JSON.parse(A.config());
+var ais=[],ang=0,target=0,running=false,logs=[],lastFinal="";
+var ring=$("ring");
+
+function build(){
+  ring.querySelectorAll(".av").forEach(function(e){e.remove()});
+  ais=[];
+  var on=cfg.ais.filter(function(a){return a.on&&a.key});
+  var list=on.length>=2?on:cfg.ais;
+  list.forEach(function(a,i){
+    var p=i*360/list.length;
+    var av=document.createElement("div");av.className="av";
+    av.innerHTML='<div class="in" style="--c:'+COL[a.id]+'"><div class="crown">👑</div><div class="pips"></div><div class="orb">'+ABR[a.id]+'</div><div class="nm">'+a.name+'</div><div class="dots"><i></i><i></i><i></i></div></div>';
+    ring.appendChild(av);
+    ais.push({id:a.id,name:a.name,pos:p,el:av,inner:av.firstChild,votes:0});
+  });
+}
+function byId(id){for(var i=0;i<ais.length;i++)if(ais[i].id===id)return ais[i];return null}
+function face(id){var a=byId(id);if(!a)return;target=-a.pos+360*Math.round((ang+a.pos)/360)}
+function frame(ts){
+  ang+=(target-ang)*0.07;
+  ring.style.transform="rotateY("+ang+"deg)";
+  for(var i=0;i<ais.length;i++){
+    var a=ais[i];
+    a.el.style.transform="rotateY("+a.pos+"deg) translateZ("+R+"px)";
+    a.inner.style.transform="rotateY("+(-(a.pos+ang))+"deg) translateY("+(Math.sin(ts/650+i*1.7)*5)+"px)";
+  }
+  requestAnimationFrame(frame);
+}
+function setState(id,cls,on){var a=byId(id);if(a)a.inner.classList[on?"add":"remove"](cls)}
+function clearState(){ais.forEach(function(a){a.inner.classList.remove("speak","think","win","out");a.inner.classList.remove("dim")})}
+function who(id,extra){var a=byId(id);var n=a?a.name:"";$("who").innerHTML='<span style="color:'+(COL[id]||"#fff")+'">'+n+'</span>'+(extra?'<span class="r">'+extra+'</span>':"")}
+function showSheet(id,extra,text){$("sheet").classList.remove("hide");who(id,extra);$("say").textContent=text;$("say").scrollTop=0}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+function addLog(id,tag,text){
+  var a=byId(id);logs.push({id:id,tag:tag,text:text});
+  var d=document.createElement("div");d.className="msg";d.style.setProperty("--c",COL[id]||"#888");
+  d.innerHTML="<b>"+esc(a?a.name:"")+(tag?" · "+esc(tag):"")+"</b>"+esc(text);$("logBody").appendChild(d);
+}
+function ball(from,to){
+  var f=byId(from),t=byId(to);if(!f||!t)return;
+  var b=document.createElement("div");b.className="ball";b.style.setProperty("--c",COL[from]);ring.appendChild(b);
+  var t0=performance.now(),D=950;
+  function pos(a){var r=a.pos*Math.PI/180;return{x:Math.sin(r)*R,z:Math.cos(r)*R}}
+  var p0=pos(f),p1=pos(t);
+  (function step(now){
+    var k=Math.min(1,(now-t0)/D),e=k*k*(3-2*k);
+    var x=p0.x+(p1.x-p0.x)*e,z=p0.z+(p1.z-p0.z)*e,y=-30-Math.sin(Math.PI*k)*90;
+    b.style.transform="translate3d("+x+"px,"+y+"px,"+z+"px) rotateY("+(-ang)+"deg)";
+    if(k<1)requestAnimationFrame(step);else{b.remove();t.votes++;t.inner.querySelector(".pips").textContent=new Array(t.votes+1).join("🗳");}
+  })(t0);
+}
+
+window.arena={ev:function(e){
+  switch(e.t){
+  case"topic":$("topic").textContent=e.x;logs=[];$("logBody").innerHTML="";break;
+  case"round":$("status").textContent="রাউন্ড "+e.x+" · "+(byId(e.ai)?byId(e.ai).name:"")+" ভাবছে…";face(e.ai);break;
+  case"think":clearState();setState(e.ai,"think",true);face(e.ai);ais.forEach(function(a){if(a.id!==e.ai)a.inner.classList.add("dim")});break;
+  case"say":clearState();setState(e.ai,"speak",true);face(e.ai);ais.forEach(function(a){if(a.id!==e.ai)a.inner.classList.add("dim")});
+    showSheet(e.ai,"",e.x);addLog(e.ai,"",e.x);break;
+  case"fail":clearState();setState(e.ai,"out",true);showSheet(e.ai,"ব্যর্থ",e.x);addLog(e.ai,"ব্যর্থ",e.x);break;
+  case"phase":$("status").textContent="🗳 ভোট চলছে";clearState();break;
+  case"vote":clearState();setState(e.ai,"speak",true);face(e.ai);
+    if(e.to){ball(e.ai,e.to);showSheet(e.ai,"ভোট → "+(byId(e.to)?byId(e.to).name:e.to),e.x);addLog(e.ai,"ভোট → "+e.to,e.x)}
+    else{showSheet(e.ai,"ভোট","ভোট গণনা হয়নি")}
+    break;
+  case"result":
+    clearState();var w=e.ai;$("status").textContent=(e.tie?"⚖ সমান ভোট — ":"🏆 ")+(byId(w)?byId(w).name:"")+" জিতেছে";
+    ais.forEach(function(a){if(a.id!==w)a.inner.classList.add("dim")});
+    setTimeout(function(){setState(w,"win",true);face(w)},1600);
+    var s="";ais.forEach(function(a){s+=a.name+": "+(e.votes[a.id]||0)+"   "});
+    showSheet(w,"ভোটের ফল",s);break;
+  case"final":
+    running=false;$("bStop").classList.add("hide");setState(e.ai,"win",true);face(e.ai);
+    lastFinal=e.x;$("status").textContent="✅ সেরা উত্তর ঠিক হয়েছে";
+    showSheet(e.ai,"চূড়ান্ত উত্তর",e.x);addLog(e.ai,"চূড়ান্ত উত্তর",e.x);
+    $("finalbar").style.display="flex";break;
+  case"error":running=false;$("bStop").classList.add("hide");$("start").classList.remove("hide");$("warn").textContent=e.x;break;
+  case"stopped":running=false;$("bStop").classList.add("hide");$("status").textContent="থামানো হয়েছে";clearState();$("finalbar").style.display="flex";break;
+  }
+}};
+
+function fillCfg(){
+  var h="";
+  cfg.ais.forEach(function(a){
+    h+='<div class="cfg" style="--c:'+COL[a.id]+'"><div class="h"><input type="checkbox" id="on_'+a.id+'"'+(a.on?" checked":"")+'>'+a.name+'</div>'
+     +'<input type="password" id="key_'+a.id+'" placeholder="API key" value="'+esc(a.key).replace(/"/g,"&quot;")+'">'
+     +'<input type="text" id="model_'+a.id+'" placeholder="মডেল" value="'+esc(a.model).replace(/"/g,"&quot;")+'"></div>';
+  });
+  $("cfgList").innerHTML=h;
+}
+function readCfg(){
+  cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked;a.key=$("key_"+a.id).value.trim();a.model=$("model_"+a.id).value.trim()});
+  cfg.rounds=parseInt($("inRounds").value,10)||2;
+}
+$("inRounds").value=String(cfg.rounds||2);
+$("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
+$("bSetX").onclick=function(){$("set").classList.add("hide")};
+$("bSave").onclick=function(){readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
+$("bGo").onclick=function(){
+  readCfg();A.save(JSON.stringify(cfg));
+  var t=$("inTopic").value.trim();
+  var ready=cfg.ais.filter(function(a){return a.on&&a.key}).length;
+  if(!t){$("warn").textContent="আগে একটা বিষয় লিখুন";return}
+  if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI-এর API key দিন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
+  build();ais.forEach(function(a){a.votes=0;a.inner.querySelector(".pips").textContent=""});
+  $("warn").textContent="";$("start").classList.add("hide");$("finalbar").style.display="none";$("sheet").classList.add("hide");
+  $("bStop").classList.remove("hide");running=true;$("status").textContent="শুরু হচ্ছে…";
+  A.start(t);
+};
+$("bStop").onclick=function(){A.stop()};
+$("bNew").onclick=function(){$("start").classList.remove("hide");$("sheet").classList.add("hide");clearState();$("status").textContent="বিষয় দিন";$("topic").textContent=""};
+$("bCopy").onclick=function(){
+  try{navigator.clipboard.writeText(lastFinal);$("bCopy").textContent="কপি হয়েছে ✓"}catch(e){var t=document.createElement("textarea");t.value=lastFinal;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();$("bCopy").textContent="কপি হয়েছে ✓"}
+  setTimeout(function(){$("bCopy").textContent="কপি"},1500);
+};
+$("bBack").onclick=function(){if(running)A.stop();A.close()};
+$("bLog").onclick=function(){$("log").style.display="flex"};
+$("bLogX").onclick=function(){$("log").style.display="none"};
+
+build();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

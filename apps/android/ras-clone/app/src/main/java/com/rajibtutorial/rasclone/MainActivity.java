@@ -151,6 +151,10 @@ public class MainActivity extends Activity {
         glp.setMargins(0, dp(12), 0, 0);
         header.addView(featureCard("👥", "AI গ্রুপ চ্যাট", "Claude, Gemini, ChatGPT এক চ্যাটে · @নাম দিয়ে ডাকুন",
                 0xFF8B6CF6, 0xFF5B3FC4, v -> startActivity(new Intent(this, GroupChatActivity.class))), glp);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, dp(96));
+        dlp.setMargins(0, dp(12), 0, 0);
+        header.addView(featureCard("🎬", "3D বিতর্ক আরেনা", "ChatGPT, Gemini, Claude, DeepSeek তর্ক করে ভোটে সেরা উত্তর ঠিক করবে",
+                0xFFE5484D, 0xFF8E1F3A, v -> startActivity(new Intent(this, DebateArenaActivity.class))), dlp);
 
         // web clones: app-style grid with each site's real, auto-synced icon
         LinearLayout webHead = new LinearLayout(this);

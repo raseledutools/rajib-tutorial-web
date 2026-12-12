@@ -49,6 +49,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".DebateArenaActivity"
+            android:exported="false"
+            android:label="3D বিতর্ক আরেনা"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".WebLoginActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
