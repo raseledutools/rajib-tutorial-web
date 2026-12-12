@@ -107,6 +107,12 @@ textarea{min-height:96px;resize:none}
     <select id="inMode"><option value="0">সাধারণ বিতর্ক</option><option value="1">⚡ লাইভ তর্ক (ছোট, দ্রুত, মুখোমুখি)</option></select></div>
   <div class="cfg"><div class="h" style="color:#ffd34d">⚖ বিচারক</div>
     <select id="inJudge"><option value="chatgpt">ChatGPT বিচার করবে</option><option value="gemini">Gemini বিচার করবে</option><option value="claude">Claude বিচার করবে</option><option value="deepseek">DeepSeek বিচার করবে</option><option value="">বিচারক নেই, AI-রা ভোট দেবে</option></select></div>
+  <div class="cfg"><div class="h">🎙 মানুষের মতো ভয়েস (নেট)</div>
+    <select id="nvProv"><option value="none">বন্ধ — ফোনের নিজের ভয়েস</option><option value="azure">Microsoft Azure (বাংলা: Nabanita, Pradeep…)</option><option value="eleven">ElevenLabs</option></select>
+    <input id="nvKey" type="password" autocomplete="off" placeholder="API key" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:14px">
+    <input id="nvReg" placeholder="Azure region, যেমন: eastus, southeastasia" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:14px">
+    <div id="nvHint" style="font-size:12px;color:#9aa3c4;margin-top:6px">প্রতিটা AI আলাদা ভয়েস পাবে। key না থাকলে বা নেট না থাকলে ফোনের ভয়েসে চলবে।</div>
+    <button class="btn" style="width:100%;margin-top:8px" id="bNvTest">▶ ভয়েস টেস্ট করুন</button></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -692,9 +698,15 @@ window.arena={ev:function(e){
 
 /* ---------- settings + buttons ---------- */
 function fillCfg(){
-  try{cfg.ais=JSON.parse(A.config()).ais.map(function(n){var o=cfg.ais.filter(function(a){return a.id===n.id})[0];if(o){n.on=o.on}return n})}catch(e){}
-  renderCfg();
+  try{var c0=JSON.parse(A.config());cfg.ais=c0.ais.map(function(n){var o=cfg.ais.filter(function(a){return a.id===n.id})[0];if(o){n.on=o.on}return n});
+    $("nvProv").value=c0.nvp||"none";$("nvReg").value=c0.nvr||"eastus";$("nvKey").value="";
+    $("nvKey").placeholder=c0.nvk?"key সেভ করা আছে (বদলাতে নতুনটা দিন)":"API key"}catch(e){}
+  nvUi();renderCfg();
 }
+function nvUi(){var p=$("nvProv").value;$("nvKey").style.display=p==="none"?"none":"block";$("nvReg").style.display=p==="azure"?"block":"none";$("bNvTest").style.display=p==="none"?"none":"block"}
+function nvSave(){if(A.setNetVoice)A.setNetVoice($("nvProv").value,$("nvKey").value.trim(),$("nvReg").value.trim())}
+$("nvProv").onchange=nvUi;
+$("bNvTest").onclick=function(){nvSave();$("nvKey").value="";if(A.testNetVoice)A.testNetVoice()};
 function renderCfg(){
   var h='<p style="margin:0 0 8px">ওপর থেকে নিচে যে ক্রমে আছে, সেই ক্রমেই বলবে। ▲ ▼ দিয়ে আগে-পরে করুন, টিক তুলে বাদ দিন।</p>';
   cfg.ais.forEach(function(a,i){
@@ -732,7 +744,7 @@ function placeSpd(){$("spd").style.top=($("hud").offsetHeight+2)+"px"}placeSpd()
 if(cfg.speed==null)cfg.speed=1;if(cfg.cutin==null)cfg.cutin=true;spdUi();
 $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
 $("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};
-$("bSave").onclick=function(){readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
+$("bSave").onclick=function(){nvSave();readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
 $("bGo").onclick=function(){
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
   var t=$("inTopic").value.trim();

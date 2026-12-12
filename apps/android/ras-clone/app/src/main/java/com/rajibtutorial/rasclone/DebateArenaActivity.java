@@ -3,6 +3,7 @@ package com.rajibtutorial.rasclone;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -22,6 +23,8 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -215,6 +218,7 @@ public class DebateArenaActivity extends Activity {
     protected void onDestroy() {
         runId++;
         ui.removeCallbacksAndMessages(null);
+        releaseNetPlayer();
         try {
             if (tts != null) {
                 tts.stop();
@@ -255,7 +259,98 @@ public class DebateArenaActivity extends Activity {
                 if (tts != null) tts.stop();
             } catch (Throwable ignored) {
             }
+            releaseNetPlayer();
         });
+    }
+
+    // ---------- human-like net voice (Azure / ElevenLabs, see NetVoice) ----------
+
+    private MediaPlayer netPlayer;
+    private int netFails;
+    private boolean netNoted;
+
+    private String nvProvider() {
+        String p = prefs().getString("nv_provider", NetVoice.NONE);
+        return NetVoice.AZURE.equals(p) || NetVoice.ELEVEN.equals(p) ? p : NetVoice.NONE;
+    }
+
+    /** On only when a provider and a key are set, and it has not failed twice in a row. */
+    private boolean netVoiceOn() {
+        return !NetVoice.NONE.equals(nvProvider()) && !prefs().getString("nv_key", "").trim().isEmpty() && netFails < 2;
+    }
+
+    /** Worker thread: asks the net for this line's voice. Null = use the phone voice. */
+    private byte[] fetchNetVoice(Ai ai, String text) {
+        boolean bn = hasBengali(text);
+        boolean q = text.trim().endsWith("?");
+        float rate = ai.rate * speed() * (0.97f + (float) Math.random() * 0.06f);
+        float pitch = ai.pitch * (0.98f + (float) Math.random() * 0.04f);
+        byte[] mp3 = NetVoice.synth(nvProvider(), prefs().getString("nv_key", ""), prefs().getString("nv_region", "eastus"),
+                ai.id, text, bn, rate, pitch, q);
+        if (mp3 != null) {
+            netFails = 0;
+            return mp3;
+        }
+        netFails++;
+        if (netFails >= 2 && !netNoted) {
+            netNoted = true;
+            emit("note", "", "নেট ভয়েস চলছে না (" + NetVoice.lastError + ") — ফোনের ভয়েসে চলছে");
+        }
+        return null;
+    }
+
+    private void releaseNetPlayer() {
+        MediaPlayer m = netPlayer;
+        netPlayer = null;
+        if (m != null) {
+            try { m.stop(); } catch (Throwable ignored) { }
+            try { m.release(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** UI thread. Plays the MP3 and reports progress (0..1) like the phone voice does, for lips and cut-in. */
+    private boolean playMp3(byte[] mp3) {
+        try {
+            releaseNetPlayer();
+            File f = new File(getCacheDir(), "nv" + (System.nanoTime() & 0xffff) + ".mp3");
+            try (FileOutputStream fo = new FileOutputStream(f)) {
+                fo.write(mp3);
+            }
+            final MediaPlayer m = new MediaPlayer();
+            netPlayer = m;
+            m.setDataSource(f.getAbsolutePath());
+            m.prepare();
+            f.delete();
+            ttsFrac = 0;
+            m.setOnCompletionListener(x -> {
+                ttsFrac = 1;
+                ttsDone = true;
+                if (netPlayer == m) releaseNetPlayer();
+            });
+            m.setOnErrorListener((x, w, e) -> {
+                ttsDone = true;
+                if (netPlayer == m) releaseNetPlayer();
+                return true;
+            });
+            m.start();
+            final int dur = Math.max(1, m.getDuration());
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    if (netPlayer != m || ttsDone) return;
+                    try {
+                        ttsFrac = Math.min(1.0, m.getCurrentPosition() / (double) dur);
+                        emit("word", "", String.valueOf(ttsFrac));
+                    } catch (Throwable ignored) {
+                        return;
+                    }
+                    ui.postDelayed(this, 150);
+                }
+            });
+            return true;
+        } catch (Throwable e) {
+            releaseNetPlayer();
+            return false;
+        }
     }
 
     private void emit(JSONObject o) {
@@ -291,6 +386,9 @@ public class DebateArenaActivity extends Activity {
                 o.put("speed", speed());
                 o.put("cutin", cutinOn());
                 o.put("judge", judgeId());
+                o.put("nvp", nvProvider());
+                o.put("nvr", prefs().getString("nv_region", "eastus"));
+                o.put("nvk", !prefs().getString("nv_key", "").trim().isEmpty());
             } catch (Exception ignored) {
             }
             return o.toString();
@@ -333,6 +431,40 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void setCutin(boolean on) {
             prefs().edit().putBoolean("cutin", on).apply();
+        }
+
+        /** Saves the net-voice choice. An empty key keeps the one already saved. */
+        @JavascriptInterface
+        public void setNetVoice(String provider, String key, String region) {
+            SharedPreferences.Editor e = prefs().edit();
+            e.putString("nv_provider", NetVoice.AZURE.equals(provider) || NetVoice.ELEVEN.equals(provider) ? provider : NetVoice.NONE);
+            if (key != null && !key.trim().isEmpty()) e.putString("nv_key", key.trim());
+            if (region != null && !region.trim().isEmpty()) e.putString("nv_region", region.trim().toLowerCase());
+            e.apply();
+            netFails = 0;
+            netNoted = false;
+        }
+
+        /** Says one short sentence with the saved net voice, so the person can hear whether the key works. */
+        @JavascriptInterface
+        public void testNetVoice() {
+            new Thread(() -> {
+                if (NetVoice.NONE.equals(nvProvider())) {
+                    emit("note", "", "আগে প্রোভাইডার বেছে সেভ করুন");
+                    return;
+                }
+                byte[] mp3 = NetVoice.synth(nvProvider(), prefs().getString("nv_key", ""), prefs().getString("nv_region", "eastus"),
+                        "chatgpt", "নমস্কার, আমি বিতর্ক এরিনার প্রথম বক্তা। আমার গলাটা কেমন লাগছে?", true, 1f, 1f, true);
+                if (mp3 == null) {
+                    emit("note", "", "টেস্ট ব্যর্থ: " + NetVoice.lastError);
+                    return;
+                }
+                netFails = 0;
+                ui.post(() -> {
+                    ttsDone = false;
+                    if (!playMp3(mp3)) emit("note", "", "অডিও চালানো যায়নি");
+                });
+            }).start();
         }
 
         @JavascriptInterface
@@ -564,7 +696,7 @@ public class DebateArenaActivity extends Activity {
     }
 
     private long estMs(String text) {
-        long per = ttsOn() && ttsReady ? 75L : 38L;
+        long per = ttsOn() && (ttsReady || netVoiceOn()) ? 75L : 38L;
         return (long) (Math.max(2200L, Math.min(60000L, text.length() * per)) / speed());
     }
 
@@ -580,12 +712,14 @@ public class DebateArenaActivity extends Activity {
         final String sp = spoken(speak == null ? text : speak);
         boolean started = false;
         boolean cut = false;
-        if (ttsOn() && ttsReady && !sp.isEmpty()) {
+        if (ttsOn() && !sp.isEmpty() && (ttsReady || netVoiceOn())) {
             ttsDone = false;
             final boolean[] ok = {false};
             final CountDownLatch cl = new CountDownLatch(1);
+            final byte[] mp3 = netVoiceOn() ? fetchNetVoice(ai, sp) : null;
             ui.post(() -> {
-                ok[0] = speakNow(ai, sp);
+                ok[0] = mp3 != null && playMp3(mp3);
+                if (!ok[0] && ttsReady) ok[0] = speakNow(ai, sp);
                 cl.countDown();
             });
             try {
