@@ -265,6 +265,7 @@ public class DebateArenaActivity extends Activity {
                 o.put("rounds", prefs().getInt("rounds", 2));
                 o.put("tts", ttsOn());
                 o.put("live", liveMode());
+                o.put("judge", judgeId());
             } catch (Exception ignored) {
             }
             return o.toString();
@@ -283,6 +284,7 @@ public class DebateArenaActivity extends Activity {
                 }
                 e.putInt("rounds", Math.max(1, Math.min(6, o.optInt("rounds", 2))));
                 e.putBoolean("live", o.optBoolean("live", false));
+                e.putString("judge", o.optString("judge", "chatgpt"));
                 e.apply();
                 ui.post(DebateArenaActivity.this::startPages);
             } catch (Exception ignored) {
@@ -393,7 +395,7 @@ public class DebateArenaActivity extends Activity {
             Collections.sort(list, (x, y) -> x.isNetworkConnectionRequired() != y.isNetworkConnectionRequired()
                     ? (x.isNetworkConnectionRequired() ? 1 : -1) : x.getName().compareTo(y.getName()));
             int i = 0;
-            while (i < AIS.length - 1 && AIS[i] != ai) i++;
+            while (i < AIS.length && AIS[i] != ai) i++;
             tts.setVoice(list.get(i % list.size()));
         } catch (Throwable ignored) {
         }
@@ -599,6 +601,11 @@ public class DebateArenaActivity extends Activity {
             else say(id, "say", ai, rp.text, null, null);
         }
 
+        // ---- the judge decides; without a judge (or if the judge fails) the AIs vote ----
+        if (!alive(id)) return;
+        Ai winner = judgeDebate(id, topic, on, last, log, lang);
+        if (!alive(id)) return;
+        if (winner == null) {
         // ---- vote: all AIs vote at the same time (not for themselves), then the votes are shown one by one ----
         if (!alive(id)) return;
         emit("phase", "", "vote");
@@ -643,7 +650,6 @@ public class DebateArenaActivity extends Activity {
             }
         }
 
-        Ai winner = null;
         int best = -1;
         boolean tie = false;
         for (Ai ai : on) {
@@ -656,6 +662,7 @@ public class DebateArenaActivity extends Activity {
             for (Ai ai : on) res.put(ai.id, votes.get(ai.id));
             emit(new JSONObject().put("t", "result").put("ai", winner == null ? "" : winner.id).put("votes", res).put("tie", tie));
         } catch (Exception ignored) {
+        }
         }
         sleep(4200);
         if (winner == null || !alive(id)) return;
@@ -678,6 +685,94 @@ public class DebateArenaActivity extends Activity {
             Thread.sleep(ms);
         } catch (InterruptedException ignored) {
         }
+    }
+
+    // ---------- the judge ----------
+
+    private static final Ai JUDGE = new Ai("judge", "বিচারক", "", 0.55f, 0.9f);
+
+    private String judgeId() {
+        return prefs().getString("judge", "chatgpt");
+    }
+
+    private static String latinDigits(String t) {
+        StringBuilder b = new StringBuilder(t);
+        for (int i = 0; i < b.length(); i++) {
+            char c = b.charAt(i);
+            if (c >= '\u09E6' && c <= '\u09EF') b.setCharAt(i, (char) ('0' + c - '\u09E6'));
+        }
+        return b.toString();
+    }
+
+    /**
+     * The chosen AI judges in a fresh chat. It sees only "Debater A, B, C", so it cannot favour itself by name.
+     * Returns the winner, or null when there is no judge or no usable verdict.
+     */
+    private Ai judgeDebate(int id, String topic, List<Ai> on, Map<String, String> last, CharSequence log, String lang) {
+        String brain = judgeId();
+        if (brain.isEmpty()) return null;
+        List<Ai> who = new ArrayList<>();
+        for (Ai ai : on) if (last.containsKey(ai.id)) who.add(ai);
+        if (who.size() < 2) return null;
+        String hidden = tail(log);
+        StringBuilder format = new StringBuilder();
+        for (int i = 0; i < who.size(); i++) {
+            char letter = (char) ('A' + i);
+            hidden = hidden.replaceAll("(?i)" + who.get(i).name, "Debater " + letter);
+            format.append("SCORE ").append(letter).append(": <0-10>\n");
+        }
+        emit("judgethink", "judge", "");
+        String e = pool.prepare(brain, () -> alive(id));
+        String out = null;
+        if (e == null) {
+            String p = "You are a strict, fair debate judge. Topic: " + topic + "\n\nDebate:\n" + hidden
+                    + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. "
+                    + "Start with exactly these lines:\n" + format + "WINNER: <letter>\n"
+                    + "Then give your verdict in at most 90 words: why the winner won and each debater's biggest weakness. "
+                    + "Call them exactly 'Debater A', 'Debater B' and so on. " + lang;
+            out = call(id, new Ai(brain, "বিচারক", "", 1f, 1f), p, new String[1]);
+        }
+        if (!alive(id)) return null;
+        if (out == null) {
+            emit("note", "", "বিচারক উত্তর দিতে পারেননি, তাই AI-রা ভোট দেবে");
+            return null;
+        }
+        String plain = latinDigits(out.replaceAll("[*#`]", ""));
+        JSONObject scores = new JSONObject();
+        Ai winner = null, top = null;
+        double best = -1;
+        boolean tie = false;
+        for (int i = 0; i < who.size(); i++) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(?i)SCORE\\s*" + (char) ('A' + i) + "\\s*[:：]\\s*(\\d+(?:\\.\\d+)?)").matcher(plain);
+            if (!m.find()) continue;
+            double v = Double.parseDouble(m.group(1));
+            try {
+                scores.put(who.get(i).id, v);
+            } catch (Exception ignored) {
+            }
+            if (v > best) { best = v; top = who.get(i); tie = false; }
+            else if (v == best) tie = true;
+        }
+        java.util.regex.Matcher w = java.util.regex.Pattern.compile("(?i)WINNER\\s*[:：]\\s*(?:Debater\\s*)?([A-D])\\b").matcher(plain);
+        if (w.find()) {
+            int i = Character.toUpperCase(w.group(1).charAt(0)) - 'A';
+            if (i < who.size()) { winner = who.get(i); tie = false; }
+        }
+        if (winner == null) winner = top;
+        if (winner == null) {
+            emit("note", "", "বিচারকের রায় পড়া যায়নি, তাই AI-রা ভোট দেবে");
+            return null;
+        }
+        String verdict = plain.replaceAll("(?im)^\\s*(SCORE\\s*[A-D]|WINNER)\\s*[:：].*$", "").trim();
+        for (int i = 0; i < who.size(); i++) verdict = verdict.replace("Debater " + (char) ('A' + i), who.get(i).name);
+        say(id, "judge", JUDGE, "বিজয়ী " + winner.name + "। " + verdict, null, null);
+        if (!alive(id)) return null;
+        try {
+            emit(new JSONObject().put("t", "result").put("ai", winner.id).put("votes", scores).put("tie", tie).put("judged", true));
+        } catch (Exception ignored) {
+        }
+        return winner;
     }
 
     // ---------- the AI websites ----------

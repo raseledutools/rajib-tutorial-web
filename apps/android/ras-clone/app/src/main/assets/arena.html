@@ -103,6 +103,8 @@ textarea{min-height:96px;resize:none}
   <p>কোনো API key লাগে না। প্রতিটা AI-এর ওয়েবসাইটে একবার লগইন করুন («পেজ খুলুন»); AI গ্রুপে লগইন থাকলে এখানেও চলবে। কমপক্ষে ২টা চালু রাখুন।</p>
   <div class="cfg"><div class="h">তর্কের মোড</div>
     <select id="inMode"><option value="0">সাধারণ বিতর্ক</option><option value="1">⚡ লাইভ তর্ক (ছোট, দ্রুত, মুখোমুখি)</option></select></div>
+  <div class="cfg"><div class="h" style="color:#ffd34d">⚖ বিচারক</div>
+    <select id="inJudge"><option value="chatgpt">ChatGPT বিচার করবে</option><option value="gemini">Gemini বিচার করবে</option><option value="claude">Claude বিচার করবে</option><option value="deepseek">DeepSeek বিচার করবে</option><option value="">বিচারক নেই, AI-রা ভোট দেবে</option></select></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -110,8 +112,8 @@ textarea{min-height:96px;resize:none}
 <script src="three.min.js"></script>
 <script>
 (function(){
-var COL={chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe"};
-var COLI={chatgpt:0x10a37f,gemini:0x4c8df6,claude:0xd97757,deepseek:0x4d6bfe};
+var COL={judge:"#ffd34d",chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe"};
+var COLI={judge:0xd4a73a,chatgpt:0x10a37f,gemini:0x4c8df6,claude:0xd97757,deepseek:0x4d6bfe};
 var $=function(i){return document.getElementById(i)};
 var A=window.Android||{config:function(){return JSON.stringify({ais:[{id:"chatgpt",name:"ChatGPT",ready:false,on:true},{id:"gemini",name:"Gemini",ready:false,on:true},{id:"claude",name:"Claude",ready:false,on:true},{id:"deepseek",name:"DeepSeek",ready:false,on:true}],rounds:2,tts:true})},openSite:function(){},save:function(){},setTts:function(){},start:function(){},stop:function(){},close:function(){history.back()}};
 var cfg=JSON.parse(A.config());
@@ -253,7 +255,7 @@ function makeChar(id,name,col,x,z,idx){
 }
 function build(){
   if(!glOk)return;
-  chars.forEach(function(c){scene.remove(c.g);c.el.remove()});chars=[];
+  chars.forEach(function(c){scene.remove(c.g);c.el.remove();if(c.bench)scene.remove(c.bench)});chars=[];
   var on=cfg.ais.filter(function(a){return a.on});
   var list=on.length>=2?on:cfg.ais;
   var n=list.length,rx=2.1,rz=3.0;
@@ -261,6 +263,20 @@ function build(){
     var th=(i+.5)*Math.PI*2/n;
     chars.push(makeChar(a.id,a.name,COLI[a.id],Math.sin(th)*rx,Math.cos(th)*rz,i));
   });
+  if(cfg.judge!=="")chars.push(makeJudge(n));
+}
+function makeJudge(idx){
+  var c=makeChar("judge","⚖ বিচারক",COLI.judge,0,-4.7,idx);c.lift=.6;
+  var white=new THREE.MeshStandardMaterial({color:0xece8dc,roughness:.9});
+  [[-.46,.55],[.46,.55],[-.5,.3],[.5,.3],[-.46,.05],[.46,.05],[-.25,.86],[0,.93],[.25,.86]].forEach(function(p){
+    var curl=new THREE.Mesh(new THREE.SphereGeometry(.15,12,10),white);curl.position.set(p[0],p[1],0);c.head.add(curl)});
+  var wood=new THREE.MeshStandardMaterial({color:0x6b3f1d,roughness:.5,metalness:.15});
+  var hammer=new THREE.Mesh(new THREE.CylinderGeometry(.1,.1,.34,16),wood);hammer.rotation.z=Math.PI/2;hammer.position.set(0,-.62,.12);c.aR.add(hammer);
+  var bench=new THREE.Group();
+  var desk=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.15,.5),wood);desk.position.y=.575;bench.add(desk);
+  var trim=new THREE.Mesh(new THREE.BoxGeometry(2.34,.08,.62),new THREE.MeshBasicMaterial({color:COLI.judge}));trim.position.y=1.19;bench.add(trim);
+  bench.position.set(0,0,-4.05);scene.add(bench);c.bench=bench;
+  return c;
 }
 function byId(id){for(var i=0;i<chars.length;i++)if(chars[i].id===id)return chars[i];return null}
 
@@ -310,7 +326,7 @@ function moodOf(text){
 function animChar(c,t,dt){
   var spk=S.speaker===c.id,thk=!!S.thinking[c.id],win=S.winner===c.id,out=!!S.out[c.id];
   var kk=1-Math.exp(-dt*6);
-  var mood=win?"joy":out?"sad":S.winner?"sad":spk?(S.mood||"sure"):thk?"think":(S.speaker&&S.target===c.id)?"shock":"calm";
+  var mood=c.id==="judge"?(spk?"sure":"calm"):win?"joy":out?"sad":S.winner?"sad":spk?(S.mood||"sure"):thk?"think":(S.speaker&&S.target===c.id)?"shock":"calm";
   var happy=mood==="happy"||mood==="joy",angry=mood==="angry",sad=mood==="sad",shocked=mood==="shock";
   // who am I looking at
   var tgt=null;
@@ -328,7 +344,7 @@ function animChar(c,t,dt){
   var y=Math.sin(t*1.6+c.ph)*.03;
   if(win)y+=Math.abs(Math.sin(t*6))*.45;
   if(spk&&happy)y+=Math.abs(Math.sin(t*5))*.07;
-  c.y=lerp(c.y||0,y,1-Math.exp(-dt*14));c.g.position.y=c.y;
+  c.y=lerp(c.y||0,y,1-Math.exp(-dt*14));c.g.position.y=c.y+(c.lift||0);
   // head nod / tilt
   var nod=0,tilt=0;
   if(spk){nod=Math.sin(t*9)*.07-.03}
@@ -363,6 +379,10 @@ function animChar(c,t,dt){
   else if(thk){aRx=-2.15;aRz=-.25}
   else if(shocked){aLz=-.9;aRz=.9;aLx=-.3;aRx=-.3}
   else if(win){aRz=2.7+Math.sin(t*8)*.15;aLz=-2.7-Math.sin(t*8)*.15}
+  if(c.id==="judge"){
+    if(S.bang>0){S.bang-=dt;aRx=-1.2-Math.abs(Math.sin(S.bang*9))*1.1;aRz=.1}
+    else if(!spk){aRx=-.6;aRz=.1}
+  }
   c.aL.rotation.x=lerp(c.aL.rotation.x,aLx,kk);c.aL.rotation.z=lerp(c.aL.rotation.z,aLz,kk);
   c.aR.rotation.x=lerp(c.aR.rotation.x,aRx,kk);c.aR.rotation.z=lerp(c.aR.rotation.z,aRz,kk);
   // hit shake + red flash
@@ -388,6 +408,8 @@ function shot(t){
   }else if(S.shot==="win"&&c){
     var r2=Math.sqrt(c.x*c.x+c.z*c.z)||1,ex=c.x/r2,ez=c.z/r2;
     tPos.set(c.x*.3-ez*.6,1.25,c.z*.3+ex*.6);tLook.set(c.x,1.85,c.z);tFov=56;
+  }else if(S.shot==="judge"){
+    tPos.set(Math.sin(t*.2)*.5,4.1,2.6);tLook.set(0,2,-4.7);tFov=46;
   }else if(S.shot==="vote"){
     tPos.set(Math.sin(t*.1)*1.5,7.4,wideZ()+.6);tLook.set(0,.9,0);tFov=50;
   }else{
@@ -499,11 +521,17 @@ window.arena={ev:function(e){
     if(e.x!==curRound){curRound=e.x;banner("রাউন্ড "+e.x,e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার একে অপরের ভুল ধরবে!")}
     $("status").textContent="রাউন্ড "+e.x+(c?" · "+c.name:"");break;
   case"thinkall":
-    S.speaker=null;S.target=null;S.thinking={};chars.forEach(function(x){S.thinking[x.id]=true});
+    S.speaker=null;S.target=null;S.thinking={};chars.forEach(function(x){if(x.id!=="judge")S.thinking[x.id]=true});
     $("status").textContent="🤔 সবাই ভাবছে…";setShot("wide");break;
   case"think":
     S.speaker=null;S.target=null;S.thinking={};S.thinking[e.ai]=true;S.thoughtId=e.ai;S.thoughtTxt=PHR[0];
     $("status").textContent="🤔 "+(c?c.name:"")+" ভাবছে…";setShot("medium",e.ai);break;
+  case"judgethink":
+    S.speaker=null;S.target=null;S.thinking={judge:true};S.thoughtId="judge";S.thoughtTxt=PHR[3];
+    banner("⚖ বিচার","যুক্তি আর তথ্য মিলিয়ে দেখা হচ্ছে");$("status").textContent="⚖ বিচারক ভাবছেন…";setShot("judge");break;
+  case"judge":
+    S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");
+    $("status").textContent="⚖ বিচারকের রায়";showSheet("judge","রায়","");typeText(e.x,e.ms);addLog("judge","রায়",e.x);break;
   case"intro":
     S.speaker=e.ai;S.target=null;S.thinking={};setShot("wide");$("status").textContent="🎬 বিতর্ক শুরু";
     showSheet(e.ai,"শুরু","");typeText(e.x,e.ms);break;
@@ -530,8 +558,8 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.thinking={};
     banner(e.tie?"⚖ সমান ভোট":"🏆 বিজয়ী",c?c.name:"");
     $("status").textContent=(e.tie?"⚖ সমান ভোট — ":"🏆 ")+(c?c.name:"")+" জিতেছে";
-    var s2="";chars.forEach(function(a){s2+=a.name+": "+(e.votes[a.id]||0)+"   "});
-    showSheet(e.ai,"ভোটের ফল",s2);
+    var s2="";chars.forEach(function(a){if(a.id!=="judge")s2+=a.name+": "+(e.votes[a.id]||0)+(e.judged?"/10":"")+"   "});
+    showSheet(e.ai,e.judged?"বিচারকের নম্বর":"ভোটের ফল",s2);if(e.judged)S.bang=1.4;
     setTimeout(function(){S.winner=e.ai;setShot("win",e.ai);confetti();var w=byId(e.ai);if(w){shock(headPos(w,1.2),COLI[w.id]);shock(headPos(w,1.8),0xffd34d)}},1700);break;
   case"final":
     S.thinking={};S.speaker=e.ai;S.target=null;S.winner=e.ai;S.bubText="";setShot("win",e.ai);
@@ -557,10 +585,11 @@ function fillCfg(){
   });
   $("cfgList").innerHTML=h;
   $("inMode").value=cfg.live?"1":"0";
+  $("inJudge").value=cfg.judge===undefined?"chatgpt":cfg.judge;
   Array.prototype.forEach.call($("cfgList").querySelectorAll("button[data-site]"),function(b){b.onclick=function(){readCfg();A.save(JSON.stringify(cfg));A.openSite(b.getAttribute("data-site"))}});
 }
 function readCfg(){
-  if($("on_"+cfg.ais[0].id)){cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked;a.role=$("role_"+a.id).value.trim()});cfg.live=$("inMode").value==="1"}
+  if($("on_"+cfg.ais[0].id)){cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked;a.role=$("role_"+a.id).value.trim()});cfg.live=$("inMode").value==="1";cfg.judge=$("inJudge").value}
   cfg.rounds=parseInt($("inRounds").value,10)||2;
 }
 $("inRounds").value=String(cfg.rounds||2);
