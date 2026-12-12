@@ -85,7 +85,7 @@ final class WebAiPool {
                 new String[]{"button[aria-label*=\"Stop\"]", "[data-is-streaming=\"true\"]"}));
         sites.add(new Site("gemini", "Gemini", "https://gemini.google.com/app",
                 new String[]{"rich-textarea .ql-editor", "div.ql-editor[contenteditable=\"true\"]", "[contenteditable=\"true\"]", "textarea"},
-                new String[]{"button.send-button", "button[aria-label*=\"Send\"]", "button[aria-label*=\"পাঠান\"]"},
+                new String[]{"button.send-button", "button[data-test-id=\"send-button\"]", ".send-button-container button", "button[aria-label*=\"Send\"]", "button[aria-label*=\"send\"]", "button[aria-label*=\"পাঠান\"]", "button[aria-label*=\"প্রম্পট\"]", "button[mattooltip*=\"Send\"]", "button.submit"},
                 new String[]{"model-response message-content", "model-response .markdown", "model-response", "message-content", ".model-response-text"},
                 new String[]{"button[aria-label*=\"Stop\"]", "button.stop", ".stop-icon"}));
         sites.add(new Site("chatgpt", "ChatGPT", "https://chatgpt.com/",
@@ -303,6 +303,18 @@ final class WebAiPool {
 
     private static final String JS_ALL = "function oc(h,n){if(!n)return 0;var c=0,i=-1;while((i=h.indexOf(n,i+1))>=0)c++;return c;}function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}";
 
+    /** fs(c): finds the visible, enabled send button (selectors first, then any send-like button near the input). tp(b): full pointer/mouse click sequence. */
+    private static final String JS_SEND = "function vis(x){return x&&x.getClientRects&&x.getClientRects().length>0&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';}"
+            + "function fs(c){for(var i=0;i<c.send.length;i++){var l=document.querySelectorAll(c.send[i]);for(var j=0;j<l.length;j++){var x=l[j];if(x.tagName!=='BUTTON'){var y=x.querySelector&&x.querySelector('button');if(y)x=y;}if(vis(x))return x;}}"
+            + "var e=null;for(var i=0;i<c.input.length&&!e;i++)e=document.querySelector(c.input[i]);var p=e;"
+            + "for(var d=0;p&&d<8;d++){p=p.parentElement;if(!p)break;var bs=p.querySelectorAll('button,[role=button]');var best=null;"
+            + "for(var k=0;k<bs.length;k++){var z=bs[k];var t=((z.getAttribute('aria-label')||'')+' '+String(z.className||'')+' '+(z.innerText||'')).toLowerCase();"
+            + "if(/stop|mic|voice|upload|attach|plus|menu|tool|থামা|মাইক/.test(t))continue;"
+            + "if(/send|submit|arrow_upward|পাঠ|প্রম্পট|প্রেরণ/.test(t)&&vis(z))best=z;}if(best)return best;}return null;}"
+            + "function tp(b){try{b.scrollIntoView({block:'center'});}catch(x){}var r=b.getBoundingClientRect();"
+            + "var o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};"
+            + "['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(n){try{var C=(n.indexOf('pointer')===0&&window.PointerEvent)?PointerEvent:MouseEvent;b.dispatchEvent(new C(n,o));}catch(x){}});}";
+
     private void trySend(final Site s, final Job j) {
         if (j.cancelled.get() || s.job != j) return;
         if (s.web == null) {
@@ -310,7 +322,7 @@ final class WebAiPool {
             return;
         }
         String js = "(function(c,t,pt,k){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
-                + JS_ALL
+                + JS_ALL + JS_SEND
                 + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
                 + "var bt0=(document.body?document.body.innerText:'');if(window.__rcKey!==k){window.__rcKey=k;window.__rcTc=pt?oc(bt0,pt):0;}"
                 + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
@@ -323,7 +335,7 @@ final class WebAiPool {
                 + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;"
                 + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}}"
                 + "if(!((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim())return 'noinsert:'+n;"
-                + "var tries=0;setTimeout(function go(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return;}"
+                + "var tries=0;setTimeout(function go(){var b=fs(c);if(b){tp(b);return;}"
                 + "if(++tries<12){setTimeout(go,350);return;}"
                 + "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});},500);"
                 + "return 'ok:'+n;})(" + s.cfg + "," + JSONObject.quote(j.prompt) + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
@@ -366,8 +378,9 @@ final class WebAiPool {
     private void nativeSend(final Site s, final Job j, final int before) {
         if (s.job != j || j.cancelled.get()) return;
         String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + JS_SEND
                 + "var e=q(c.input);var len=e?((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length:-1;"
-                + "if(len>0){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return 'clicked:'+len;}return 'nobtn:'+len;}"
+                + "if(len>0){var b=fs(c);if(b){tp(b);return 'clicked:'+len;}return 'nobtn:'+len;}"
                 + "return 'empty:'+len;})(" + s.cfg + ")";
         s.web.evaluateJavascript(js, v -> {
             if (s.job != j || j.cancelled.get()) return;
@@ -396,6 +409,38 @@ final class WebAiPool {
         });
     }
 
+    /** Real touch on the send button (trusted event), for pages that ignore script clicks. */
+    private void nativeTap(final Site s, final Job j) {
+        String js = "(function(c){" + JS_SEND + "var b=fs(c);if(!b)return '';try{b.scrollIntoView({block:'center'});}catch(x){}"
+                + "var r=b.getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,d:window.devicePixelRatio||1});})(" + s.cfg + ")";
+        s.web.evaluateJavascript(js, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            try {
+                String r = str(v);
+                if (r == null || r.isEmpty()) {
+                    nativeEnter(s, j);
+                    return;
+                }
+                JSONObject o = new JSONObject(r);
+                final float x = (float) (o.getDouble("x") * o.getDouble("d"));
+                final float y = (float) (o.getDouble("y") * o.getDouble("d"));
+                final long t = android.os.SystemClock.uptimeMillis();
+                android.view.MotionEvent dn = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
+                dn.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                s.web.dispatchTouchEvent(dn);
+                dn.recycle();
+                ui.postDelayed(() -> {
+                    android.view.MotionEvent up = android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, y, 0);
+                    up.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                    s.web.dispatchTouchEvent(up);
+                    up.recycle();
+                }, 80);
+            } catch (Exception ex) {
+                Log.e(TAG, "native tap", ex);
+            }
+        });
+    }
+
     /** The text was typed but the AI never started answering: press send again. */
     private void verifySend(final Site s, final Job j) {
         if (s.job != j || j.cancelled.get() || !j.last.isEmpty()) return;
@@ -409,17 +454,20 @@ final class WebAiPool {
                 JSONObject o = new JSONObject(str(v));
                 boolean stuck = o.optInt("len") > 0 && !o.optBoolean("busy") && o.optInt("n") <= j.before;
                 if (!stuck) return;
-                if (j.resends >= 4) {
+                if (j.resends >= 6) {
                     finish(s, j, null, s.name + "-এ মেসেজ পাঠানো যায়নি (সেন্ড বাটন কাজ করেনি)");
                     return;
                 }
                 j.resends++;
-                if (j.resends >= 2) {
+                if (j.resends == 2 || j.resends == 4) {
+                    nativeTap(s, j);
+                } else if (j.resends == 3) {
                     nativeEnter(s, j);
                 } else {
                     s.web.evaluateJavascript("(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
-                            + "var e=q(c.input);var b=q(c.send);"
-                            + "if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return 'clicked';}"
+                            + JS_SEND
+                            + "var e=q(c.input);var b=fs(c);"
+                            + "if(b){tp(b);return 'clicked';}"
                             + "if(e){e.focus();['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});return 'enter';}"
                             + "return 'none';})(" + s.cfg + ")", null);
                 }
