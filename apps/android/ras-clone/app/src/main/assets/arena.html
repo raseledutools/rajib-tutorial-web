@@ -110,6 +110,9 @@ textarea{min-height:96px;resize:none}
 </div>
 
 <script src="three.min.js"></script>
+<script src="gltf-bundle.js"></script>
+<script src="arena_models.js"></script>
+<script src="arena_glb.js"></script>
 <script>
 (function(){
 var COL={judge:"#ffd34d",chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe"};
@@ -246,15 +249,17 @@ function makeChar(id,name,col,x,z,idx){
   function arm(sd){var p=new THREE.Group();p.position.set(sd*.47,1.08,0);var c=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.5,10),cM);c.position.y=-.27;c.castShadow=true;var h=new THREE.Mesh(new THREE.SphereGeometry(.11,12,10),wM);h.position.y=-.56;p.add(c);p.add(h);g.add(p);return p}
   var aL=arm(-1),aR=arm(1);
   g.position.set(x,0,z);g.rotation.y=Math.atan2(-x,-z);
+  var glb=window.ArenaGLB?ArenaGLB.attach(id,g,{body:body,chest:chest,head:head,aL:aL,aR:aR,crown:crown},col):null;
   scene.add(g);
   var el=document.createElement("div");el.className="lbl";el.style.setProperty("--c",COL[id]);
   el.innerHTML='<div class="pips"></div><div class="nm">'+name+'</div><div class="dots"><i></i><i></i><i></i></div>';
   $("labels").appendChild(el);
   return {id:id,name:name,g:g,head:head,eL:eL,eR:eR,bL:bL,bR:bR,mouth:mouth,aL:aL,aR:aR,ring:ring,crown:crown,cM:cM,
-    base:g.rotation.y,x:x,z:z,ph:idx*1.9,votes:0,hitT:0,gaze:0,bodyYaw:0,blink:0,nextBlink:2+Math.random()*3,el:el,pips:el.firstChild,tilt:0};
+    glb:glb,base:g.rotation.y,x:x,z:z,ph:idx*1.9,votes:0,hitT:0,gaze:0,bodyYaw:0,blink:0,nextBlink:2+Math.random()*3,el:el,pips:el.firstChild,tilt:0};
 }
 function build(){
   if(!glOk)return;
+  if(window.ArenaGLB)ArenaGLB.reset();
   chars.forEach(function(c){scene.remove(c.g);c.el.remove();if(c.bench)scene.remove(c.bench)});chars=[];
   var on=cfg.ais.filter(function(a){return a.on});
   var list=on.length>=2?on:cfg.ais;
@@ -276,6 +281,7 @@ function makeJudge(idx){
   var desk=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.15,.5),wood);desk.position.y=.575;bench.add(desk);
   var trim=new THREE.Mesh(new THREE.BoxGeometry(2.34,.08,.62),new THREE.MeshBasicMaterial({color:COLI.judge}));trim.position.y=1.19;bench.add(trim);
   bench.position.set(0,0,-4.05);scene.add(bench);c.bench=bench;
+  if(c.glb)ArenaGLB.addBench(c.glb,bench);
   return c;
 }
 function byId(id){for(var i=0;i<chars.length;i++)if(chars[i].id===id)return chars[i];return null}
@@ -399,6 +405,7 @@ function animChar(c,t,dt){
   c.ring.material.opacity=.35+(spk?.35+.25*Math.sin(t*8):0)+(win?.3:0);
   c.ring.scale.setScalar(1+(spk?.12*Math.sin(t*6):0));
   c.crown.visible=win;if(win)c.crown.rotation.y=t*2;
+  if(c.glb)c.glb.tick(c,{spk:spk,thk:thk,win:win,happy:happy,angry:angry,sad:sad,shocked:shocked,t:t,dt:dt,flash:c.cM.emissiveIntensity,bang:S.bang||0});
 }
 
 /* ---------- camera director ---------- */
@@ -455,6 +462,7 @@ function frame(now){
   if(!glOk)return;
   if(now-last<30)return; // steady 30 fps is smoother than a stuttering 60
   var dt=Math.min(.05,(now-last)/1000||.016);last=now;var t=now/1000;
+  if(window.ArenaGLB)ArenaGLB.perf(dt*1000);
   shot(t);
   var kc=1-Math.exp(-dt*2.4);
   camPos.lerp(tPos,kc);camLook.lerp(tLook,kc);camFov=lerp(camFov,tFov,kc);
@@ -637,6 +645,7 @@ $("bBack").onclick=function(){if(running)A.stop();A.close()};
 $("bLog").onclick=function(){$("log").style.display="flex"};
 $("bLogX").onclick=function(){$("log").style.display="none"};
 
+if(window.ArenaGLB)ArenaGLB.onReady(function(){if(!running)build()});
 build();
 requestAnimationFrame(frame);
 })();
