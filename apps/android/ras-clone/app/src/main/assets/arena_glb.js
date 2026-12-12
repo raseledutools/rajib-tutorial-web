@@ -12,6 +12,20 @@ var AG=window.ArenaGLB={ready:false,failed:false,real:false,_cb:[],inst:[],
 if(!T||!L||!M){AG.failed=true;return}
 
 var HUMAN=null;
+/* --- mocap gesture clips (Mixamo "Talking", retargeted offline): played on top of the procedural pose while someone speaks --- */
+var CLIPS={};
+function decodeClip(c){var a=new Int16Array(buf(c.q)),f=new Float32Array(a.length),nb=c.bones.length,i,j,k;
+  for(i=0;i<a.length;i++)f[i]=a[i]/32767;
+  // mean pose of every bone: arms/forearms/spine use only the motion AROUND it (additive), so the procedural gestures are kept
+  var inv=new Float32Array(nb*4);
+  for(j=0;j<nb;j++){var s=[0,0,0,0],r0=j*4;
+    for(i=0;i<c.n;i++){var o=(i*nb+j)*4,sg=(f[o]*f[r0]+f[o+1]*f[r0+1]+f[o+2]*f[r0+2]+f[o+3]*f[r0+3])<0?-1:1;for(k=0;k<4;k++)s[k]+=sg*f[o+k]}
+    var l=Math.sqrt(s[0]*s[0]+s[1]*s[1]+s[2]*s[2]+s[3]*s[3])||1;
+    inv[j*4]=-s[0]/l;inv[j*4+1]=-s[1]/l;inv[j*4+2]=-s[2]/l;inv[j*4+3]=s[3]/l}
+  return{dur:c.dur,n:c.n,names:c.bones,f:f,inv:inv}}
+function clipWeight(n){return /Hand(Thumb|Index|Middle|Ring|Pinky)/.test(n)?1:/Hand$/.test(n)?.8:/ForeArm$/.test(n)?1.4:/Arm$/.test(n)?1.3:/Shoulder$/.test(n)?1:1.2}
+function clipAbs(n){return /Hand(Thumb|Index|Middle|Ring|Pinky)/.test(n)||/Hand$/.test(n)}
+var _ca=new T.Quaternion(),_cb=new T.Quaternion(),_cc=new T.Quaternion(),_cd=new T.Quaternion();
 function buf(s){var b=atob(s),n=b.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=b.charCodeAt(i);return u.buffer}
 function parse(s){
   return new Promise(function(res,rej){
@@ -22,6 +36,7 @@ function parse(s){
     finally{window.createImageBitmap=cib}
   });
 }
+try{var CC=window.__ARENA_CLIPS;if(CC)for(var k in CC)CLIPS[k]=decodeClip(CC[k])}catch(e){AG.clipError=String(e)}
 parse(M.human).then(function(r){
   HUMAN=r;window.__ARENA_GLB=M=null;
   AG.ready=true;var q=AG._cb;AG._cb=[];q.forEach(function(f){try{f()}catch(e){}});
@@ -89,6 +104,8 @@ function makeHuman(id,col){
     eyeL:B("LeftEye"),eyeR:B("RightEye"),aL:B("LeftArm"),aR:B("RightArm"),fL:B("LeftForeArm"),fR:B("RightForeArm")}; // Left = +x side
   I.rest=Object.keys(I.b).filter(function(k){return I.b[k]}).map(function(k){return{b:I.b[k],q:I.b[k].quaternion.clone()}});
   I.eye={x:0,y:0,tx:0,ty:0,next:0,sway:0};
+  if(CLIPS.talking){var tk=CLIPS.talking;
+    I.cl={c:tk,t:Math.random()*tk.dur,w:0,lt:0,rate:.88+Math.random()*.3,bones:tk.names.map(function(n){return root.getObjectByName(n)}),wt:tk.names.map(clipWeight),abs:tk.names.map(clipAbs)}}
   // the avatar is in an A-pose: swing the arms down to the sides first (±~30°)
   I.preL=new T.Quaternion().setFromEuler(new T.Euler(0,0,-.53));
   I.preR=new T.Quaternion().setFromEuler(new T.Euler(0,0,.53));
@@ -134,6 +151,24 @@ function humanTick(I,c,f){
   var smile=f.happy?.9:f.angry?0:f.sad?0:f.spk?.2+f.beat*.15:.12+(f.win?.5:0);
   I.morphMeshes.forEach(function(o){var d=o.morphTargetDictionary,mi=o.morphTargetInfluences;
     mi[d.mouthOpen]=lerp(mi[d.mouthOpen]||0,open,.55);if(d.mouthSmile!==undefined)mi[d.mouthSmile]=lerp(mi[d.mouthSmile]||0,smile,.15)});
+  // --- mocap talking gestures: fade in while this person speaks, fade out when they stop
+  var cl=I.cl;
+  if(cl){
+    var want=(f.spk&&!f.sad&&!f.thk)?1:0;
+    cl.w=lerp(cl.w,want,want?.07:.05);
+    var cdt=cl.lt?Math.min(.1,Math.max(0,t-cl.lt)):0;cl.lt=t;
+    if(cl.w>.02){
+      cl.t+=cdt*cl.rate*(1+(f.angry?.25:0)+f.beat*.3);
+      var C=cl.c,n=C.n,pos=((cl.t%C.dur)/C.dur)*n,i0=Math.floor(pos)%n,i1=(i0+1)%n,kk=pos-Math.floor(pos),nb=cl.bones.length;
+      for(var j=0;j<nb;j++){var bn=cl.bones[j];if(!bn)continue;
+        var o0=(i0*nb+j)*4,o1=(i1*nb+j)*4,F=C.f;
+        _ca.set(F[o0],F[o0+1],F[o0+2],F[o0+3]);_cb.set(F[o1],F[o1+1],F[o1+2],F[o1+3]);_ca.slerp(_cb,kk);
+        if(cl.abs[j])bn.quaternion.slerp(_ca,cl.w*cl.wt[j]);          // hands + fingers: the mocap pose itself (relaxed, natural hand)
+        else{                                                          // arms / spine: only the mocap motion around its mean, added on top
+          _cd.set(C.inv[j*4],C.inv[j*4+1],C.inv[j*4+2],C.inv[j*4+3]);_cd.multiply(_ca);
+          _cc.set(0,0,0,1).slerp(_cd,Math.min(1,cl.w*cl.wt[j]));bn.quaternion.multiply(_cc)}}
+    }
+  }
   if(I.gavel)I.gavel.rotation.z=.15+(f.bang>0?Math.abs(Math.sin(f.bang*9))*.75:0);
   flash(I.mats,f.flash);
 }

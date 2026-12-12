@@ -114,6 +114,7 @@ textarea{min-height:96px;resize:none}
 <script src="three.min.js"></script>
 <script src="gltf-bundle.js"></script>
 <script src="arena_models.js"></script>
+<script src="arena_clips.js"></script>
 <script src="arena_glb.js"></script>
 <script>
 (function(){
@@ -396,6 +397,7 @@ function stepFx(now,dt){
 /* ---------- animation of each character ---------- */
 function wrap(a){while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a}
 function lerp(a,b,k){return a+(b-a)*k}
+function spkFast(){return (cfg&&cfg.speed||1)>1.4}
 function moodOf(text){
   if(/ভুল|একমত নই|কিন্তু|অথচ|না,|wrong|disagree|but |however/i.test(text))return "angry";
   if(/একমত|ঠিক বলেছ|দারুণ|ভালো পয়েন্ট|agree|great|good point/i.test(text))return "happy";
@@ -405,7 +407,8 @@ function animChar(c,t,dt){
   var spk=S.speaker===c.id,thk=!!S.thinking[c.id],win=S.winner===c.id,out=!!S.out[c.id];
   var kk=1-Math.exp(-dt*6);
   var mood=c.id==="judge"?(spk?"sure":"calm"):win?"joy":out?"sad":S.winner?"sad":spk?(S.mood||"sure"):thk?"think":(S.speaker&&S.target===c.id)?"shock":"calm";
-  var happy=mood==="happy"||mood==="joy",angry=mood==="angry",sad=mood==="sad",shocked=mood==="shock";
+  if(c.cutT>0)c.cutT-=dt;
+  var happy=mood==="happy"||mood==="joy",angry=mood==="angry"||(spk&&c.cutT>0),sad=mood==="sad",shocked=mood==="shock";
   // who am I looking at
   var tgt=null;
   if(spk&&S.target)tgt=byId(S.target);else if(!spk&&S.speaker)tgt=byId(S.speaker);
@@ -414,7 +417,7 @@ function animChar(c,t,dt){
   c.gaze=lerp(c.gaze,Math.max(-1.15,Math.min(1.15,desired)),kk);
   c.no=lerp(c.no||0,shocked?1:0,kk*.5);
   c.head.rotation.y=c.gaze*(spk?.7:1)+Math.sin(t*5+c.ph)*.18*c.no;
-  c.lean=lerp(c.lean||0,angry&&spk?.14:shocked?-.1:sad?.08:0,kk);
+  c.lean=lerp(c.lean||0,(c.cutT>0&&spk)?.22:angry&&spk?.14:shocked?-.1:sad?.08:0,kk);
   c.g.rotation.x=0;c.head.position.z=c.lean;
   c.bodyYaw=lerp(c.bodyYaw,spk?desired*.45:desired*.22,kk*.7);
   c.g.rotation.y=c.base+c.bodyYaw;
@@ -456,17 +459,19 @@ function animChar(c,t,dt){
   c.bL.rotation.z=c.br;c.bR.rotation.z=-c.br;c.bL.position.y=c.by;c.bR.position.y=c.by;
   // arms
   var aLz=-.08+Math.sin(t*1.3+c.ph)*.03,aRz=.08-Math.sin(t*1.3+c.ph)*.03,aLx=0,aRx=0;
-  if(spk&&angry){aRx=-1.5+Math.sin(t*7)*.3;aRz=.12;aLx=-.2;aLz=-.55}
+  if(spk&&c.cutT>0){aRx=-1.75+Math.sin(t*13)*.12;aRz=.04;aLx=-.35;aLz=-.5}   // cut-in: finger jabbed at the opponent
+  else if(spk&&angry){aRx=-1.5+Math.sin(t*7)*.3;aRz=.12;aLx=-.2;aLz=-.55}
   else if(spk){aRx=-.5+Math.sin(t*1.7+c.ph)*.12;aRz=.22+Math.sin(t*1.3)*.06;aLx=-.25+Math.sin(t*1.5+1)*.12;aLz=-.2-Math.sin(t*1.1)*.05}
   else if(thk){aRx=-2.15;aRz=-.25}
   else if(shocked){aLz=-.9;aRz=.9;aLx=-.3;aRx=-.3}
   else if(win){aRz=2.7+Math.sin(t*8)*.15;aLz=-2.7-Math.sin(t*8)*.15}
   if(spk&&!angry&&c.id!=="judge"){
-    var seg=Math.floor(t/2.8+c.ph*.37),hv=Math.sin(seg*12.9898+c.ph*7)*43758.5453,gs=Math.floor((hv-Math.floor(hv))*5),w=Math.sin(t*2.6);
+    var seg=Math.floor(t/1.9+c.ph*.37),hv=Math.sin(seg*12.9898+c.ph*7)*43758.5453,gs=Math.floor((hv-Math.floor(hv))*6),w=Math.sin(t*(spkFast()?3.4:2.6));
     if(gs===1){aLx=-1.05+w*.12;aRx=-1.05-w*.12;aLz=-.5;aRz=.5}        // both hands open
     else if(gs===2){aRx=-1.7+w*.07;aRz=.05;aLx=0;aLz=-.1}              // pointing
     else if(gs===3){aLx=-.85+w*.22;aLz=-.4;aRx=-.2;aRz=.12}            // other hand explains
     else if(gs===4){aLx=-.7;aRx=-.7;aLz=-.3;aRz=.3}                     // both palms down
+    else if(gs===5){aRx=-.95+Math.sin(t*5.5)*.32;aRz=.14;aLx=-.3;aLz=-.25}  // chopping the point home
     aRx-=(c.beat||0)*.28;aLx-=(c.beat||0)*.22;
   }
   if(c.id==="judge"){
@@ -643,13 +648,14 @@ window.arena={ev:function(e){
     $("status").textContent=e.ai==="judge"?"⚖ বিচারক স্বাগত জানাচ্ছেন":"🎬 "+(c?c.name:"")+" পরিচয় দিচ্ছে";
     showSheet(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়","");typeText(e.x,e.ms);addLog(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়",e.x);break;
   case"say":
+    if(c&&S.cutAt&&performance.now()-S.cutAt<2500){c.cutT=1.7;S.cutAt=0}
     S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
     if(S.target){for(var k=0;k<3;k++)fire(e.ai,S.target,false,500+k*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
     showSheet(e.ai,"রাউন্ড "+curRound,"");typeText(e.x,e.ms);addLog(e.ai,"রাউন্ড "+curRound,e.x);break;
   case"cutin":
-    clearInterval(typer);S.speaker=null;S.bubText="";
+    clearInterval(typer);S.speaker=null;S.bubText="";S.cutAt=performance.now();
     if(c){hit(c);shock(headPos(c,1.8),0xff5560)}
     break;
   case"speakend":
