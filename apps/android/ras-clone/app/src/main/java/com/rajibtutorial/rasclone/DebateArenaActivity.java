@@ -235,6 +235,19 @@ public class DebateArenaActivity extends Activity {
         return prefs().getBoolean("tts", true);
     }
 
+    /** Talking + pause speed: 0.6x .. 2.5x (set with the - / + buttons in the arena). */
+    private float speed() {
+        return Math.max(0.6f, Math.min(2.5f, prefs().getFloat("speed", 1f)));
+    }
+
+    /** Next speaker may cut in over the end of the current one, like in a real argument. */
+    private boolean cutinOn() {
+        return prefs().getBoolean("cutin", true);
+    }
+
+    private volatile double ttsFrac;
+    private volatile Pending cutIn;
+
     private void stopTts() {
         ttsDone = true;
         ui.post(() -> {
@@ -275,6 +288,8 @@ public class DebateArenaActivity extends Activity {
                 o.put("rounds", prefs().getInt("rounds", 2));
                 o.put("tts", ttsOn());
                 o.put("live", liveMode());
+                o.put("speed", speed());
+                o.put("cutin", cutinOn());
                 o.put("judge", judgeId());
             } catch (Exception ignored) {
             }
@@ -308,6 +323,16 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void openSite(String id) {
             ui.post(() -> showSite(id));
+        }
+
+        @JavascriptInterface
+        public void setSpeed(float v) {
+            prefs().edit().putFloat("speed", Math.max(0.6f, Math.min(2.5f, v))).apply();
+        }
+
+        @JavascriptInterface
+        public void setCutin(boolean on) {
+            prefs().edit().putBoolean("cutin", on).apply();
         }
 
         @JavascriptInterface
@@ -445,7 +470,8 @@ public class DebateArenaActivity extends Activity {
                     @Override public void onDone(String utteranceId) { ttsDone = true; }
                     @Override public void onError(String utteranceId) { netVoiceBad = true; ttsDone = true; }
                     @Override public void onRangeStart(String utteranceId, int start, int end, int frame) {
-                        emit("word", "", String.valueOf(start / (double) spokenLen));
+                        ttsFrac = start / (double) spokenLen;
+                        emit("word", "", String.valueOf(ttsFrac));
                     }
                 });
             }
@@ -468,7 +494,8 @@ public class DebateArenaActivity extends Activity {
             pickVoice(ai, bn ? "bn" : "en");
             spokenLen = Math.max(1, text.length());
             tts.setPitch(ai.pitch);
-            tts.setSpeechRate(ai.rate);
+            ttsFrac = 0;
+            tts.setSpeechRate(Math.min(3.2f, ai.rate * speed()));
             int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
             return res == TextToSpeech.SUCCESS;
         } catch (Throwable e) {
@@ -478,7 +505,7 @@ public class DebateArenaActivity extends Activity {
 
     private long estMs(String text) {
         long per = ttsOn() && ttsReady ? 75L : 38L;
-        return Math.max(2200L, Math.min(60000L, text.length() * per));
+        return (long) (Math.max(2200L, Math.min(60000L, text.length() * per)) / speed());
     }
 
     /** Sends the event to the 3D page, then waits until the voice (or the estimated reading time) is over. */
@@ -492,6 +519,7 @@ public class DebateArenaActivity extends Activity {
         }
         final String sp = spoken(speak == null ? text : speak);
         boolean started = false;
+        boolean cut = false;
         if (ttsOn() && ttsReady && !sp.isEmpty()) {
             ttsDone = false;
             final boolean[] ok = {false};
@@ -508,21 +536,45 @@ public class DebateArenaActivity extends Activity {
                 started = true;
                 long t0 = System.currentTimeMillis();
                 long max = ms * 2 + 10000;
-                while (!ttsDone && alive(id) && System.currentTimeMillis() - t0 < max) sleep(120);
+                while (!ttsDone && alive(id) && System.currentTimeMillis() - t0 < max) {
+                    if (type.equals("say") && ttsFrac > 0.72 && cutReady()) {   // the next speaker's answer is already written: jump in
+                        cut = true;
+                        stopTts();
+                        break;
+                    }
+                    sleep(100);
+                }
             } else {
                 ttsDone = true;
             }
         }
         if (!started) {
             long t0 = System.currentTimeMillis();
-            while (alive(id) && System.currentTimeMillis() - t0 < ms) sleep(120);
+            while (alive(id) && System.currentTimeMillis() - t0 < ms) {
+                if (type.equals("say") && System.currentTimeMillis() - t0 > ms * 0.8 && cutReady()) {
+                    cut = true;
+                    break;
+                }
+                sleep(100);
+            }
         }
         if (!alive(id)) {
             stopTts();
             return;
         }
+        if (cut) {
+            emit("cutin", ai.id, "");
+            sleep(120);
+            return;
+        }
         emit("speakend", ai.id, "");
-        sleep(700);
+        sleep((long) (700 / speed()));
+    }
+
+    /** True when cut-in is on and the next speaker's reply has already arrived. */
+    private boolean cutReady() {
+        Pending p = cutIn;
+        return cutinOn() && p != null && p.done.getCount() == 0 && p.reply != null && p.reply.text != null;
     }
 
     // ---------- the debate ----------
@@ -639,7 +691,11 @@ public class DebateArenaActivity extends Activity {
             if (i + 1 < turns) next = startTurn(id, on.get((i + 1) % on.size()), topic, log, style + lang);
             emit("round", ai.id, String.valueOf(r));
             if (rp.text == null) emit("fail", ai.id, rp.error);
-            else say(id, "say", ai, rp.text, null, null);
+            else {
+                cutIn = next;   // if the next answer is ready before this one ends, it cuts in over the last words
+                say(id, "say", ai, rp.text, null, null);
+                cutIn = null;
+            }
         }
 
         // ---- the judge decides; without a judge (or if the judge fails) the AIs vote ----

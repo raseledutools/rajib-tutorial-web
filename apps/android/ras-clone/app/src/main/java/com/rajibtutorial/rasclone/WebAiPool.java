@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class WebAiPool {
 
     private static final String TAG = "RasArenaWeb";
-    private static final long TIMEOUT_MS = 4 * 60 * 1000;
+    private static final long TIMEOUT_MS = 150 * 1000;
 
     interface Alive {
         boolean ok();
@@ -532,8 +532,8 @@ final class WebAiPool {
                 ui.postDelayed(() -> nativeEnter(s, j), 3500);
                 return;
             }
-            if (j.last.isEmpty() && age > 90000 && !j.diag.contains("busy=true") && j.diag.startsWith("n=0")) {
-                finish(s, j, null, s.name + " — পাঠানোর ৯০ সেকেন্ড পরও উত্তর শুরু হয়নি [" + j.diag + "]");
+            if (j.last.isEmpty() && age > 75000 && j.diag.startsWith("n=0")) {
+                finish(s, j, null, s.name + " — পাঠানোর ৭৫ সেকেন্ড পরও উত্তর শুরু হয়নি [" + j.diag + "]");
                 return;
             }
             if (age > TIMEOUT_MS) {

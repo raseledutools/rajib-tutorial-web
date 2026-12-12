@@ -56,7 +56,7 @@ textarea{min-height:96px;resize:none}
 .cfg input[type=checkbox]{width:20px;height:20px}
 .cfg input[type=password],.cfg input[type=text]{margin-top:6px;font-size:13px;padding:9px 10px}
 .hide{display:none!important}
-#banner{position:fixed;left:0;right:0;top:56px;text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
+#spd{position:fixed;right:10px;top:54px;z-index:5;display:flex;align-items:center;gap:4px;background:#0b0d1acc;border:1px solid #ffffff22;border-radius:20px;padding:3px 6px;font-size:13px;color:#fff;backdrop-filter:blur(6px)}#spd button{background:#ffffff18;border:0;color:#fff;border-radius:50%;width:26px;height:26px;font-size:16px;font-weight:900;line-height:1}#spd span{min-width:42px;text-align:center;font-weight:700}#spd .cut{border-radius:14px;width:auto;padding:0 8px;font-size:12px;height:26px}#spd .cut.off{opacity:.45}#banner{position:fixed;left:0;right:0;top:56px;text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
 #banner small{display:block;font-size:14px;letter-spacing:0;color:#c3caf0;font-weight:600;margin-top:4px;padding:0 20px}
 #banner.show{animation:ban 1.9s ease-out}
 @keyframes ban{0%{opacity:0;transform:scale(2.4)}14%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.92) translateY(-24px)}}
@@ -81,6 +81,7 @@ textarea{min-height:96px;resize:none}
   <button class="btn sm" id="bSet">⚙</button>
 </div>
 
+<div id="spd"><button id="bSlow">−</button><span id="spdLbl">1×</span><button id="bFast">+</button><button class="cut" id="bCut">⚡ টক্কর</button></div>
 <div id="sheet" class="hide">
   <div id="who"></div>
   <div id="say"></div>
@@ -647,6 +648,10 @@ window.arena={ev:function(e){
     if(S.target){for(var k=0;k<3;k++)fire(e.ai,S.target,false,500+k*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
     showSheet(e.ai,"রাউন্ড "+curRound,"");typeText(e.x,e.ms);addLog(e.ai,"রাউন্ড "+curRound,e.x);break;
+  case"cutin":
+    clearInterval(typer);S.speaker=null;S.bubText="";
+    if(c){hit(c);shock(headPos(c,1.8),0xff5560)}
+    break;
   case"speakend":
     clearInterval(typer);$("say").classList.add("all");
     S.speaker=null;S.target=null;S.bubText="";
@@ -710,6 +715,14 @@ $("inRounds").value=String(cfg.rounds||2);
 function ttsBtn(){$("bTts").textContent=cfg.tts?"🔊":"🔇"}
 ttsBtn();
 $("bTts").onclick=function(){cfg.tts=!cfg.tts;A.setTts(cfg.tts);ttsBtn()};
+/* speed (talking + pauses) and cut-in */
+var SPD=[.6,.75,1,1.25,1.5,1.75,2,2.5];
+function spdIdx(){var b=0;for(var i=0;i<SPD.length;i++)if(Math.abs(SPD[i]-cfg.speed)<Math.abs(SPD[b]-cfg.speed))b=i;return b}
+function spdUi(){$("spdLbl").textContent=(+cfg.speed).toFixed(2).replace(/0$/,"").replace(/\.$/,"")+"×";$("bCut").classList.toggle("off",!cfg.cutin)}
+function setSpd(d){var i=Math.max(0,Math.min(SPD.length-1,spdIdx()+d));cfg.speed=SPD[i];A.setSpeed(cfg.speed);spdUi()}
+$("bSlow").onclick=function(){setSpd(-1)};$("bFast").onclick=function(){setSpd(1)};
+$("bCut").onclick=function(){cfg.cutin=!cfg.cutin;A.setCutin(cfg.cutin);spdUi()};
+if(cfg.speed==null)cfg.speed=1;if(cfg.cutin==null)cfg.cutin=true;spdUi();
 $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
 $("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};
 $("bSave").onclick=function(){readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
