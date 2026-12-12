@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  */
 final class NetVoice {
 
-    static final String NONE = "none", AZURE = "azure", ELEVEN = "eleven";
+    static final String NONE = "none", AZURE = "azure", ELEVEN = "eleven", GOOGLE = "google";
 
     /** Last error text (for a short note in the arena); empty when the last call worked. */
     static volatile String lastError = "";
@@ -55,11 +55,12 @@ final class NetVoice {
                         boolean bn, float speed, float pitch, boolean question) {
         lastError = "";
         try {
+            if (text == null || text.trim().isEmpty()) return null;
+            if (GOOGLE.equals(provider)) return google(text, bn);   // no key
             if (key == null || key.trim().isEmpty()) {
                 lastError = "key দেওয়া নেই";
                 return null;
             }
-            if (text == null || text.trim().isEmpty()) return null;
             if (AZURE.equals(provider)) return azure(key.trim(), region, aiId, text, bn, speed, pitch, question);
             if (ELEVEN.equals(provider)) return eleven(key.trim(), aiId, text, bn, speed);
             return null;
@@ -67,6 +68,65 @@ final class NetVoice {
             lastError = "নেট বা সার্ভার সমস্যা";
             return null;
         }
+    }
+
+
+    // ---------- Google Translate voice (no key, unofficial public endpoint) ----------
+
+    /** One voice per language only; the player changes pitch/speed per AI so the debaters still differ. */
+    private static byte[] google(String text, boolean bn) throws Exception {
+        String t = text.trim();
+        if (t.length() > 1200) t = t.substring(0, 1200);
+        final java.util.List<String> parts = new java.util.ArrayList<>();
+        for (String sent : SENT.split(t)) {
+            String s = sent.trim();
+            while (s.length() > 170) {                       // the endpoint takes about 200 characters per call
+                int cut = s.lastIndexOf(' ', 170);
+                if (cut < 60) cut = 170;
+                parts.add(s.substring(0, cut).trim());
+                s = s.substring(cut).trim();
+            }
+            if (!s.isEmpty()) parts.add(s);
+        }
+        if (parts.isEmpty()) return null;
+        final String tl = bn ? "bn" : "en";
+        final byte[][] got = new byte[parts.size()][];
+        final String[] err = {""};
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(Math.min(4, parts.size()));
+        try {
+            java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
+            for (int i = 0; i < parts.size(); i++) {
+                final int k = i;
+                fs.add(ex.submit(() -> {
+                    try {
+                        String u = "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + tl
+                                + "&q=" + java.net.URLEncoder.encode(parts.get(k), "UTF-8");
+                        HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                        c.setConnectTimeout(8000);
+                        c.setReadTimeout(15000);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                        int code = c.getResponseCode();
+                        if (code == 200) got[k] = readAll(c.getInputStream());
+                        else err[0] = code == 429 ? "Google এর সীমা (429)" : "Google ত্রুটি " + code;
+                        c.disconnect();
+                    } catch (Throwable e) {
+                        err[0] = "নেট সমস্যা";
+                    }
+                }));
+            }
+            for (java.util.concurrent.Future<?> f : fs) f.get(25, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            ex.shutdownNow();
+        }
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        for (byte[] b : got) {
+            if (b == null || b.length < 100) {
+                lastError = err[0].isEmpty() ? "Google অডিও আসেনি" : err[0];
+                return null;
+            }
+            bo.write(b);
+        }
+        return bo.toByteArray();
     }
 
     // ---------- Azure ----------

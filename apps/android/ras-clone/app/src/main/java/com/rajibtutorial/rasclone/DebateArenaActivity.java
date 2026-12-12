@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.media.MediaPlayer;
+import android.media.PlaybackParams;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -267,16 +269,19 @@ public class DebateArenaActivity extends Activity {
 
     private MediaPlayer netPlayer;
     private int netFails;
+    private volatile float netPitch = 1f, netSpeed = 1f;
     private boolean netNoted;
 
     private String nvProvider() {
-        String p = prefs().getString("nv_provider", NetVoice.NONE);
-        return NetVoice.AZURE.equals(p) || NetVoice.ELEVEN.equals(p) ? p : NetVoice.NONE;
+        String p = prefs().getString("nv_provider", NetVoice.GOOGLE);
+        return NetVoice.AZURE.equals(p) || NetVoice.ELEVEN.equals(p) || NetVoice.GOOGLE.equals(p) ? p : NetVoice.NONE;
     }
 
-    /** On only when a provider and a key are set, and it has not failed twice in a row. */
+    /** On when a provider is set (and a key, except for Google), and it has not failed twice in a row. */
     private boolean netVoiceOn() {
-        return !NetVoice.NONE.equals(nvProvider()) && !prefs().getString("nv_key", "").trim().isEmpty() && netFails < 2;
+        String p = nvProvider();
+        if (NetVoice.NONE.equals(p) || netFails >= 2) return false;
+        return NetVoice.GOOGLE.equals(p) || !prefs().getString("nv_key", "").trim().isEmpty();
     }
 
     /** Worker thread: asks the net for this line's voice. Null = use the phone voice. */
@@ -289,6 +294,9 @@ public class DebateArenaActivity extends Activity {
                 ai.id, text, bn, rate, pitch, q);
         if (mp3 != null) {
             netFails = 0;
+            boolean g = NetVoice.GOOGLE.equals(nvProvider());   // one Google voice only: shift pitch/speed per AI
+            netPitch = g ? Math.max(0.7f, Math.min(1.35f, pitch)) : 1f;
+            netSpeed = g ? Math.max(0.7f, Math.min(2.0f, rate)) : 1f;
             return mp3;
         }
         netFails++;
@@ -332,8 +340,14 @@ public class DebateArenaActivity extends Activity {
                 if (netPlayer == m) releaseNetPlayer();
                 return true;
             });
+            if ((netPitch != 1f || netSpeed != 1f) && Build.VERSION.SDK_INT >= 23) {
+                try {
+                    m.setPlaybackParams(new PlaybackParams().setPitch(netPitch).setSpeed(netSpeed));
+                } catch (Throwable ignored) {
+                }
+            }
             m.start();
-            final int dur = Math.max(1, m.getDuration());
+            final int dur = Math.max(1, (int) (m.getDuration() / Math.max(0.5f, netSpeed)));
             ui.post(new Runnable() {
                 @Override public void run() {
                     if (netPlayer != m || ttsDone) return;
@@ -437,7 +451,7 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void setNetVoice(String provider, String key, String region) {
             SharedPreferences.Editor e = prefs().edit();
-            e.putString("nv_provider", NetVoice.AZURE.equals(provider) || NetVoice.ELEVEN.equals(provider) ? provider : NetVoice.NONE);
+            e.putString("nv_provider", NetVoice.AZURE.equals(provider) || NetVoice.ELEVEN.equals(provider) || NetVoice.GOOGLE.equals(provider) ? provider : NetVoice.NONE);
             if (key != null && !key.trim().isEmpty()) e.putString("nv_key", key.trim());
             if (region != null && !region.trim().isEmpty()) e.putString("nv_region", region.trim().toLowerCase());
             e.apply();
@@ -460,6 +474,8 @@ public class DebateArenaActivity extends Activity {
                     return;
                 }
                 netFails = 0;
+                netPitch = 1f;
+                netSpeed = 1f;
                 ui.post(() -> {
                     ttsDone = false;
                     if (!playMp3(mp3)) emit("note", "", "অডিও চালানো যায়নি");
