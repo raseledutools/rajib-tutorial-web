@@ -24,7 +24,7 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 #bub.show{display:none}
 @keyframes popb{from{transform:translate(-50%,-100%) scale(.6);opacity:0}}
 #hud{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;align-items:center;gap:8px;background:linear-gradient(#05060df0,transparent);z-index:5}
-#hud .t{flex:1;min-width:0}
+#hud .t{flex:1;min-width:0}#hud .t #status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}#hud .t #topic{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{font-size:14px;font-weight:700}
 #topic{font-size:12px;color:#9aa3c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{border:0;border-radius:12px;padding:9px 13px;font-size:14px;font-weight:700;color:#fff;background:#2a3050;font-family:inherit}
@@ -728,6 +728,7 @@ function spdUi(){$("spdLbl").textContent=(+cfg.speed).toFixed(2).replace(/0$/,""
 function setSpd(d){var i=Math.max(0,Math.min(SPD.length-1,spdIdx()+d));cfg.speed=SPD[i];A.setSpeed(cfg.speed);spdUi()}
 $("bSlow").onclick=function(){setSpd(-1)};$("bFast").onclick=function(){setSpd(1)};
 $("bCut").onclick=function(){cfg.cutin=!cfg.cutin;A.setCutin(cfg.cutin);spdUi()};
+function placeSpd(){$("spd").style.top=($("hud").offsetHeight+2)+"px"}placeSpd();window.addEventListener("resize",placeSpd);setInterval(placeSpd,1500);
 if(cfg.speed==null)cfg.speed=1;if(cfg.cutin==null)cfg.cutin=true;spdUi();
 $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
 $("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};

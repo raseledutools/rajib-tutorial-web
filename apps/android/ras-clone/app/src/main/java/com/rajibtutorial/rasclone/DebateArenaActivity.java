@@ -391,6 +391,25 @@ public class DebateArenaActivity extends Activity {
         }
     }
 
+    /**
+     * Asks on a clean chat page. Failures (send button ignored, no answer...) are mostly a stale page, so on a failure
+     * the chat is reloaded and the question is asked once more before the AI is given up on.
+     * prepared = the caller has just opened a fresh chat already.
+     */
+    private Reply askSafe(int id, Ai ai, String prompt, boolean prepared) {
+        Reply rp = null;
+        for (int attempt = 0; attempt < 2 && alive(id); attempt++) {
+            if (!(attempt == 0 && prepared)) {
+                String e = pool.prepare(ai.id, () -> alive(id));
+                if (e != null) return new Reply(ai, null, e);   // not logged in / page not usable: retrying will not help
+            }
+            rp = ask(id, ai, prompt);
+            if (rp.text != null) return rp;
+            if (attempt == 0 && alive(id)) emit("note", "", ai.name + ": আবার চেষ্টা করছি…");
+        }
+        return rp != null ? rp : new Reply(ai, null, "বাতিল");
+    }
+
     private Reply ask(int id, Ai ai, String prompt) {
         String[] err = new String[1];
         String out = call(id, ai, prompt, err);
@@ -401,10 +420,12 @@ public class DebateArenaActivity extends Activity {
         final Pending p = new Pending();
         final String prompt = "Topic from the user: " + topic + "\n\nDebate so far:\n" + tail(log)
                 + "\nYou are " + ai.name + ". " + role(ai)
-                + "Answer the others directly by name: say what is wrong or missing, admit what is right, and push your position. "
+                + "React to what the PREVIOUS speaker just said: name them, restate their exact claim in a few words and refute it with one concrete fact, number or example. "
+                + "Concede a point only if it is truly correct. Then add ONE new argument nobody has made yet, and end with a sharp question aimed at them. "
+                + "Never repeat earlier points, stay strictly on the topic, no greetings, no headings. "
                 + style;
         new Thread(() -> {
-            p.reply = ask(id, ai, prompt);
+            p.reply = askSafe(id, ai, prompt, false);   // fresh chat every turn: the prompt carries the whole debate
             p.done.countDown();
         }).start();
         return p;
@@ -413,7 +434,14 @@ public class DebateArenaActivity extends Activity {
     /** The person's own instruction for this AI (side to take, tone, role). */
     private String role(Ai ai) {
         String r = prefs().getString("role_" + ai.id, "").trim();
-        return r.isEmpty() ? "" : "Your personal instruction from the user for this debate: " + r + "\n";
+        if (!r.isEmpty()) return "Your personal instruction from the user for this debate: " + r + "\n";
+        switch (ai.id) {   // default debating style, so the four do not sound alike
+            case "chatgpt": return "Your debating style: the practical pragmatist - real-world examples, costs, trade-offs and what actually works.\n";
+            case "gemini": return "Your debating style: the data-driven analyst - numbers, evidence and verifiable facts; call out claims without proof.\n";
+            case "claude": return "Your debating style: the careful logician - find hidden assumptions, contradictions and gaps in the others' reasoning.\n";
+            case "deepseek": return "Your debating style: the sharp contrarian - challenge the popular view and attack with edge cases and counter-examples.\n";
+            default: return "";
+        }
     }
 
     private boolean liveMode() {
@@ -625,11 +653,11 @@ public class DebateArenaActivity extends Activity {
         final BlockingQueue<Reply> ready = new LinkedBlockingQueue<>();
         for (final Ai ai : on) {
             final String p1 = "Topic from the user: " + topic + "\n\n" + role(ai)
-                    + "Give your own honest position. " + style + lang;
+                    + "Give your own honest position: your single strongest argument in the very first sentence, then the proof. No greetings. " + style + lang;
             new Thread(() -> {
                 // fresh chat on this AI's own page, then ask at once
                 String e = pool.prepare(ai.id, () -> alive(id));
-                ready.add(e != null ? new Reply(ai, null, e) : ask(id, ai, p1));
+                ready.add(e != null ? new Reply(ai, null, e) : askSafe(id, ai, p1, true));
             }).start();
         }
         // the voice starts immediately, while the pages are still writing
