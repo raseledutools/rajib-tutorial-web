@@ -94,8 +94,8 @@ textarea{min-height:96px;resize:none}
 </div>
 
 <div class="panel hide" id="set">
-  <h2>⚙ API key</h2>
-  <p>প্রতিটা AI-এর নিজের key লাগবে। key শুধু এই ফোনে থাকে। কমপক্ষে ২টা চালু রাখুন।</p>
+  <h2>⚙ AI পেজ</h2>
+  <p>কোনো API key লাগে না। প্রতিটা AI-এর ওয়েবসাইটে একবার লগইন করুন («পেজ খুলুন»); AI গ্রুপে লগইন থাকলে এখানেও চলবে। কমপক্ষে ২টা চালু রাখুন।</p>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -106,7 +106,7 @@ textarea{min-height:96px;resize:none}
 var COL={chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe"};
 var COLI={chatgpt:0x10a37f,gemini:0x4c8df6,claude:0xd97757,deepseek:0x4d6bfe};
 var $=function(i){return document.getElementById(i)};
-var A=window.Android||{config:function(){return JSON.stringify({ais:[{id:"chatgpt",name:"ChatGPT",key:"",model:"",on:true},{id:"gemini",name:"Gemini",key:"",model:"",on:true},{id:"claude",name:"Claude",key:"",model:"",on:true},{id:"deepseek",name:"DeepSeek",key:"",model:"",on:true}],rounds:2,tts:true})},save:function(){},setTts:function(){},start:function(){},stop:function(){},close:function(){history.back()}};
+var A=window.Android||{config:function(){return JSON.stringify({ais:[{id:"chatgpt",name:"ChatGPT",ready:false,on:true},{id:"gemini",name:"Gemini",ready:false,on:true},{id:"claude",name:"Claude",ready:false,on:true},{id:"deepseek",name:"DeepSeek",ready:false,on:true}],rounds:2,tts:true})},openSite:function(){},save:function(){},setTts:function(){},start:function(){},stop:function(){},close:function(){history.back()}};
 var cfg=JSON.parse(A.config());
 var running=false,logs=[],lastFinal="",typer=null,curRound="",prev=null,side=1;
 var S={speaker:null,target:null,thinking:{},thoughtId:null,thoughtTxt:"",winner:null,out:{},shot:"wide",shotId:null,bubText:""};
@@ -218,7 +218,7 @@ function makeChar(id,name,col,x,z,idx){
 function build(){
   if(!glOk)return;
   chars.forEach(function(c){scene.remove(c.g);c.el.remove()});chars=[];
-  var on=cfg.ais.filter(function(a){return a.on&&a.key});
+  var on=cfg.ais.filter(function(a){return a.on});
   var list=on.length>=2?on:cfg.ais;
   var n=list.length,rx=2.1,rz=3.0;
   list.forEach(function(a,i){
@@ -480,16 +480,18 @@ window.arena={ev:function(e){
 
 /* ---------- settings + buttons ---------- */
 function fillCfg(){
+  try{cfg.ais=JSON.parse(A.config()).ais.map(function(n){var o=cfg.ais.filter(function(a){return a.id===n.id})[0];if(o){n.on=o.on}return n})}catch(e){}
   var h="";
   cfg.ais.forEach(function(a){
-    h+='<div class="cfg" style="--c:'+COL[a.id]+'"><div class="h"><input type="checkbox" id="on_'+a.id+'"'+(a.on?" checked":"")+'>'+a.name+'</div>'
-     +'<input type="password" id="key_'+a.id+'" placeholder="API key" value="'+esc(a.key).replace(/"/g,"&quot;")+'">'
-     +'<input type="text" id="model_'+a.id+'" placeholder="মডেল" value="'+esc(a.model).replace(/"/g,"&quot;")+'"></div>';
+    h+='<div class="cfg" style="--c:'+COL[a.id]+'"><div class="h"><input type="checkbox" id="on_'+a.id+'"'+(a.on?" checked":"")+'>'+a.name
+     +'<span style="margin-left:auto;font-size:12px;font-weight:600;color:'+(a.ready?"#4cf0b2":"#ffb36b")+'">'+(a.ready?"✓ লগইন আছে":"লগইন দরকার")+'</span></div>'
+     +'<button class="btn" style="width:100%;margin-top:4px" data-site="'+a.id+'">🌐 পেজ খুলুন / লগইন</button></div>';
   });
   $("cfgList").innerHTML=h;
+  Array.prototype.forEach.call($("cfgList").querySelectorAll("button[data-site]"),function(b){b.onclick=function(){readCfg();A.save(JSON.stringify(cfg));A.openSite(b.getAttribute("data-site"))}});
 }
 function readCfg(){
-  if($("on_"+cfg.ais[0].id)){cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked;a.key=$("key_"+a.id).value.trim();a.model=$("model_"+a.id).value.trim()})}
+  if($("on_"+cfg.ais[0].id)){cfg.ais.forEach(function(a){a.on=$("on_"+a.id).checked})}
   cfg.rounds=parseInt($("inRounds").value,10)||2;
 }
 $("inRounds").value=String(cfg.rounds||2);
@@ -502,9 +504,9 @@ $("bSave").onclick=function(){readCfg();A.save(JSON.stringify(cfg));$("set").cla
 $("bGo").onclick=function(){
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
   var t=$("inTopic").value.trim();
-  var ready=cfg.ais.filter(function(a){return a.on&&a.key}).length;
+  var ready=cfg.ais.filter(function(a){return a.on}).length;
   if(!t){$("warn").textContent="আগে একটা বিষয় লিখুন";return}
-  if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI-এর API key দিন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
+  if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI চালু রাখুন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
   build();
   $("warn").textContent="";$("start").classList.add("hide");$("finalbar").style.display="none";$("sheet").classList.add("hide");
   $("bStop").classList.remove("hide");running=true;$("status").textContent="শুরু হচ্ছে…";

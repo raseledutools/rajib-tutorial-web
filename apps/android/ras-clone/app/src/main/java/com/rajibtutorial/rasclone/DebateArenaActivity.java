@@ -12,18 +12,15 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,13 +34,20 @@ import java.util.concurrent.TimeUnit;
  * 3D debate arena (standalone). The person gives a topic first; ChatGPT, Gemini, Claude and DeepSeek
  * argue in rounds (each one reads the others), then every AI votes for the best answer (not its own),
  * and the winner writes the final answer. Shown live in assets/arena.html (Three.js, offline) with
- * a spoken voice (Android TextToSpeech) for every AI. Uses each provider's own API key, saved only on this phone.
+ * a spoken voice (Android TextToSpeech) for every AI. No API: the AIs are the real websites (claude.ai, chatgpt.com,
+ * gemini.google.com, chat.deepseek.com) kept in hidden WebViews (see WebAiPool). Runs in the ":grp" process, so the
+ * logins made in the AI group chat work here too.
  */
 public class DebateArenaActivity extends Activity {
 
     private static final String PREFS = "arena";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
+    private WebAiPool pool;
+    private FrameLayout webLayer, popupLayer, rootView;
+    private LinearLayout siteBar;
+    private TextView siteTitle;
+    private String shownId;
     private volatile int runId = 0;
 
     private TextToSpeech tts;
@@ -71,7 +75,11 @@ public class DebateArenaActivity extends Activity {
         getWindow().setStatusBarColor(Color.parseColor("#05060d"));
         getWindow().setNavigationBarColor(Color.parseColor("#05060d"));
         FrameLayout root = new FrameLayout(this);
+        rootView = root;
         root.setBackgroundColor(Color.parseColor("#05060d"));
+        // AI pages live here, behind the arena (the arena page is opaque and covers them)
+        webLayer = new FrameLayout(this);
+        root.addView(webLayer, new FrameLayout.LayoutParams(-1, -1));
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         WebSettings s = web.getSettings();
@@ -80,7 +88,33 @@ public class DebateArenaActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "Android");
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+
+        // a page opened to log in: bar on top, page below
+        siteBar = new LinearLayout(this);
+        siteBar.setGravity(Gravity.CENTER_VERTICAL);
+        siteBar.setBackgroundColor(Color.parseColor("#151a3a"));
+        siteBar.setPadding(dp(12), dp(6), dp(8), dp(6));
+        siteTitle = new TextView(this);
+        siteTitle.setTextColor(Color.WHITE);
+        siteTitle.setTextSize(15);
+        siteBar.addView(siteTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView reload = barBtn("↻", 0xFF33353B);
+        reload.setOnClickListener(v -> { if (shownId != null) pool.reload(shownId); });
+        siteBar.addView(reload, new LinearLayout.LayoutParams(dp(44), dp(38)));
+        TextView back = barBtn("আরেনায় ফিরুন", 0xFF6A5CFF);
+        back.setOnClickListener(v -> hideSite());
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(38));
+        bp.leftMargin = dp(8);
+        siteBar.addView(back, bp);
+        siteBar.setVisibility(View.GONE);
+
+        popupLayer = new FrameLayout(this);
+        popupLayer.setVisibility(View.GONE);
+        pool = new WebAiPool(this, webLayer, popupLayer);
+        root.addView(popupLayer, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(siteBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         setContentView(root);
+        startPages();
         try {
             tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
         } catch (Throwable ignored) {
@@ -88,8 +122,76 @@ public class DebateArenaActivity extends Activity {
         web.loadUrl("file:///android_asset/arena.html");
     }
 
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView barBtn(String t, int color) {
+        TextView b = new TextView(this);
+        b.setText(t);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(14);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(12), 0, dp(12), 0);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(12));
+        b.setBackground(g);
+        return b;
+    }
+
+    private List<String> onIds() {
+        List<String> l = new ArrayList<>();
+        for (Ai ai : AIS) if (prefs().getBoolean("on_" + ai.id, true)) l.add(ai.id);
+        return l;
+    }
+
+    /** Opens the page of every switched-on AI (hidden behind the arena). */
+    private void startPages() {
+        pool.start(onIds());
+    }
+
+    private void showSite(String id) {
+        WebAiPool.Site st = pool.site(id);
+        if (st == null) return;
+        shownId = id;
+        pool.show(id);
+        siteTitle.setText(st.name + " — লগইন করে «আরেনায় ফিরুন»");
+        web.setVisibility(View.GONE);
+        siteBar.setVisibility(View.VISIBLE);
+        siteBar.bringToFront();
+        popupLayer.bringToFront();
+        siteBar.bringToFront();
+        siteBar.post(() -> {
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -1);
+            p.topMargin = siteBar.getHeight();
+            webLayer.setLayoutParams(p);
+        });
+    }
+
+    private void hideSite() {
+        pool.closePopup();
+        shownId = null;
+        siteBar.setVisibility(View.GONE);
+        webLayer.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+        web.setVisibility(View.VISIBLE);
+        pool.flush();
+        emit("sites", "", "");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (pool != null) pool.flush();
+    }
+
     @Override
     public void onBackPressed() {
+        if (shownId != null || popupLayer.getVisibility() == View.VISIBLE) {
+            if (pool.onBack(shownId)) return;
+            hideSite();
+            return;
+        }
         runId++;
         stopTts();
         super.onBackPressed();
@@ -106,6 +208,7 @@ public class DebateArenaActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
+        if (pool != null) pool.destroy();
         if (web != null) web.destroy();
         super.onDestroy();
     }
@@ -150,9 +253,8 @@ public class DebateArenaActivity extends Activity {
                 JSONArray a = new JSONArray();
                 for (Ai ai : AIS) {
                     a.put(new JSONObject().put("id", ai.id).put("name", ai.name)
-                            .put("key", prefs().getString("key_" + ai.id, ""))
-                            .put("model", prefs().getString("model_" + ai.id, ai.defModel))
-                            .put("on", prefs().getBoolean("on_" + ai.id, true)));
+                            .put("on", prefs().getBoolean("on_" + ai.id, true))
+                            .put("ready", pool != null && pool.isReady(ai.id)));
                 }
                 o.put("ais", a);
                 o.put("rounds", prefs().getInt("rounds", 2));
@@ -170,15 +272,19 @@ public class DebateArenaActivity extends Activity {
                 JSONArray a = o.getJSONArray("ais");
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.getJSONObject(i);
-                    String id = x.getString("id");
-                    e.putString("key_" + id, x.optString("key", "").trim());
-                    e.putString("model_" + id, x.optString("model", "").trim());
-                    e.putBoolean("on_" + id, x.optBoolean("on", true));
+                    e.putBoolean("on_" + x.getString("id"), x.optBoolean("on", true));
                 }
                 e.putInt("rounds", Math.max(1, Math.min(4, o.optInt("rounds", 2))));
                 e.apply();
+                ui.post(DebateArenaActivity.this::startPages);
             } catch (Exception ignored) {
             }
+        }
+
+        /** Opens an AI's website on top so the person can log in (the login is kept for the arena). */
+        @JavascriptInterface
+        public void openSite(String id) {
+            ui.post(() -> showSite(id));
         }
 
         @JavascriptInterface
@@ -321,12 +427,40 @@ public class DebateArenaActivity extends Activity {
     }
 
     private void runDebate(final int id, final String topic) {
-        final List<Ai> on = new ArrayList<>();
+        final List<Ai> chosen = new ArrayList<>();
         for (Ai ai : AIS) {
-            if (prefs().getBoolean("on_" + ai.id, true) && !prefs().getString("key_" + ai.id, "").isEmpty()) on.add(ai);
+            if (prefs().getBoolean("on_" + ai.id, true)) chosen.add(ai);
+        }
+        if (chosen.size() < 2) {
+            emit("error", "", "কমপক্ষে ২টা AI চালু রাখুন (⚙ সেটিংস)");
+            return;
+        }
+        // every AI starts a fresh chat on its own website; the ones that are not logged in sit out
+        emit("note", "", "AI-দের পেজ খুলছি…");
+        final Map<String, String> prep = new ConcurrentHashMap<>();
+        List<Thread> pts = new ArrayList<>();
+        for (final Ai ai : chosen) {
+            Thread th = new Thread(() -> {
+                String e = pool.prepare(ai.id, () -> alive(id));
+                if (e != null) prep.put(ai.id, e);
+            });
+            th.start();
+            pts.add(th);
+        }
+        for (Thread th : pts) {
+            try {
+                th.join();
+            } catch (InterruptedException ignored) {
+            }
+        }
+        if (!alive(id)) return;
+        final List<Ai> on = new ArrayList<>();
+        for (Ai ai : chosen) {
+            if (prep.containsKey(ai.id)) emit("fail", ai.id, prep.get(ai.id));
+            else on.add(ai);
         }
         if (on.size() < 2) {
-            emit("error", "", "কমপক্ষে ২টা AI-এর API key দিন (⚙ সেটিংস)");
+            emit("error", "", "কমপক্ষে ২টা AI-তে লগইন লাগবে — ⚙ সেটিংস থেকে «পেজ খুলুন» দিয়ে লগইন করুন");
             return;
         }
         int rounds = prefs().getInt("rounds", 2);
@@ -346,7 +480,7 @@ public class DebateArenaActivity extends Activity {
         for (final Ai ai : on) {
             Thread th = new Thread(() -> {
                 String[] err = new String[1];
-                String o = call(ai, p1, err);
+                String o = call(id, ai, p1, err);
                 if (o != null) first.put(ai.id, o);
                 else errs.put(ai.id, err[0] == null ? "ব্যর্থ" : err[0]);
             });
@@ -382,7 +516,7 @@ public class DebateArenaActivity extends Activity {
                         + "\nYou are " + ai.name + ". Read the other AIs carefully. In at most 120 words: point out what is wrong or missing in their answers, "
                         + "admit what they got right, and give your improved answer. " + lang;
                 String[] err = new String[1];
-                String out = call(ai, prompt, err);
+                String out = call(id, ai, prompt, err);
                 if (!alive(id)) return;
                 if (out == null) {
                     emit("fail", ai.id, err[0]);
@@ -402,7 +536,7 @@ public class DebateArenaActivity extends Activity {
         for (Ai ai : on) votes.put(ai.id, 0);
         final StringBuilder opts = new StringBuilder();
         for (Ai ai : on) if (last.containsKey(ai.id)) opts.append("- ").append(ai.id).append(" = ").append(ai.name).append("\n");
-        final String logS = log.toString();
+        final String logS = tail(log);
         final Map<String, String> vout = new ConcurrentHashMap<>();
         List<Thread> vts = new ArrayList<>();
         for (final Ai ai : on) {
@@ -410,7 +544,7 @@ public class DebateArenaActivity extends Activity {
                 String p = "Topic: " + topic + "\n\nFull debate:\n" + logS + "\nNow vote. Which ONE AI gave the best, most correct and most useful answer overall? "
                         + "You may NOT vote for yourself (" + ai.id + "). Candidates:\n" + opts
                         + "Write the first line exactly as 'VOTE: <id>' and then one short sentence of reason. " + lang;
-                String o = call(ai, p, new String[1]);
+                String o = call(id, ai, p, new String[1]);
                 if (o != null) vout.put(ai.id, o);
             });
             th.start();
@@ -457,10 +591,10 @@ public class DebateArenaActivity extends Activity {
 
         // ---- the winner writes the final answer ----
         emit("think", winner.id, "");
-        String fp = "Topic from the user: " + topic + "\n\nFull debate:\n" + log
+        String fp = "Topic from the user: " + topic + "\n\nFull debate:\n" + tail(log)
                 + "\nYou won the vote. Write the ONE final best answer for the user: combine the correct points from everyone, "
                 + "fix the mistakes, mention real disagreements briefly. Clear and ready to use. " + lang;
-        String fin = call(winner, fp, new String[1]);
+        String fin = call(id, winner, fp, new String[1]);
         if (!alive(id)) return;
         if (fin == null) fin = last.get(winner.id);
         if (fin == null) fin = "";
@@ -475,89 +609,15 @@ public class DebateArenaActivity extends Activity {
         }
     }
 
-    // ---------- provider calls ----------
+    // ---------- the AI websites ----------
 
-    private String call(Ai ai, String prompt, String[] err) {
-        String key = prefs().getString("key_" + ai.id, "");
-        String model = prefs().getString("model_" + ai.id, ai.defModel);
-        if (model == null || model.isEmpty()) model = ai.defModel;
-        try {
-            String url;
-            JSONObject body = new JSONObject();
-            Map<String, String> h = new HashMap<>();
-            switch (ai.id) {
-                case "claude":
-                    url = "https://api.anthropic.com/v1/messages";
-                    h.put("x-api-key", key);
-                    h.put("anthropic-version", "2023-06-01");
-                    body.put("model", model).put("max_tokens", 1200)
-                            .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt)));
-                    break;
-                case "gemini":
-                    url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + key;
-                    body.put("contents", new JSONArray().put(new JSONObject()
-                            .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)))));
-                    break;
-                case "deepseek":
-                    url = "https://api.deepseek.com/chat/completions";
-                    h.put("Authorization", "Bearer " + key);
-                    body.put("model", model).put("max_tokens", 1200)
-                            .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt)));
-                    break;
-                default:
-                    url = "https://api.openai.com/v1/chat/completions";
-                    h.put("Authorization", "Bearer " + key);
-                    body.put("model", model)
-                            .put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", prompt)));
-            }
-            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            c.setRequestMethod("POST");
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(90000);
-            c.setDoOutput(true);
-            c.setRequestProperty("Content-Type", "application/json");
-            for (Map.Entry<String, String> e : h.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
-            OutputStream os = c.getOutputStream();
-            os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            os.close();
-            int code = c.getResponseCode();
-            InputStream is = code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream();
-            StringBuilder sb = new StringBuilder();
-            if (is != null) {
-                BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line).append('\n');
-                br.close();
-            }
-            if (code < 200 || code >= 300) {
-                String m = sb.toString();
-                err[0] = ai.name + " HTTP " + code + (m.length() > 160 ? " " + m.substring(0, 160) : " " + m);
-                return null;
-            }
-            JSONObject j = new JSONObject(sb.toString());
-            String text;
-            if (ai.id.equals("claude")) {
-                JSONArray ca = j.getJSONArray("content");
-                StringBuilder t = new StringBuilder();
-                for (int i = 0; i < ca.length(); i++) t.append(ca.getJSONObject(i).optString("text", ""));
-                text = t.toString();
-            } else if (ai.id.equals("gemini")) {
-                JSONArray ps = j.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts");
-                StringBuilder t = new StringBuilder();
-                for (int i = 0; i < ps.length(); i++) t.append(ps.getJSONObject(i).optString("text", ""));
-                text = t.toString();
-            } else {
-                text = j.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content", "");
-            }
-            text = text.trim();
-            if (text.isEmpty()) {
-                err[0] = ai.name + " খালি উত্তর দিয়েছে";
-                return null;
-            }
-            return text;
-        } catch (Exception e) {
-            err[0] = ai.name + ": " + e.getClass().getSimpleName() + " " + e.getMessage();
-            return null;
-        }
+    /** Keeps only the last part of the debate so the prompt stays a size a chat page accepts. */
+    private static String tail(CharSequence log) {
+        String t = log.toString();
+        return t.length() > 6000 ? "…" + t.substring(t.length() - 6000) : t;
+    }
+
+    private String call(int id, Ai ai, String prompt, String[] err) {
+        return pool.ask(ai.id, prompt, err, () -> alive(id));
     }
 }
