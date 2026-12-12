@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-12 · fix-5";
+    private static final String BUILD = "2026-12-12 · fix-6 (আড্ডা রুম)";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -110,6 +110,8 @@ public class GroupChatActivity extends Activity {
         int polls;
         boolean probedAfter;
         final StringBuilder log = new StringBuilder();   // step-by-step trace, shown in the report
+        boolean room;       // a turn in the separate "আড্ডা রুম"
+        Runnable onDone;    // called when this job has finished (room: schedules the next speaker)
         boolean disc;       // a turn in a mode-2/3 discussion (answering the other AIs)
         boolean vote;       // mode-3 final vote
         String custom, tag; // ready-made prompt (summary, retry, vote) and a label put in front of the answer
@@ -138,6 +140,17 @@ public class GroupChatActivity extends Activity {
     private Bot shown;
     private FrameLayout root;
     private WebView popup;
+
+    // ---- আড্ডা রুম: a separate chat box where the AIs talk to each other until the person stops them ----
+    private final List<Msg> room = new ArrayList<>();
+    private LinearLayout roomUi;
+    private ListView roomList;
+    private Adapter roomAdapter;
+    private EditText roomInput;
+    private TextView roomStatus, roomSendBtn, roomStopBtn;
+    private boolean roomRunning, fromRoom;
+    private int roomId, roomTurn;
+    private String roomTopic = "";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -180,6 +193,7 @@ public class GroupChatActivity extends Activity {
         bots.add(pplx);
 
         load();
+        loadRoom();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(SURFACE);
 
@@ -194,6 +208,10 @@ public class GroupChatActivity extends Activity {
 
         chatUi = buildChat();
         root.addView(chatUi, new FrameLayout.LayoutParams(-1, -1));
+
+        roomUi = buildRoom();
+        roomUi.setVisibility(View.GONE);
+        root.addView(roomUi, new FrameLayout.LayoutParams(-1, -1));
 
         pageBar = new LinearLayout(this);
         pageBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -262,6 +280,10 @@ public class GroupChatActivity extends Activity {
             else hidePage();
             return;
         }
+        if (roomUi != null && roomUi.getVisibility() == View.VISIBLE) {
+            closeRoom();
+            return;
+        }
         // keep the AI pages alive in the background instead of closing them
         moveTaskToBack(true);
     }
@@ -275,6 +297,7 @@ public class GroupChatActivity extends Activity {
         } catch (Throwable ignored) {
         }
         save();
+        saveRoom();
     }
 
     @Override
@@ -325,7 +348,7 @@ public class GroupChatActivity extends Activity {
         list.setSelector(android.R.color.transparent);
         list.setPadding(dp(10), dp(4), dp(10), dp(8));
         list.setClipToPadding(false);
-        adapter = new Adapter();
+        adapter = new Adapter(messages, false);
         list.setAdapter(adapter);
         TextView empty = new TextView(this);
         empty.setText("প্রথমবার: ⚙ → প্রতিটা AI → «পেজ খুলুন» দিয়ে লগইন করুন।\n\n"
@@ -383,6 +406,7 @@ public class GroupChatActivity extends Activity {
         chips.removeAllViews();
         if (discussing) chips.addView(chip("⏹ আলাপ বন্ধ", 0xFFD64545, v -> stopDiscussion(true), null));
         if (mode() >= 2) chips.addView(chip(discMinutes() == 0 ? "⏱ চলতেই থাকবে" : "⏱ " + discMinutes() + " মিনিট", 0xFF5A5D66, v -> cycleDiscTime(), null));
+        chips.addView(chip(roomRunning ? "🗣 আড্ডা চলছে" : "🗣 আড্ডা রুম", 0xFF8B6CF6, v -> openRoom(), null));
         chips.addView(chip(mode() == 3 ? "⚖ মোড ৩ · বিতর্ক" : mode() == 2 ? "🗣 মোড ২ · আলাপ" : "💬 মোড ১ · সবাই উত্তর",
                 0xFF2E7D6B, v -> toggleMode(), null));
         chips.addView(chip("📝 সারসংক্ষেপ", 0xFF8A5A00, v -> summarize(), null));
@@ -422,13 +446,21 @@ public class GroupChatActivity extends Activity {
     }
 
     private final class Adapter extends BaseAdapter {
-        @Override public int getCount() { return messages.size(); }
-        @Override public Object getItem(int i) { return messages.get(i); }
+        private final List<Msg> src;
+        private final boolean isRoom;
+
+        Adapter(List<Msg> src, boolean isRoom) {
+            this.src = src;
+            this.isRoom = isRoom;
+        }
+
+        @Override public int getCount() { return src.size(); }
+        @Override public Object getItem(int i) { return src.get(i); }
         @Override public long getItemId(int i) { return i; }
 
         @Override
         public View getView(int pos, View convert, ViewGroup parent) {
-            Msg m = messages.get(pos);
+            Msg m = src.get(pos);
             LinearLayout row = new LinearLayout(GroupChatActivity.this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(0, dp(4), 0, dp(4));
@@ -477,7 +509,7 @@ public class GroupChatActivity extends Activity {
                 acts.addView(act("📋", v -> copyText(m.text)));
                 acts.addView(act("📤", v -> shareText(m.text)));
                 acts.addView(act("🔊", v -> speak(m.text)));
-                acts.addView(act("🔄", v -> retry(m)));
+                if (!isRoom) acts.addView(act("🔄", v -> retry(m)));
                 acts.addView(act("🌐", v -> showPage(b)));
                 row.addView(acts);
             }
@@ -493,6 +525,7 @@ public class GroupChatActivity extends Activity {
 
     private void refresh() {
         adapter.notifyDataSetChanged();
+        if (roomAdapter != null) roomAdapter.notifyDataSetChanged();
         updateStatus();
     }
 
@@ -510,6 +543,7 @@ public class GroupChatActivity extends Activity {
         String talk = discussing ? "আলাপ চলছে · " : "";
         statusView.setText(busy.length() > 0 ? talk + busy + " লিখছে…"
                 : (discussing ? "AI-রা আলাপ করছে…" : on + "টা AI চালু · নাম চাপলে মেনশন, চেপে ধরলে সেটিংস"));
+        updateRoomUi();
     }
 
     // ---------- sending ----------
@@ -708,7 +742,7 @@ public class GroupChatActivity extends Activity {
         android.content.SharedPreferences.Editor ed = prefs().edit().putBoolean("primed_" + b.id, true);
         if (j.custom == null) ed.putLong("seen_" + b.id, j.seenAt);
         ed.apply();
-        if (j.out == null) j.out = add(b.id, "", true);
+        if (j.out == null) j.out = j.room ? addRoom(b.id, "", true) : add(b.id, "", true);
         j.started = System.currentTimeMillis();
         refresh();
         scrollToEnd();
@@ -787,6 +821,8 @@ public class GroupChatActivity extends Activity {
                     if (!text.equals(j.out.text)) {
                         j.out.text = text;
                         adapter.notifyDataSetChanged();
+                        if (roomAdapter != null) roomAdapter.notifyDataSetChanged();
+                        if (j.room) roomScroll();
                     }
                     if (text.equals(j.last)) j.same++;
                     else j.same = 0;
@@ -905,14 +941,20 @@ public class GroupChatActivity extends Activity {
         }
         if (j != null && j.tag != null && text != null) text = j.tag + "\n" + text;
         if (j != null && j.out != null) {
-            if (text == null) messages.remove(j.out);
+            if (text == null) {
+                messages.remove(j.out);
+                room.remove(j.out);
+            }
             else {
                 j.out.text = text;
                 j.out.pending = false;
                 j.out.t = System.currentTimeMillis();
             }
         }
-        if (error != null) add("sys", error, false);
+        if (error != null) {
+            if (j != null && j.room) addRoom("sys", error, false);
+            else add("sys", error, false);
+        }
         if (j != null && j.vote) voteDone(text);
         if (j != null) b.failed = text == null && error != null;
         if (j != null && j.custom == null && discussing) chainDiscussion(b);
@@ -920,7 +962,10 @@ public class GroupChatActivity extends Activity {
         refresh();
         scrollToEnd();
         save();
+        saveRoom();
+        roomScroll();
         pump(b);
+        if (j != null && j.onDone != null) j.onDone.run();
     }
 
     // ---------- mode 2: the AIs talk to each other ----------
@@ -1810,6 +1855,8 @@ public class GroupChatActivity extends Activity {
 
     private void showPage(Bot b) {
         shown = b;
+        fromRoom = roomUi != null && roomUi.getVisibility() == View.VISIBLE;
+        if (roomUi != null) roomUi.setVisibility(View.GONE);
         ensureWeb(b);
         b.web.bringToFront();
         chatUi.setVisibility(View.GONE);
@@ -1825,10 +1872,304 @@ public class GroupChatActivity extends Activity {
         webLayer.setPadding(0, 0, 0, 0);
         chatUi.setVisibility(View.VISIBLE);
         chatUi.bringToFront();
+        if (fromRoom) {
+            fromRoom = false;
+            roomUi.setVisibility(View.VISIBLE);
+            roomUi.bringToFront();
+        }
         pageBar.bringToFront();
         try {
             CookieManager.getInstance().flush();
         } catch (Throwable ignored) {
+        }
+    }
+
+    // ---------- আড্ডা রুম ----------
+
+    private LinearLayout buildRoom() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setBackgroundColor(BG);
+        r.setClickable(true);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(10), dp(6), dp(8));
+        TextView back = pill("← গ্রুপ", 0xFF33353B);
+        back.setOnClickListener(v -> closeRoom());
+        header.addView(back, new LinearLayout.LayoutParams(-2, dp(38)));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.setPadding(dp(12), 0, 0, 0);
+        TextView title = new TextView(this);
+        title.setText("🗣 AI আড্ডা রুম");
+        title.setTextColor(TEXT);
+        title.setTextSize(18);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        names.addView(title);
+        roomStatus = new TextView(this);
+        roomStatus.setTextColor(MUTED);
+        roomStatus.setTextSize(12);
+        roomStatus.setSingleLine(true);
+        names.addView(roomStatus);
+        header.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView clear = pill("🗑", 0xFF33353B);
+        clear.setPadding(0, 0, 0, 0);
+        clear.setOnClickListener(v -> new android.app.AlertDialog.Builder(GroupChatActivity.this)
+                .setMessage("আড্ডা রুমের সব মেসেজ মুছে ফেলবেন? (চলমান আড্ডা বন্ধ হবে)")
+                .setPositiveButton("মুছুন", (d, w) -> {
+                    stopRoom(null, false);
+                    room.clear();
+                    saveRoom();
+                    refresh();
+                })
+                .setNegativeButton("থাক", null).show());
+        header.addView(clear, new LinearLayout.LayoutParams(dp(44), dp(38)));
+        r.addView(header);
+
+        FrameLayout body = new FrameLayout(this);
+        roomList = new ListView(this);
+        roomList.setDivider(null);
+        roomList.setSelector(android.R.color.transparent);
+        roomList.setPadding(dp(10), dp(4), dp(10), dp(8));
+        roomList.setClipToPadding(false);
+        roomAdapter = new Adapter(room, true);
+        roomList.setAdapter(roomAdapter);
+        TextView empty = new TextView(this);
+        empty.setText("এখানে AI-রা নিজেদের মধ্যে কথা বলে।\n\nএকটা বিষয় লিখে ▶ চাপুন। একজন বলবে, পরের জন তার জবাব দেবে — "
+                + "আপনি ⏹ না চাপা পর্যন্ত চলতেই থাকবে। চলার মাঝে আপনিও লিখে ঢুকে পড়তে পারেন।\n\n"
+                + "অন্তত ২টা AI চালু ও লগইন করা থাকতে হবে।");
+        empty.setTextColor(MUTED);
+        empty.setTextSize(14);
+        empty.setGravity(Gravity.CENTER);
+        empty.setLineSpacing(0, 1.15f);
+        empty.setPadding(dp(24), 0, dp(24), 0);
+        body.addView(empty);
+        body.addView(roomList);
+        roomList.setEmptyView(empty);
+        r.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(SURFACE);
+        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        roomInput = new EditText(this);
+        roomInput.setHint("আলোচনার বিষয় বা আপনার কথা…");
+        roomInput.setHintTextColor(MUTED);
+        roomInput.setTextColor(TEXT);
+        roomInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        roomInput.setMaxLines(5);
+        roomInput.setTextSize(15.5f);
+        roomInput.setBackground(round(0xFF26272B, dp(22)));
+        roomInput.setPadding(dp(16), dp(10), dp(16), dp(10));
+        bar.addView(roomInput, new LinearLayout.LayoutParams(0, -2, 1));
+        roomStopBtn = pill("⏹ বন্ধ", 0xFFD64545);
+        roomStopBtn.setPadding(dp(12), 0, dp(12), 0);
+        roomStopBtn.setOnClickListener(v -> stopRoom("আড্ডা বন্ধ করা হয়েছে", true));
+        LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-2, dp(44));
+        xp.leftMargin = dp(8);
+        bar.addView(roomStopBtn, xp);
+        roomSendBtn = pill("▶ শুরু", 0xFF2E7D6B);
+        roomSendBtn.setPadding(dp(16), 0, dp(16), 0);
+        roomSendBtn.setOnClickListener(v -> roomSend());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, dp(44));
+        sp.leftMargin = dp(8);
+        bar.addView(roomSendBtn, sp);
+        r.addView(bar);
+        return r;
+    }
+
+    private void openRoom() {
+        roomUi.setVisibility(View.VISIBLE);
+        roomUi.bringToFront();
+        pageBar.bringToFront();
+        updateRoomUi();
+        roomScroll();
+    }
+
+    private void closeRoom() {
+        roomUi.setVisibility(View.GONE);
+    }
+
+    private void roomScroll() {
+        if (roomList != null && !room.isEmpty()) roomList.post(() -> roomList.setSelection(room.size() - 1));
+    }
+
+    private void updateRoomUi() {
+        if (roomStatus == null) return;
+        StringBuilder busy = new StringBuilder();
+        for (Bot b : bots) {
+            Job j = b.job;
+            if (j != null && j.room) busy.append(busy.length() == 0 ? "" : ", ").append(b.name);
+        }
+        roomStatus.setText(roomRunning
+                ? "আড্ডা চলছে" + (busy.length() > 0 ? " · " + busy + " লিখছে…" : " · পরের জনের অপেক্ষা…")
+                : "থামানো আছে · বিষয় লিখে ▶ চাপুন");
+        roomStopBtn.setVisibility(roomRunning ? View.VISIBLE : View.GONE);
+        roomSendBtn.setText(roomRunning ? "পাঠান" : "▶ শুরু");
+    }
+
+    private void roomSend() {
+        String text = roomInput.getText().toString().trim();
+        if (text.isEmpty()) return;
+        roomInput.setText("");
+        addRoom("me", text, false);
+        if (!roomRunning) {
+            roomTopic = text;
+            startRoom();
+        }
+        refresh();
+        roomScroll();
+        saveRoom();
+    }
+
+    private void startRoom() {
+        if (participants().size() < 2) {
+            addRoom("sys", "আড্ডার জন্য অন্তত ২টা AI চালু ও লগইন করা থাকতে হবে (⚙ → «পেজ খুলুন»)", false);
+            return;
+        }
+        stopDiscussion(false);
+        for (Bot b : bots) b.failed = false;
+        roomRunning = true;
+        roomId++;
+        roomTurn = 0;
+        updateRoomUi();
+        renderChips();
+        roomNext(roomId);
+    }
+
+    private void stopRoom(String note, boolean announce) {
+        roomRunning = false;
+        roomId++;
+        for (Bot b : bots) {
+            for (java.util.Iterator<Job> it = b.queue.iterator(); it.hasNext(); ) if (it.next().room) it.remove();
+            Job j = b.job;
+            if (j != null && j.room) {
+                clickStop(b);
+                String partial = j.out == null ? "" : j.out.text;
+                finish(b, partial == null || partial.isEmpty() ? null : partial, null);
+            }
+        }
+        if (note != null) addRoom("sys", note, false);
+        updateRoomUi();
+        renderChips();
+        refresh();
+        roomScroll();
+        saveRoom();
+    }
+
+    /** One turn: the next AI (never the one who just spoke) reads the room and answers. Repeats until stopped. */
+    private void roomNext(final int id) {
+        if (!roomRunning || id != roomId) return;
+        List<Bot> ps = new ArrayList<>();
+        for (Bot b : participants()) if (!b.failed) ps.add(b);
+        if (ps.size() < 2) {
+            stopRoom("আড্ডা থেমে গেছে — ২টা সচল AI পাওয়া যায়নি (কারও পেজে সমস্যা হয়েছে)", false);
+            return;
+        }
+        String lastWho = null;
+        for (int i = room.size() - 1; i >= 0; i--) {
+            Msg m = room.get(i);
+            if (!m.pending && !"sys".equals(m.who)) {
+                lastWho = m.who;
+                break;
+            }
+        }
+        Bot pick = null;
+        for (int k = 0; k < ps.size(); k++) {
+            Bot c = ps.get((roomTurn + k) % ps.size());
+            if (!c.id.equals(lastWho)) {
+                pick = c;
+                roomTurn = roomTurn + k + 1;
+                break;
+            }
+        }
+        if (pick == null) pick = ps.get(0);
+        final Bot speaker = pick;
+        if (speaker.job != null || !speaker.queue.isEmpty()) {   // still busy with something else: try again shortly
+            ui.postDelayed(() -> roomNext(id), 2000);
+            return;
+        }
+        Job j = new Job();
+        j.depth = 6;
+        j.room = true;
+        j.custom = roomPrompt(speaker, ps);
+        j.onDone = () -> {
+            if (roomRunning && id == roomId) ui.postDelayed(() -> roomNext(id), TURN_PAUSE_MS);
+        };
+        speaker.queue.add(j);
+        pump(speaker);
+        updateRoomUi();
+    }
+
+    private String roomPrompt(Bot b, List<Bot> ps) {
+        StringBuilder names = new StringBuilder();
+        for (Bot o : ps) if (o != b) names.append(names.length() == 0 ? "" : ", ").append(o.name);
+        StringBuilder r = new StringBuilder();
+        r.append("[Instructions for ").append(b.name).append("] You are ").append(b.name).append(" in a live chat room with ")
+                .append(names).append(" (other AIs) and ").append(myName()).append(" (the person watching). Topic: ").append(roomTopic)
+                .append("\nKeep the conversation going: respond directly to what the others said last (agree, disagree, correct them or add one NEW point) in at most 4 sentences. ")
+                .append("Never repeat earlier points, never end the conversation, never say goodbye, never ask for a new topic, no name in front, no @mentions. ")
+                .append("If the person wrote something, answer that first. Reply in the language the person writes in. Your part: ")
+                .append(discussRole(b));
+        String g = prefs().getString("group_direction", "").trim();
+        if (!g.isEmpty()) r.append("\nGroup rules: ").append(g);
+        String d = prefs().getString("dir_" + b.id, "").trim();
+        if (!d.isEmpty()) r.append("\nYour own instructions: ").append(d);
+        StringBuilder t = new StringBuilder();
+        int from = Math.max(0, room.size() - 14);
+        for (int i = from; i < room.size(); i++) {
+            Msg m = room.get(i);
+            if (m.pending || "sys".equals(m.who) || m.text == null || m.text.isEmpty()) continue;
+            Bot f = bot(m.who);
+            String x = m.text.length() > 900 ? m.text.substring(0, 900) + "…" : m.text;
+            t.append("me".equals(m.who) ? myName() : (f == null ? m.who : f.name)).append(": ").append(x).append("\n\n");
+        }
+        String body = t.toString().trim();
+        if (body.length() > MAX_PROMPT) body = "…" + body.substring(body.length() - MAX_PROMPT);
+        return r + "\n\n---\n\n" + (body.isEmpty() ? roomTopic : body) + "\n\n---\nNow write only your reply.";
+    }
+
+    private Msg addRoom(String who, String text, boolean pending) {
+        Msg m = new Msg();
+        long last = 0;
+        for (Msg x : room) if (!x.pending) last = Math.max(last, x.t);
+        m.t = Math.max(System.currentTimeMillis(), last + 1);
+        m.who = who;
+        m.text = text;
+        m.pending = pending;
+        room.add(m);
+        while (room.size() > MAX_MESSAGES) room.remove(0);
+        return m;
+    }
+
+    private void loadRoom() {
+        room.clear();
+        try {
+            JSONArray a = new JSONArray(prefs().getString("room_messages", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Msg m = new Msg();
+                m.t = o.getLong("t");
+                m.who = o.getString("w");
+                m.text = o.getString("x");
+                room.add(m);
+            }
+        } catch (Exception e) {
+            room.clear();
+        }
+    }
+
+    private void saveRoom() {
+        try {
+            JSONArray a = new JSONArray();
+            for (Msg m : room) {
+                if (m.pending) continue;
+                a.put(new JSONObject().put("t", m.t).put("w", m.who).put("x", m.text));
+            }
+            prefs().edit().putString("room_messages", a.toString()).apply();
+        } catch (Exception ignored) {
         }
     }
 
