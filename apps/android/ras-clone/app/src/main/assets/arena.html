@@ -21,7 +21,7 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 .lbl.dim .nm{opacity:.55}
 #bub{position:absolute;left:0;top:0;width:210px;transform:translate(-50%,-100%);padding:8px 11px;border-radius:14px;background:#fffffff4;color:#111;font-size:12px;line-height:1.38;box-shadow:0 6px 26px #000b;border:2px solid var(--c,#fff);word-break:break-word;max-height:96px;overflow:hidden;display:none}
 #bub.think{background:#1b1f4ae8;color:#dfe4ff;font-style:italic;width:170px}
-#bub.show{display:block;animation:popb .22s ease-out}
+#bub.show{display:none}
 @keyframes popb{from{transform:translate(-50%,-100%) scale(.6);opacity:0}}
 #hud{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;align-items:center;gap:8px;background:linear-gradient(#05060df0,transparent);z-index:5}
 #hud .t{flex:1;min-width:0}
@@ -31,7 +31,7 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 .btn.pri{background:linear-gradient(135deg,#6a5cff,#b04bff)}
 .btn.red{background:#c23a46}
 .btn.sm{padding:7px 10px;font-size:13px}
-#sheet{position:fixed;left:0;right:0;bottom:0;max-height:40vh;min-height:22vh;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(#0a0e24ee,#070a1cf8);border-top:1px solid #2a3260;border-radius:20px 20px 0 0;z-index:5;display:flex;flex-direction:column}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:36vh;min-height:22vh;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(#0a0e24ee,#070a1cf8);border-top:1px solid #2a3260;border-radius:20px 20px 0 0;z-index:5;display:flex;flex-direction:column}
 #who{font-size:13px;font-weight:800;margin-bottom:6px;display:flex;gap:8px;align-items:center}
 #who span.r{font-weight:600;color:#9aa3c4;font-size:11px}
 #say{overflow:auto;font-size:14.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;flex:1}
@@ -51,7 +51,7 @@ textarea{min-height:96px;resize:none}
 .cfg input[type=checkbox]{width:20px;height:20px}
 .cfg input[type=password],.cfg input[type=text]{margin-top:6px;font-size:13px;padding:9px 10px}
 .hide{display:none!important}
-#banner{position:fixed;left:0;right:0;top:24vh;text-align:center;font-size:44px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
+#banner{position:fixed;left:0;right:0;top:56px;text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
 #banner small{display:block;font-size:14px;letter-spacing:0;color:#c3caf0;font-weight:600;margin-top:4px;padding:0 20px}
 #banner.show{animation:ban 1.9s ease-out}
 @keyframes ban{0%{opacity:0;transform:scale(2.4)}14%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.92) translateY(-24px)}}
@@ -268,27 +268,38 @@ function stepFx(now,dt){
 /* ---------- animation of each character ---------- */
 function wrap(a){while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a}
 function lerp(a,b,k){return a+(b-a)*k}
+function moodOf(text){
+  if(/ভুল|একমত নই|কিন্তু|অথচ|না,|wrong|disagree|but |however/i.test(text))return "angry";
+  if(/একমত|ঠিক বলেছ|দারুণ|ভালো পয়েন্ট|agree|great|good point/i.test(text))return "happy";
+  return "sure";
+}
 function animChar(c,t,dt){
   var spk=S.speaker===c.id,thk=!!S.thinking[c.id],win=S.winner===c.id,out=!!S.out[c.id];
   var kk=1-Math.exp(-dt*6);
+  var mood=win?"joy":out?"sad":S.winner?"sad":spk?(S.mood||"sure"):thk?"think":(S.speaker&&S.target===c.id)?"shock":"calm";
+  var happy=mood==="happy"||mood==="joy",angry=mood==="angry",sad=mood==="sad",shocked=mood==="shock";
   // who am I looking at
   var tgt=null;
   if(spk&&S.target)tgt=byId(S.target);else if(!spk&&S.speaker)tgt=byId(S.speaker);
   var desired=0;
   if(tgt){desired=wrap(Math.atan2(tgt.x-c.x,tgt.z-c.z)-c.base)}
   c.gaze=lerp(c.gaze,Math.max(-1.15,Math.min(1.15,desired)),kk);
-  c.head.rotation.y=c.gaze*(spk?.7:1);
+  c.no=lerp(c.no||0,shocked?1:0,kk*.5);
+  c.head.rotation.y=c.gaze*(spk?.7:1)+Math.sin(t*5+c.ph)*.18*c.no;
+  c.lean=lerp(c.lean||0,angry&&spk?.14:shocked?-.1:sad?.08:0,kk);
+  c.g.rotation.x=0;c.head.position.z=c.lean;
   c.bodyYaw=lerp(c.bodyYaw,spk?desired*.45:0,kk*.7);
   c.g.rotation.y=c.base+c.bodyYaw;
   // vertical bob / jump
   var y=Math.sin(t*1.6+c.ph)*.03;
   if(win)y+=Math.abs(Math.sin(t*6))*.45;
-  c.g.position.y=y;
+  if(spk&&happy)y+=Math.abs(Math.sin(t*5))*.07;
+  c.y=lerp(c.y||0,y,1-Math.exp(-dt*14));c.g.position.y=c.y;
   // head nod / tilt
   var nod=0,tilt=0;
   if(spk){nod=Math.sin(t*9)*.07-.03}
   else if(thk){nod=-.22;tilt=Math.sin(t*1.4)*.1+.12}
-  else if(out){nod=.5}
+  else if(sad){nod=.45}
   else if(S.speaker&&Math.sin(t*1.7+c.ph)>.93){nod=.2}
   c.head.rotation.x=lerp(c.head.rotation.x,nod,kk);
   c.tilt=lerp(c.tilt,tilt,kk);c.head.rotation.z=c.tilt;
@@ -296,21 +307,27 @@ function animChar(c,t,dt){
   var open=.1;
   if(spk)open=.25+Math.abs(Math.sin(t*13+c.ph))*(.55+.45*Math.sin(t*5.3));
   else if(win)open=.6;
-  c.mouth.scale.y=Math.max(.15,open*4);c.mouth.scale.x=spk?.85+Math.sin(t*9)*.15:(win?1.5:1);
+  if(shocked)open=.55;
+  c.mo=lerp(c.mo||.4,Math.max(.15,open*4),1-Math.exp(-dt*22));
+  c.mw=lerp(c.mw||1,shocked?.55:happy?1.5:sad?.7:spk?.85+Math.sin(t*9)*.15:1,kk);
+  c.mouth.scale.y=c.mo;c.mouth.scale.x=c.mw;
   // eyes
   c.nextBlink-=dt;if(c.nextBlink<0){c.blink=.14;c.nextBlink=2.5+Math.random()*3.5}
   var bs=1;if(c.blink>0){c.blink-=dt;bs=.1}
-  c.eL.g.scale.y=bs;c.eR.g.scale.y=bs;
+  c.es=lerp(c.es||1,shocked?1.35:happy?.8:angry?.85:1,kk);
+  c.eL.g.scale.set(c.es,bs*c.es,1);c.eR.g.scale.set(c.es,bs*c.es,1);
   var py=thk?.035:0,px=thk?Math.sin(t*1.2)*.03:0;
   c.eL.p.position.set(px,py,.05);c.eR.p.position.set(px,py,.05);
   // brows
-  var rebut=spk&&S.target;
-  var br=thk?.28:(rebut?-.32:0),by=thk?.015:0;
-  c.bL.rotation.z=br;c.bR.rotation.z=-br;c.bL.position.y=by;c.bR.position.y=by;
+  c.br=lerp(c.br||0,angry?-.45:sad?.4:thk?.28:0,kk);
+  c.by=lerp(c.by||0,shocked?.06:happy?.03:angry?-.025:0,kk);
+  c.bL.rotation.z=c.br;c.bR.rotation.z=-c.br;c.bL.position.y=c.by;c.bR.position.y=c.by;
   // arms
   var aLz=-.08+Math.sin(t*1.3+c.ph)*.03,aRz=.08-Math.sin(t*1.3+c.ph)*.03,aLx=0,aRx=0;
-  if(spk){aRx=-.7+Math.sin(t*4)*.5;aRz=.35+Math.sin(t*3)*.25;aLx=-.4+Math.sin(t*3.4+1)*.4;aLz=-.3-Math.sin(t*2.6)*.2}
+  if(spk&&angry){aRx=-1.5+Math.sin(t*7)*.3;aRz=.12;aLx=-.2;aLz=-.55}
+  else if(spk){aRx=-.7+Math.sin(t*4)*.5;aRz=.35+Math.sin(t*3)*.25;aLx=-.4+Math.sin(t*3.4+1)*.4;aLz=-.3-Math.sin(t*2.6)*.2}
   else if(thk){aRx=-2.15;aRz=-.25}
+  else if(shocked){aLz=-.9;aRz=.9;aLx=-.3;aRx=-.3}
   else if(win){aRz=2.7+Math.sin(t*8)*.15;aLz=-2.7-Math.sin(t*8)*.15}
   c.aL.rotation.x=lerp(c.aL.rotation.x,aLx,kk);c.aL.rotation.z=lerp(c.aL.rotation.z,aLz,kk);
   c.aR.rotation.x=lerp(c.aR.rotation.x,aRx,kk);c.aR.rotation.z=lerp(c.aR.rotation.z,aRz,kk);
@@ -444,8 +461,11 @@ window.arena={ev:function(e){
   case"think":
     S.speaker=null;S.target=null;S.thinking={};S.thinking[e.ai]=true;S.thoughtId=e.ai;S.thoughtTxt=PHR[0];
     $("status").textContent="🤔 "+(c?c.name:"")+" ভাবছে…";setShot("medium",e.ai);break;
+  case"intro":
+    S.speaker=e.ai;S.target=null;S.thinking={};setShot("wide");$("status").textContent="🎬 বিতর্ক শুরু";
+    showSheet(e.ai,"শুরু","");typeText(e.x,e.ms);break;
   case"say":
-    S.out[e.ai]=false;S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
+    S.out[e.ai]=false;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
     if(S.target){for(var k=0;k<3;k++)fire(e.ai,S.target,false,500+k*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";

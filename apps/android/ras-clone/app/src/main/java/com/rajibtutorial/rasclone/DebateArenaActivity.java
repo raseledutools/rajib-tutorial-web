@@ -518,34 +518,7 @@ public class DebateArenaActivity extends Activity {
             emit("error", "", "কমপক্ষে ২টা AI চালু রাখুন (⚙ সেটিংস)");
             return;
         }
-        // every AI starts a fresh chat on its own website; the ones that are not logged in sit out
-        emit("note", "", "AI-দের পেজ খুলছি…");
-        final Map<String, String> prep = new ConcurrentHashMap<>();
-        List<Thread> pts = new ArrayList<>();
-        for (final Ai ai : chosen) {
-            Thread th = new Thread(() -> {
-                String e = pool.prepare(ai.id, () -> alive(id));
-                if (e != null) prep.put(ai.id, e);
-            });
-            th.start();
-            pts.add(th);
-        }
-        for (Thread th : pts) {
-            try {
-                th.join();
-            } catch (InterruptedException ignored) {
-            }
-        }
-        if (!alive(id)) return;
-        final List<Ai> on = new ArrayList<>();
-        for (Ai ai : chosen) {
-            if (prep.containsKey(ai.id)) emit("fail", ai.id, prep.get(ai.id));
-            else on.add(ai);
-        }
-        if (on.size() < 2) {
-            emit("error", "", "কমপক্ষে ২টা AI-তে লগইন লাগবে — ⚙ সেটিংস থেকে «পেজ খুলুন» দিয়ে লগইন করুন");
-            return;
-        }
+        final List<Ai> on = new ArrayList<>(chosen);
         int rounds = prefs().getInt("rounds", 2);
         emit("topic", "", topic);
         StringBuilder log = new StringBuilder();
@@ -564,9 +537,17 @@ public class DebateArenaActivity extends Activity {
         for (final Ai ai : on) {
             final String p1 = "Topic from the user: " + topic + "\n\n" + role(ai)
                     + "Give your own honest position. " + style + lang;
-            new Thread(() -> ready.add(ask(id, ai, p1))).start();
+            new Thread(() -> {
+                // fresh chat on this AI's own page, then ask at once
+                String e = pool.prepare(ai.id, () -> alive(id));
+                ready.add(e != null ? new Reply(ai, null, e) : ask(id, ai, p1));
+            }).start();
         }
-        for (int i = 0; i < on.size(); i++) {
+        // the voice starts immediately, while the pages are still writing
+        say(id, "intro", chosen.get(0), "আজকের বিতর্কের বিষয়: " + topic + "। দেখা যাক কে জেতে!", null, null);
+        emit("thinkall", "", "");
+        final int count = chosen.size();
+        for (int i = 0; i < count; i++) {
             Reply rp = null;
             while (rp == null) {
                 if (!alive(id)) return;
@@ -578,12 +559,19 @@ public class DebateArenaActivity extends Activity {
             emit("round", rp.ai.id, "1");
             if (rp.text == null) {
                 emit("fail", rp.ai.id, rp.error);
+                on.remove(rp.ai);   // sits out the rest of the debate
                 continue;
             }
             log.append("[").append(rp.ai.name).append(" · round 1]\n").append(rp.text).append("\n\n");
             last.put(rp.ai.id, rp.text);
             say(id, "say", rp.ai, rp.text, null, null);
         }
+
+        if (on.size() < 2) {
+            emit("error", "", "কমপক্ষে ২টা AI-তে লগইন লাগবে — ⚙ সেটিংস থেকে «পেজ খুলুন» দিয়ে লগইন করুন");
+            return;
+        }
+        Collections.sort(on, (x, y) -> chosen.indexOf(x) - chosen.indexOf(y));
 
         // ---- rounds 2+: the next speaker writes while the current one is still talking ----
         final int turns = (rounds - 1) * on.size();
