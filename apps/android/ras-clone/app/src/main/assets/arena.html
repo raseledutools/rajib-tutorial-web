@@ -338,7 +338,7 @@ function animChar(c,t,dt){
   c.head.rotation.y=c.gaze*(spk?.7:1)+Math.sin(t*5+c.ph)*.18*c.no;
   c.lean=lerp(c.lean||0,angry&&spk?.14:shocked?-.1:sad?.08:0,kk);
   c.g.rotation.x=0;c.head.position.z=c.lean;
-  c.bodyYaw=lerp(c.bodyYaw,spk?desired*.45:0,kk*.7);
+  c.bodyYaw=lerp(c.bodyYaw,spk?desired*.45:desired*.22,kk*.7);
   c.g.rotation.y=c.base+c.bodyYaw;
   // vertical bob / jump
   var y=Math.sin(t*1.6+c.ph)*.03;
@@ -357,6 +357,7 @@ function animChar(c,t,dt){
   var open=.1;
   if(spk)open=.25+Math.abs(Math.sin(t*13+c.ph))*(.55+.45*Math.sin(t*5.3));
   else if(win)open=.6;
+  if(spk&&S.wordAt){var since=t*1000-S.wordAt;open=since<260?.2+.85*Math.abs(Math.sin(since/260*Math.PI*1.5)):.12}
   if(shocked)open=.55;
   c.mo=lerp(c.mo||.4,Math.max(.15,open*4),1-Math.exp(-dt*22));
   c.mw=lerp(c.mw||1,shocked?.55:happy?1.5:sad?.7:spk?.85+Math.sin(t*9)*.15:1,kk);
@@ -379,6 +380,12 @@ function animChar(c,t,dt){
   else if(thk){aRx=-2.15;aRz=-.25}
   else if(shocked){aLz=-.9;aRz=.9;aLx=-.3;aRx=-.3}
   else if(win){aRz=2.7+Math.sin(t*8)*.15;aLz=-2.7-Math.sin(t*8)*.15}
+  if(spk&&!angry&&c.id!=="judge"){
+    var gs=Math.floor(t/2.6+c.ph)%4,w=Math.sin(t*4.2);
+    if(gs===1){aLx=-1.1+w*.2;aRx=-1.1-w*.2;aLz=-.55;aRz=.55}        // both hands open
+    else if(gs===2){aRx=-1.75+w*.12;aRz=.05;aLx=0;aLz=-.1}           // pointing
+    else if(gs===3){aLx=-.9+w*.45;aLz=-.4;aRx=-.2;aRz=.12}           // other hand explains
+  }
   if(c.id==="judge"){
     if(S.bang>0){S.bang-=dt;aRx=-1.2-Math.abs(Math.sin(S.bang*9))*1.1;aRz=.1}
     else if(!spk){aRx=-.6;aRz=.1}
@@ -400,10 +407,11 @@ if(glOk){camPos.copy(camera.position)}
 var tPos=new THREE.Vector3(),tLook=new THREE.Vector3(),tFov=48;
 function shot(t){
   var c=S.shotId?byId(S.shotId):null;
-  if(S.shot==="close"&&c){
+  var cut=S.speaker&&Math.floor((t-(S.sayT||0))/5)%2===1;
+  if(S.shot==="close"&&c&&!cut){
     var r=Math.sqrt(c.x*c.x+c.z*c.z)||1,dx=c.x/r,dz=c.z/r,px=-dz*side,pz=dx*side;
     tPos.set(c.x*.26+px*.95,2.0,c.z*.26+pz*.95);tLook.set(c.x+px*.18,1.45,c.z+pz*.18);tFov=44;
-  }else if(S.shot==="medium"&&c){
+  }else if((S.shot==="medium"||S.shot==="close")&&c){
     tPos.set(c.x*.55,3.1,c.z*.55+1.6);tLook.set(c.x,1.4,c.z);tFov=46;
   }else if(S.shot==="win"&&c){
     var r2=Math.sqrt(c.x*c.x+c.z*c.z)||1,ex=c.x/r2,ez=c.z/r2;
@@ -483,11 +491,11 @@ function typeText(text,ms){
   box.textContent="";box.classList.remove("all");
   parts.forEach(function(p){var e=document.createElement("span");e.className="s";e.textContent=p;box.appendChild(e);spans.push(e);total+=p.length;ends.push(total)});
   var t0=Date.now(),D=Math.max(1500,(ms||3000)*.92);
+  S.wf=null;S.wordAt=0;
   function step(){
-    var at=Math.min(1,(Date.now()-t0)/D)*total,i=0;
+    var at=(S.wf!==null?S.wf:Math.min(1,(Date.now()-t0)/D))*total,i=0;
     while(i<ends.length-1&&ends[i]<at)i++;
     if(i!==cur){if(cur>=0)spans[cur].className="s done";cur=i;spans[i].className="s on";box.scrollTop=Math.max(0,spans[i].offsetTop-box.offsetTop-box.clientHeight/3)}
-    if(at>=total)clearInterval(typer);
   }
   step();typer=setInterval(step,120);
 }
@@ -532,11 +540,12 @@ window.arena={ev:function(e){
   case"judge":
     S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");
     $("status").textContent="⚖ বিচারকের রায়";showSheet("judge","রায়","");typeText(e.x,e.ms);addLog("judge","রায়",e.x);break;
+  case"word":S.wf=+e.x;S.wordAt=performance.now();break;
   case"intro":
     S.speaker=e.ai;S.target=null;S.thinking={};setShot("wide");$("status").textContent="🎬 বিতর্ক শুরু";
     showSheet(e.ai,"শুরু","");typeText(e.x,e.ms);break;
   case"say":
-    S.out[e.ai]=false;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
+    S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
     if(S.target){for(var k=0;k<3;k++)fire(e.ai,S.target,false,500+k*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";

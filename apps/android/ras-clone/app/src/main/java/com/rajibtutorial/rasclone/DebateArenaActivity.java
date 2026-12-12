@@ -68,9 +68,9 @@ public class DebateArenaActivity extends Activity {
 
     private static final Ai[] AIS = {
             new Ai("chatgpt", "ChatGPT", "gpt-4o-mini", 1.0f, 1.0f),
-            new Ai("gemini", "Gemini", "gemini-2.0-flash", 1.3f, 1.05f),
-            new Ai("claude", "Claude", "claude-sonnet-5-5", 0.85f, 0.95f),
-            new Ai("deepseek", "DeepSeek", "deepseek-chat", 0.65f, 1.0f),
+            new Ai("gemini", "Gemini", "gemini-2.0-flash", 1.1f, 1.02f),
+            new Ai("claude", "Claude", "claude-sonnet-5-5", 0.93f, 0.97f),
+            new Ai("deepseek", "DeepSeek", "deepseek-chat", 0.87f, 1.0f),
     };
 
     @Override
@@ -395,6 +395,9 @@ public class DebateArenaActivity extends Activity {
         return prefs().getBoolean("live", false);
     }
 
+    private volatile boolean netVoiceBad;
+    private volatile int spokenLen = 1;
+
     /** A different installed voice of the phone for every AI (as far as the phone has enough). */
     private void pickVoice(Ai ai, String language) {
         try {
@@ -406,7 +409,7 @@ public class DebateArenaActivity extends Activity {
             }
             if (list.isEmpty()) return;
             Collections.sort(list, (x, y) -> x.isNetworkConnectionRequired() != y.isNetworkConnectionRequired()
-                    ? (x.isNetworkConnectionRequired() ? 1 : -1) : x.getName().compareTo(y.getName()));
+                    ? (x.isNetworkConnectionRequired() != netVoiceBad ? -1 : 1) : x.getName().compareTo(y.getName()));
             int i = 0;
             while (i < AIS.length && AIS[i] != ai) i++;
             tts.setVoice(list.get(i % list.size()));
@@ -440,7 +443,10 @@ public class DebateArenaActivity extends Activity {
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) { }
                     @Override public void onDone(String utteranceId) { ttsDone = true; }
-                    @Override public void onError(String utteranceId) { ttsDone = true; }
+                    @Override public void onError(String utteranceId) { netVoiceBad = true; ttsDone = true; }
+                    @Override public void onRangeStart(String utteranceId, int start, int end, int frame) {
+                        emit("word", "", String.valueOf(start / (double) spokenLen));
+                    }
                 });
             }
             boolean bn = hasBengali(text);
@@ -460,6 +466,7 @@ public class DebateArenaActivity extends Activity {
                 if (r < 0) tts.setLanguage(Locale.getDefault());
             }
             pickVoice(ai, bn ? "bn" : "en");
+            spokenLen = Math.max(1, text.length());
             tts.setPitch(ai.pitch);
             tts.setSpeechRate(ai.rate);
             int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
@@ -704,7 +711,7 @@ public class DebateArenaActivity extends Activity {
 
     // ---------- the judge ----------
 
-    private static final Ai JUDGE = new Ai("judge", "বিচারক", "", 0.55f, 0.9f);
+    private static final Ai JUDGE = new Ai("judge", "বিচারক", "", 0.82f, 0.92f);
 
     private String judgeId() {
         return prefs().getString("judge", "chatgpt");
