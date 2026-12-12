@@ -133,8 +133,8 @@ var W=window.innerWidth,H=Math.round(window.innerHeight*0.62);
 var renderer=null,scene,camera,clock,spot,glOk=false;
 try{
   if(!window.THREE)throw new Error("three.js লোড হয়নি");
-  renderer=new THREE.WebGLRenderer({canvas:$("gl"),antialias:(window.devicePixelRatio||1)<2,alpha:true,powerPreference:"high-performance"});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
+  renderer=new THREE.WebGLRenderer({canvas:$("gl"),antialias:true,alpha:true,powerPreference:"high-performance"});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   renderer.setSize(W,H,false);
   renderer.outputEncoding=THREE.sRGBEncoding;
   renderer.shadowMap.enabled=false;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -538,7 +538,7 @@ function overlay(){
 }
 
 /* ---------- main loop ---------- */
-var last=0,perfAcc=0,perfN=0,fno=0,pr=glOk?Math.min(window.devicePixelRatio||1,1.25):1;
+var last=0,perfAcc=0,perfN=0,fno=0,pr=glOk?Math.min(window.devicePixelRatio||1,2):1;
 var _spT=null;if(glOk)_spT=new THREE.Vector3();
 function frame(now){
   requestAnimationFrame(frame);
@@ -549,7 +549,7 @@ function frame(now){
   // adaptive resolution: if the phone can't hold ~24 fps, drop the render scale step by step (never raised again, so it can't flicker)
   perfAcc+=dt;perfN++;
   if(perfN>=45){var avg=perfAcc/perfN*1000;perfAcc=0;perfN=0;
-    if(avg>44&&pr>.7){pr=Math.max(.7,pr-.15);renderer.setPixelRatio(pr);renderer.setSize(W,H,false)}}
+    if(avg>52&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);renderer.setSize(W,H,false)}}
   fno++;
   shot(t);
   var kc=1-Math.exp(-dt*2.4);

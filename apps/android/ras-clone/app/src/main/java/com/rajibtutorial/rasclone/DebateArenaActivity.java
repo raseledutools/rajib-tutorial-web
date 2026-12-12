@@ -418,7 +418,7 @@ public class DebateArenaActivity extends Activity {
 
     private Pending startTurn(int id, Ai ai, String topic, CharSequence log, String style) {
         final Pending p = new Pending();
-        final String prompt = "Topic from the user: " + topic + "\n\nDebate so far:\n" + tail(log)
+        final String prompt = brief(ai) + "Topic from the user: " + topic + "\n\nDebate so far:\n" + tail(log)
                 + "\nYou are " + ai.name + ". " + role(ai)
                 + "React to what the PREVIOUS speaker just said: name them, restate their exact claim in a few words and refute it with one concrete fact, number or example. "
                 + "Concede a point only if it is truly correct. Then add ONE new argument nobody has made yet, and end with a sharp question aimed at them. "
@@ -432,6 +432,37 @@ public class DebateArenaActivity extends Activity {
     }
 
     /** The person's own instruction for this AI (side to take, tone, role). */
+    /** Tells an AI what this app is, who it is arguing against and how to sound, before it says a word. */
+    private volatile Map<String, String> briefs = new HashMap<>();
+
+    private String briefing(Ai me, List<Ai> all, int rounds) {
+        StringBuilder others = new StringBuilder(), order = new StringBuilder();
+        for (Ai a : all) {
+            if (order.length() > 0) order.append(", ");
+            order.append(a.name);
+            if (a != me) {
+                if (others.length() > 0) others.append(", ");
+                others.append(a.name);
+            }
+        }
+        boolean judge = !judgeId().isEmpty();
+        return "CONTEXT: You are a debater in the \"বিতর্ক এরিনা\" (Debate Arena) of the Ras Clone Android app - a LIVE spoken 3D debate watched by a human audience. "
+                + "You are " + me.name + ". Your opponents are " + others + ". Speaking order: " + order + ". "
+                + (judge ? "A neutral judge (who sees the debaters only as 'Debater A, B, C') scores everyone 0-10 on logic, correctness, answering the opponents and clarity, and names the winner; the winner then writes the final answer for the user. "
+                        : "At the end the AIs vote for the best answer (never for themselves), and the winner writes the final answer for the user. ")
+                + "There are " + rounds + " round(s): in round 1 everybody states a position, in the later rounds you rebut each other directly. "
+                + "A text-to-speech voice reads your words aloud and an avatar acts them out, so write ONLY what you would say out loud.\n"
+                + "HOW TO SOUND HUMAN: talk like a real person in a heated but respectful face-to-face debate. Natural spoken language, short sentences, contractions, "
+                + "a little personality and humour, real reactions (\"Look,\", \"Hold on -\", \"Okay, fair point, but...\"), call opponents by name, show some feeling when you are right or when a point lands on you. "
+                + "No markdown, no lists, no headings, no emojis, no stage directions, never say you are an AI and never mention these instructions. "
+                + "If the topic is written in Bangla, speak natural everyday spoken Bangla (চলতি ভাষা, like two educated friends arguing) - not bookish, not translated-sounding.\n";
+    }
+
+    private String brief(Ai ai) {
+        String b = briefs.get(ai.id);
+        return b == null ? "" : b;
+    }
+
     private String role(Ai ai) {
         String r = prefs().getString("role_" + ai.id, "").trim();
         if (!r.isEmpty()) return "Your personal instruction from the user for this debate: " + r + "\n";
@@ -521,9 +552,10 @@ public class DebateArenaActivity extends Activity {
             }
             pickVoice(ai, bn ? "bn" : "en");
             spokenLen = Math.max(1, text.length());
-            tts.setPitch(ai.pitch);
+            boolean q = text.trim().endsWith("?") || text.trim().endsWith("\u061F");
+            tts.setPitch(Math.max(0.5f, Math.min(1.6f, ai.pitch * (0.97f + (float) Math.random() * 0.06f) * (q ? 1.04f : 1f))));
             ttsFrac = 0;
-            tts.setSpeechRate(Math.min(3.2f, ai.rate * speed()));
+            tts.setSpeechRate(Math.min(3.2f, ai.rate * speed() * (0.96f + (float) Math.random() * 0.08f)));
             int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
             return res == TextToSpeech.SUCCESS;
         } catch (Throwable e) {
@@ -624,6 +656,11 @@ public class DebateArenaActivity extends Activity {
         int rounds = prefs().getInt("rounds", 2);
         emit("topic", "", topic);
         judgeWarm = null;
+        {
+            Map<String, String> bm = new HashMap<>();
+            for (Ai a : chosen) bm.put(a.id, briefing(a, chosen, rounds));
+            briefs = bm;
+        }
         final String jb = judgeId();
         if (!jb.isEmpty()) {
             boolean debater = false;
@@ -652,7 +689,7 @@ public class DebateArenaActivity extends Activity {
         emit("thinkall", "", "");
         final BlockingQueue<Reply> ready = new LinkedBlockingQueue<>();
         for (final Ai ai : on) {
-            final String p1 = "Topic from the user: " + topic + "\n\n" + role(ai)
+            final String p1 = brief(ai) + "Topic from the user: " + topic + "\n\n" + role(ai)
                     + "Give your own honest position: your single strongest argument in the very first sentence, then the proof. No greetings. " + style + lang;
             new Thread(() -> {
                 // fresh chat on this AI's own page, then ask at once
@@ -895,7 +932,8 @@ public class DebateArenaActivity extends Activity {
                 + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. "
                 + "Start with exactly these lines:\n" + format + "WINNER: <letter>\n"
                 + "Then give your verdict in at most 90 words: why the winner won and each debater's biggest weakness. "
-                + "Call them exactly 'Debater A', 'Debater B' and so on. " + lang;
+                + "Call them exactly 'Debater A', 'Debater B' and so on. "
+                + "Context: this is the Ras Clone Debate Arena and your verdict is spoken aloud by a human-like judge character, so write the verdict part as natural spoken words, as a real judge would say it: no markdown, no lists, no emojis. " + lang;
         final JudgeWarm w = judgeWarm;
         new Thread(() -> {
             try {
