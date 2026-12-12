@@ -424,7 +424,7 @@ function shot(t){
     var r2=Math.sqrt(c.x*c.x+c.z*c.z)||1,ex=c.x/r2,ez=c.z/r2;
     tPos.set(c.x*.3-ez*.6,1.25,c.z*.3+ex*.6);tLook.set(c.x,1.85,c.z);tFov=56;
   }else if(S.shot==="judge"){
-    tPos.set(Math.sin(t*.2)*.5,4.1,2.6);tLook.set(0,2,-4.7);tFov=46;
+    tPos.set(Math.sin(t*.2)*.5,5.3,3.6);tLook.set(0,1.9,-4.7);tFov=44;
   }else if(S.shot==="vote"){
     tPos.set(Math.sin(t*.1)*1.5,7.4,wideZ()+.6);tLook.set(0,.9,0);tFov=50;
   }else{
