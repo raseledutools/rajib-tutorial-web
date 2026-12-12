@@ -75,6 +75,7 @@ textarea{min-height:96px;resize:none}
   <button class="btn sm" id="bBack">←</button>
   <div class="t"><div id="status">বিষয় দিন</div><div id="topic"></div></div>
   <button class="btn sm" id="bTts">🔊</button>
+  <button class="btn sm" id="bQual">🎬</button>
   <button class="btn sm" id="bLog">📜</button>
   <button class="btn sm red hide" id="bStop">■</button>
   <button class="btn sm" id="bSet">⚙</button>
@@ -222,6 +223,36 @@ function stepStage(t){
     _se.set(Math.sin(t*.6+ph)*.14,0,Math.cos(t*.5+ph)*.14);_sq.setFromEuler(_se);c.quaternion.copy(c.userData.q0).multiply(_sq)}
   stageFx.rim.material.color.setHSL(.68+Math.sin(t*.4)*.07,.8,.62);
 }
+
+/* ---------- Realistic mode (🎬): PBR skin/cloth, filmic tone mapping, studio reflections, soft shadows ---------- */
+var realMode=false,envTex=null,shadowPlane=null;
+if(glOk){
+  shadowPlane=new THREE.Mesh(new THREE.CircleGeometry(8,48),new THREE.ShadowMaterial({opacity:.42}));
+  shadowPlane.rotation.x=-Math.PI/2;shadowPlane.position.y=.015;shadowPlane.receiveShadow=true;shadowPlane.visible=false;scene.add(shadowPlane);
+}
+function makeEnv(){
+  var pm=new THREE.PMREMGenerator(renderer),es=new THREE.Scene();es.background=new THREE.Color(0x1a1f4a);
+  function bx(col,k,x,y,z,sx,sy,sz){var m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshBasicMaterial({color:new THREE.Color(col).multiplyScalar(k)}));m.position.set(x,y,z);es.add(m)}
+  bx(0xffffff,4,0,10,0,10,.5,10);bx(0xaab4ff,3,-9,4,6,.5,6,8);bx(0xffd9c0,2.5,9,3,6,.5,5,8);bx(0x8a6bff,2,0,3,-10,12,5,.5);
+  var tx=pm.fromScene(es,.04).texture;pm.dispose();return tx;
+}
+function setReal(on){
+  realMode=!!on;
+  if(window.ArenaGLB)ArenaGLB.setReal(realMode);
+  var b=$("bQual");if(b)b.style.opacity=realMode?1:.55;
+  if(!glOk)return;
+  if(realMode&&!envTex){try{envTex=makeEnv()}catch(e){envTex=null}}
+  renderer.toneMapping=realMode?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=realMode?1.25:1;
+  scene.environment=realMode?envTex:null;
+  renderer.shadowMap.enabled=realMode;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  dl.castShadow=realMode;
+  if(realMode){dl.shadow.mapSize.set(1024,1024);dl.shadow.bias=-.0004;var sc=dl.shadow.camera;sc.left=-6;sc.right=6;sc.top=6;sc.bottom=-6;sc.near=1;sc.far=24;sc.updateProjectionMatrix()}
+  shadowPlane.visible=realMode;
+  scene.traverse(function(o){var m=o.material;if(!m)return;(Array.isArray(m)?m:[m]).forEach(function(x){x.needsUpdate=true})});
+  try{localStorage.setItem("arenaReal",realMode?"1":"0")}catch(e){}
+}
+$("bQual").onclick=function(){setReal(!realMode);note(realMode?"🎬 রিয়েল মোড চালু":"কার্টুন মোড")};
+(function(){var w=false;try{w=localStorage.getItem("arenaReal")==="1"}catch(e){}if(w)setReal(true);else $("bQual").style.opacity=.55})();
 
 /* ---------- studio backdrop ---------- */
 var wall=null,beam=null,wallKey="";

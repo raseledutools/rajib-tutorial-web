@@ -6,7 +6,7 @@
 (function(){
 "use strict";
 var T=window.THREE,L=window.ArenaGLBLibs,M=window.__ARENA_GLB;
-var AG=window.ArenaGLB={ready:false,failed:false,_cb:[],inst:[],
+var AG=window.ArenaGLB={ready:false,failed:false,real:false,_cb:[],inst:[],
   onReady:function(f){if(AG.ready)f();else AG._cb.push(f)},
   reset:function(){AG.inst=[]}};
 if(!T||!L||!M){AG.failed=true;return}
@@ -68,15 +68,22 @@ function makeHuman(id,col){
   var holder=new T.Group();holder.add(root);I.holder=holder;
   var meshes=[];root.traverse(function(o){if(o.isMesh)meshes.push(o)});
   meshes.forEach(function(o){
-    var m=toon(o.material,null,null,"human");
+    var src=o.material,m=toon(src,null,null,"human");
     if(!judge){
       // debaters: shirt + hat in the AI's colour (flat, no texture) so they can be told apart; some go clean-shaven
       if(o.name==="Wolf3D_Outfit_Top"||o.name==="Wolf3D_Headwear"){m.map=null;m.color.copy(tint)}
       if(o.name==="Wolf3D_Beard"&&(id==="gemini"||id==="chatgpt"))o.visible=false;
     }
-    o.material=m;I.mats.push(m);
+    // realistic (PBR) twin of the toon material, switched by AG.setReal()
+    var pb=src.clone();pb.userData={};
+    if(m.map===null&&src.map){pb.map=null;pb.color.copy(m.color)}
+    pb.metalness=Math.min(pb.metalness||0,.1);pb.roughness=o.name==="Wolf3D_Outfit_Footwear"?.5:.62;
+    pb.emissive=pb.emissive||new T.Color(0);pb.userData.base=pb.emissive.clone();
+    o.userData.toon=m;o.userData.pbr=pb;
+    o.material=AG.real?pb:m;o.castShadow=AG.real;I.mats.push(m,pb);
     if(o.morphTargetDictionary&&o.morphTargetDictionary.mouthOpen!==undefined)I.morphMeshes.push(o);
   });
+  I.meshes=meshes;
   var B=function(n){return root.getObjectByName(n)};
   I.b={head:B("Head"),neck:B("Neck"),spine:B("Spine2"),spine1:B("Spine1"),spine0:B("Spine"),shL:B("LeftShoulder"),shR:B("RightShoulder"),
     eyeL:B("LeftEye"),eyeR:B("RightEye"),aL:B("LeftArm"),aR:B("RightArm"),fL:B("LeftForeArm"),fR:B("RightForeArm")}; // Left = +x side
@@ -133,6 +140,10 @@ function humanTick(I,c,f){
 
 /* ---------- public API used by arena.html ---------- */
 /* Hides the procedural body parts in `parts` and puts a rigged character on `g`. Returns null if anything goes wrong. */
+AG.setReal=function(on){
+  AG.real=!!on;
+  AG.inst.forEach(function(I){(I.meshes||[]).forEach(function(o){var m=AG.real?o.userData.pbr:o.userData.toon;if(m)o.material=m;o.castShadow=AG.real})});
+};
 AG.attach=function(id,g,parts,col){
   if(!AG.ready)return null;
   try{
