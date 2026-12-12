@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-12 · fix-7 (ChatGPT উত্তর শনাক্ত)";
+    private static final String BUILD = "2026-12-12 · fix-8 (পেজ-টেক্সট ফলব্যাক)";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -697,15 +697,16 @@ public class GroupChatActivity extends Activity {
     }
 
     /** JS helpers: all() finds reply nodes; "said:Name" finds a turn by its hidden "Name said:" heading (no CSS class needed). */
-    private static final String JS_ALL = "function said(lb){var re=new RegExp('^\\\\s*'+lb+'\\\\s*:?\\\\s*$','i');var any=/^\\s*[A-Za-z]+ said\\s*:?\\s*$/i;var hs=document.querySelectorAll('h1,h2,h3,h4,h5,h6,.sr-only');var all=[],mine=[];for(var i=0;i<hs.length;i++){var t=hs[i].textContent||'';if(any.test(t)){all.push(hs[i]);if(re.test(t))mine.push(hs[i]);}}var out=[];for(var j=0;j<mine.length;j++){var p=mine[j].parentElement;while(p&&p.parentElement&&p.parentElement!==document.body){var q=p.parentElement,n=0;for(var k=0;k<all.length;k++){if(q.contains(all[k]))n++;}if(n>1)break;p=q;}if(p)out.push(p);}return out;}function all(l){for(var i=0;i<l.length;i++){var e=l[i].indexOf('said:')===0?said(l[i].slice(5)):document.querySelectorAll(l[i]);if(e.length)return e;}return [];}";
+    private static final String JS_ALL = "function oc(h,n){if(!n)return 0;var c=0,i=-1;while((i=h.indexOf(n,i+1))>=0)c++;return c;}function said(lb){var re=new RegExp('^\\\\s*'+lb+'\\\\s*:?\\\\s*$','i');var any=/^\\s*[A-Za-z]+ said\\s*:?\\s*$/i;var hs=document.querySelectorAll('h1,h2,h3,h4,h5,h6,.sr-only');var all=[],mine=[];for(var i=0;i<hs.length;i++){var t=hs[i].textContent||'';if(any.test(t)){all.push(hs[i]);if(re.test(t))mine.push(hs[i]);}}var out=[];for(var j=0;j<mine.length;j++){var p=mine[j].parentElement;while(p&&p.parentElement&&p.parentElement!==document.body){var q=p.parentElement,n=0;for(var k=0;k<all.length;k++){if(q.contains(all[k]))n++;}if(n>1)break;p=q;}if(p)out.push(p);}return out;}function all(l){for(var i=0;i<l.length;i++){var e=l[i].indexOf('said:')===0?said(l[i].slice(5)):document.querySelectorAll(l[i]);if(e.length)return e;}return [];}";
 
     private void trySend(Bot b) {
         final Job j = b.job;
         if (j == null) return;
         if (j.attempts == 0) probe(b, j, "পাঠানোর আগে", null);
-        String js = "(function(c,t){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+        String js = "(function(c,t,pt,k){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + JS_ALL
                 + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
+                + "var bt0=(document.body?document.body.innerText:'');if(window.__rcKey!==k){window.__rcKey=k;window.__rcTc=pt?oc(bt0,pt):0;}"
                 + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
                 + "s.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
                 + "else{var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
@@ -720,7 +721,7 @@ public class GroupChatActivity extends Activity {
                 + "var tries=0;setTimeout(function go(){var b=q(c.send);if(b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'){b.click();return;}"
                 + "if(++tries<12){setTimeout(go,350);return;}"
                 + "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});},500);"
-                + "return 'ok:'+n;})(" + b.cfg + "," + JSONObject.quote(j.prompt) + ")";
+                + "return 'ok:'+n;})(" + b.cfg + "," + JSONObject.quote(j.prompt) + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
         b.web.evaluateJavascript(js, v -> {
             if (b.job != j) return;
             String r = str(v);
@@ -803,24 +804,66 @@ public class GroupChatActivity extends Activity {
         });
     }
 
+    /** Last line of the prompt (up to 40 chars): the page shows it right before the AI's reply. */
+    private static String promptTail(String p) {
+        if (p == null) return "";
+        String[] ls = p.split("\n");
+        for (int i = ls.length - 1; i >= 0; i--) {
+            String x = ls[i].trim();
+            if (!x.isEmpty()) {
+                x = x.length() > 40 ? x.substring(x.length() - 40) : x;
+                return x.length() < 4 ? "" : x;
+            }
+        }
+        return "";
+    }
+
+    /** Text found after our message on the page: drop the footer and button labels around the reply. */
+    private String cleanFallback(Bot b, String fb) {
+        if (fb == null) return "";
+        String low = fb.toLowerCase(Locale.ROOT);
+        int cut = low.indexOf("can make mistakes");
+        if (cut < 0) cut = fb.indexOf("ভুল করতে পারে");
+        if (cut >= 0) fb = fb.substring(0, cut).replaceAll("(?i)\\s*chatgpt\\s*$", "");
+        StringBuilder sb = new StringBuilder();
+        for (String ln : fb.split("\n")) {
+            String x = ln.trim();
+            if (x.matches("(?i)(ask anything|message chatgpt|attach|search|voice|upgrade|copy|share|edit message|good response|bad response|read aloud|more actions|try again|regenerate|switch model|thinking|chatgpt is typing|stop streaming)")) continue;
+            sb.append(ln).append("\n");
+        }
+        return cleanReply(b, sb.toString());
+    }
+
     private void check(Bot b, Job j) {
         if (b.job != j) return;
-        String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+        String js = "(function(c,pt,k){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
                 + JS_ALL
                 + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
-                + "return JSON.stringify({n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
-                + "vis:document.visibilityState,roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})(" + b.cfg + ")";
+                + "var bt=(document.body?document.body.innerText:'');var ix=pt?bt.lastIndexOf(pt):-1;var fb=ix>=0?bt.slice(ix+pt.length,ix+pt.length+20000):'';"
+                + "var tcd=pt?oc(bt,pt)-(window.__rcKey===k?window.__rcTc:0):0;"
+                + "return JSON.stringify({fb:fb,tcd:tcd,n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
+                + "vis:document.visibilityState,roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})(" + b.cfg + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
         b.web.evaluateJavascript(js, v -> {
             if (b.job != j) return;
             try {
                 JSONObject o = new JSONObject(str(v));
                 int n = o.optInt("n");
                 String text = cleanReply(b, o.optString("text"));
+                boolean viaFb = false;
+                // the page's own markup did not match: take whatever the page shows after the message we sent
+                if ((n <= j.before || text.isEmpty()) && o.optInt("tcd") > 0) {
+                    String fbt = cleanFallback(b, o.optString("fb"));
+                    if (!fbt.isEmpty()) {
+                        text = fbt;
+                        viaFb = true;
+                    }
+                }
                 boolean busy = o.optBoolean("busy");
                 j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length()
                         + ", vis=" + o.optString("vis") + ", roles=" + o.optInt("roles") + ", art=" + o.optInt("art");
+                j.diag += ", tcd=" + o.optInt("tcd") + ", fb=" + (viaFb ? text.length() : 0);
                 if (j.polls++ < 3 || j.polls % 15 == 0) jlog(j, "পোল: " + j.diag);
-                if (n > j.before && !text.isEmpty()) {
+                if ((n > j.before || viaFb) && !text.isEmpty()) {
                     if (!text.equals(j.out.text)) {
                         j.out.text = text;
                         adapter.notifyDataSetChanged();
