@@ -434,7 +434,7 @@ function addLog(id,tag,text){
 }
 function banner(t,sub){var b=$("banner");b.innerHTML=t+(sub?"<small>"+sub+"</small>":"");b.classList.remove("show");void b.offsetWidth;b.classList.add("show")}
 function confetti(){for(var i=0;i<70;i++){var d=document.createElement("i");d.className="cf";d.style.left=(Math.random()*100)+"vw";d.style.background=["#ffd34d","#ff5c8a","#4cf0b2","#6a8bff","#d97757"][i%5];d.style.animationDuration=(2+Math.random()*2.5)+"s";d.style.animationDelay=(Math.random()*0.8)+"s";d.style.setProperty("--dx",(Math.random()*160-80)+"px");document.body.appendChild(d);(function(x){setTimeout(function(){x.remove()},5600)})(d)}}
-function note(t){var n=$("note");n.textContent=t;n.style.display="block";setTimeout(function(){n.style.display="none"},6500)}
+function note(t){var n=$("note");n.textContent=t;n.style.display="block";setTimeout(function(){n.style.display="none"},15000)}
 
 // thought phrases cycle on whoever is thinking
 var thoughtI=0;

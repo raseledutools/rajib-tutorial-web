@@ -204,10 +204,12 @@ final class WebAiPool {
             ui.post(() -> {
                 ensureWeb(s);
                 s.ready = false;
-                s.web.loadUrl(s.home);
+                // mark the old document, so its chat box is never mistaken for the new page's
+                s.web.evaluateJavascript("window.__rcOld=1", v -> s.web.loadUrl(s.home));
             });
+            int seen = 0;
             long t0 = System.currentTimeMillis();
-            while (alive.ok() && System.currentTimeMillis() - t0 < 50000) {
+            while (alive.ok() && System.currentTimeMillis() - t0 < 70000) {
                 sleep(1000);
                 if (System.currentTimeMillis() - t0 < 3000) continue;
                 final CountDownLatch cl = new CountDownLatch(1);
@@ -217,7 +219,8 @@ final class WebAiPool {
                         cl.countDown();
                         return;
                     }
-                    s.web.evaluateJavascript("(function(c){for(var i=0;i<c.input.length;i++){if(document.querySelector(c.input[i]))return 'y';}return 'n';})("
+                    s.web.evaluateJavascript("(function(c){if(window.__rcOld||document.readyState==='loading')return 'n';"
+                            + "for(var i=0;i<c.input.length;i++){if(document.querySelector(c.input[i]))return 'y';}return 'n';})("
                             + s.cfg + ")", v -> {
                         found[0] = v != null && v.contains("y");
                         cl.countDown();
@@ -227,13 +230,32 @@ final class WebAiPool {
                     cl.await(3, TimeUnit.SECONDS);
                 } catch (InterruptedException ignored) {
                 }
-                if (found[0]) {
+                // twice in a row: the page has stopped redrawing itself
+                seen = found[0] ? seen + 1 : 0;
+                if (seen >= 2) {
                     s.ready = true;
                     return null;
                 }
             }
         }
-        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। ⚙ থেকে «পেজ খুলুন» দিয়ে লগইন করুন।";
+        final String[] info = {""};
+        final CountDownLatch il = new CountDownLatch(1);
+        ui.post(() -> {
+            if (s.web == null) {
+                il.countDown();
+                return;
+            }
+            s.web.evaluateJavascript("location.href.slice(0,70)+' | '+document.readyState+' | '"
+                    + "+((document.body&&document.body.innerText)||'').replace(/\\s+/g,' ').slice(0,90)", v -> {
+                info[0] = str(v);
+                il.countDown();
+            });
+        });
+        try {
+            il.await(3, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। ⚙ থেকে «পেজ খুলুন» দিয়ে লগইন করুন। [" + info[0] + "]";
     }
 
     /** Sends the prompt to the AI's page and returns its reply text, or null (error text in err[0]). */
