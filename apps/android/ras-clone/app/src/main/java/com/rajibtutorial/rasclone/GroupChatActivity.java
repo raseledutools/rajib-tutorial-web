@@ -69,7 +69,7 @@ public class GroupChatActivity extends Activity {
     private android.speech.tts.TextToSpeech tts;
     private String ttsPending;
     private static final int REQ_VOICE = 77;
-    private static final String BUILD = "2026-12-12 · fix-6 (আড্ডা রুম)";
+    private static final String BUILD = "2026-12-12 · fix-7 (ChatGPT উত্তর শনাক্ত)";
     private long discDeadline;
 
     /** One AI website and how to drive its page. Selectors are lists: the first that matches is used. */
@@ -172,7 +172,7 @@ public class GroupChatActivity extends Activity {
                 new String[]{"#prompt-textarea", "div.ProseMirror[contenteditable=\"true\"]", "textarea"},
                 new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label=\"Send prompt\"]", "form button[type=\"submit\"]", "button[aria-label*=\"Send\"]"},
                 new String[]{"[data-message-author-role=\"assistant\"]", "article[data-turn=\"assistant\"]",
-                        "[data-testid^=\"conversation-turn-\"] .markdown", "div.markdown.prose"},
+                        "[data-testid^=\"conversation-turn-\"] .markdown", "div.markdown.prose", "said:ChatGPT"},
                 new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
 
         Bot deepseek = new Bot("deepseek", "DeepSeek", "https://chat.deepseek.com/", 0xFF4D6BFE,
@@ -696,12 +696,15 @@ public class GroupChatActivity extends Activity {
         return turnRules(b, b.job) + "\n\n---\n\n" + (body.isEmpty() ? "(continue)" : body);
     }
 
+    /** JS helpers: all() finds reply nodes; "said:Name" finds a turn by its hidden "Name said:" heading (no CSS class needed). */
+    private static final String JS_ALL = "function said(lb){var re=new RegExp('^\\\\s*'+lb+'\\\\s*:?\\\\s*$','i');var any=/^\\s*[A-Za-z]+ said\\s*:?\\s*$/i;var hs=document.querySelectorAll('h1,h2,h3,h4,h5,h6,.sr-only');var all=[],mine=[];for(var i=0;i<hs.length;i++){var t=hs[i].textContent||'';if(any.test(t)){all.push(hs[i]);if(re.test(t))mine.push(hs[i]);}}var out=[];for(var j=0;j<mine.length;j++){var p=mine[j].parentElement;while(p&&p.parentElement&&p.parentElement!==document.body){var q=p.parentElement,n=0;for(var k=0;k<all.length;k++){if(q.contains(all[k]))n++;}if(n>1)break;p=q;}if(p)out.push(p);}return out;}function all(l){for(var i=0;i<l.length;i++){var e=l[i].indexOf('said:')===0?said(l[i].slice(5)):document.querySelectorAll(l[i]);if(e.length)return e;}return [];}";
+
     private void trySend(Bot b) {
         final Job j = b.job;
         if (j == null) return;
         if (j.attempts == 0) probe(b, j, "পাঠানোর আগে", null);
         String js = "(function(c,t){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
-                + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
+                + JS_ALL
                 + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
                 + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
                 + "s.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
@@ -803,7 +806,7 @@ public class GroupChatActivity extends Activity {
     private void check(Bot b, Job j) {
         if (b.job != j) return;
         String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
-                + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
+                + JS_ALL
                 + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
                 + "return JSON.stringify({n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
                 + "vis:document.visibilityState,roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})(" + b.cfg + ")";
@@ -875,7 +878,7 @@ public class GroupChatActivity extends Activity {
             if (then != null) then.run();
             return;
         }
-        String js = "(function(c){function cnt(l){var o=[];for(var i=0;i<l.length;i++){o.push(l[i]+'='+document.querySelectorAll(l[i]).length);}return o.join(' | ');}"
+        String js = "(function(c){" + JS_ALL + "function cnt(l){var o=[];for(var i=0;i<l.length;i++){var n=-1;try{n=l[i].indexOf('said:')===0?said(l[i].slice(5)).length:document.querySelectorAll(l[i]).length;}catch(x){}o.push(l[i]+'='+n);}return o.join(' | ');}"
                 + "function first(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return [l[i],e];}return null;}"
                 + "var inp=first(c.input),sb=first(c.send);"
                 + "var r={url:location.href.slice(0,90),rs:document.readyState,vis:document.visibilityState,focus:document.hasFocus(),"
@@ -915,15 +918,24 @@ public class GroupChatActivity extends Activity {
             // lines holding only invisible / unassigned / private-use characters show as empty boxes (tofu)
             if (!x.isEmpty() && x.matches("[\\p{Co}\\p{Cn}\\p{Cf}\\uFFFC\\uFFFD\\s]*")) continue;
             if (x.matches("(?i)(just now|\\d+\\s*(seconds?|minutes?|hours?) ago|\\d{1,2}:\\d{2}\\s*(am|pm)?)")) continue;
-            if ("perplexity".equals(b.id) && x.matches("[a-z0-9-]+(\\.[a-z0-9-]+)+(\\s*\\+\\d+)?")) continue;
+            if (x.matches("(?i)(www\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+(\\s*\\+\\d+)?") || x.matches("(?i)searched the web|\\+\\d+")) continue;
             sb.append(ln).append("\n");
         }
         t = sb.toString().replaceAll("\n{3,}", "\n\n").trim();
-        String[] paras = t.split("\n\n", 3);
-        if (paras.length >= 2) {
-            String a0 = paras[0].trim(), a1 = paras[1].trim();
-            // the page often holds a short copy of the first paragraph before the full text
-            if (!a0.isEmpty() && (a1.equals(a0) || a1.startsWith(a0))) t = t.substring(paras[0].length()).trim();
+        // Claude shows a cut-off preview ("…") and a status line before the full text: keep only the full text
+        String[] ps = t.split("\n\n+");
+        if (ps.length >= 2) {
+            String base = ps[0].trim().replaceAll("(…|\\.\\.\\.)$", "").trim();
+            if (base.length() >= 8) {
+                for (int k = 1; k < ps.length && k <= 4; k++) {
+                    if (ps[k].trim().startsWith(base)) {
+                        StringBuilder out = new StringBuilder();
+                        for (int m = k; m < ps.length; m++) out.append(out.length() == 0 ? "" : "\n\n").append(ps[m].trim());
+                        t = out.toString();
+                        break;
+                    }
+                }
+            }
         }
         return t;
     }
@@ -1070,7 +1082,7 @@ public class GroupChatActivity extends Activity {
             probe(b, j, "পাঠানোর কিছুক্ষণ পর", null);
         }
         String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
-                + "function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}"
+                + JS_ALL
                 + "var e=q(c.input);var len=-1;if(e){len=((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length;}"
                 + "return JSON.stringify({len:len,n:all(c.reply).length,busy:!!q(c.stop)});})(" + b.cfg + ")";
         b.web.evaluateJavascript(js, v -> {
