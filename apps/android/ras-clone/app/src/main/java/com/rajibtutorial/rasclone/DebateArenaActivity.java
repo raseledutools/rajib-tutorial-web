@@ -543,6 +543,21 @@ public class DebateArenaActivity extends Activity {
         final List<Ai> on = new ArrayList<>(chosen);
         int rounds = prefs().getInt("rounds", 2);
         emit("topic", "", topic);
+        judgeWarm = null;
+        final String jb = judgeId();
+        if (!jb.isEmpty()) {
+            boolean debater = false;
+            for (Ai a : chosen) if (a.id.equals(jb)) debater = true;
+            if (!debater) {
+                // the judge is not debating: open its fresh chat now so nothing is left to load at verdict time
+                final JudgeWarm w = new JudgeWarm();
+                judgeWarm = w;
+                new Thread(() -> {
+                    w.err = pool.prepare(jb, () -> alive(id));
+                    w.done.countDown();
+                }).start();
+            }
+        }
         StringBuilder log = new StringBuilder();
         Map<String, String> last = new HashMap<>();
         final String lang = "Reply in the same language the person used for the topic.";
@@ -569,6 +584,7 @@ public class DebateArenaActivity extends Activity {
         introductions(id, chosen, topic);
         emit("thinkall", "", "");
         final Map<String, Reply> got = new HashMap<>();
+        JudgeJob job = null;
         for (final Ai turn : chosen) {
             if (!got.containsKey(turn.id)) emit("think", turn.id, "");
             while (!got.containsKey(turn.id)) {
@@ -588,6 +604,8 @@ public class DebateArenaActivity extends Activity {
             }
             log.append("[").append(rp.ai.name).append(" · round 1]\n").append(rp.text).append("\n\n");
             last.put(rp.ai.id, rp.text);
+            if (rounds <= 1 && turn == chosen.get(chosen.size() - 1) && on.size() >= 2)
+                job = startJudge(id, topic, on, last, log, lang);   // writes the verdict while this last speaker is still talking
             say(id, "say", rp.ai, rp.text, null, null);
         }
 
@@ -615,6 +633,7 @@ public class DebateArenaActivity extends Activity {
             if (rp.text != null) {
                 log.append("[").append(ai.name).append(" · round ").append(r).append("]\n").append(rp.text).append("\n\n");
                 last.put(ai.id, rp.text);
+                if (i == turns - 1 && on.size() >= 2) job = startJudge(id, topic, on, last, log, lang);   // verdict is written during the last speech
             }
             // ask the following speaker now: it already sees this answer
             if (i + 1 < turns) next = startTurn(id, on.get((i + 1) % on.size()), topic, log, style + lang);
@@ -625,7 +644,7 @@ public class DebateArenaActivity extends Activity {
 
         // ---- the judge decides; without a judge (or if the judge fails) the AIs vote ----
         if (!alive(id)) return;
-        Ai winner = judgeDebate(id, topic, on, last, log, lang);
+        Ai winner = judgeDebate(id, topic, on, last, log, lang, job);
         if (!alive(id)) return;
         if (winner == null) {
         // ---- vote: all AIs vote at the same time (not for themselves), then the votes are shown one by one ----
@@ -761,30 +780,80 @@ public class DebateArenaActivity extends Activity {
      * The chosen AI judges in a fresh chat. It sees only "Debater A, B, C", so it cannot favour itself by name.
      * Returns the winner, or null when there is no judge or no usable verdict.
      */
-    private Ai judgeDebate(int id, String topic, List<Ai> on, Map<String, String> last, CharSequence log, String lang) {
-        String brain = judgeId();
+    private static final class JudgeWarm {
+        final CountDownLatch done = new CountDownLatch(1);
+        volatile String err;
+    }
+
+    private volatile JudgeWarm judgeWarm;
+
+    private static final class JudgeJob {
+        final CountDownLatch done = new CountDownLatch(1);
+        final List<Ai> who = new ArrayList<>();
+        volatile String out;
+    }
+
+    /** Starts the judge's chat in the background, so the verdict is usually ready before the last speaker has finished. */
+    private JudgeJob startJudge(final int id, final String topic, List<Ai> on, Map<String, String> last, CharSequence log, String lang) {
+        final String brain = judgeId();
         if (brain.isEmpty()) return null;
-        List<Ai> who = new ArrayList<>();
-        for (Ai ai : on) if (last.containsKey(ai.id)) who.add(ai);
-        if (who.size() < 2) return null;
+        final JudgeJob j = new JudgeJob();
+        for (Ai ai : on) if (last.containsKey(ai.id)) j.who.add(ai);
+        if (j.who.size() < 2) return null;
         String hidden = tail(log);
         StringBuilder format = new StringBuilder();
-        for (int i = 0; i < who.size(); i++) {
+        for (int i = 0; i < j.who.size(); i++) {
             char letter = (char) ('A' + i);
-            hidden = hidden.replaceAll("(?i)" + who.get(i).name, "Debater " + letter);
+            hidden = hidden.replaceAll("(?i)" + j.who.get(i).name, "Debater " + letter);
             format.append("SCORE ").append(letter).append(": <0-10>\n");
         }
-        emit("judgethink", "judge", "");
-        String e = pool.prepare(brain, () -> alive(id));
-        String out = null;
-        if (e == null) {
-            String p = "You are a strict, fair debate judge. Topic: " + topic + "\n\nDebate:\n" + hidden
-                    + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. "
-                    + "Start with exactly these lines:\n" + format + "WINNER: <letter>\n"
-                    + "Then give your verdict in at most 90 words: why the winner won and each debater's biggest weakness. "
-                    + "Call them exactly 'Debater A', 'Debater B' and so on. " + lang;
-            out = call(id, new Ai(brain, "বিচারক", "", 1f, 1f), p, new String[1]);
+        final String p = "You are a strict, fair debate judge. Topic: " + topic + "\n\nDebate:\n" + hidden
+                + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. "
+                + "Start with exactly these lines:\n" + format + "WINNER: <letter>\n"
+                + "Then give your verdict in at most 90 words: why the winner won and each debater's biggest weakness. "
+                + "Call them exactly 'Debater A', 'Debater B' and so on. " + lang;
+        final JudgeWarm w = judgeWarm;
+        new Thread(() -> {
+            try {
+                String e = null;
+                boolean warm = false;
+                if (w != null) {
+                    // the judge's page was opened at the start: wait for it, and reuse it if it is ready
+                    while (alive(id)) {
+                        try {
+                            if (w.done.await(500, TimeUnit.MILLISECONDS)) break;
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                    warm = w.done.getCount() == 0 && w.err == null;
+                }
+                if (!warm && alive(id)) e = pool.prepare(brain, () -> alive(id));
+                final Ai jai = new Ai(brain, "বিচারক", "", 1f, 1f);
+                if (e == null && alive(id)) j.out = call(id, jai, p, new String[1]);
+                if (j.out == null && warm && alive(id)) {
+                    // the early page may have gone stale: one more try on a fresh chat
+                    if (pool.prepare(brain, () -> alive(id)) == null && alive(id)) j.out = call(id, jai, p, new String[1]);
+                }
+            } finally {
+                j.done.countDown();
+            }
+        }).start();
+        return j;
+    }
+
+    private Ai judgeDebate(int id, String topic, List<Ai> on, Map<String, String> last, CharSequence log, String lang, JudgeJob job) {
+        if (judgeId().isEmpty()) return null;
+        if (job == null) job = startJudge(id, topic, on, last, log, lang);   // not started early (e.g. the last speaker failed)
+        if (job == null) return null;
+        final List<Ai> who = job.who;
+        if (job.done.getCount() > 0) emit("judgethink", "judge", "");   // only shows "thinking" if the verdict is still not ready
+        while (alive(id)) {
+            try {
+                if (job.done.await(500, TimeUnit.MILLISECONDS)) break;
+            } catch (InterruptedException ignored) {
+            }
         }
+        String out = job.out;
         if (!alive(id)) return null;
         if (out == null) {
             emit("note", "", "বিচারক উত্তর দিতে পারেননি, তাই AI-রা ভোট দেবে");
