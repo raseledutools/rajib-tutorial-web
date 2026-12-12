@@ -86,7 +86,7 @@ final class WebAiPool {
         sites.add(new Site("gemini", "Gemini", "https://gemini.google.com/app",
                 new String[]{"rich-textarea .ql-editor", "div.ql-editor[contenteditable=\"true\"]", "[contenteditable=\"true\"]", "textarea"},
                 new String[]{"button.send-button", "button[aria-label*=\"Send\"]", "button[aria-label*=\"পাঠান\"]"},
-                new String[]{"model-response message-content", "model-response .markdown", "model-response"},
+                new String[]{"model-response message-content", "model-response .markdown", "model-response", "message-content", ".model-response-text"},
                 new String[]{"button[aria-label*=\"Stop\"]", "button.stop", ".stop-icon"}));
         sites.add(new Site("chatgpt", "ChatGPT", "https://chatgpt.com/",
                 new String[]{"#prompt-textarea", "div.ProseMirror[contenteditable=\"true\"]", "textarea"},
@@ -436,6 +436,9 @@ final class WebAiPool {
                 + JS_ALL
                 + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
                 + "var bt=(document.body?document.body.innerText:'');var ix=pt?bt.lastIndexOf(pt):-1;var fb=ix>=0?bt.slice(ix+pt.length,ix+pt.length+20000):'';"
+                + "if(fb){var ui={};document.querySelectorAll('button,[role=button],[role=menu],[role=menuitem],nav,aside,header,footer,fieldset,bard-sidenav,input-area-v2,model-selector,bard-mode-switcher').forEach(function(u){"
+                + "(u.innerText||'').split(String.fromCharCode(10)).forEach(function(l){l=l.trim();if(l&&l.length<80)ui[l]=1;});});"
+                + "fb=fb.split(String.fromCharCode(10)).filter(function(l){return !ui[l.trim()];}).join(String.fromCharCode(10));}"
                 + "var tcd=pt?oc(bt,pt)-(window.__rcKey===k?window.__rcTc:0):0;"
                 + "return JSON.stringify({fb:fb,tcd:tcd,n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
                 + "roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})("
@@ -449,7 +452,7 @@ final class WebAiPool {
                 boolean viaFb = false;
                 if ((n <= j.before || text.isEmpty()) && o.optInt("tcd") > 0) {
                     String fbt = cleanFallback(o.optString("fb"));
-                    if (!fbt.isEmpty()) {
+                    if (fbt.length() >= 30) {   // shorter than this is a label, not an answer
                         text = fbt;
                         viaFb = true;
                     }
@@ -464,7 +467,7 @@ final class WebAiPool {
                     else j.stable = 0;
                     j.last = text;
                     // a "stop" button that never goes away must not block the reply forever
-                    if (j.stable >= 2 || j.same >= 12) {
+                    if (j.stable >= (viaFb ? 6 : 2) || j.same >= 12) {
                         finish(s, j, text, null);
                         return;
                     }
@@ -526,11 +529,15 @@ final class WebAiPool {
         String low = fb.toLowerCase(Locale.ROOT);
         int cut = low.indexOf("can make mistakes");
         if (cut < 0) cut = fb.indexOf("ভুল করতে পারে");
+        if (cut >= 0) cut = fb.lastIndexOf('\n', cut) + 1;   // drop the whole footer line
         if (cut >= 0) fb = fb.substring(0, cut).replaceAll("(?i)\\s*chatgpt\\s*$", "");
         StringBuilder sb = new StringBuilder();
         for (String ln : fb.split("\n")) {
             String x = ln.trim();
             if (x.matches("(?i)(ask anything|message chatgpt|attach|search|voice|upgrade|copy|share|edit message|good response|bad response|read aloud|more actions|try again|regenerate|switch model|thinking|chatgpt is typing|stop streaming)")) continue;
+            if (x.matches("(?i)((claude|gemini)\\s*)?(sonnet|opus|haiku|fable)(\\s*[0-9.]+)?(\\s*(extended|thinking|adaptive))?")) continue;
+            if (x.matches("(?i)(gemini\\s*)?([0-9.]+\\s*)?(flash|pro|flash-lite|fast|thinking|auto|deep ?think)(\\s*[0-9.]+)?")) continue;
+            if (x.matches("(?i)(extended|adaptive|tools|chats?|new chat|recent|deep research|canvas|show thinking|analyzing|just a (sec|moment).*)")) continue;
             sb.append(ln).append("\n");
         }
         return cleanReply(sb.toString());
