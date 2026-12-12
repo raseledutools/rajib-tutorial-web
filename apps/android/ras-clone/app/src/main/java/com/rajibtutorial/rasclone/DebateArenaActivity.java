@@ -144,6 +144,16 @@ public class DebateArenaActivity extends Activity {
         return b;
     }
 
+    /** All AIs in the speaking order the person chose. */
+    private List<Ai> ordered() {
+        List<Ai> l = new ArrayList<>();
+        for (String id : prefs().getString("order", "").split(",")) {
+            for (Ai ai : AIS) if (ai.id.equals(id) && !l.contains(ai)) l.add(ai);
+        }
+        for (Ai ai : AIS) if (!l.contains(ai)) l.add(ai);
+        return l;
+    }
+
     private List<String> onIds() {
         List<String> l = new ArrayList<>();
         for (Ai ai : AIS) if (prefs().getBoolean("on_" + ai.id, true)) l.add(ai.id);
@@ -255,7 +265,7 @@ public class DebateArenaActivity extends Activity {
             JSONObject o = new JSONObject();
             try {
                 JSONArray a = new JSONArray();
-                for (Ai ai : AIS) {
+                for (Ai ai : ordered()) {
                     a.put(new JSONObject().put("id", ai.id).put("name", ai.name)
                             .put("on", prefs().getBoolean("on_" + ai.id, true))
                             .put("ready", pool != null && pool.isReady(ai.id))
@@ -277,11 +287,14 @@ public class DebateArenaActivity extends Activity {
                 JSONObject o = new JSONObject(json);
                 SharedPreferences.Editor e = prefs().edit();
                 JSONArray a = o.getJSONArray("ais");
+                StringBuilder order = new StringBuilder();
                 for (int i = 0; i < a.length(); i++) {
                     JSONObject x = a.getJSONObject(i);
+                    order.append(x.getString("id")).append(',');
                     e.putBoolean("on_" + x.getString("id"), x.optBoolean("on", true));
                     e.putString("role_" + x.getString("id"), x.optString("role", ""));
                 }
+                e.putString("order", order.toString());
                 e.putInt("rounds", Math.max(1, Math.min(6, o.optInt("rounds", 2))));
                 e.putBoolean("live", o.optBoolean("live", false));
                 e.putString("judge", o.optString("judge", "chatgpt"));
@@ -513,7 +526,7 @@ public class DebateArenaActivity extends Activity {
 
     private void runDebate(final int id, final String topic) {
         final List<Ai> chosen = new ArrayList<>();
-        for (Ai ai : AIS) {
+        for (Ai ai : ordered()) {
             if (prefs().getBoolean("on_" + ai.id, true)) chosen.add(ai);
         }
         if (chosen.size() < 2) {
@@ -532,7 +545,7 @@ public class DebateArenaActivity extends Activity {
                 ? "This is a LIVE spoken debate. Talk like a person arguing face to face: at most 45 words, 2-3 short sentences, no lists, no markdown. "
                 : "Be concrete, at most 90 words. ";
 
-        // ---- round 1: everybody thinks at the same time, whoever is ready first speaks first ----
+        // ---- round 1: everybody thinks at the same time, then speaks in the chosen order ----
         emit("round", on.get(0).id, "1");
         emit("thinkall", "", "");
         final BlockingQueue<Reply> ready = new LinkedBlockingQueue<>();
@@ -548,16 +561,18 @@ public class DebateArenaActivity extends Activity {
         // the voice starts immediately, while the pages are still writing
         say(id, "intro", chosen.get(0), "আজকের বিতর্কের বিষয়: " + topic + "। দেখা যাক কে জেতে!", null, null);
         emit("thinkall", "", "");
-        final int count = chosen.size();
-        for (int i = 0; i < count; i++) {
-            Reply rp = null;
-            while (rp == null) {
+        final Map<String, Reply> got = new HashMap<>();
+        for (final Ai turn : chosen) {
+            if (!got.containsKey(turn.id)) emit("think", turn.id, "");
+            while (!got.containsKey(turn.id)) {
                 if (!alive(id)) return;
                 try {
-                    rp = ready.poll(500, TimeUnit.MILLISECONDS);
+                    Reply x = ready.poll(500, TimeUnit.MILLISECONDS);
+                    if (x != null) got.put(x.ai.id, x);
                 } catch (InterruptedException ignored) {
                 }
             }
+            Reply rp = got.get(turn.id);
             emit("round", rp.ai.id, "1");
             if (rp.text == null) {
                 emit("fail", rp.ai.id, rp.error);

@@ -576,16 +576,24 @@ window.arena={ev:function(e){
 /* ---------- settings + buttons ---------- */
 function fillCfg(){
   try{cfg.ais=JSON.parse(A.config()).ais.map(function(n){var o=cfg.ais.filter(function(a){return a.id===n.id})[0];if(o){n.on=o.on}return n})}catch(e){}
-  var h="";
-  cfg.ais.forEach(function(a){
-    h+='<div class="cfg" style="--c:'+COL[a.id]+'"><div class="h"><input type="checkbox" id="on_'+a.id+'"'+(a.on?" checked":"")+'>'+a.name
-     +'<span style="margin-left:auto;font-size:12px;font-weight:600;color:'+(a.ready?"#4cf0b2":"#ffb36b")+'">'+(a.ready?"✓ লগইন আছে":"লগইন দরকার")+'</span></div>'
+  renderCfg();
+}
+function renderCfg(){
+  var h='<p style="margin:0 0 8px">ওপর থেকে নিচে যে ক্রমে আছে, সেই ক্রমেই বলবে। ▲ ▼ দিয়ে আগে-পরে করুন, টিক তুলে বাদ দিন।</p>';
+  cfg.ais.forEach(function(a,i){
+    h+='<div class="cfg" style="--c:'+COL[a.id]+'"><div class="h"><input type="checkbox" id="on_'+a.id+'"'+(a.on?" checked":"")+'>'+(i+1)+'. '+a.name
+     +'<span style="margin-left:auto;font-size:12px;font-weight:600;color:'+(a.ready?"#4cf0b2":"#ffb36b")+'">'+(a.ready?"✓ লগইন আছে":"লগইন দরকার")+'</span><button class="btn sm" data-move="'+i+':-1">▲</button><button class="btn sm" data-move="'+i+':1">▼</button></div>'
      +'<button class="btn" style="width:100%;margin-top:4px" data-site="'+a.id+'">🌐 পেজ খুলুন / লগইন</button>'
      +'<textarea id="role_'+a.id+'" style="min-height:60px;margin-top:8px;font-size:13px" placeholder="'+a.name+'-কে আলাদা করে বলুন: কোন পক্ষে, কী সুরে তর্ক করবে">'+esc(a.role||"")+'</textarea></div>';
   });
   $("cfgList").innerHTML=h;
   $("inMode").value=cfg.live?"1":"0";
   $("inJudge").value=cfg.judge===undefined?"chatgpt":cfg.judge;
+  Array.prototype.forEach.call($("cfgList").querySelectorAll("button[data-move]"),function(b){b.onclick=function(){
+    var m=b.getAttribute("data-move").split(":"),i=+m[0],j=i+(+m[1]);
+    if(j<0||j>=cfg.ais.length)return;
+    readCfg();var t=cfg.ais[i];cfg.ais[i]=cfg.ais[j];cfg.ais[j]=t;renderCfg();
+  }});
   Array.prototype.forEach.call($("cfgList").querySelectorAll("button[data-site]"),function(b){b.onclick=function(){readCfg();A.save(JSON.stringify(cfg));A.openSite(b.getAttribute("data-site"))}});
 }
 function readCfg(){
@@ -597,7 +605,7 @@ function ttsBtn(){$("bTts").textContent=cfg.tts?"🔊":"🔇"}
 ttsBtn();
 $("bTts").onclick=function(){cfg.tts=!cfg.tts;A.setTts(cfg.tts);ttsBtn()};
 $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
-$("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML=""};
+$("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};
 $("bSave").onclick=function(){readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
 $("bGo").onclick=function(){
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
