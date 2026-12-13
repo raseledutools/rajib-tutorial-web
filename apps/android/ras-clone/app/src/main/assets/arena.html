@@ -147,12 +147,14 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <div id="topics"></div>
     <button class="btn" style="width:100%;margin-top:8px" id="bHot">🔥 আজকের গরম খবর থেকে বাছুন</button>
     <div id="hotList"></div>
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px"><input type="checkbox" id="inResearch"> 🔎 সঞ্চালক আগে ইন্টারনেট থেকে তথ্য নেবে</label>
-    <div class="row" style="margin:8px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">কথার ভাষা</span>
-      <select id="inTalkLang" style="width:170px"><option value="mix">বাংলা + English মিক্স</option><option value="bn">শুধু বাংলা</option><option value="en">English</option></select></div></div>
+  </div>
   <div id="docBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">📄 ডকুমেন্ট (না দিলেও চলবে)</div>
     <textarea id="inDoc" maxlength="18000" placeholder="লেখাটা এখানে পেস্ট করুন, অথবা নিচের বোতামে ফাইল বাছুন"></textarea>
     <button class="btn" style="width:100%;margin-top:8px" id="bDoc">📂 ফাইল বাছুন (.txt / .docx)</button></div>
+  <div class="cfg" style="margin-top:10px">
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="inResearch"> 🔎 আগে ইন্টারনেট থেকে রিয়েল-টাইম তথ্য নেবে</label>
+    <div class="row" style="margin:8px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">কথার ভাষা</span>
+      <select id="inTalkLang" style="width:170px"><option value="mix">বাংলা + English মিক্স</option><option value="bn">শুধু বাংলা</option><option value="en">English</option></select></div></div>
   <div class="row"><span style="font-size:13px;color:#9aa3c4">রাউন্ড (ফ্রি মোড) / পর্ব (টক শো)</span>
     <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
   <div class="cfg" style="margin-top:10px">
@@ -972,8 +974,8 @@ window.arena={ev:function(e){
 
 /* ---------- debate modes ---------- */
 var MODE_HINT={free:"চারজন AI-ই একে অপরের সব ভুল ধরবে আর নিজেকে সেরা প্রমাণ করবে।",
-  classic:"স্কুল-কলেজের বিতর্ক সভার নিয়মে: সভাপতি, প্রস্তাবক দল বনাম বিরোধী দল, নির্দিষ্ট বক্তার ক্রম, শেষে দলগত রায়।",
-  parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান, সরকারি দল বিল তোলে, বিরোধী দল আপত্তি জানায়, শেষে প্রস্তাব গৃহীত বা নাকচ হয়।",
+  classic:"স্কুল-কলেজের বিতর্ক সভার নিয়মে: সভাপতি, প্রস্তাবক দল বনাম বিরোধী দল, নির্দিষ্ট বক্তার ক্রম, জেরা পর্ব, শেষে দলগত রায়।",
+  parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান: প্রশ্নোত্তর পর্ব, বিল ও বিতর্ক, পয়েন্ট অব অর্ডার, সমাপনী, তারপর কণ্ঠভোট।",
   tv:"একটা টপিক বাছুন। সঞ্চালক ইন্টারনেট থেকে তথ্য নিয়ে অতিথিদের কড়া প্রশ্ন ও পাল্টা প্রশ্ন করবে। ডকুমেন্ট দিলে সেটা নিয়ে আলোচনা হবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
 function judgeName(){return cfg.mode==="tv"?"🎙 সঞ্চালক":cfg.mode==="parl"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
 function rl(x){return /^\d+$/.test(String(x))?"রাউন্ড "+x:x}
