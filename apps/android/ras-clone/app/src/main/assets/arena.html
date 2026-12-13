@@ -339,10 +339,6 @@ if(glOk){
   // back wall with LED slats
   var bw=new THREE.Mesh(new THREE.PlaneGeometry(17,8),new THREE.MeshBasicMaterial({color:0x070a1c}));bw.position.set(0,3.6,-6.95);scene.add(bw);
   for(var i=0;i<31;i++){var sl=new THREE.Mesh(new THREE.BoxGeometry(.09,6.8,.06),new THREE.MeshBasicMaterial({color:0x6a5cff,transparent:true,opacity:.4}));sl.position.set(-7.5+i*.5,3.4,-6.8);scene.add(sl);studio.slats.push(sl)}
-  // big screen with the topic
-  var cv=document.createElement("canvas");cv.width=1024;cv.height=384;studio.cv=cv;studio.tex=new THREE.CanvasTexture(cv);
-  var scr=new THREE.Mesh(new THREE.PlaneGeometry(7.2,2.7),new THREE.MeshBasicMaterial({map:studio.tex}));scr.position.set(0,4.2,-6.68);scene.add(scr);
-  screenText("");
   // light truss over the stage
   [[4.6,6.3],[2.9,5.7]].forEach(function(rr){
     var tr=new THREE.Mesh(new THREE.TorusGeometry(rr[0],.05,6,72),new THREE.MeshBasicMaterial({color:0x2a3270}));tr.rotation.x=Math.PI/2;tr.position.y=rr[1];scene.add(tr);
@@ -366,16 +362,6 @@ if(glOk){
   studio.head=new THREE.InstancedMesh(new THREE.SphereGeometry(.14,10,8),new THREE.MeshStandardMaterial({color:0x2b2f5a,roughness:.7}),spots.length);
   spots.forEach(function(p,i){studio.aud.setColorAt(i,new THREE.Color(cols[i%cols.length]))});
   studio.aud.frustumCulled=false;studio.head.frustumCulled=false;scene.add(studio.aud);scene.add(studio.head);
-}
-function screenText(s){
-  if(!studio.cv)return;var x=studio.cv.getContext("2d"),g=x.createLinearGradient(0,0,0,384);
-  g.addColorStop(0,"#14245c");g.addColorStop(1,"#070b22");x.fillStyle=g;x.fillRect(0,0,1024,384);
-  x.strokeStyle="#c9a24b";x.lineWidth=10;x.strokeRect(12,12,1000,360);
-  x.textAlign="center";
-  x.fillStyle="#fff";x.font="bold 46px sans-serif";
-  var ln="",y=220;String(s).split(/\s+/).forEach(function(w){if(ln&&x.measureText(ln+" "+w).width>920){if(y<=300)x.fillText(ln,512,y);y+=62;ln=w}else ln=ln?ln+" "+w:w});
-  if(y<=330)x.fillText(ln,512,y);
-  studio.tex.needsUpdate=true;
 }
 var ac=null;
 function applause(sec){
@@ -796,7 +782,6 @@ setInterval(function(){
 
 /* ---------- events from Java ---------- */
 window.arena={ev:function(e){
-  if(e.t==="topic")screenText(e.x);
   if(e.t==="speakend"&&Math.random()<.35)applause(1.6);
   if(e.t==="winner")applause(4);
   var c=byId(e.ai);

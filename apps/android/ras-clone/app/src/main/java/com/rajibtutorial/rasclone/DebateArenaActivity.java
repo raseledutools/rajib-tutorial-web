@@ -572,9 +572,12 @@ public class DebateArenaActivity extends Activity {
     private final class Pending {
         final CountDownLatch done = new CountDownLatch(1);
         volatile Reply reply;
+        Ai ai;
+        final long born = System.currentTimeMillis();
 
         Reply await(int id) {
             while (alive(id)) {
+                if (done.getCount() > 0 && System.currentTimeMillis() - born > 100000) return new Reply(ai, null, "সময় শেষ");
                 try {
                     if (done.await(500, TimeUnit.MILLISECONDS)) return reply;
                 } catch (InterruptedException ignored) {
@@ -649,6 +652,7 @@ public class DebateArenaActivity extends Activity {
 
     private Pending startPending(final int id, final Ai ai, final String prompt) {
         final Pending p = new Pending();
+        p.ai = ai;
         new Thread(() -> {
             p.reply = askSafe(id, ai, prompt, false);   // fresh chat every turn: the prompt carries what matters
             p.done.countDown();
@@ -1049,6 +1053,17 @@ public class DebateArenaActivity extends Activity {
                 if (cur.done.getCount() > 0) {
                     emit("round", ai.id, String.valueOf(r));
                     emit("think", ai.id, "");
+                    boolean ready = false;
+                    try {
+                        ready = cur.done.await(6, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                    }
+                    if (!ready && !jb.isEmpty() && alive(id)) {
+                        sayTag = "সঞ্চালক";
+                        say(id, "intro", JUDGE, hasBengali(topic) ? ai.name + " উত্তর গুছিয়ে নিচ্ছেন, একটু অপেক্ষা করুন।"
+                                : ai.name + " is preparing an answer, one moment please.", null, null);
+                        sayTag = "";
+                    }
                 }
                 Reply rp = cur.await(id);
                 if (rp == null) return;
