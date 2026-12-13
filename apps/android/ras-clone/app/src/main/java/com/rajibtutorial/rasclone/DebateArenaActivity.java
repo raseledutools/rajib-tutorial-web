@@ -1803,6 +1803,15 @@ public class DebateArenaActivity extends Activity {
 
     // ---------- TV talk show: a host and the AIs around a table discuss a document ----------
 
+    private static final class TvTurn {
+        final Ai who;          // null = the host
+        final int seg;         // 1..segments, segments + 1 = closing
+        final String task, fallback;
+        TvTurn(Ai who, int seg, String task, String fallback) {
+            this.who = who; this.seg = seg; this.task = task; this.fallback = fallback;
+        }
+    }
+
     /** This run's research file (news + the moderator AI's notes); "" when research is off or nothing was found. */
     private volatile String factsFile = "";
 
