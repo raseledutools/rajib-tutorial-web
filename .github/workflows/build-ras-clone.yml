@@ -54,9 +54,8 @@ jobs:
           tar xjf /tmp/bn.tar.bz2 -C /tmp
           M=/tmp/vits-mimic3-bn-multi_low
           cp $M/tokens.txt /tmp/pack/
-          # voice model 76 MB -> 38 MB (float16 weight storage, same maths)
-          python3 -m pip install -q --break-system-packages onnx==1.23.2 numpy==2.5.4
-          python3 apps/android/ras-clone/tools/shrink_voice.py $M/bn-multi_low.onnx /tmp/pack/bn-multi_low.onnx
+          # full-quality float32 model (the pack is downloaded on demand, so its size does not matter for the APK)
+          cp $M/bn-multi_low.onnx /tmp/pack/bn-multi_low.onnx
           cp -r $M/espeak-ng-data /tmp/pack/espeak-ng-data
           find /tmp/pack/espeak-ng-data -name '*_dict' ! -name bn_dict ! -name en_dict -delete
           # NOT put in the APK: zipped and published as a release asset, the app downloads it from settings

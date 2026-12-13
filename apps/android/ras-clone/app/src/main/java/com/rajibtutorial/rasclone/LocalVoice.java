@@ -48,7 +48,7 @@ final class LocalVoice {
         return !broken && installed(c);
     }
 
-    /** Removes the downloaded pack (frees ~50 MB). */
+    /** Removes the downloaded pack (frees ~80 MB). */
     static synchronized void delete(Context c) {
         try {
             if (tts != null) tts.release();
@@ -153,8 +153,8 @@ final class LocalVoice {
         v.setModel(new File(d, "bn-multi_low.onnx").getAbsolutePath());
         v.setTokens(new File(d, "tokens.txt").getAbsolutePath());
         v.setDataDir(new File(d, "espeak-ng-data").getAbsolutePath());
-        v.setNoiseScale(0.333f);    // values the voice was trained with (bn-multi_low.onnx.json)
-        v.setNoiseScaleW(0.333f);
+        v.setNoiseScale(0.30f);     // a little below the trained 0.333: steadier, clearer words
+        v.setNoiseScaleW(0.30f);
         OfflineTtsModelConfig m = new OfflineTtsModelConfig();
         m.setVits(v);
         m.setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)));
@@ -184,10 +184,14 @@ final class LocalVoice {
         try {
             OfflineTts t = engine(c);
             int sid = Math.min(speaker(aiId), Math.max(0, t.numSpeakers() - 1));
-            float sp = Math.max(0.7f, Math.min(1.3f, speed));   // faster than this blurs the words
+            // clearer words: a fast voice blurs the consonants, so it never goes faster than 1.1 (and not so slow it drags)
+            float sp = Math.max(0.8f, Math.min(1.1f, speed));
             int sr = t.sampleRate();
             java.util.ArrayList<float[]> parts = new java.util.ArrayList<>();
             int total = 0;
+            float[] lead = new float[(int) (sr * 0.08f)];   // a little silence in front: the player never eats the first sound
+            parts.add(lead);
+            total += lead.length;
             for (String[] ch : chunks(text)) {
                 GeneratedAudio a;
                 synchronized (LocalVoice.class) {
@@ -196,16 +200,20 @@ final class LocalVoice {
                 float[] y = a.getSamples();
                 if (y == null || y.length == 0) continue;
                 sr = a.getSampleRate();
+                y = polish(y, sr);
                 parts.add(y);
                 total += y.length;
-                float[] gap = new float[(int) (sr * ("1".equals(ch[1]) ? 0.28f : 0.13f) / sp)];   // pause after sentence / after comma
+                float[] gap = new float[(int) (sr * ("1".equals(ch[1]) ? 0.30f : 0.14f) / sp)];   // pause after sentence / after comma
                 parts.add(gap);
                 total += gap.length;
             }
-            if (total == 0) {
+            if (total <= lead.length) {
                 lastError = "খালি অডিও";
                 return null;
             }
+            float[] tail = new float[(int) (sr * 0.45f)];   // silence at the end: the last word is played to its very end
+            parts.add(tail);
+            total += tail.length;
             float[] x = new float[total];
             int o = 0;
             for (float[] p : parts) {
@@ -220,28 +228,73 @@ final class LocalVoice {
         }
     }
 
-    /** Splits into short phrases ({text, "1" = sentence end}); each is spoken alone so every word gets said clearly. */
+    /** One phrase: remove the DC offset, same loudness for every phrase, soft fade in/out so there is no click at the joins. */
+    private static float[] polish(float[] y, int sr) {
+        double mean = 0;
+        for (float v : y) mean += v;
+        mean /= y.length;
+        float peak = 1e-6f;
+        for (int i = 0; i < y.length; i++) {
+            y[i] -= (float) mean;
+            peak = Math.max(peak, Math.abs(y[i]));
+        }
+        float g = 0.88f / peak;
+        if (g > 4f) g = 4f;   // never blow up a nearly empty phrase
+        int fi = Math.min(y.length / 4, (int) (sr * 0.006f)), fo = Math.min(y.length / 4, (int) (sr * 0.03f));
+        for (int i = 0; i < y.length; i++) {
+            float k = g;
+            if (i < fi) k *= i / (float) fi;
+            if (i >= y.length - fo) k *= (y.length - 1 - i) / (float) fo;
+            y[i] *= k;
+        }
+        return y;
+    }
+
+    /** Cleans the text so the voice never has to read symbols, a long line is cut at natural pauses only. */
+    private static String clean(String text) {
+        String t = text.replace("%", " শতাংশ ").replace("&", " আর ").replace("+", " প্লাস ").replace("=", " সমান ")
+                .replaceAll("[\\u2014\\u2013]| - |\\s-\\s", ", ")   // dashes become a short pause
+                .replaceAll("[/\\\\|·•→←↔]", " ")
+                .replaceAll("[\\*_#`\"“”‘’()\\[\\]{}<>~^@$]", " ");
+        t = t.replaceAll("[^\\p{L}\\p{M}\\p{N}\\s\u200c\u200d\u0964?!.,;:'\u2026-]", " ");   // emoji and other symbols out; letters and Bengali marks stay
+        t = t.replaceAll("[\\r\\n]+", "\u0964 ").replaceAll("([?!.\u0964])\\s*\u0964", "$1").replaceAll("\\s+", " ").trim();
+        return t;
+    }
+
+    /** Splits into phrases ({text, "1" = sentence end}) at sentence ends and natural commas; each ends with punctuation so the last word is finished. */
     private static java.util.List<String[]> chunks(String text) {
-        String t = text.replaceAll("[\\*_#`\"“”‘’()\\[\\]{}<>|~^]", " ").replaceAll("[\\r\\n]+", "। ").replaceAll("\\s+", " ").trim();
+        String t = clean(text);
         java.util.ArrayList<String[]> out = new java.util.ArrayList<>();
         StringBuilder cur = new StringBuilder();
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
             cur.append(c);
             boolean end = c == '\u0964' || c == '?' || c == '!' || c == '.' || c == '\u2026';
-            boolean soft = c == ',' || c == ';' || c == ':' || c == '\u2014';
-            boolean longEnough = cur.length() >= 28;
-            boolean tooLong = cur.length() >= 85 && c == ' ';
-            if (end || (soft && longEnough) || tooLong) {
-                String p = cur.toString().trim();
-                if (p.replaceAll("[\\p{Punct}\u0964\\s]", "").length() > 0) out.add(new String[]{p, end ? "1" : "0"});
-                cur.setLength(0);
-            }
+            boolean soft = c == ',' || c == ';' || c == ':';
+            boolean longEnough = cur.length() >= 40;
+            boolean tooLong = cur.length() >= 150 && c == ' ';
+            if (end || (soft && longEnough) || tooLong) add(out, cur.toString(), end);
+            if (end || (soft && longEnough) || tooLong) cur.setLength(0);
         }
-        String p = cur.toString().trim();
-        if (p.replaceAll("[\\p{Punct}\u0964\\s]", "").length() > 0) out.add(new String[]{p, "1"});
-        if (out.isEmpty()) out.add(new String[]{t, "1"});
+        add(out, cur.toString(), true);
+        if (out.isEmpty()) out.add(new String[]{t.isEmpty() ? "।" : t + "\u0964", "1"});
         return out;
+    }
+
+    private static void add(java.util.List<String[]> out, String raw, boolean end) {
+        String p = raw.trim();
+        if (p.replaceAll("[\\p{Punct}\u0964\\s]", "").isEmpty()) return;
+        char l = p.charAt(p.length() - 1);
+        boolean punct = l == '\u0964' || l == '?' || l == '!' || l == '.' || l == ',' || l == ';' || l == ':' || l == '\u2026';
+        if (!punct) p += end ? "\u0964" : ",";   // an unfinished phrase makes the voice cut the last sound
+        // a very short leftover is glued to the phrase before it (tiny phrases come out badly)
+        if (p.replaceAll("[\\p{Punct}\u0964\\s]", "").length() < 6 && !out.isEmpty()) {
+            String[] prev = out.get(out.size() - 1);
+            prev[0] = prev[0] + " " + p;
+            if (end) prev[1] = "1";
+            return;
+        }
+        out.add(new String[]{p, end ? "1" : "0"});
     }
 
     private static byte[] wav(float[] x, int sr) {
