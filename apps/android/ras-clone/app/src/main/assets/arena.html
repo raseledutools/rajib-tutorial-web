@@ -140,10 +140,17 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <button class="btn mode on" data-m="free" style="flex:1;font-size:12.5px;padding:10px 6px">🥊 ফ্রি তর্ক<br><small>সবাই সবার বিপক্ষে</small></button>
     <button class="btn mode" data-m="classic" style="flex:1;font-size:12.5px;padding:10px 6px">🏫 ক্লাসিক্যাল<br><small>স্কুল-কলেজ নিয়মে</small></button>
     <button class="btn mode" data-m="parl" style="flex:1;font-size:12.5px;padding:10px 6px">🏛 সংসদ<br><small>স্পিকার, সরকার-বিরোধী</small></button>
-    <button class="btn mode" data-m="tv" style="flex:1 1 100%;font-size:13px;padding:10px 6px">📺 টিভি টক শো<br><small>টেবিলে বসে ডকুমেন্ট নিয়ে আলোচনা</small></button>
+    <button class="btn mode" data-m="tv" style="flex:1 1 100%;font-size:13px;padding:10px 6px">📺 টিভি টক শো<br><small>টপিক বাছুন, সঞ্চালক খবর খুঁজে কড়া প্রশ্ন করবে</small></button>
   </div>
   <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
-  <div id="docBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">📄 যে ডকুমেন্ট নিয়ে কথা হবে</div>
+  <div id="tvBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">🗳 টপিক বাছুন (বা ওপরে নিজে লিখুন)</div>
+    <div id="topics"></div>
+    <button class="btn" style="width:100%;margin-top:8px" id="bHot">🔥 আজকের গরম খবর থেকে বাছুন</button>
+    <div id="hotList"></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px"><input type="checkbox" id="inResearch"> 🔎 সঞ্চালক আগে ইন্টারনেট থেকে তথ্য নেবে</label>
+    <div class="row" style="margin:8px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">কথার ভাষা</span>
+      <select id="inTalkLang" style="width:170px"><option value="mix">বাংলা + English মিক্স</option><option value="bn">শুধু বাংলা</option><option value="en">English</option></select></div></div>
+  <div id="docBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">📄 ডকুমেন্ট (না দিলেও চলবে)</div>
     <textarea id="inDoc" maxlength="18000" placeholder="লেখাটা এখানে পেস্ট করুন, অথবা নিচের বোতামে ফাইল বাছুন"></textarea>
     <button class="btn" style="width:100%;margin-top:8px" id="bDoc">📂 ফাইল বাছুন (.txt / .docx)</button></div>
   <div class="row"><span style="font-size:13px;color:#9aa3c4">রাউন্ড (ফ্রি মোড) / পর্ব (টক শো)</span>
@@ -878,6 +885,9 @@ setInterval(function(){
 /* ---------- events from Java ---------- */
 window.arena={ev:function(e){
   if(e.t==="doc"){$("inDoc").value=e.x;$("warn").textContent="";return}
+  if(e.t==="hot"){hotEv(e.x);return}
+  if(e.t==="status"){$("status").textContent=e.x;return}
+  if(e.t==="research"){addLog("judge","🔎 রিসার্চ",e.x);return}
   if(e.t==="speakend"&&Math.random()<.35)applause(1.6);
   if(e.t==="winner")applause(4);
   var c=byId(e.ai);
@@ -964,12 +974,33 @@ window.arena={ev:function(e){
 var MODE_HINT={free:"চারজন AI-ই একে অপরের সব ভুল ধরবে আর নিজেকে সেরা প্রমাণ করবে।",
   classic:"স্কুল-কলেজের বিতর্ক সভার নিয়মে: সভাপতি, প্রস্তাবক দল বনাম বিরোধী দল, নির্দিষ্ট বক্তার ক্রম, শেষে দলগত রায়।",
   parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান, সরকারি দল বিল তোলে, বিরোধী দল আপত্তি জানায়, শেষে প্রস্তাব গৃহীত বা নাকচ হয়।",
-  tv:"টিভি স্টুডিওতে সঞ্চালক আর অতিথিরা টেবিলে বসে আপনার ডকুমেন্ট পর্ব ধরে আলোচনা করবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
+  tv:"একটা টপিক বাছুন। সঞ্চালক ইন্টারনেট থেকে তথ্য নিয়ে অতিথিদের কড়া প্রশ্ন ও পাল্টা প্রশ্ন করবে। ডকুমেন্ট দিলে সেটা নিয়ে আলোচনা হবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
 function judgeName(){return cfg.mode==="tv"?"🎙 সঞ্চালক":cfg.mode==="parl"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
 function rl(x){return /^\d+$/.test(String(x))?"রাউন্ড "+x:x}
-function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||"";$("docBox").classList.toggle("hide",m!=="tv")}
+function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||"";$("docBox").classList.toggle("hide",m!=="tv");$("tvBox").classList.toggle("hide",m!=="tv")}
 [].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.onclick=function(){var m=b.getAttribute("data-m");setModeUi(m);if(A.setMode)A.setMode(m);if(!running)build()}});
 setModeUi(cfg.mode||"free");
+
+/* ---------- talk show: topic list, research switch, language ---------- */
+var TOPICS=["শেখ হাসিনার দেশে ফেরার ঘোষণা: আইনি ও রাজনৈতিক প্রভাব","আওয়ামী লীগের ওপর নিষেধাজ্ঞা: গণতন্ত্রের জন্য ঠিক না ভুল","বিএনপি সরকারের কাজ: কোথায় সফল, কোথায় ব্যর্থ","অর্থনীতি: খেলাপি ঋণ, দ্রব্যমূল্য ও বেকারত্ব","রাজনৈতিক সহিংসতা ও আইনশৃঙ্খলা","জুলাই সনদ বাস্তবায়ন: অগ্রগতি ও বাধা","ভারত-বাংলাদেশ সম্পর্ক ও গঙ্গা পানি চুক্তি","গার্মেন্টস শ্রমিকদের মজুরি আন্দোলন"];
+function topicButtons(box,list){
+  box.textContent="";
+  list.forEach(function(t){var b=document.createElement("button");b.className="btn";b.textContent=t;
+    b.style.cssText="display:block;width:100%;text-align:left;font-size:13px;margin-top:6px";
+    b.onclick=function(){$("inTopic").value=t;$("inDoc").value="";$("warn").textContent="";
+      [].forEach.call(document.querySelectorAll("#tvBox .btn.on"),function(x){x.classList.remove("on")});b.classList.add("on")};
+    box.appendChild(b)});
+}
+topicButtons($("topics"),TOPICS);
+$("bHot").onclick=function(){$("bHot").textContent="খবর আনা হচ্ছে…";if(A.hotTopics)A.hotTopics()};
+function hotEv(x){
+  var list=[];try{list=JSON.parse(x)}catch(e){}
+  $("bHot").textContent="🔥 আজকের গরম খবর থেকে বাছুন";
+  if(!list.length){$("warn").textContent="খবর আনা গেল না — ইন্টারনেট চেক করুন, অথবা ওপরের তালিকা থেকে বাছুন";return}
+  topicButtons($("hotList"),list);
+}
+$("inResearch").checked=cfg.research!==false;
+$("inTalkLang").value=cfg.tvlang||"mix";
 
 /* ---------- settings + buttons ---------- */
 function fillCfg(){
@@ -1035,6 +1066,7 @@ $("bGo").onclick=function(){
   if(!t&&doc)t=doc.split("\n")[0].slice(0,80);
   if(!t){$("warn").textContent=cfg.mode==="tv"?"ডকুমেন্ট দিন অথবা বিষয় লিখুন":"আগে একটা বিষয় লিখুন";return}
   if(A.setDoc)A.setDoc(doc);
+  if(A.setTalk)A.setTalk($("inTalkLang").value,$("inResearch").checked);
   if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI চালু রাখুন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
   build();
   $("warn").textContent="";$("start").classList.add("hide");$("finalbar").style.display="none";$("sheet").classList.add("hide");
