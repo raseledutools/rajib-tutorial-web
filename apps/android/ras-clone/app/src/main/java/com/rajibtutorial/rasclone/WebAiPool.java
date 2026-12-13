@@ -310,7 +310,12 @@ final class WebAiPool {
             + "for(var d=0;p&&d<8;d++){p=p.parentElement;if(!p)break;var bs=p.querySelectorAll('button,[role=button]');var best=null;"
             + "for(var k=0;k<bs.length;k++){var z=bs[k];var t=((z.getAttribute('aria-label')||'')+' '+String(z.className||'')+' '+(z.innerText||'')).toLowerCase();"
             + "if(/stop|mic|voice|upload|attach|plus|menu|tool|থামা|মাইক/.test(t))continue;"
-            + "if(/send|submit|arrow_upward|পাঠ|প্রম্পট|প্রেরণ/.test(t)&&vis(z))best=z;}if(best)return best;}return null;}"
+            + "if(/send|submit|arrow_upward|পাঠ|প্রম্পট|প্রেরণ/.test(t)&&vis(z))best=z;}if(best)return best;}return ds(e);}"
+            // DeepSeek: the send button has no text or label - it is the right-most enabled icon button of the composer
+            + "function ds(e){if(!e||location.hostname.indexOf('deepseek')<0)return null;var p=e;"
+            + "for(var d=0;p&&d<6;d++){p=p.parentElement;if(!p)break;var bs=p.querySelectorAll('button,[role=button],.ds-icon-button');var best=null,bx=-1;"
+            + "for(var k=0;k<bs.length;k++){var z=bs[k];if(!vis(z)||(z.innerText||'').trim()||/disabled/i.test(String(z.getAttribute('class')||'')))continue;"
+            + "var x=z.getBoundingClientRect().right;if(x>bx){bx=x;best=z;}}if(best)return best;}return null;}"
             + "function tp(b){try{b.scrollIntoView({block:'center'});}catch(x){}var r=b.getBoundingClientRect();"
             + "var o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};"
             + "['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(n){try{var C=(n.indexOf('pointer')===0&&window.PointerEvent)?PointerEvent:MouseEvent;b.dispatchEvent(new C(n,o));}catch(x){}});}";

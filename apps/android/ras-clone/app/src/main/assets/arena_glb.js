@@ -170,12 +170,13 @@ function makeRB(id,col){
     inL:B("Bip01LInnerEyebrow"),inR:B("Bip01RInnerEyebrow"),outL:B("Bip01LOuterEyebrow"),outR:B("Bip01ROuterEyebrow"),mid:B("Bip01MMiddleEyebrow"),
     cL:B("Bip01LMouthCorner"),cR:B("Bip01RMouthCorner"),upL:B("Bip01MUpperLip")};
   Object.keys(F).forEach(function(k){if(F[k]&&k!=="jaw")F[k].userData.rp=F[k].position.clone()});
+  var jawRest=F.jaw&&F.jaw.quaternion.clone();
   I.bl={next:1+Math.random()*3,start:-9};
   I.face=function(f,t,open,smile,h){
     var bl=I.bl;if(t>bl.next){bl.start=t;bl.next=t+2+Math.random()*4.5}
     var bt=t-bl.start,blink=bt<0?0:bt<.07?bt/.07:bt<.2?1-(bt-.07)/.13:0;
     blink=Math.max(blink,f.sad?.22:0,f.angry?.12:0);
-    if(F.jaw)delta(h,F.jaw,open*.2,0,0);
+    if(F.jaw){F.jaw.quaternion.copy(jawRest);delta(h,F.jaw,open*.45,0,0)}   // from rest every frame, or the turn piles up
     var lift=(f.shocked?.007:0)+(f.thk?.003:0)+f.beat*.003;
     var inner=lift-(f.angry?.006:0)+(f.sad?.004:0),outer=lift+(f.angry?.002:0)-(f.sad?.004:0);
     var sm=smile-.12,mx=sm>0?sm*.007:sm*.005;
@@ -186,8 +187,8 @@ function makeRB(id,col){
     nudge(h,F.upL,0,open*.002,0);
   };
   // the suit is in a ~45° A-pose: lower the arms to ~10° from the body
-  I.preL=new T.Quaternion().setFromEuler(new T.Euler(0,0,-.6));
-  I.preR=new T.Quaternion().setFromEuler(new T.Euler(0,0,.6));
+  I.preL=new T.Quaternion().setFromEuler(new T.Euler(0,0,-.72));
+  I.preR=new T.Quaternion().setFromEuler(new T.Euler(0,0,.72));
   holder.scale.setScalar(1.1);holder.position.y=.1;
   return I;
 }

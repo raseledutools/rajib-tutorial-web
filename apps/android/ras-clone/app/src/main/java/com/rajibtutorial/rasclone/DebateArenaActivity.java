@@ -278,6 +278,11 @@ public class DebateArenaActivity extends Activity {
         if (!prefs().getBoolean("nv_local_mig", false) && LocalVoice.available(this)) {   // one-time: switch to the real-human voices
             prefs().edit().putBoolean("nv_local_mig", true).putString("nv_provider", NetVoice.LOCAL).apply();
         }
+        if (!prefs().getBoolean("nv_google_mig", false)) {   // one-time: the offline Bengali voices sounded poor
+            SharedPreferences.Editor ed = prefs().edit().putBoolean("nv_google_mig", true);
+            if (NetVoice.LOCAL.equals(prefs().getString("nv_provider", ""))) ed.putString("nv_provider", NetVoice.GOOGLE);
+            ed.apply();
+        }
         String p = prefs().getString("nv_provider", NetVoice.GOOGLE);
         if (NetVoice.LOCAL.equals(p) && !LocalVoice.available(this)) p = NetVoice.GOOGLE;
         return NetVoice.AZURE.equals(p) || NetVoice.ELEVEN.equals(p) || NetVoice.GOOGLE.equals(p) || NetVoice.LOCAL.equals(p) ? p : NetVoice.NONE;
@@ -315,6 +320,14 @@ public class DebateArenaActivity extends Activity {
             netPitch = g ? Math.max(0.7f, Math.min(1.35f, pitch)) : 1f;
             netSpeed = g ? Math.max(0.7f, Math.min(2.0f, rate)) : 1f;
             return mp3;
+        }
+        if (NetVoice.GOOGLE.equals(prov) && bn) {   // no internet voice: use the offline one for this line
+            byte[] wav = LocalVoice.synth(this, ai.id, text, rate);
+            if (wav != null) {
+                netPitch = 1f;
+                netSpeed = 1f;
+                return wav;
+            }
         }
         netFails++;
         if (netFails >= 2 && !netNoted) {
