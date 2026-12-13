@@ -94,9 +94,10 @@ final class WebAiPool {
                 new String[]{"[data-message-author-role=\"assistant\"]", "article[data-turn=\"assistant\"]", "[data-testid^=\"conversation-turn-\"] .markdown", "div.markdown.prose"},
                 new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
         sites.add(new Site("deepseek", "DeepSeek", "https://chat.deepseek.com/",
-                new String[]{"textarea#chat-input", "textarea"},
-                new String[]{"button[data-testid=\"send\"]"},
-                new String[]{".ds-markdown", "div.ds-markdown--block"},
+                new String[]{"textarea[name=\"search\"]", "textarea[name=\"user query\"]", "textarea[placeholder*=\"DeepSeek\"]", "textarea#chat-input", "textarea"},
+                new String[]{"div[role=\"button\"].ds-button--primary.ds-button--circle:not(.ds-button--disabled)"},
+                // the answer only - DeepThink's reasoning is also markdown and must not be read out
+                new String[]{".ds-assistant-message-main-content", ".ds-markdown:not(.ds-think-content .ds-markdown)"},
                 new String[]{"div[role=\"button\"][aria-label*=\"Stop\"]"}));
     }
 
@@ -493,6 +494,8 @@ final class WebAiPool {
                 + "(u.innerText||'').split(String.fromCharCode(10)).forEach(function(l){l=l.trim();if(l&&l.length<80)ui[l]=1;});});"
                 + "fb=fb.split(String.fromCharCode(10)).filter(function(l){return !ui[l.trim()];}).join(String.fromCharCode(10));}"
                 + "var tcd=pt?oc(bt,pt)-(window.__rcKey===k?window.__rcTc:0):0;"
+                // DeepSeek still reasoning: no page-text fallback, or the reasoning gets taken as the answer
+                + "if(!r.length&&document.querySelector('.ds-think-content')){fb='';tcd=0;}"
                 + "return JSON.stringify({fb:fb,tcd:tcd,n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
                 + "roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})("
                 + s.cfg + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
