@@ -1,39 +1,4 @@
-#android.permission.READ_MEDIA_VISUAL_USER_SELECTED at AndroidManifest.xml:485:5-90 duplicated with element declared at AndroidManifest.xml:417:5-90
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/src/main/AndroidManifest.xml:486:5-89 Warning:
-	Element uses-permission#android.permission.READ_MEDIA_AURAL_USER_SELECTED at AndroidManifest.xml:486:5-89 duplicated with element declared at AndroidManifest.xml:418:5-89
-
-> Task :app:checkReleaseAarMetadata
-> Task :Bcore:generateReleaseLibraryProguardRules
-> Task :app:extractReleaseNativeSymbolTables
-> Task :app:processReleaseNavigationResources
-> Task :app:generateReleaseResValues
-> Task :app:compileReleaseNavigationResources
-> Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources
-> Task :app:packageReleaseResources
-> Task :app:parseReleaseLocalResources
-> Task :app:createReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksRelease
-> Task :Bcore:extractDeepLinksRelease
-> Task :app:mergeReleaseResources
-> Task :Bcore:compileReleaseAidl
-
-> Task :app:processReleaseMainManifest
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:16:5-67 Warning:
-	Element uses-permission#android.permission.INTERNET at [:Bcore] AndroidManifest.xml:16:5-67 duplicated with element declared at [:Bcore] AndroidManifest.xml:8:5-67
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:17:5-79 Warning:
-	Element uses-permission#android.permission.ACCESS_NETWORK_STATE at [:Bcore] AndroidManifest.xml:17:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:9:5-79
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:23:5-71 Warning:
-	Element uses-permission#android.permission.RECORD_AUDIO at [:Bcore] AndroidManifest.xml:23:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:21:5-71
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:24:5-80 Warning:
-	Element uses-permission#android.permission.MODIFY_AUDIO_SETTINGS at [:Bcore] AndroidManifest.xml:24:5-80 duplicated with element declared at [:Bcore] AndroidManifest.xml:22:5-80
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:25:5-77 Warning:
-	Element uses-permission#android.permission.FOREGROUND_SERVICE at [:Bcore] AndroidManifest.xml:25:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:13:5-77
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:133:5-85 Warning:
-	Element uses-permission#com.android.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:133:5-85 duplicated with element declared at [:Bcore] AndroidManifest.xml:121:5-85
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:143:5-81 Warning:
-	Element uses-permission#com.htc.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:143:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:124:5-81
-[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:145:5-82 Warning:
+ajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:145:5-82 Warning:
 	Element uses-permission#com.oppo.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:145:5-82 duplicated with element declared at [:Bcore] AndroidManifest.xml:117:5-82
 [:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:149:5-92 Warning:
 	Element uses-permission#com.huawei.android.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:149:5-92 duplicated with element declared at [:Bcore] AndroidManifest.xml:131:5-92
@@ -168,11 +133,18 @@
 [:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:391:5-89 Warning:
 	Element uses-permission#android.permission.READ_MEDIA_AURAL_USER_SELECTED at [:Bcore] AndroidManifest.xml:391:5-89 duplicated with element declared at [:Bcore] AndroidManifest.xml:325:5-89
 
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :Bcore:compileReleaseLibraryResources
+> Task :Bcore:compileReleaseAidl
+> Task :app:processReleaseResources
+> Task :app:mergeReleaseNativeDebugMetadata
+
 > Task :Bcore:compileReleaseJavaWithJavac
 The following annotation processors are not incremental: compiler.jar (project :compiler).
 Make sure all annotation processors are incremental to improve your build speed.
 
-> Task :app:mergeReleaseNativeDebugMetadata
+> Task :app:desugarReleaseFileDependencies
 
 > Task :Bcore:compileReleaseJavaWithJavac
 warning: Supported source version 'RELEASE_8' from annotation processor 'org.gradle.api.internal.tasks.compile.processing.TimeTrackingProcessor' less than -source '21'
@@ -184,37 +156,69 @@ Note: Recompile with -Xlint:unchecked for details.
 
 > Task :Bcore:mergeReleaseGeneratedProguardFiles
 > Task :Bcore:processReleaseJavaRes
-> Task :Bcore:mergeReleaseJavaResource
-> Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage
-> Task :Bcore:compileReleaseLibraryResources
-> Task :Bcore:bundleLibCompileToJarRelease
 > Task :app:mergeReleaseStartupProfile
-> Task :Bcore:prepareReleaseArtProfile
-> Task :app:mergeReleaseArtProfile
-> Task :app:mergeReleaseShaders
-> Task :app:compileReleaseShaders NO-SOURCE
-> Task :app:generateReleaseAssets UP-TO-DATE
-> Task :Bcore:mergeReleaseShaders
-> Task :Bcore:compileReleaseShaders NO-SOURCE
-> Task :Bcore:generateReleaseAssets UP-TO-DATE
-> Task :Bcore:mergeReleaseAssets
-> Task :app:mergeReleaseAssets
-> Task :app:processReleaseResources
-> Task :app:compressReleaseAssets
-> Task :app:desugarReleaseFileDependencies
+> Task :Bcore:mergeReleaseJavaResource
+> Task :Bcore:bundleLibCompileToJarRelease
+> Task :app:mergeExtDexRelease
 
 > Task :app:compileReleaseJavaWithJavac
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1056: error: variable ready is already defined in method runDebate(int,String)
-                    boolean ready = false;
-                            ^
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1890: error: cannot find symbol
+        final List<TvTurn> plan = new ArrayList<>();
+                   ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1894: error: cannot find symbol
+            plan.add(new TvTurn(null, s, (s == 1 ? "Open the discussion with the most important fact, " : "Briefly pick up what was just said, then move to a NEW angle, ")
+                         ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1899: error: cannot find symbol
+                plan.add(new TvTurn(g, s, i == 0 ? "Answer the host's question directly, with a specific fact or example."
+                             ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1902: error: cannot find symbol
+            plan.add(new TvTurn(null, s, "Turn to " + grilled.name + " by name with ONE tough follow-up question about the other side of what they just said: "
+                         ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1905: error: cannot find symbol
+            plan.add(new TvTurn(grilled, s, "The host just challenged you. Answer that exact question directly and with conviction.", null));
+                         ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1907: error: cannot find symbol
+        for (Ai g : on) plan.add(new TvTurn(g, segs + 1, "Final takeaway in one or two short sentences: the single most important thing viewers should remember.", null));
+                                     ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1908: error: cannot find symbol
+        plan.add(new TvTurn(null, segs + 1, "Close the show: sum up in three or four sentences where the guests agreed and disagreed, thank them and say goodbye to the viewers.",
+                     ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1912: error: cannot find symbol
+        for (TvTurn t : plan) {
+             ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1926: error: cannot find symbol
+                TvTurn t = plan.get(k);
+                ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1972: error: cannot find symbol
+            TvTurn t = plan.get(k);
+            ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
 Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
-1 error
+10 errors
 
 > Task :app:compileReleaseJavaWithJavac FAILED
 > Task :Bcore:minifyReleaseWithR8
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_5-1797147643023.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_5-1797162143460.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/build/reports/problems/problems-report.html
 
@@ -224,11 +228,58 @@ FAILURE: Build failed with an exception.
 Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Compilation failed; see the compiler output below.
   Note: Recompile with -Xlint:deprecation for details.
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1890: error: cannot find symbol
+          final List<TvTurn> plan = new ArrayList<>();
+                     ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1894: error: cannot find symbol
+              plan.add(new TvTurn(null, s, (s == 1 ? "Open the discussion with the most important fact, " : "Briefly pick up what was just said, then move to a NEW angle, ")
+                           ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1899: error: cannot find symbol
+                  plan.add(new TvTurn(g, s, i == 0 ? "Answer the host's question directly, with a specific fact or example."
+                               ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1902: error: cannot find symbol
+              plan.add(new TvTurn(null, s, "Turn to " + grilled.name + " by name with ONE tough follow-up question about the other side of what they just said: "
+                           ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1905: error: cannot find symbol
+              plan.add(new TvTurn(grilled, s, "The host just challenged you. Answer that exact question directly and with conviction.", null));
+                           ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1907: error: cannot find symbol
+          for (Ai g : on) plan.add(new TvTurn(g, segs + 1, "Final takeaway in one or two short sentences: the single most important thing viewers should remember.", null));
+                                       ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1908: error: cannot find symbol
+          plan.add(new TvTurn(null, segs + 1, "Close the show: sum up in three or four sentences where the guests agreed and disagreed, thank them and say goodbye to the viewers.",
+                       ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1912: error: cannot find symbol
+          for (TvTurn t : plan) {
+               ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1926: error: cannot find symbol
+                  TvTurn t = plan.get(k);
+                  ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1972: error: cannot find symbol
+              TvTurn t = plan.get(k);
+              ^
+    symbol:   class TvTurn
+    location: class DebateArenaActivity
   Note: Some input files use or override a deprecated API.
-  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1056: error: variable ready is already defined in method runDebate(int,String)
-                      boolean ready = false;
-                              ^
-  1 error
+  10 errors
 
 * Try:
 > Check your code and dependencies to fix the compilation error(s)
@@ -266,44 +317,62 @@ org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:com
 	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
 	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
 	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
-	at org.gradle.execution.plan.DefaultPlanExecutor.process(DefaultPlanExecutor.java:111)
-	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.executeWithServices(DefaultTaskExecutionGraph.java:138)
-	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.execute(DefaultTaskExecutionGraph.java:123)
-	at org.gradle.execution.SelectedTaskExecutionAction.execute(SelectedTaskExecutionAction.java:35)
-	at org.gradle.execution.DryRunBuildExecutionAction.execute(DryRunBuildExecutionAction.java:51)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:54)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:43)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
-	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
-	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
-	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
-	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:46)
-	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
-	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
-	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
-	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
-	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
-	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
 Caused by: org.gradle.api.internal.tasks.compile.CompilationFailedException: Compilation failed; see the compiler output below.
 Note: Recompile with -Xlint:deprecation for details.
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1890: error: cannot find symbol
+        final List<TvTurn> plan = new ArrayList<>();
+                   ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1894: error: cannot find symbol
+            plan.add(new TvTurn(null, s, (s == 1 ? "Open the discussion with the most important fact, " : "Briefly pick up what was just said, then move to a NEW angle, ")
+                         ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1899: error: cannot find symbol
+                plan.add(new TvTurn(g, s, i == 0 ? "Answer the host's question directly, with a specific fact or example."
+                             ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1902: error: cannot find symbol
+            plan.add(new TvTurn(null, s, "Turn to " + grilled.name + " by name with ONE tough follow-up question about the other side of what they just said: "
+                         ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1905: error: cannot find symbol
+            plan.add(new TvTurn(grilled, s, "The host just challenged you. Answer that exact question directly and with conviction.", null));
+                         ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1907: error: cannot find symbol
+        for (Ai g : on) plan.add(new TvTurn(g, segs + 1, "Final takeaway in one or two short sentences: the single most important thing viewers should remember.", null));
+                                     ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1908: error: cannot find symbol
+        plan.add(new TvTurn(null, segs + 1, "Close the show: sum up in three or four sentences where the guests agreed and disagreed, thank them and say goodbye to the viewers.",
+                     ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1912: error: cannot find symbol
+        for (TvTurn t : plan) {
+             ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1926: error: cannot find symbol
+                TvTurn t = plan.get(k);
+                ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1972: error: cannot find symbol
+            TvTurn t = plan.get(k);
+            ^
+  symbol:   class TvTurn
+  location: class DebateArenaActivity
 Note: Some input files use or override a deprecated API.
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1056: error: variable ready is already defined in method runDebate(int,String)
-                    boolean ready = false;
-                            ^
-1 error
+10 errors
 	at org.gradle.api.internal.tasks.compile.JdkJavaCompiler.execute(JdkJavaCompiler.java:89)
 	at org.gradle.api.internal.tasks.compile.JdkJavaCompiler.execute(JdkJavaCompiler.java:50)
 	at org.gradle.api.internal.tasks.compile.NormalizingJavaCompiler.delegateAndHandleErrors(NormalizingJavaCompiler.java:98)
@@ -452,35 +521,6 @@ Note: Some input files use or override a deprecated API.
 	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
 	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
 	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
-	at org.gradle.execution.plan.DefaultPlanExecutor.process(DefaultPlanExecutor.java:111)
-	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.executeWithServices(DefaultTaskExecutionGraph.java:138)
-	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.execute(DefaultTaskExecutionGraph.java:123)
-	at org.gradle.execution.SelectedTaskExecutionAction.execute(SelectedTaskExecutionAction.java:35)
-	at org.gradle.execution.DryRunBuildExecutionAction.execute(DryRunBuildExecutionAction.java:51)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:54)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:43)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
-	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
-	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
-	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
-	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
-	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
-	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:46)
-	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
-	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
-	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
-	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
-	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
-	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
-	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
-	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
 
@@ -491,5 +531,5 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/8.14.5/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD FAILED in 53s
-63 actionable tasks: 63 executed
+BUILD FAILED in 54s
+57 actionable tasks: 57 executed
