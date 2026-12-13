@@ -1,0 +1,495 @@
+#android.permission.READ_MEDIA_VISUAL_USER_SELECTED at AndroidManifest.xml:485:5-90 duplicated with element declared at AndroidManifest.xml:417:5-90
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/src/main/AndroidManifest.xml:486:5-89 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AURAL_USER_SELECTED at AndroidManifest.xml:486:5-89 duplicated with element declared at AndroidManifest.xml:418:5-89
+
+> Task :app:checkReleaseAarMetadata
+> Task :Bcore:generateReleaseLibraryProguardRules
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:processReleaseNavigationResources
+> Task :app:generateReleaseResValues
+> Task :app:compileReleaseNavigationResources
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:parseReleaseLocalResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :Bcore:extractDeepLinksRelease
+> Task :app:mergeReleaseResources
+> Task :Bcore:compileReleaseAidl
+
+> Task :app:processReleaseMainManifest
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:16:5-67 Warning:
+	Element uses-permission#android.permission.INTERNET at [:Bcore] AndroidManifest.xml:16:5-67 duplicated with element declared at [:Bcore] AndroidManifest.xml:8:5-67
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:17:5-79 Warning:
+	Element uses-permission#android.permission.ACCESS_NETWORK_STATE at [:Bcore] AndroidManifest.xml:17:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:9:5-79
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:23:5-71 Warning:
+	Element uses-permission#android.permission.RECORD_AUDIO at [:Bcore] AndroidManifest.xml:23:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:21:5-71
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:24:5-80 Warning:
+	Element uses-permission#android.permission.MODIFY_AUDIO_SETTINGS at [:Bcore] AndroidManifest.xml:24:5-80 duplicated with element declared at [:Bcore] AndroidManifest.xml:22:5-80
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:25:5-77 Warning:
+	Element uses-permission#android.permission.FOREGROUND_SERVICE at [:Bcore] AndroidManifest.xml:25:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:13:5-77
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:133:5-85 Warning:
+	Element uses-permission#com.android.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:133:5-85 duplicated with element declared at [:Bcore] AndroidManifest.xml:121:5-85
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:143:5-81 Warning:
+	Element uses-permission#com.htc.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:143:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:124:5-81
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:145:5-82 Warning:
+	Element uses-permission#com.oppo.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:145:5-82 duplicated with element declared at [:Bcore] AndroidManifest.xml:117:5-82
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:149:5-92 Warning:
+	Element uses-permission#com.huawei.android.launcher.permission.READ_SETTINGS at [:Bcore] AndroidManifest.xml:149:5-92 duplicated with element declared at [:Bcore] AndroidManifest.xml:131:5-92
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:150:5-91 Warning:
+	Element uses-permission#com.huawei.android.launcher.permission.CHANGE_BADGE at [:Bcore] AndroidManifest.xml:150:5-91 duplicated with element declared at [:Bcore] AndroidManifest.xml:130:5-91
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:151:5-67 Warning:
+	Element uses-permission#android.permission.INTERNET at [:Bcore] AndroidManifest.xml:151:5-67 duplicated with element declared at [:Bcore] AndroidManifest.xml:16:5-67
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:152:5-65 Warning:
+	Element uses-permission#android.permission.CAMERA at [:Bcore] AndroidManifest.xml:152:5-65 duplicated with element declared at [:Bcore] AndroidManifest.xml:20:5-65
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:154:5-65 Warning:
+	Element uses-permission#android.permission.CAMERA at [:Bcore] AndroidManifest.xml:154:5-65 duplicated with element declared at [:Bcore] AndroidManifest.xml:152:5-65
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:161:5-81 Warning:
+	Element uses-permission#android.permission.ACCESS_COARSE_LOCATION at [:Bcore] AndroidManifest.xml:161:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:12:5-81
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:162:5-79 Warning:
+	Element uses-permission#android.permission.ACCESS_FINE_LOCATION at [:Bcore] AndroidManifest.xml:162:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:11:5-79
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:164:5-79 Warning:
+	Element uses-permission#android.permission.ACCESS_NETWORK_STATE at [:Bcore] AndroidManifest.xml:164:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:17:5-79
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:165:5-76 Warning:
+	Element uses-permission#android.permission.ACCESS_WIFI_STATE at [:Bcore] AndroidManifest.xml:165:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:15:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:172:5-81 Warning:
+	Element uses-permission#android.permission.WRITE_EXTERNAL_STORAGE at [:Bcore] AndroidManifest.xml:172:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:18:5-81
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:173:5-80 Warning:
+	Element uses-permission#android.permission.READ_EXTERNAL_STORAGE at [:Bcore] AndroidManifest.xml:173:5-80 duplicated with element declared at [:Bcore] AndroidManifest.xml:19:5-80
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:194:5-71 Warning:
+	Element uses-permission#android.permission.RECORD_AUDIO at [:Bcore] AndroidManifest.xml:194:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:23:5-71
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:198:5-80 Warning:
+	Element uses-permission#android.permission.MODIFY_AUDIO_SETTINGS at [:Bcore] AndroidManifest.xml:198:5-80 duplicated with element declared at [:Bcore] AndroidManifest.xml:24:5-80
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:230:5-68 Warning:
+	Element uses-permission#android.permission.WAKE_LOCK at [:Bcore] AndroidManifest.xml:230:5-68 duplicated with element declared at [:Bcore] AndroidManifest.xml:14:5-68
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:231:5-78 Warning:
+	Element uses-permission#android.permission.SYSTEM_ALERT_WINDOW at [:Bcore] AndroidManifest.xml:231:5-78 duplicated with element declared at [:Bcore] AndroidManifest.xml:10:5-78
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:291:5-81 Warning:
+	Element uses-permission#android.permission.PROCESS_OUTGOING_CALLS at [:Bcore] AndroidManifest.xml:291:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:286:5-81
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:292:5-69 Warning:
+	Element uses-permission#android.permission.CALL_PHONE at [:Bcore] AndroidManifest.xml:292:5-69 duplicated with element declared at [:Bcore] AndroidManifest.xml:284:5-69
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:307:5-309:47 Warning:
+	Element uses-permission#android.permission.GET_INTENT_SENDER_INTENT at [:Bcore] AndroidManifest.xml:307:5-309:47 duplicated with element declared at [:Bcore] AndroidManifest.xml:234:5-236:47
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:310:5-77 Warning:
+	Element uses-permission#android.permission.FOREGROUND_SERVICE at [:Bcore] AndroidManifest.xml:310:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:25:5-77
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:322:5-78 Warning:
+	Element uses-permission#android.permission.PACKAGE_USAGE_STATS at [:Bcore] AndroidManifest.xml:322:5-78 duplicated with element declared at [:Bcore] AndroidManifest.xml:269:5-271:47
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:338:5-77 Warning:
+	Element uses-permission#android.permission.READ_DEVICE_CONFIG at [:Bcore] AndroidManifest.xml:338:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:296:5-77
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:341:5-82 Warning:
+	Element uses-permission#android.permission.MANAGE_EXTERNAL_STORAGE at [:Bcore] AndroidManifest.xml:341:5-82 duplicated with element declared at [:Bcore] AndroidManifest.xml:312:5-82
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:344:5-79 Warning:
+	Element uses-permission#android.permission.ACCESS_FINE_LOCATION at [:Bcore] AndroidManifest.xml:344:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:162:5-79
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:345:5-81 Warning:
+	Element uses-permission#android.permission.ACCESS_COARSE_LOCATION at [:Bcore] AndroidManifest.xml:345:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:161:5-81
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:346:5-65 Warning:
+	Element uses-permission#android.permission.CAMERA at [:Bcore] AndroidManifest.xml:346:5-65 duplicated with element declared at [:Bcore] AndroidManifest.xml:154:5-65
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:347:5-71 Warning:
+	Element uses-permission#android.permission.RECORD_AUDIO at [:Bcore] AndroidManifest.xml:347:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:194:5-71
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:348:5-71 Warning:
+	Element uses-permission#android.permission.BODY_SENSORS at [:Bcore] AndroidManifest.xml:348:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:177:5-71
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:351:5-76 Warning:
+	Element uses-permission#android.permission.BLUETOOTH_CONNECT at [:Bcore] AndroidManifest.xml:351:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:28:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:354:5-76 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_IMAGES at [:Bcore] AndroidManifest.xml:354:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:329:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:355:5-75 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VIDEO at [:Bcore] AndroidManifest.xml:355:5-75 duplicated with element declared at [:Bcore] AndroidManifest.xml:330:5-75
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:356:5-75 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AUDIO at [:Bcore] AndroidManifest.xml:356:5-75 duplicated with element declared at [:Bcore] AndroidManifest.xml:331:5-75
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:357:5-76 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VISUAL at [:Bcore] AndroidManifest.xml:357:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:332:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:358:5-75 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AURAL at [:Bcore] AndroidManifest.xml:358:5-75 duplicated with element declared at [:Bcore] AndroidManifest.xml:333:5-75
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:359:5-90 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_IMAGES_USER_SELECTED at [:Bcore] AndroidManifest.xml:359:5-90 duplicated with element declared at [:Bcore] AndroidManifest.xml:326:5-90
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:360:5-89 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VIDEO_USER_SELECTED at [:Bcore] AndroidManifest.xml:360:5-89 duplicated with element declared at [:Bcore] AndroidManifest.xml:327:5-89
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:361:5-89 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AUDIO_USER_SELECTED at [:Bcore] AndroidManifest.xml:361:5-89 duplicated with element declared at [:Bcore] AndroidManifest.xml:328:5-89
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:362:5-77 Warning:
+	Element uses-permission#android.permission.POST_NOTIFICATIONS at [:Bcore] AndroidManifest.xml:362:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:334:5-77
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:363:5-80 Warning:
+	Element uses-permission#android.permission.ACCESS_MEDIA_LOCATION at [:Bcore] AndroidManifest.xml:363:5-80 duplicated with element declared at [:Bcore] AndroidManifest.xml:335:5-80
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:364:5-77 Warning:
+	Element uses-permission#android.permission.READ_PHONE_NUMBERS at [:Bcore] AndroidManifest.xml:364:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:336:5-77
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:365:5-83 Warning:
+	Element uses-permission#android.permission.READ_PRECISE_PHONE_STATE at [:Bcore] AndroidManifest.xml:365:5-83 duplicated with element declared at [:Bcore] AndroidManifest.xml:337:5-83
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:366:5-77 Warning:
+	Element uses-permission#android.permission.READ_DEVICE_CONFIG at [:Bcore] AndroidManifest.xml:366:5-77 duplicated with element declared at [:Bcore] AndroidManifest.xml:338:5-77
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:367:5-93 Warning:
+	Element uses-permission#android.permission.READ_APP_SPECIFIC_EXTERNAL_STORAGE at [:Bcore] AndroidManifest.xml:367:5-93 duplicated with element declared at [:Bcore] AndroidManifest.xml:339:5-93
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:368:5-94 Warning:
+	Element uses-permission#android.permission.WRITE_APP_SPECIFIC_EXTERNAL_STORAGE at [:Bcore] AndroidManifest.xml:368:5-94 duplicated with element declared at [:Bcore] AndroidManifest.xml:340:5-94
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:369:5-82 Warning:
+	Element uses-permission#android.permission.MANAGE_EXTERNAL_STORAGE at [:Bcore] AndroidManifest.xml:369:5-82 duplicated with element declared at [:Bcore] AndroidManifest.xml:341:5-82
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:370:5-85 Warning:
+	Element uses-permission#android.permission.ACCESS_BACKGROUND_LOCATION at [:Bcore] AndroidManifest.xml:370:5-85 duplicated with element declared at [:Bcore] AndroidManifest.xml:342:5-85
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:371:5-79 Warning:
+	Element uses-permission#android.permission.ACTIVITY_RECOGNITION at [:Bcore] AndroidManifest.xml:371:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:343:5-79
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:372:5-79 Warning:
+	Element uses-permission#android.permission.ACCESS_FINE_LOCATION at [:Bcore] AndroidManifest.xml:372:5-79 duplicated with element declared at [:Bcore] AndroidManifest.xml:344:5-79
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:373:5-81 Warning:
+	Element uses-permission#android.permission.ACCESS_COARSE_LOCATION at [:Bcore] AndroidManifest.xml:373:5-81 duplicated with element declared at [:Bcore] AndroidManifest.xml:345:5-81
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:374:5-65 Warning:
+	Element uses-permission#android.permission.CAMERA at [:Bcore] AndroidManifest.xml:374:5-65 duplicated with element declared at [:Bcore] AndroidManifest.xml:346:5-65
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:375:5-71 Warning:
+	Element uses-permission#android.permission.RECORD_AUDIO at [:Bcore] AndroidManifest.xml:375:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:347:5-71
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:376:5-71 Warning:
+	Element uses-permission#android.permission.BODY_SENSORS at [:Bcore] AndroidManifest.xml:376:5-71 duplicated with element declared at [:Bcore] AndroidManifest.xml:348:5-71
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:377:5-82 Warning:
+	Element uses-permission#android.permission.BODY_SENSORS_BACKGROUND at [:Bcore] AndroidManifest.xml:377:5-82 duplicated with element declared at [:Bcore] AndroidManifest.xml:349:5-82
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:378:5-73 Warning:
+	Element uses-permission#android.permission.BLUETOOTH_SCAN at [:Bcore] AndroidManifest.xml:378:5-73 duplicated with element declared at [:Bcore] AndroidManifest.xml:350:5-73
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:379:5-76 Warning:
+	Element uses-permission#android.permission.BLUETOOTH_CONNECT at [:Bcore] AndroidManifest.xml:379:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:351:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:380:5-78 Warning:
+	Element uses-permission#android.permission.BLUETOOTH_ADVERTISE at [:Bcore] AndroidManifest.xml:380:5-78 duplicated with element declared at [:Bcore] AndroidManifest.xml:352:5-78
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:381:5-78 Warning:
+	Element uses-permission#android.permission.NEARBY_WIFI_DEVICES at [:Bcore] AndroidManifest.xml:381:5-78 duplicated with element declared at [:Bcore] AndroidManifest.xml:353:5-78
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:382:5-76 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_IMAGES at [:Bcore] AndroidManifest.xml:382:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:354:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:383:5-75 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VIDEO at [:Bcore] AndroidManifest.xml:383:5-75 duplicated with element declared at [:Bcore] AndroidManifest.xml:355:5-75
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:384:5-75 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AUDIO at [:Bcore] AndroidManifest.xml:384:5-75 duplicated with element declared at [:Bcore] AndroidManifest.xml:356:5-75
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:385:5-76 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VISUAL at [:Bcore] AndroidManifest.xml:385:5-76 duplicated with element declared at [:Bcore] AndroidManifest.xml:357:5-76
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:386:5-75 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AURAL at [:Bcore] AndroidManifest.xml:386:5-75 duplicated with element declared at [:Bcore] AndroidManifest.xml:358:5-75
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:387:5-90 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_IMAGES_USER_SELECTED at [:Bcore] AndroidManifest.xml:387:5-90 duplicated with element declared at [:Bcore] AndroidManifest.xml:359:5-90
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:388:5-89 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VIDEO_USER_SELECTED at [:Bcore] AndroidManifest.xml:388:5-89 duplicated with element declared at [:Bcore] AndroidManifest.xml:360:5-89
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:389:5-89 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AUDIO_USER_SELECTED at [:Bcore] AndroidManifest.xml:389:5-89 duplicated with element declared at [:Bcore] AndroidManifest.xml:361:5-89
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:390:5-90 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_VISUAL_USER_SELECTED at [:Bcore] AndroidManifest.xml:390:5-90 duplicated with element declared at [:Bcore] AndroidManifest.xml:324:5-90
+[:Bcore] /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/Bcore/build/intermediates/merged_manifest/release/processReleaseManifest/AndroidManifest.xml:391:5-89 Warning:
+	Element uses-permission#android.permission.READ_MEDIA_AURAL_USER_SELECTED at [:Bcore] AndroidManifest.xml:391:5-89 duplicated with element declared at [:Bcore] AndroidManifest.xml:325:5-89
+
+> Task :Bcore:compileReleaseJavaWithJavac
+The following annotation processors are not incremental: compiler.jar (project :compiler).
+Make sure all annotation processors are incremental to improve your build speed.
+
+> Task :app:mergeReleaseNativeDebugMetadata
+
+> Task :Bcore:compileReleaseJavaWithJavac
+warning: Supported source version 'RELEASE_8' from annotation processor 'org.gradle.api.internal.tasks.compile.processing.TimeTrackingProcessor' less than -source '21'
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+1 warning
+
+> Task :Bcore:mergeReleaseGeneratedProguardFiles
+> Task :Bcore:processReleaseJavaRes
+> Task :Bcore:mergeReleaseJavaResource
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :Bcore:compileReleaseLibraryResources
+> Task :Bcore:bundleLibCompileToJarRelease
+> Task :app:mergeReleaseStartupProfile
+> Task :Bcore:prepareReleaseArtProfile
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :Bcore:mergeReleaseShaders
+> Task :Bcore:compileReleaseShaders NO-SOURCE
+> Task :Bcore:generateReleaseAssets UP-TO-DATE
+> Task :Bcore:mergeReleaseAssets
+> Task :app:mergeReleaseAssets
+> Task :app:processReleaseResources
+> Task :app:compressReleaseAssets
+> Task :app:desugarReleaseFileDependencies
+
+> Task :app:compileReleaseJavaWithJavac
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1056: error: variable ready is already defined in method runDebate(int,String)
+                    boolean ready = false;
+                            ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+1 error
+
+> Task :app:compileReleaseJavaWithJavac FAILED
+> Task :Bcore:minifyReleaseWithR8
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_5-1797147643023.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileReleaseJavaWithJavac'.
+> Compilation failed; see the compiler output below.
+  Note: Recompile with -Xlint:deprecation for details.
+  Note: Some input files use or override a deprecated API.
+  /home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1056: error: variable ready is already defined in method runDebate(int,String)
+                      boolean ready = false;
+                              ^
+  1 error
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights.
+
+* Exception is:
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':app:compileReleaseJavaWithJavac'.
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)
+	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:293)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:128)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:41)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.execution.plan.DefaultPlanExecutor.process(DefaultPlanExecutor.java:111)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.executeWithServices(DefaultTaskExecutionGraph.java:138)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.execute(DefaultTaskExecutionGraph.java:123)
+	at org.gradle.execution.SelectedTaskExecutionAction.execute(SelectedTaskExecutionAction.java:35)
+	at org.gradle.execution.DryRunBuildExecutionAction.execute(DryRunBuildExecutionAction.java:51)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:54)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:43)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
+	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
+	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
+	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:46)
+	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
+	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
+	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
+	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+Caused by: org.gradle.api.internal.tasks.compile.CompilationFailedException: Compilation failed; see the compiler output below.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use or override a deprecated API.
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/ras-clone/app/src/main/java/com/rajibtutorial/rasclone/DebateArenaActivity.java:1056: error: variable ready is already defined in method runDebate(int,String)
+                    boolean ready = false;
+                            ^
+1 error
+	at org.gradle.api.internal.tasks.compile.JdkJavaCompiler.execute(JdkJavaCompiler.java:89)
+	at org.gradle.api.internal.tasks.compile.JdkJavaCompiler.execute(JdkJavaCompiler.java:50)
+	at org.gradle.api.internal.tasks.compile.NormalizingJavaCompiler.delegateAndHandleErrors(NormalizingJavaCompiler.java:98)
+	at org.gradle.api.internal.tasks.compile.NormalizingJavaCompiler.execute(NormalizingJavaCompiler.java:52)
+	at org.gradle.api.internal.tasks.compile.NormalizingJavaCompiler.execute(NormalizingJavaCompiler.java:38)
+	at org.gradle.api.internal.tasks.compile.AnnotationProcessorDiscoveringCompiler.execute(AnnotationProcessorDiscoveringCompiler.java:52)
+	at org.gradle.api.internal.tasks.compile.AnnotationProcessorDiscoveringCompiler.execute(AnnotationProcessorDiscoveringCompiler.java:38)
+	at org.gradle.api.internal.tasks.compile.ModuleApplicationNameWritingCompiler.execute(ModuleApplicationNameWritingCompiler.java:46)
+	at org.gradle.api.internal.tasks.compile.ModuleApplicationNameWritingCompiler.execute(ModuleApplicationNameWritingCompiler.java:36)
+	at org.gradle.jvm.toolchain.internal.DefaultToolchainJavaCompiler.execute(DefaultToolchainJavaCompiler.java:57)
+	at org.gradle.api.tasks.compile.JavaCompile.lambda$createToolchainCompiler$3(JavaCompile.java:206)
+	at org.gradle.api.internal.tasks.compile.CleaningJavaCompiler.execute(CleaningJavaCompiler.java:53)
+	at org.gradle.api.internal.tasks.compile.incremental.IncrementalCompilerFactory.lambda$createRebuildAllCompiler$0(IncrementalCompilerFactory.java:55)
+	at org.gradle.api.internal.tasks.compile.incremental.SelectiveCompiler.execute(SelectiveCompiler.java:70)
+	at org.gradle.api.internal.tasks.compile.incremental.SelectiveCompiler.execute(SelectiveCompiler.java:44)
+	at org.gradle.api.internal.tasks.compile.incremental.IncrementalResultStoringCompiler.execute(IncrementalResultStoringCompiler.java:66)
+	at org.gradle.api.internal.tasks.compile.incremental.IncrementalResultStoringCompiler.execute(IncrementalResultStoringCompiler.java:52)
+	at org.gradle.api.internal.tasks.compile.CompileJavaBuildOperationReportingCompiler$1.call(CompileJavaBuildOperationReportingCompiler.java:64)
+	at org.gradle.api.internal.tasks.compile.CompileJavaBuildOperationReportingCompiler$1.call(CompileJavaBuildOperationReportingCompiler.java:48)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.api.internal.tasks.compile.CompileJavaBuildOperationReportingCompiler.execute(CompileJavaBuildOperationReportingCompiler.java:48)
+	at org.gradle.api.tasks.compile.JavaCompile.performCompilation(JavaCompile.java:224)
+	at org.gradle.api.tasks.compile.JavaCompile.performIncrementalCompilation(JavaCompile.java:165)
+	at org.gradle.api.tasks.compile.JavaCompile.compile(JavaCompile.java:150)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at org.gradle.internal.reflect.JavaMethod.invoke(JavaMethod.java:125)
+	at org.gradle.api.internal.project.taskfactory.IncrementalTaskAction.doExecute(IncrementalTaskAction.java:45)
+	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.execute(StandardTaskAction.java:51)
+	at org.gradle.api.internal.project.taskfactory.IncrementalTaskAction.execute(IncrementalTaskAction.java:26)
+	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.execute(StandardTaskAction.java:29)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$3.run(TaskExecution.java:244)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:30)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:27)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.run(DefaultBuildOperationRunner.java:48)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeAction(TaskExecution.java:229)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeActions(TaskExecution.java:212)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.executeWithPreviousOutputFiles(TaskExecution.java:195)
+	at org.gradle.api.internal.tasks.execution.TaskExecution.execute(TaskExecution.java:162)
+	at org.gradle.internal.execution.steps.ExecuteStep.executeInternal(ExecuteStep.java:105)
+	at org.gradle.internal.execution.steps.ExecuteStep.access$000(ExecuteStep.java:44)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:59)
+	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:56)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:56)
+	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:44)
+	at org.gradle.internal.execution.steps.CancelExecutionStep.execute(CancelExecutionStep.java:42)
+	at org.gradle.internal.execution.steps.TimeoutStep.executeWithoutTimeout(TimeoutStep.java:75)
+	at org.gradle.internal.execution.steps.TimeoutStep.execute(TimeoutStep.java:55)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:50)
+	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:28)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:67)
+	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:37)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:61)
+	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:26)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:69)
+	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:46)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:40)
+	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:29)
+	at org.gradle.internal.execution.steps.BuildCacheStep.executeWithoutCache(BuildCacheStep.java:189)
+	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$execute$1(BuildCacheStep.java:75)
+	at org.gradle.internal.Either$Right.fold(Either.java:175)
+	at org.gradle.internal.execution.caching.CachingState.fold(CachingState.java:62)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:73)
+	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:48)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:46)
+	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:35)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.executeBecause(SkipUpToDateStep.java:75)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.lambda$execute$2(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:53)
+	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:35)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:37)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:27)
+	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:49)
+	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:27)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:71)
+	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:39)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:65)
+	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:36)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:107)
+	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:56)
+	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:64)
+	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:43)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.executeWithNonEmptySources(AbstractSkipEmptyWorkStep.java:125)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:61)
+	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:36)
+	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsStartedStep.execute(MarkSnapshottingInputsStartedStep.java:38)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:36)
+	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:23)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:75)
+	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:41)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.lambda$execute$0(AssignMutableWorkspaceStep.java:35)
+	at org.gradle.api.internal.tasks.execution.TaskExecution$4.withWorkspace(TaskExecution.java:289)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:31)
+	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:22)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:40)
+	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:23)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.lambda$execute$2(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:67)
+	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:39)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:46)
+	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:34)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:48)
+	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:35)
+	at org.gradle.internal.execution.impl.DefaultExecutionEngine$1.execute(DefaultExecutionEngine.java:64)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:127)
+	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)
+	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:41)
+	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)
+	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)
+	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)
+	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)
+	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)
+	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)
+	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)
+	at org.gradle.execution.plan.DefaultPlanExecutor.process(DefaultPlanExecutor.java:111)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.executeWithServices(DefaultTaskExecutionGraph.java:138)
+	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph.execute(DefaultTaskExecutionGraph.java:123)
+	at org.gradle.execution.SelectedTaskExecutionAction.execute(SelectedTaskExecutionAction.java:35)
+	at org.gradle.execution.DryRunBuildExecutionAction.execute(DryRunBuildExecutionAction.java:51)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:54)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor$ExecuteTasks.call(BuildOperationFiringBuildWorkerExecutor.java:43)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)
+	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)
+	at org.gradle.execution.BuildOperationFiringBuildWorkerExecutor.execute(BuildOperationFiringBuildWorkerExecutor.java:40)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.lambda$executeTasks$10(DefaultBuildLifecycleController.java:313)
+	at org.gradle.internal.model.StateTransitionController.doTransition(StateTransitionController.java:266)
+	at org.gradle.internal.model.StateTransitionController.lambda$tryTransition$8(StateTransitionController.java:177)
+	at org.gradle.internal.work.DefaultSynchronizer.withLock(DefaultSynchronizer.java:46)
+	at org.gradle.internal.model.StateTransitionController.tryTransition(StateTransitionController.java:177)
+	at org.gradle.internal.build.DefaultBuildLifecycleController.executeTasks(DefaultBuildLifecycleController.java:304)
+	at org.gradle.internal.build.DefaultBuildWorkGraphController$DefaultBuildWorkGraph.runWork(DefaultBuildWorkGraphController.java:220)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.withLocks(DefaultWorkerLeaseService.java:263)
+	at org.gradle.internal.work.DefaultWorkerLeaseService.runAsWorkerThread(DefaultWorkerLeaseService.java:127)
+	at org.gradle.composite.internal.DefaultBuildController.doRun(DefaultBuildController.java:181)
+	at org.gradle.composite.internal.DefaultBuildController.access$000(DefaultBuildController.java:50)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.lambda$run$0(DefaultBuildController.java:198)
+	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)
+	at org.gradle.composite.internal.DefaultBuildController$BuildOpRunnable.run(DefaultBuildController.java:198)
+	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)
+
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 9.0.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/8.14.5/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 53s
+63 actionable tasks: 63 executed
