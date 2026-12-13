@@ -41,7 +41,14 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 #say .s.on{opacity:1;color:#fff;background:#ffffff14;border-radius:5px}
 #say.all .s{opacity:1;background:none}
 #who{padding-bottom:7px;border-bottom:1px solid #ffffff14}
-#finalbar{display:none;gap:8px;margin-top:10px}
+#finalbar{display:none;gap:8px;margin-top:10px;flex-wrap:wrap}
+#userbox{position:fixed;left:0;right:0;bottom:0;z-index:11;background:#0b0f2af2;padding:12px;border-top:2px solid #4cf0b2}
+#userbox.hide{display:none}
+#userbox textarea{width:100%;box-sizing:border-box;min-height:72px;margin:8px 0;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:15px}
+#userbox b{color:#4cf0b2;font-size:14px}#userbox small{color:#9aa3c4}
+#hview{position:fixed;inset:0;background:#05060df2;z-index:12;display:none;flex-direction:column;padding:14px}
+#hview .body{flex:1;overflow:auto;white-space:pre-wrap;font-size:13.5px;line-height:1.55;color:#e8ecff}
+.bar2{height:8px;border-radius:4px;background:#1a2150;margin:4px 0 8px;overflow:hidden}.bar2 u{display:block;height:100%;background:var(--c);text-decoration:none}
 #log{position:fixed;inset:0;background:#05060df2;z-index:8;display:none;flex-direction:column;padding:14px}
 #log .body{flex:1;overflow:auto}
 .msg{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#10163a;border-left:4px solid var(--c);font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
@@ -103,10 +110,19 @@ textarea{min-height:96px;resize:none}
   <div id="spd"><button id="bSlow">−</button><span id="spdLbl">1×</span><button id="bFast">+</button><button class="cut" id="bCut">⚡ টক্কর</button></div>
   <div id="who"></div>
   <div id="say"></div>
-  <div id="finalbar"><button class="btn pri" id="bCopy">কপি</button><button class="btn" id="bNew">নতুন বিতর্ক</button></div>
+  <div id="finalbar"><button class="btn pri" id="bCopy">কপি</button><button class="btn" id="bShare">📤 শেয়ার</button><button class="btn" id="bNew">নতুন বিতর্ক</button></div>
 </div>
 
 <div id="log"><div class="row" style="margin:0 0 10px"><b style="flex:1;font-size:16px">পুরো বিতর্ক</b><button class="btn sm" id="bLogX">✕</button></div><div class="body" id="logBody"></div></div>
+
+<div id="userbox" class="hide"><b id="ubLabel"></b><small id="ubTimer"></small>
+  <textarea id="ubText" placeholder="আপনার যুক্তি লিখুন, অথবা 🎤 চেপে বলুন"></textarea>
+  <div class="row"><button class="btn" id="bUMic">🎤</button><button class="btn pri" style="flex:1" id="bUSend">পাঠান</button><button class="btn" id="bUSkip">এড়িয়ে যান</button></div></div>
+
+<div id="hview"><div class="row" style="margin:0 0 10px"><b style="flex:1;font-size:16px" id="hvTitle">বিতর্ক</b><button class="btn sm" id="bHvShare">📤</button><button class="btn sm" id="bHvX">✕</button></div><div class="body" id="hvBody"></div></div>
+
+<div class="panel hide" id="hist"><h2>🗂 পুরনো বিতর্ক ও 🏆 স্কোরবোর্ড</h2><div id="scoreBox"></div><div id="histList"></div>
+  <div class="row"><button class="btn" style="flex:1" id="bHistX">বন্ধ করুন</button></div></div>
 
 <div class="panel" id="start">
   <h2>🎬 3D বিতর্ক আরেনা</h2>
@@ -120,6 +136,12 @@ textarea{min-height:96px;resize:none}
   <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
   <div class="row"><span style="font-size:13px;color:#9aa3c4">তর্কের রাউন্ড (ফ্রি মোডে)</span>
     <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+  <div class="cfg" style="margin-top:10px">
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="inPart"> 🙋 আমিও বিতর্কে অংশ নেব <small style="color:#9aa3c4">(প্রতি রাউন্ডের পর আপনার পালা, লিখে বা বলে)</small></label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="inCrowd"> 👏 দর্শকের হাততালি</label>
+    <div class="row" style="margin:0 0 8px"><span style="font-size:13px;color:#9aa3c4;flex:1">প্রতি বক্তৃতার দৈর্ঘ্য</span>
+      <select id="inLen" style="width:150px"><option value="short">ছোট (৩ বাক্য)</option><option value="mid">মাঝারি</option><option value="long">বড়</option></select></div>
+    <button class="btn" style="width:100%" id="bHist">🗂 পুরনো বিতর্ক ও 🏆 স্কোরবোর্ড</button></div>
   <div class="row"><button class="btn pri" style="flex:1;padding:14px" id="bGo">🚀 বিতর্ক শুরু</button></div>
   <div id="warn" style="margin-top:12px;color:#ff9aa2;font-size:13px"></div>
 </div>
@@ -768,8 +790,8 @@ function typeText(text,ms){
 function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
 function addLog(id,tag,text){
   var a=byId(id);logs.push({id:id,tag:tag,text:text});
-  var d=document.createElement("div");d.className="msg";d.style.setProperty("--c",COL[id]||"#888");
-  d.innerHTML="<b>"+esc(a?a.name:"")+(tag?" · "+esc(tag):"")+"</b>"+esc(text);$("logBody").appendChild(d);
+  var d=document.createElement("div");d.className="msg";d.style.setProperty("--c",id==="user"?"#4cf0b2":(COL[id]||"#888"));
+  d.innerHTML="<b>"+esc(a?a.name:id==="user"?"আপনি":"")+(tag?" · "+esc(tag):"")+"</b>"+esc(text);$("logBody").appendChild(d);
 }
 function banner(t,sub){var b=$("banner");b.innerHTML=t+(sub?"<small>"+sub+"</small>":"");b.classList.remove("show");void b.offsetWidth;b.classList.add("show")}
 function confetti(){for(var i=0;i<70;i++){var d=document.createElement("i");d.className="cf";d.style.left=(Math.random()*100)+"vw";d.style.background=["#ffd34d","#ff5c8a","#4cf0b2","#6a8bff","#d97757"][i%5];d.style.animationDuration=(2+Math.random()*2.5)+"s";d.style.animationDelay=(Math.random()*0.8)+"s";d.style.setProperty("--dx",(Math.random()*160-80)+"px");document.body.appendChild(d);(function(x){setTimeout(function(){x.remove()},5600)})(d)}}
@@ -829,6 +851,7 @@ window.arena={ev:function(e){
     if(c){hit(c);shock(headPos(c,1.8),0xff5560)}
     break;
   case"speakend":
+    if(Math.random()<.3&&(!c||c.id!=="judge"))applause(1.1,.2);
     clearInterval(typer);$("say").classList.add("all");
     S.speaker=null;S.target=null;S.bubText="";
     if(S.winner)setShot("win",S.winner);else if(S.shot==="vote")setShot("vote");else setShot("wide");break;
@@ -842,19 +865,24 @@ window.arena={ev:function(e){
     $("status").textContent="🗳 "+(c?c.name:"")+" ভোট দিচ্ছে";
     showSheet(e.ai,"ভোট → "+(byId(e.to)?byId(e.to).name:e.to),"");typeText(e.x,e.ms);addLog(e.ai,"ভোট → "+e.to,e.x);break;
   case"result":
+    try{if(!e.tie&&e.ai&&A.addWin)A.addWin(e.ai)}catch(x){}lastScores=e.votes||null;lastJudged=!!e.judged;
     S.speaker=null;S.target=null;S.thinking={};
     banner(e.label?"🏆 "+e.label:e.tie?"⚖ সমান ভোট":"🏆 বিজয়ী",c?c.name:"");
     $("status").textContent=(e.tie?"⚖ সমান ভোট — ":"🏆 ")+(c?c.name:"")+" জিতেছে";
     var s2="";chars.forEach(function(a){if(a.id!=="judge")s2+=a.name+": "+(e.votes[a.id]||0)+(e.judged?"/10":"")+"   "});
     showSheet(e.ai,e.judged?"বিচারকের নম্বর":"ভোটের ফল",s2);if(e.judged)S.bang=1.4;
-    setTimeout(function(){S.winner=e.ai;setShot("win",e.ai);confetti();var w=byId(e.ai);if(w){shock(headPos(w,1.2),COLI[w.id]);shock(headPos(w,1.8),0xffd34d)}},1700);break;
+    setTimeout(function(){S.winner=e.ai;setShot("win",e.ai);confetti();applause(4,.5);var w=byId(e.ai);if(w){shock(headPos(w,1.2),COLI[w.id]);shock(headPos(w,1.8),0xffd34d)}},1700);break;
   case"final":
     S.thinking={};S.speaker=e.ai;S.target=null;S.winner=e.ai;S.bubText="";setShot("win",e.ai);S.sub="চূড়ান্ত উত্তর";
     lastFinal=e.x;$("status").textContent="✅ চূড়ান্ত উত্তর";
     showSheet(e.ai,"চূড়ান্ত উত্তর","");typeText(e.x,e.ms);addLog(e.ai,"চূড়ান্ত উত্তর",e.x);break;
   case"done":
-    running=false;$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent="✅ সেরা উত্তর ঠিক হয়েছে";break;
+    running=false;$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent="✅ সেরা উত্তর ঠিক হয়েছে";try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
   case"note":note(e.x);break;
+  case"userturn":var up=String(e.x).split("|");ubShow(up[0],parseInt(up[1])||120);break;
+  case"userdone":ubHide();break;
+  case"userline":S.speaker=null;S.thinking={};S.target=null;$("sheet").classList.remove("hide");$("who").innerHTML='<b style="color:#4cf0b2">🙋 আপনি</b>';$("say").textContent=e.x;$("status").textContent="🙋 আপনি বললেন";addLog("user","আপনার যুক্তি",e.x);break;
+  case"usermic":$("ubText").value=($("ubText").value+" "+e.x).trim();break;
   case"voice":vpEv(e.x);break;
   case"error":running=false;$("bStop").classList.add("hide");$("start").classList.remove("hide");$("warn").textContent=e.x;break;
   case"stopped":running=false;S.speaker=null;S.thinking={};$("bStop").classList.add("hide");$("status").textContent="থামানো হয়েছে";$("finalbar").style.display="flex";break;
@@ -927,6 +955,7 @@ $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
 $("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};
 $("bSave").onclick=function(){nvSave();readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
 $("bGo").onclick=function(){
+  initAudio();
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
   var t=$("inTopic").value.trim();
   var ready=cfg.ais.filter(function(a){return a.on}).length;
@@ -946,6 +975,58 @@ $("bCopy").onclick=function(){
 $("bBack").onclick=function(){if(running)A.stop();A.close()};
 $("bLog").onclick=function(){$("log").style.display="flex"};
 $("bLogX").onclick=function(){$("log").style.display="none"};
+
+
+/* ---------- the human takes part / saved debates / scoreboard / crowd ---------- */
+var lastScores=null,lastJudged=false,ubTick=null,AC=null;
+function initAudio(){try{if(!AC){var C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C()}if(AC&&AC.state==="suspended")AC.resume()}catch(e){}}
+function applause(sec,gain){
+  try{if(!AC||(A.getFlag&&!A.getFlag("crowd")))return;
+    var sr=AC.sampleRate,n=Math.floor(sr*sec),b=AC.createBuffer(1,n,sr),d=b.getChannelData(0);
+    for(var i=0;i<n;i++){var t=i/sr,env=Math.min(1,t/.25)*Math.min(1,(sec-t)/.6);d[i]=(Math.random()*2-1)*env*(Math.random()<.015?1:.28)}   // many small claps: sparse sharp bursts over soft noise
+    var s=AC.createBufferSource();s.buffer=b;var f=AC.createBiquadFilter();f.type="bandpass";f.frequency.value=2200;f.Q.value=.6;
+    var g=AC.createGain();g.gain.value=gain;s.connect(f);f.connect(g);g.connect(AC.destination);s.start()}catch(e){}}
+function ubShow(label,secs){$("ubLabel").textContent="🙋 "+label;$("ubText").value="";$("userbox").classList.remove("hide");
+  var end=Date.now()+secs*1000;clearInterval(ubTick);
+  ubTick=setInterval(function(){var l=Math.max(0,Math.round((end-Date.now())/1000));$("ubTimer").textContent=" — "+l+" সেকেন্ড";if(l<=0)clearInterval(ubTick)},500);
+  $("status").textContent="🙋 আপনার পালা"}
+function ubHide(){clearInterval(ubTick);$("userbox").classList.add("hide")}
+$("bUSend").onclick=function(){var t=$("ubText").value.trim();if(!t){note("কিছু লিখুন, নয়তো এড়িয়ে যান");return}if(A.submitUser)A.submitUser(t)};
+$("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
+$("bUMic").onclick=function(){if(A.micUser)A.micUser()};
+try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
+$("inPart").onchange=function(){if(A.setParticipate)A.setParticipate($("inPart").checked)};
+$("inCrowd").onchange=function(){if(A.setFlag)A.setFlag("crowd",$("inCrowd").checked)};
+$("inLen").onchange=function(){if(A.setSpeechLen)A.setSpeechLen($("inLen").value)};
+
+function transcript(){var out="বিষয়: "+($("topic").textContent||"")+"\n\n";
+  logs.forEach(function(l){var a=byId(l.id);out+="["+(a?a.name:l.id==="user"?"আপনি":l.id)+(l.tag?" · "+l.tag:"")+"]\n"+l.text+"\n\n"});
+  return out.trim()+"\n\n— Ras Clone বিতর্ক এরিনা"}
+$("bShare").onclick=function(){if(A.shareText)A.shareText($("topic").textContent||"বিতর্ক",transcript())};
+
+var hvText="";
+function renderScore(){var sc={w:{},n:0};try{sc=JSON.parse(A.scores())}catch(e){}
+  var max=1;cfg.ais.forEach(function(a){max=Math.max(max,sc.w[a.id]||0)});
+  var h2="<div class='cfg'><div class='h'>🏆 স্কোরবোর্ড — মোট "+sc.n+"টি বিতর্কে জয়</div>";
+  cfg.ais.forEach(function(a){var v=sc.w[a.id]||0;h2+="<div style='font-size:13px'>"+esc(a.name)+" — "+v+"</div><div class='bar2' style='--c:"+(COL[a.id]||"#888")+"'><u style='width:"+Math.round(v/max*100)+"%'></u></div>"});
+  h2+="</div>";
+  if(lastScores){h2+="<div class='cfg'><div class='h'>"+(lastJudged?"শেষ বিতর্কে বিচারকের নম্বর":"শেষ বিতর্কে ভোট")+"</div>";
+    cfg.ais.forEach(function(a){var v=lastScores[a.id];if(v===undefined)return;h2+="<div style='font-size:13px'>"+esc(a.name)+" — "+v+(lastJudged?"/10":"")+"</div><div class='bar2' style='--c:"+(COL[a.id]||"#888")+"'><u style='width:"+Math.min(100,Math.round(v/(lastJudged?10:Math.max(1,cfg.ais.length))*100))+"%'></u></div>"});h2+="</div>"}
+  $("scoreBox").innerHTML=h2}
+function renderHist(){var l=[];try{l=JSON.parse(A.history())}catch(e){}
+  var h2="";if(!l.length)h2="<p>এখনও কোনো বিতর্ক সেভ হয়নি। বিতর্ক শেষ হলে নিজে থেকেই সেভ হবে।</p>";
+  l.forEach(function(x,i){var d=new Date(x.ts);h2+="<div class='cfg'><div class='h' style='display:block'>"+esc(x.topic||"(বিষয় নেই)")+"<br><small style='color:#9aa3c4'>"+d.toLocaleString()+"</small></div>"
+    +"<div class='row' style='margin-top:6px'><button class='btn sm' data-hv='"+i+"'>দেখুন</button><button class='btn sm' data-hs='"+i+"'>📤</button><button class='btn sm' data-hd='"+i+"'>🗑</button></div></div>"});
+  $("histList").innerHTML=h2;
+  [].forEach.call($("histList").querySelectorAll("button"),function(b){b.onclick=function(){
+    var v=b.getAttribute("data-hv"),s2=b.getAttribute("data-hs"),d2=b.getAttribute("data-hd");
+    if(v!==null){hvText=A.historyGet(parseInt(v));$("hvBody").textContent=hvText;$("hview").style.display="flex"}
+    else if(s2!==null){A.shareText("বিতর্ক",A.historyGet(parseInt(s2)))}
+    else if(d2!==null){A.historyDel(parseInt(d2));renderHist()}}})}
+$("bHist").onclick=function(){renderScore();renderHist();$("hist").classList.remove("hide")};
+$("bHistX").onclick=function(){$("hist").classList.add("hide")};
+$("bHvX").onclick=function(){$("hview").style.display="none"};
+$("bHvShare").onclick=function(){if(A.shareText)A.shareText("বিতর্ক",hvText)};
 
 if(window.ArenaGLB)ArenaGLB.onReady(function(){if(!running)build()});
 build();

@@ -269,6 +269,67 @@ public class DebateArenaActivity extends Activity {
         });
     }
 
+    // ---------- the human takes part (switch in the start panel) ----------
+
+    private volatile CountDownLatch userLatch;
+    private volatile String userText;
+    private volatile boolean userMode;          // set when a debate starts
+    private volatile String userSaid = "";      // everything the human has said, given to the AIs in the next round
+    private static final int REQ_MIC = 7711;
+
+    /** Worker thread: shows the input box, waits for the person (or the timeout / skip). Null = they said nothing. */
+    private String askUser(int id, String label, int seconds) {
+        userText = null;
+        final CountDownLatch l = new CountDownLatch(1);
+        userLatch = l;
+        emit("userturn", "", label + "|" + seconds);
+        long end = System.currentTimeMillis() + seconds * 1000L;
+        while (alive(id) && l.getCount() > 0 && System.currentTimeMillis() < end) {
+            try {
+                l.await(300, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+            }
+        }
+        userLatch = null;
+        emit("userdone", "", "");
+        String t = userText;
+        userText = null;
+        if (t == null || t.trim().isEmpty()) return null;
+        t = t.trim();
+        if (t.length() > 1500) t = t.substring(0, 1500);
+        emit("userline", "", t);
+        userSaid = userSaid.isEmpty() ? t : userSaid + "\n" + t;
+        return t;
+    }
+
+    /** The human's turn after a round (or the closing word). False = the debate was stopped meanwhile. */
+    private boolean userTurn(int id, int doneRound, boolean closing, StringBuilder log) {
+        String label = closing ? "সমাপনী — আপনার শেষ কথা" : "রাউন্ড " + doneRound + " শেষ — এবার আপনার পালা";
+        String t = askUser(id, label, 120);
+        if (!alive(id)) return false;
+        if (t != null) {
+            synchronized (log) {
+                log.append("[THE HUMAN who set the topic · ").append(closing ? "closing word" : "after round " + doneRound).append("]\n").append(t).append("\n\n");
+            }
+        }
+        return true;
+    }
+
+    /** Length of each speech, chosen in the start panel. */
+    private String lenNote() {
+        String l = prefs().getString("slen", "mid");
+        return "short".equals(l) ? " HARD LIMIT: at most 3 short sentences." : "long".equals(l) ? " You may use up to about 8 sentences." : "";
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_MIC && res == RESULT_OK && data != null) {
+            List<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) emit("usermic", "", r.get(0));
+        }
+    }
+
     // ---------- human-like net voice (Azure / ElevenLabs, see NetVoice) ----------
 
     private MediaPlayer netPlayer;
@@ -443,6 +504,9 @@ public class DebateArenaActivity extends Activity {
                 o.put("nvr", prefs().getString("nv_region", "eastus"));
                 o.put("nvk", !prefs().getString("nv_key", "").trim().isEmpty());
                 o.put("voiceInstalled", LocalVoice.installed(DebateArenaActivity.this));
+                o.put("part", prefs().getBoolean("participate", false));
+                o.put("slen", prefs().getString("slen", "mid"));
+                o.put("crowd", prefs().getBoolean("flag_crowd", true));
             } catch (Exception ignored) {
             }
             return o.toString();
@@ -525,6 +589,130 @@ public class DebateArenaActivity extends Activity {
             if (NetVoice.LOCAL.equals(prefs().getString("nv_provider", ""))) prefs().edit().putString("nv_provider", NetVoice.GOOGLE).apply();
             emit("voice", "", "removed");
             emit("note", "", "ভয়েস প্যাক মুছে ফেলা হয়েছে");
+        }
+
+        @JavascriptInterface
+        public void setParticipate(boolean on) {
+            prefs().edit().putBoolean("participate", on).apply();
+        }
+
+        @JavascriptInterface
+        public void setSpeechLen(String v) {
+            prefs().edit().putString("slen", "short".equals(v) || "long".equals(v) ? v : "mid").apply();
+        }
+
+        @JavascriptInterface
+        public void setFlag(String k, boolean v) {
+            prefs().edit().putBoolean("flag_" + k, v).apply();
+        }
+
+        @JavascriptInterface
+        public boolean getFlag(String k) {
+            return prefs().getBoolean("flag_" + k, "crowd".equals(k));
+        }
+
+        /** The person's own turn: text typed (or spoken) in the box; empty = skip. */
+        @JavascriptInterface
+        public void submitUser(String t) {
+            userText = t == null ? "" : t;
+            CountDownLatch l = userLatch;
+            if (l != null) l.countDown();
+        }
+
+        /** Phone's own voice typing (Bengali); the text comes back as a "usermic" event. */
+        @JavascriptInterface
+        public void micUser() {
+            ui.post(() -> {
+                try {
+                    android.content.Intent i = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                    i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                    i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+                    i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "বলুন…");
+                    startActivityForResult(i, REQ_MIC);
+                } catch (Throwable e) {
+                    emit("note", "", "এই ফোনে ভয়েস টাইপিং নেই — লিখে দিন");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareText(String title, String text) {
+            ui.post(() -> {
+                try {
+                    android.content.Intent s = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    s.setType("text/plain");
+                    s.putExtra(android.content.Intent.EXTRA_SUBJECT, title);
+                    s.putExtra(android.content.Intent.EXTRA_TEXT, text);
+                    startActivity(android.content.Intent.createChooser(s, "শেয়ার"));
+                } catch (Throwable ignored) {
+                }
+            });
+        }
+
+        // ---- saved debates (last 15) and the scoreboard ----
+
+        @JavascriptInterface
+        public void saveDebate(String topic, String text) {
+            try {
+                if (text == null || text.length() < 40) return;
+                JSONArray old = new JSONArray(prefs().getString("hist", "[]"));
+                JSONArray n = new JSONArray();
+                n.put(new JSONObject().put("ts", System.currentTimeMillis()).put("topic", topic == null ? "" : topic)
+                        .put("text", text.length() > 60000 ? text.substring(0, 60000) : text));
+                for (int i = 0; i < old.length() && n.length() < 15; i++) n.put(old.get(i));
+                prefs().edit().putString("hist", n.toString()).apply();
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public String history() {
+            try {
+                JSONArray a = new JSONArray(prefs().getString("hist", "[]")), o = new JSONArray();
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject x = a.getJSONObject(i);
+                    o.put(new JSONObject().put("ts", x.optLong("ts")).put("topic", x.optString("topic")));
+                }
+                return o.toString();
+            } catch (Exception e) {
+                return "[]";
+            }
+        }
+
+        @JavascriptInterface
+        public String historyGet(int i) {
+            try {
+                return new JSONArray(prefs().getString("hist", "[]")).getJSONObject(i).optString("text");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void historyDel(int i) {
+            try {
+                JSONArray a = new JSONArray(prefs().getString("hist", "[]")), n = new JSONArray();
+                for (int k = 0; k < a.length(); k++) if (k != i) n.put(a.get(k));
+                prefs().edit().putString("hist", n.toString()).apply();
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void addWin(String aiId) {
+            if (aiId == null || aiId.isEmpty() || "judge".equals(aiId)) return;
+            prefs().edit().putInt("win_" + aiId, prefs().getInt("win_" + aiId, 0) + 1).putInt("debates", prefs().getInt("debates", 0) + 1).apply();
+        }
+
+        @JavascriptInterface
+        public String scores() {
+            JSONObject w = new JSONObject(), o = new JSONObject();
+            try {
+                for (String k : new String[]{"chatgpt", "gemini", "claude", "deepseek"}) w.put(k, prefs().getInt("win_" + k, 0));
+                o.put("w", w).put("n", prefs().getInt("debates", 0));
+            } catch (Exception ignored) {
+            }
+            return o.toString();
         }
 
         /** Saves the net-voice choice. An empty key keeps the one already saved. */
@@ -689,6 +877,8 @@ public class DebateArenaActivity extends Activity {
                 names.append(o.name);
             }
         }
+        String hs = userSaid;
+        if (!hs.isEmpty()) said.append("[THE HUMAN who set this topic is now taking part in the debate - answer them directly too, speak to them as 'আপনি']\n").append(hs).append("\n\n");
         return brief(ai) + "Topic from the user: " + topic + "\n\nWhat everybody just said:\n" + said
                 + "You are " + ai.name + ". " + role(ai)
                 + "Now it is your turn, and you want to WIN this debate and be seen as the best of all the AIs. In ONE spoken turn do all three, in this order: "
@@ -735,6 +925,7 @@ public class DebateArenaActivity extends Activity {
                 }
             }
             if (!alive(id)) return;
+            if (userMode) return;   // the human gets a turn between rounds: runDebate starts the next round itself
             if (r < rounds) {
                 if (ok.size() >= 2) genRound(id, r + 1, rounds, ok, topic, style, last, log, gen, jobBox, lang);
                 else gen.put(r + 1, new LinkedHashMap<String, Pending>());   // nobody left to argue with
@@ -973,6 +1164,8 @@ public class DebateArenaActivity extends Activity {
         final List<Ai> on = new ArrayList<>(chosen);
         int rounds = prefs().getInt("rounds", 2);
         emit("topic", "", topic);
+        userMode = prefs().getBoolean("participate", false);
+        userSaid = "";
         judgeWarm = null;
         {
             Map<String, String> bm = new HashMap<>();
@@ -1002,7 +1195,7 @@ public class DebateArenaActivity extends Activity {
         final String lang = "Reply in the same language the person used for the topic.";
 
         final boolean live = liveMode();
-        final String style = spokenStyle(live);
+        final String style = spokenStyle(live) + lenNote();
         final JudgeJob[] jobBox = new JudgeJob[1];
         final Map<Integer, Map<String, Pending>> gen = new ConcurrentHashMap<>();
 
@@ -1047,6 +1240,7 @@ public class DebateArenaActivity extends Activity {
                     }
                 }
             }
+            if (userMode) return;   // round 2 / the verdict wait for the human's turn
             if (rounds >= 2) {
                 if (ok.size() >= 2) genRound(id, 2, rounds, ok, topic, style, last, log, gen, jobBox, lang);
                 else gen.put(2, new LinkedHashMap<String, Pending>());
@@ -1094,6 +1288,13 @@ public class DebateArenaActivity extends Activity {
 
         // ---- rounds 2+: written in parallel, spoken in order; every AI attacks ALL the others and argues its own case ----
         for (int r = 2; r <= rounds; r++) {
+            if (userMode) {
+                if (!userTurn(id, r - 1, false, log)) return;
+                List<Ai> w2 = new ArrayList<>();
+                for (Ai a2 : on) if (last.containsKey(a2.id)) w2.add(a2);
+                if (w2.size() >= 2) genRound(id, r, rounds, w2, topic, style, last, log, gen, jobBox, lang);
+                else gen.put(r, new LinkedHashMap<String, Pending>());
+            }
             Map<String, Pending> pm;
             while ((pm = gen.get(r)) == null) {
                 if (!alive(id)) return;
@@ -1164,6 +1365,7 @@ public class DebateArenaActivity extends Activity {
                 cutIn = null;
             }
         }
+        if (userMode && !userTurn(id, rounds, true, log)) return;   // the human's closing word, then the verdict
         JudgeJob job = jobBox[0];
 
         // ---- the judge decides; without a judge (or if the judge fails) the AIs vote ----
@@ -1332,7 +1534,7 @@ public class DebateArenaActivity extends Activity {
         fTeam = team;
         fKind = parl ? "parl" : "classic";
         final String lang = "Reply in the same language the person used for the topic.";
-        final String style = spokenStyle(liveMode());
+        final String style = spokenStyle(liveMode()) + lenNote();
         // briefs: this is NOT the free-for-all, so replace the default briefing
         Map<String, String> bm = new HashMap<>();
         for (Ai a : on)
@@ -1345,6 +1547,8 @@ public class DebateArenaActivity extends Activity {
         final Map<String, String> last = new ConcurrentHashMap<>();
         final JudgeJob[] jobBox = new JudgeJob[1];
         final List<Pending> pend = new ArrayList<>();
+        final int closeAt = plan.size() - 2;   // the two closing speeches wait for the human's floor
+        final CountDownLatch gate = new CountDownLatch(userMode && closeAt > 0 ? 1 : 0);
         for (int i = 0; i < plan.size(); i++) {
             Pending pp = new Pending();
             pp.ai = plan.get(i).who;
@@ -1375,6 +1579,14 @@ public class DebateArenaActivity extends Activity {
         new Thread(() -> {
             for (int k = 0; k < plan.size() && alive(id); k++) {
                 FTurn t = plan.get(k);
+                if (k == closeAt) {
+                    while (alive(id) && gate.getCount() > 0) {
+                        try {
+                            gate.await(300, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                }
                 pend.get(k).born = System.currentTimeMillis();   // the clock starts now, not when the debate started
                 cursor[0] = k;
                 ahead[0].run();
@@ -1440,6 +1652,11 @@ public class DebateArenaActivity extends Activity {
         for (int k = 0; k < plan.size(); k++) {
             if (!alive(id)) return;
             FTurn t = plan.get(k);
+            if (userMode && closeAt > 0 && k == closeAt) {
+                boolean cont = userTurn(id, 0, true, log);
+                gate.countDown();
+                if (!cont) return;
+            }
             if (!t.stage.equals(stage)) {
                 stage = t.stage;
                 emit("round", t.who.id, stage);
