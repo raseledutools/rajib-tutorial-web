@@ -1143,9 +1143,10 @@ public class DebateArenaActivity extends Activity {
             pickVoice(ai, bn ? "bn" : "en");
             spokenLen = Math.max(1, text.length());
             boolean q = text.trim().endsWith("?") || text.trim().endsWith("\u061F");
-            tts.setPitch(Math.max(0.5f, Math.min(1.6f, ai.pitch * (0.97f + (float) Math.random() * 0.06f) * (q ? 1.04f : 1f))));
+            boolean heated = text.indexOf('!') >= 0;   // shouts and fiery lines: a little higher and faster
+            tts.setPitch(Math.max(0.5f, Math.min(1.6f, ai.pitch * (0.97f + (float) Math.random() * 0.06f) * (q ? 1.04f : 1f) * (heated ? 1.05f : 1f))));
             ttsFrac = 0;
-            tts.setSpeechRate(Math.min(3.2f, ai.rate * speed() * (0.96f + (float) Math.random() * 0.08f)));
+            tts.setSpeechRate(Math.min(3.2f, ai.rate * speed() * (0.96f + (float) Math.random() * 0.08f) * (heated ? 1.06f : 1f)));
             int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
             return res == TextToSpeech.SUCCESS;
         } catch (Throwable e) {
@@ -2366,7 +2367,7 @@ public class DebateArenaActivity extends Activity {
             }
             holdEnd = false;
             sayTag = seg > segs ? "সমাপনী" : "পর্ব " + seg + " / " + segs;
-            if (body.isEmpty()) emit("speakend", t.who.id, "");
+            if (body.isEmpty()) emit("speakend", t.who == null ? "judge" : t.who.id, "");
             else if (t.who == null) say(id, "intro", JUDGE, body, null, null);
             else say(id, "say", t.who, body, null, null);
             sayTag = "";
