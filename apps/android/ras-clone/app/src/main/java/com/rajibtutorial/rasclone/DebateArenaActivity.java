@@ -523,6 +523,7 @@ public class DebateArenaActivity extends Activity {
                 o.put("nvr", prefs().getString("nv_region", "eastus"));
                 o.put("nvk", !prefs().getString("nv_key", "").trim().isEmpty());
                 o.put("voiceInstalled", LocalVoice.installed(DebateArenaActivity.this));
+                o.put("voiceModel", LocalVoice.modelInstalled(DebateArenaActivity.this));
                 o.put("part", prefs().getBoolean("participate", false));
                 o.put("tvlang", talkLang());
                 try {

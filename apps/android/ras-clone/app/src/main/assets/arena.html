@@ -183,7 +183,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <input id="nvReg" placeholder="Azure region, যেমন: eastus, southeastasia" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:14px">
     <div id="nvHint" style="font-size:12px;color:#9aa3c4;margin-top:6px">Google ভয়েসে সবার গলা এক, শুধু সুর ও গতি আলাদা। সবচেয়ে মানুষের মতো গলা চাইলে Azure বেছে key দিন। key না থাকলে বা নেট না থাকলে ফোনের ভয়েসে চলবে।</div>
     <div id="vpBox" style="margin-top:8px"><div id="vpSt" style="font-size:12px;color:#9aa3c4;margin-bottom:6px"></div>
-      <button class="btn" style="width:100%" id="bVpDl">⬇ ভয়েস প্যাক নামান (~৭০ MB, একবারই)</button>
+      <button class="btn" style="width:100%" id="bVpDl">⬇ ভয়েস প্যাক নামান (~৮০ MB, একবারই)</button>
       <button class="btn" style="width:100%;margin-top:6px" id="bVpDel">🗑 ভয়েস প্যাক মুছুন</button></div>
     <button class="btn" style="width:100%;margin-top:8px" id="bNvTest">▶ ভয়েস টেস্ট করুন</button></div>
   <div class="cfg"><div class="h">💾 অডিও ফাইল</div>
@@ -1106,7 +1106,7 @@ $("inTalkLang").value=cfg.tvlang||"mix";
 /* ---------- settings + buttons ---------- */
 function fillCfg(){
   try{var c0=JSON.parse(A.config());cfg.ais=c0.ais.map(function(n){var o=cfg.ais.filter(function(a){return a.id===n.id})[0];if(o){n.on=o.on}return n});
-    vpOn=!!c0.voiceInstalled;$("nvProv").value=c0.nvp||"google";$("nvReg").value=c0.nvr||"eastus";$("nvKey").value="";
+    vpOn=!!c0.voiceInstalled;var vpModel=!!c0.voiceModel;if(vpModel&&!vpOn)$("bVpDl").textContent="⬇ ভয়েস engine নামান (~১২ MB, একবারই)";$("nvProv").value=c0.nvp||"google";$("nvReg").value=c0.nvr||"eastus";$("nvKey").value="";
     $("nvKey").placeholder=c0.nvk?"key সেভ করা আছে (বদলাতে নতুনটা দিন)":"API key"}catch(e){}
   nvUi();renderCfg();
 }

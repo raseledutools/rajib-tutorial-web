@@ -38,17 +38,43 @@ final class LocalVoice {
         return new File(c.getApplicationContext().getFilesDir(), DIR);
     }
 
-    /** True once the voice pack has been downloaded and unpacked. */
-    static boolean installed(Context c) {
+    /** The engine (native libraries) is not in the APK either: one zip per CPU type, built by CI. */
+    private static final String ENGINE_VERSION = "1.13.8";
+    private static final String ENGINE_DIR = "voice-engine-" + ENGINE_VERSION;
+    private static final String[] ENGINE_LIBS = {"libonnxruntime.so", "libsherpa-onnx-jni.so"};   // load order
+    private static boolean nativeLoaded;
+
+    private static String abi() {
+        String a = System.getProperty("os.arch", "");
+        return a.contains("64") ? "arm64-v8a" : "armeabi-v7a";
+    }
+
+    private static File engineDir(Context c) {
+        return new File(c.getApplicationContext().getFilesDir(), ENGINE_DIR);
+    }
+
+    static boolean modelInstalled(Context c) {
         File d = dir(c);
         return new File(d, READY).exists() && new File(d, "bn-multi_low.onnx").exists();
+    }
+
+    private static boolean engineInstalled(Context c) {
+        File d = engineDir(c);
+        if (!new File(d, READY).exists()) return false;
+        for (String n : ENGINE_LIBS) if (!new File(d, n).exists()) return false;
+        return true;
+    }
+
+    /** True once both the voice and its engine have been downloaded and unpacked. */
+    static boolean installed(Context c) {
+        return modelInstalled(c) && engineInstalled(c);
     }
 
     static boolean available(Context c) {
         return !broken && installed(c);
     }
 
-    /** Removes the downloaded pack (frees ~80 MB). */
+    /** Removes the downloaded voice and engine (frees space). */
     static synchronized void delete(Context c) {
         try {
             if (tts != null) tts.release();
@@ -56,24 +82,53 @@ final class LocalVoice {
         }
         tts = null;
         deleteRec(dir(c));
+        deleteRec(engineDir(c));
     }
 
     interface Progress {
         void on(int percent);
     }
 
-    /** Downloads and unpacks the voice pack. Worker thread only. Throws on any failure (nothing half-installed is kept). */
+    /** Downloads whatever is missing (engine, voice). Worker thread only. Throws on any failure. */
     static synchronized void download(Context c, Progress pr) throws Exception {
-        File d = dir(c), tmp = new File(c.getApplicationContext().getFilesDir(), DIR + ".tmp"), zip = new File(tmp, "pack.zip");
+        if (!engineInstalled(c)) {
+            boolean alsoModel = !modelInstalled(c);
+            String base = PACK_URL.substring(0, PACK_URL.lastIndexOf('/') + 1);
+            fetch(c, base + "engine-" + ENGINE_VERSION + "-" + abi() + ".zip", engineDir(c), pr, 0, alsoModel ? 15 : 100,
+                    out -> verifyEngine(c, out));
+        }
+        if (!modelInstalled(c)) {
+            fetch(c, PACK_URL, dir(c), pr, 15, 100, out -> {
+                if (!new File(out, "bn-multi_low.onnx").exists() || !new File(out, "tokens.txt").exists())
+                    throw new java.io.IOException("প্যাক অসম্পূর্ণ");
+            });
+        }
+        try {
+            if (tts != null) tts.release();
+        } catch (Throwable ignored) {
+        }
+        tts = null;
+        broken = false;
+        lastError = "";
+        if (pr != null) pr.on(100);
+    }
+
+    private interface Check {
+        void run(File unpacked) throws Exception;
+    }
+
+    /** Downloads a zip, unpacks and checks it, and only then puts it in place (nothing half-installed is kept). */
+    private static void fetch(Context c, String url, File dest, Progress pr, int from, int to, Check check) throws Exception {
+        File tmp = new File(c.getApplicationContext().getFilesDir(), dest.getName() + ".tmp"), zip = new File(tmp, "pack.zip");
         deleteRec(tmp);
         tmp.mkdirs();
         try {
-            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(PACK_URL).openConnection();
+            java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             h.setConnectTimeout(15000);
             h.setReadTimeout(30000);
             h.setInstanceFollowRedirects(true);
             if (h.getResponseCode() != 200) throw new java.io.IOException("সার্ভার HTTP " + h.getResponseCode());
-            long len = h.getContentLengthLong(), got = 0;
+            long len = h.getContentLength(), got = 0;
             try (InputStream in = h.getInputStream(); OutputStream out = new FileOutputStream(zip)) {
                 byte[] b = new byte[64 * 1024];
                 int r, last = -1;
@@ -81,7 +136,7 @@ final class LocalVoice {
                     out.write(b, 0, r);
                     got += r;
                     if (len > 0 && pr != null) {
-                        int p = (int) (got * 90 / len);   // the last 10 % is unpacking
+                        int p = from + (int) (got * (to - from) * 9 / 10 / len);   // the last tenth is unpacking
                         if (p != last) {
                             last = p;
                             pr.on(p);
@@ -110,21 +165,35 @@ final class LocalVoice {
                     }
                 }
             }
-            if (!new File(out, "bn-multi_low.onnx").exists() || !new File(out, "tokens.txt").exists())
-                throw new java.io.IOException("প্যাক অসম্পূর্ণ");
+            check.run(out);
             new File(out, READY).createNewFile();
-            try {
-                if (tts != null) tts.release();
-            } catch (Throwable ignored) {
-            }
-            tts = null;
-            broken = false;
-            lastError = "";
-            deleteRec(d);
-            if (!out.renameTo(d)) throw new java.io.IOException("ফাইল সরানো যায়নি");
-            if (pr != null) pr.on(100);
+            deleteRec(dest);
+            if (!out.renameTo(dest)) throw new java.io.IOException("ফাইল সরানো যায়নি");
         } finally {
             deleteRec(tmp);
+        }
+    }
+
+    /** Native code is only accepted when it is byte for byte what this APK was built with. */
+    private static void verifyEngine(Context c, File d) throws Exception {
+        java.util.HashMap<String, String> want = new java.util.HashMap<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getAssets().open("engine.sha256")))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.trim().split("\\s+");
+                if (p.length == 2) want.put(p[1], p[0]);
+            }
+        }
+        for (String n : ENGINE_LIBS) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            try (InputStream in = new java.io.FileInputStream(new File(d, n))) {
+                byte[] b = new byte[64 * 1024];
+                int r;
+                while ((r = in.read(b)) > 0) md.update(b, 0, r);
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte x : md.digest()) hex.append(String.format(java.util.Locale.US, "%02x", x & 255));
+            if (!hex.toString().equals(want.get(abi() + "/" + n))) throw new java.io.IOException("engine ফাইল মিলছে না, app update করে আবার নামান");
         }
     }
 
@@ -149,6 +218,10 @@ final class LocalVoice {
         if (tts != null) return tts;
         File d = dir(c);
         if (!installed(c)) throw new java.io.FileNotFoundException("ভয়েস প্যাক নামানো নেই");
+        if (!nativeLoaded) {
+            for (String n : ENGINE_LIBS) System.load(new File(engineDir(c), n).getAbsolutePath());
+            nativeLoaded = true;
+        }
         OfflineTtsVitsModelConfig v = new OfflineTtsVitsModelConfig();
         v.setModel(new File(d, "bn-multi_low.onnx").getAbsolutePath());
         v.setTokens(new File(d, "tokens.txt").getAbsolutePath());

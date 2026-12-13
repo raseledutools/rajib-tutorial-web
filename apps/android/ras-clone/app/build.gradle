@@ -41,8 +41,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging true
-            // sherpa-onnx C / C++ APIs: the Java side only loads the JNI library
-            excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so']
+            // the voice engine is downloaded from settings, never shipped (CI also strips it from the AAR)
+            excludes += ['**/libonnxruntime.so', '**/libsherpa-onnx*.so']
         }
     }
 

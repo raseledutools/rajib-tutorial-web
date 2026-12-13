@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'apps/android/ras-clone/**'
+      - 'scripts/slim_sherpa_aar.py'
       - '.github/workflows/build-ras-clone.yml'
   workflow_dispatch:
 
@@ -52,6 +53,8 @@ jobs:
           curl -fL --retry 3 -o $D/libs/sherpa-onnx-1.13.8.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
           curl -fL --retry 3 -o /tmp/bn.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mimic3-bn-multi_low.tar.bz2
           tar xjf /tmp/bn.tar.bz2 -C /tmp
+          # the engine's native libraries leave the APK: zipped for download, hashes baked into the app
+          python3 scripts/slim_sherpa_aar.py $D/libs/sherpa-onnx-1.13.8.aar $D/src/main/assets /tmp/engine
           M=/tmp/vits-mimic3-bn-multi_low
           cp $M/tokens.txt /tmp/pack/
           # full-quality float32 model (the pack is downloaded on demand, so its size does not matter for the APK)
@@ -115,5 +118,7 @@ jobs:
         with:
           tag_name: voice-pack
           name: "Bengali voice pack (offline)"
-          files: /tmp/voice-bn.zip
+          files: |
+            /tmp/voice-bn.zip
+            /tmp/engine/*.zip
           make_latest: false
