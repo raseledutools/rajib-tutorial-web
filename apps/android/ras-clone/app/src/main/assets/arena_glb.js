@@ -115,7 +115,8 @@ function makeHuman(id,col){
   I.meshes=meshes;
   var B=function(n){return root.getObjectByName(n)};
   I.b={head:B("Head"),neck:B("Neck"),spine:B("Spine2"),spine1:B("Spine1"),spine0:B("Spine"),shL:B("LeftShoulder"),shR:B("RightShoulder"),
-    eyeL:B("LeftEye"),eyeR:B("RightEye"),aL:B("LeftArm"),aR:B("RightArm"),fL:B("LeftForeArm"),fR:B("RightForeArm")}; // Left = +x side
+    eyeL:B("LeftEye"),eyeR:B("RightEye"),aL:B("LeftArm"),aR:B("RightArm"),fL:B("LeftForeArm"),fR:B("RightForeArm"),
+    thL:B("LeftUpLeg"),thR:B("RightUpLeg"),cfL:B("LeftLeg"),cfR:B("RightLeg")}; // Left = +x side
   I.rest=Object.keys(I.b).filter(function(k){return I.b[k]}).map(function(k){return{b:I.b[k],q:I.b[k].quaternion.clone()}});
   I.eye={x:0,y:0,tx:0,ty:0,next:0,sway:0};
   if(CLIPS.talking){var tk=CLIPS.talking;
@@ -161,7 +162,8 @@ function makeRB(id,col){
   var N={};root.traverse(function(o){if(o.name)N[o.name.replace(/[\s_]+/g,"")]=o});
   var B=function(n){return N[n]||null};
   I.b={head:B("Bip01Head"),neck:B("Bip01Neck"),spine:B("Bip01Spine2"),spine1:B("Bip01Spine1"),spine0:B("Bip01Spine"),shL:B("Bip01LClavicle"),shR:B("Bip01RClavicle"),
-    eyeL:B("Bip01LEye"),eyeR:B("Bip01REye"),hL:B("Bip01LHand"),hR:B("Bip01RHand"),aL:B("Bip01LUpperArm"),aR:B("Bip01RUpperArm"),fL:B("Bip01LForearm"),fR:B("Bip01RForearm")}; // Left = +x side
+    eyeL:B("Bip01LEye"),eyeR:B("Bip01REye"),hL:B("Bip01LHand"),hR:B("Bip01RHand"),aL:B("Bip01LUpperArm"),aR:B("Bip01RUpperArm"),fL:B("Bip01LForearm"),fR:B("Bip01RForearm"),
+    thL:B("Bip01LThigh"),thR:B("Bip01RThigh"),cfL:B("Bip01LCalf"),cfR:B("Bip01RCalf")}; // Left = +x side
   if(!I.b.head||!I.b.aL||!I.b.aR||!I.b.fL||!I.b.spine)return null;
   I.rest=Object.keys(I.b).filter(function(k){return I.b[k]}).map(function(k){return{b:I.b[k],q:I.b[k].quaternion.clone()}});
   I.eye={x:0,y:0,tx:0,ty:0,next:0,sway:0};
@@ -221,8 +223,10 @@ function humanTick(I,c,f){
   // --- arms (proxy aR is the +x arm = avatar's left, proxy aL the -x arm = avatar's right)
   var lx=c.aR.rotation.x,lz=c.aR.rotation.z,rx=c.aL.rotation.x,rz=c.aL.rotation.z;
   var wob=Math.sin(t*1.9+ph)*.02;
-  D(b.aL,lx,0,lz,I.preL);D(b.fL,-.16-Math.max(0,-lx)*.5-f.beat*.18+wob,0,0);
-  D(b.aR,rx,0,rz,I.preR);D(b.fR,-.16-Math.max(0,-rx)*.5-f.beat*.18-wob,0,0);
+  var sit=c.sit?1:0;   // seated at the talk-show table: thighs forward, shins down, forearms resting towards the table
+  if(sit){D(b.thL,-1.5,0,.06);D(b.cfL,1.5,0,0);D(b.thR,-1.5,0,-.06);D(b.cfR,1.5,0,0)}
+  D(b.aL,lx-sit*.22,0,lz,I.preL);D(b.fL,-.16-sit*.85-Math.max(0,-lx)*.5-f.beat*.18+wob,0,0);
+  D(b.aR,rx-sit*.22,0,rz,I.preR);D(b.fR,-.16-sit*.85-Math.max(0,-rx)*.5-f.beat*.18-wob,0,0);
   // --- wrists: small turns that follow the speech
   var wr=f.spk?.16+f.beat*.2:.02;
   D(b.hL,Math.sin(t*2.3+ph)*wr,Math.sin(t*1.7+ph)*wr,0);D(b.hR,Math.sin(t*2.1+ph+2)*wr,Math.sin(t*1.5+ph+1)*wr,0);
