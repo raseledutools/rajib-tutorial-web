@@ -24,7 +24,7 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 #bub.show{display:none}
 @keyframes popb{from{transform:translate(-50%,-100%) scale(.6);opacity:0}}
 #hud{position:fixed;left:0;right:0;top:0;padding:10px 12px;display:flex;align-items:center;gap:8px;background:linear-gradient(#05060df0,transparent);z-index:5}
-#hud .t{flex:1;min-width:0}#hud .t #status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}#hud .t #topic{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud .t{flex:1;min-width:0}#hud .t #status{white-space:nowrap;display:inline;overflow:hidden;text-overflow:ellipsis;font-size:15px}#hud .t #topic{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{font-size:14px;font-weight:700}
 #topic{font-size:12px;color:#9aa3c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{border:0;border-radius:12px;padding:9px 13px;font-size:14px;font-weight:700;color:#fff;background:#2a3050;font-family:inherit}
@@ -62,6 +62,20 @@ textarea{min-height:96px;resize:none}
 @keyframes ban{0%{opacity:0;transform:scale(2.4)}14%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.92) translateY(-24px)}}
 .cf{position:fixed;top:-14px;width:8px;height:14px;z-index:7;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translate(var(--dx),108vh) rotate(720deg)}}
+#live{display:inline-flex;align-items:center;gap:4px;background:#d4202e;color:#fff;font-size:10px;font-weight:900;letter-spacing:1px;padding:2px 7px;border-radius:5px;margin-right:6px;vertical-align:1px}
+#live:before{content:"";width:6px;height:6px;border-radius:50%;background:#fff;animation:lv 1.1s infinite}
+@keyframes lv{50%{opacity:.25}}
+#strip{position:fixed;left:10px;top:56px;z-index:4;display:flex;gap:5px;flex-wrap:wrap;max-width:62vw;pointer-events:none}
+#strip i{font-style:normal;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:3px 8px 3px 6px;border-radius:12px;background:#0b0d1acc;border:1px solid #ffffff22;color:#cfd5f5;opacity:.6;backdrop-filter:blur(4px)}
+#strip i b{width:8px;height:8px;border-radius:50%;background:var(--c)}
+#strip i.on{opacity:1;color:#fff;border-color:var(--c);box-shadow:0 0 12px var(--c)}
+#strip i.out{opacity:.25;text-decoration:line-through}
+#l3{position:fixed;left:10px;bottom:calc(38vh + 8px);z-index:4;display:none;min-width:150px;max-width:78vw;background:linear-gradient(90deg,#0a0d22f2,#0a0d22cc);border-left:5px solid var(--c);border-radius:4px 10px 10px 4px;padding:6px 12px 8px 10px;box-shadow:0 6px 22px #000a;animation:l3in .35s ease-out;pointer-events:none}
+#l3 b{display:block;font-size:17px;color:var(--c);line-height:1.15}
+#l3 small{display:block;font-size:11px;color:#c3caf0;margin-top:1px}
+#l3 .bar{height:3px;background:#ffffff22;border-radius:2px;margin-top:6px;overflow:hidden}
+#l3 .bar u{display:block;height:100%;width:0;background:var(--c);transition:width .25s linear}
+@keyframes l3in{from{transform:translateX(-40px);opacity:0}}
 #note{position:fixed;left:12px;right:12px;top:58px;z-index:6;background:#3a2a10ee;border:1px solid #a87a22;color:#ffe0a0;font-size:12px;padding:8px 10px;border-radius:10px;display:none}
 </style>
 </head>
@@ -69,11 +83,13 @@ textarea{min-height:96px;resize:none}
 <canvas id="gl"></canvas>
 <div id="labels"><div id="bub"></div></div>
 <div id="banner"></div>
+<div id="strip"></div>
+<div id="l3"><b></b><small></small><div class="bar"><u></u></div></div>
 <div id="note"></div>
 
 <div id="hud">
   <button class="btn sm" id="bBack">←</button>
-  <div class="t"><div id="status">বিষয় দিন</div><div id="topic"></div></div>
+  <div class="t"><div><span id="live">LIVE</span><span id="status">বিষয় দিন</span></div><div id="topic"></div></div>
   <button class="btn sm" id="bTts">🔊</button>
   <button class="btn sm" id="bQual">🎬</button>
   <button class="btn sm" id="bLog">📜</button>
@@ -190,6 +206,7 @@ if(glOk){
   var tring=new THREE.Mesh(new THREE.TorusGeometry(1.5,.035,12,64),new THREE.MeshBasicMaterial({color:0x7a8bff}));
   tring.rotation.x=Math.PI/2;tring.position.y=.86;scene.add(tring);
   var leg=new THREE.Mesh(new THREE.CylinderGeometry(.35,.6,.75,24),new THREE.MeshStandardMaterial({color:0x0c1030,roughness:.5,metalness:.5}));leg.position.y=.38;scene.add(leg);
+  table.scale.set(.55,1,.55);tring.scale.set(.55,.55,.55);leg.scale.set(.8,1,.8);
   var holo=new THREE.Mesh(new THREE.IcosahedronGeometry(.42,1),new THREE.MeshBasicMaterial({color:0x8fa0ff,wireframe:true,transparent:true,opacity:.8}));holo.position.y=1.7;scene.add(holo);
   var holo2=new THREE.Mesh(new THREE.OctahedronGeometry(.2,0),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true}));holo2.position.y=1.7;scene.add(holo2);
 
@@ -293,6 +310,82 @@ function drawWall(){
   wall.t.needsUpdate=true;
 }
 
+
+/* ---------- TV-studio dressing: stage edge, LED back wall, light truss, audience stands, podiums ---------- */
+var studio={slats:[],lamps:[],aud:null,head:null,pp:[],edge:null,col:-1,fr:0};
+var _m4=null,_q0=null,_s1=null,_p1=null;
+if(glOk){
+  _m4=new THREE.Matrix4();_q0=new THREE.Quaternion();_s1=new THREE.Vector3(1,1,1);_p1=new THREE.Vector3();
+  var apron=new THREE.Mesh(new THREE.RingGeometry(6.95,18,72),new THREE.MeshBasicMaterial({color:0x03040a,transparent:true,opacity:.92}));
+  apron.rotation.x=-Math.PI/2;apron.position.y=.035;scene.add(apron);
+  studio.edge=new THREE.Mesh(new THREE.TorusGeometry(6.95,.07,8,120),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.6}));
+  studio.edge.rotation.x=Math.PI/2;studio.edge.position.y=.07;scene.add(studio.edge);
+  // back wall with LED slats
+  var bw=new THREE.Mesh(new THREE.PlaneGeometry(17,8),new THREE.MeshBasicMaterial({color:0x070a1c}));bw.position.set(0,3.6,-6.95);scene.add(bw);
+  for(var i=0;i<31;i++){var sl=new THREE.Mesh(new THREE.BoxGeometry(.09,6.8,.06),new THREE.MeshBasicMaterial({color:0x6a5cff,transparent:true,opacity:.4}));sl.position.set(-7.5+i*.5,3.4,-6.8);scene.add(sl);studio.slats.push(sl)}
+  // light truss over the stage
+  [[4.6,6.3],[2.9,5.7]].forEach(function(rr){
+    var tr=new THREE.Mesh(new THREE.TorusGeometry(rr[0],.05,6,72),new THREE.MeshBasicMaterial({color:0x2a3270}));tr.rotation.x=Math.PI/2;tr.position.y=rr[1];scene.add(tr);
+    var n=rr[0]>4?14:9;
+    for(var k=0;k<n;k++){var an=k/n*Math.PI*2,lm=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),new THREE.MeshBasicMaterial({color:0xffffff}));
+      lm.position.set(Math.cos(an)*rr[0],rr[1]-.12,Math.sin(an)*rr[0]);lm.userData.ph=k;scene.add(lm);studio.lamps.push(lm)}
+  });
+  // audience stands on both sides (dark silhouettes that sway, and cheer when somebody wins)
+  var tierM=new THREE.MeshStandardMaterial({color:0x0a0e26,roughness:.7,metalness:.2});
+  var tierE=new THREE.MeshBasicMaterial({color:0x2a3270});
+  var spots=[];
+  [-1,1].forEach(function(sd){for(var r=0;r<3;r++){
+    var h=.5*(r+1),tx=sd*(4.9+r*1.05);
+    var tb=new THREE.Mesh(new THREE.BoxGeometry(1.05,h,7),tierM);tb.position.set(tx,h/2,-1.4);scene.add(tb);
+    var te=new THREE.Mesh(new THREE.BoxGeometry(1.05,.03,7),tierE);te.position.set(tx,h+.015,-1.4);scene.add(te);
+    for(var j=0;j<8;j++)spots.push({x:tx+(Math.random()-.5)*.2,y:h,z:-4.5+j*.85+(Math.random()-.5)*.2,ph:Math.random()*6.28,k:Math.random()});
+  }});
+  studio.pp=spots;
+  var cols=[0x1a2250,0x241a4e,0x16345a,0x2a1f46];
+  studio.aud=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.17,.3,4,8),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8}),spots.length);
+  studio.head=new THREE.InstancedMesh(new THREE.SphereGeometry(.14,10,8),new THREE.MeshStandardMaterial({color:0x2b2f5a,roughness:.7}),spots.length);
+  spots.forEach(function(p,i){studio.aud.setColorAt(i,new THREE.Color(cols[i%cols.length]))});
+  studio.aud.frustumCulled=false;studio.head.frustumCulled=false;scene.add(studio.aud);scene.add(studio.head);
+}
+function stepStudio(t){
+  if(!studio.aud)return;
+  studio.fr++;
+  var sc=S.speaker?byId(S.speaker):(S.winner?byId(S.winner):null);
+  var col=sc?COLI[sc.id]:0x6a5cff;
+  if(col!==studio.col){studio.col=col;
+    studio.slats.forEach(function(m){m.material.color.setHex(col)});
+    studio.lamps.forEach(function(m,i){m.material.color.setHex(i%2?col:0xffffff)});
+    studio.edge.material.color.setHex(col)}
+  var sp=S.speaker?3.2:1.1;
+  for(var i=0;i<studio.slats.length;i++)studio.slats[i].material.opacity=.14+.5*Math.max(0,Math.sin(t*sp+i*.45))*(S.speaker?1:.7);
+  for(var k=0;k<studio.lamps.length;k++){var lm=studio.lamps[k];lm.scale.setScalar(.85+.3*Math.max(0,Math.sin(t*2+lm.userData.ph)))}
+  if(studio.fr&1)return;
+  var cheer=S.winner?1:0,hype=S.speaker&&S.speaker!=="judge"?1:0;
+  for(var j=0;j<studio.pp.length;j++){
+    var p=studio.pp[j],by=p.y+.42,bob=Math.sin(t*1.3+p.ph)*.012;
+    if(cheer)bob=Math.abs(Math.sin(t*(5+p.k*3)+p.ph))*.3*(.5+p.k*.5);
+    else if(hype&&p.k>.7)bob+=Math.abs(Math.sin(t*2.2+p.ph))*.05;
+    _p1.set(p.x,by+bob,p.z);_m4.compose(_p1,_q0,_s1);studio.aud.setMatrixAt(j,_m4);
+    _p1.set(p.x,by+.38+bob,p.z);_m4.compose(_p1,_q0,_s1);studio.head.setMatrixAt(j,_m4);
+  }
+  studio.aud.instanceMatrix.needsUpdate=true;studio.head.instanceMatrix.needsUpdate=true;
+}
+function plateTex(name,col){var cv=document.createElement("canvas");cv.width=256;cv.height=72;var x=cv.getContext("2d");
+  x.fillStyle="#0a0d22";x.fillRect(0,0,256,72);x.fillStyle=col;x.fillRect(0,0,256,8);
+  x.fillStyle="#fff";x.font="800 34px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(name,128,42,240);
+  var t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;return t}
+function makePodium(c){
+  var g=new THREE.Group(),col=COLI[c.id];
+  var body=new THREE.Mesh(new THREE.BoxGeometry(1.0,.9,.46),new THREE.MeshStandardMaterial({color:0x10153a,roughness:.45,metalness:.55}));body.position.y=.45;g.add(body);
+  var top=new THREE.Mesh(new THREE.BoxGeometry(1.08,.06,.54),new THREE.MeshStandardMaterial({color:0x1b2152,roughness:.3,metalness:.7}));top.position.y=.93;g.add(top);
+  var strip=new THREE.Mesh(new THREE.BoxGeometry(1.1,.035,.56),new THREE.MeshBasicMaterial({color:col}));strip.position.y=.97;g.add(strip);
+  var pt=plateTex(c.name,COL[c.id]);
+  [1,-1].forEach(function(sd){var pl=new THREE.Mesh(new THREE.PlaneGeometry(.86,.24),new THREE.MeshBasicMaterial({map:pt}));pl.position.set(0,.5,sd*.2335);if(sd<0)pl.rotation.y=Math.PI;g.add(pl)});
+  var r=Math.sqrt(c.x*c.x+c.z*c.z)||1;
+  g.position.set(c.x-c.x/r*1.0,0,c.z-c.z/r*1.0);g.rotation.y=Math.atan2(-c.x,-c.z);
+  scene.add(g);return g;
+}
+
 /* ---------- characters ---------- */
 function makeChar(id,name,col,x,z,idx){
   var g=new THREE.Group();
@@ -339,7 +432,7 @@ function makeChar(id,name,col,x,z,idx){
 function build(){
   if(!glOk)return;
   if(window.ArenaGLB)ArenaGLB.reset();
-  chars.forEach(function(c){scene.remove(c.g);c.el.remove();if(c.bench)scene.remove(c.bench)});chars=[];
+  chars.forEach(function(c){scene.remove(c.g);c.el.remove();if(c.bench)scene.remove(c.bench);if(c.pod)scene.remove(c.pod)});chars=[];
   var on=cfg.ais.filter(function(a){return a.on});
   var list=on.length>=2?on:cfg.ais;
   var n=list.length,rx=2.1,rz=3.0;
@@ -348,6 +441,7 @@ function build(){
     chars.push(makeChar(a.id,a.name,COLI[a.id],Math.sin(th)*rx,Math.cos(th)*rz,i));
   });
   if(cfg.judge!=="")chars.push(makeJudge(n));
+  chars.forEach(function(c){if(c.id!=="judge")c.pod=makePodium(c)});
 }
 function makeJudge(idx){
   var c=makeChar("judge","⚖ বিচারক",COLI.judge,0,-4.7,idx);c.lift=.6;
@@ -524,7 +618,24 @@ function setShot(kind,id){S.shot=kind;S.shotId=id||null}
 /* ---------- overlay (labels + bubble) ---------- */
 var vv=null;if(glOk)vv=new THREE.Vector3();
 function proj(x,y,z){vv.set(x,y,z).project(camera);return{x:(vv.x*.5+.5)*W,y:(-vv.y*.5+.5)*H,b:vv.z>1}}
+var stripKey="";
+function renderStrip(){
+  var h="";chars.forEach(function(c){if(c.id==="judge")return;
+    h+='<i style="--c:'+COL[c.id]+'" class="'+(S.speaker===c.id?"on":"")+(S.out[c.id]?" out":"")+'"><b></b>'+esc(c.name)+'</i>'});
+  $("strip").innerHTML=h;
+}
+function updateL3(){
+  var l=$("l3"),c=S.speaker?byId(S.speaker):null;
+  if(!c){l.style.display="none";return}
+  l.style.display="block";l.style.setProperty("--c",COL[c.id]);
+  var b=l.firstChild;if(b.textContent!==c.name)b.textContent=c.name;
+  var sm=l.children[1],sub=S.sub||"";if(sm.textContent!==sub)sm.textContent=sub;
+  l.lastChild.firstChild.style.width=Math.round((S.wf!==null&&S.wf!==undefined?S.wf:0)*100)+"%";
+}
 function overlay(){
+  var sk=(S.speaker||"")+"|"+(S.winner||"")+"|"+chars.length+"|"+Object.keys(S.out).filter(function(k){return S.out[k]}).join();
+  if(sk!==stripKey){stripKey=sk;renderStrip()}
+  updateL3();
   chars.forEach(function(c){
     var p=proj(c.x,2.55+(c.g.position.y||0),c.z);
     c.el.style.left=p.x+"px";c.el.style.top=p.y+"px";c.el.style.display=p.b?"none":"block";
@@ -568,7 +679,7 @@ function frame(now){
     c.adt=(c.adt||0)+dt;
     if(act||((fno+c.id.length)&1)){animChar(c,t,c.adt);c.adt=0}
   });
-  stepStage(t);
+  stepStage(t);stepStudio(t);
   holo.rotation.y=t*.8;holo.rotation.x=t*.3;holo2.rotation.y=-t*1.4;holo.position.y=1.7+Math.sin(t*1.5)*.06;holo2.position.y=holo.position.y;
   stars.rotation.y=t*.01;
   floaters.rotation.y=t*.03;floaters.position.y=Math.sin(t*.35)*.5;
@@ -633,7 +744,7 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.thinking={};S.winner=null;S.out={};S.thoughtId=null;setShot("wide");
     chars.forEach(function(x){x.votes=0;x.pips.textContent=""});break;
   case"round":
-    if(e.x!==curRound){curRound=e.x;banner("রাউন্ড "+e.x,e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার একে অপরের ভুল ধরবে!")}
+    if(e.x!==curRound){curRound=e.x;banner("রাউন্ড "+e.x,e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!")}
     $("status").textContent="রাউন্ড "+e.x+(c?" · "+c.name:"");break;
   case"thinkall":
     S.speaker=null;S.target=null;S.thinking={};chars.forEach(function(x){if(x.id!=="judge")S.thinking[x.id]=true});
@@ -645,19 +756,21 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.thinking={judge:true};S.thoughtId="judge";S.thoughtTxt=PHR[3];
     banner("⚖ বিচার","যুক্তি আর তথ্য মিলিয়ে দেখা হচ্ছে");$("status").textContent="⚖ বিচারক ভাবছেন…";setShot("judge");break;
   case"judge":
-    S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");
+    S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");S.sub="বিচারকের রায়";
     $("status").textContent="⚖ বিচারকের রায়";showSheet("judge","রায়","");typeText(e.x,e.ms);addLog("judge","রায়",e.x);break;
   case"word":S.wf=+e.x;S.wordAt=performance.now();break;
   case"intro":
     S.speaker=e.ai;S.target=null;S.thinking={};S.mood="happy";S.bubText="";S.sayT=performance.now()/1000;
     if(e.ai==="judge")setShot("judge");else{side=-side;setShot("close",e.ai)}
     $("status").textContent=e.ai==="judge"?"⚖ বিচারক স্বাগত জানাচ্ছেন":"🎬 "+(c?c.name:"")+" পরিচয় দিচ্ছে";
-    showSheet(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়","");typeText(e.x,e.ms);addLog(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়",e.x);break;
+    S.sub=e.ai==="judge"?"স্বাগত বক্তব্য":"পরিচয়";showSheet(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়","");typeText(e.x,e.ms);addLog(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়",e.x);break;
   case"say":
     if(c&&S.cutAt&&performance.now()-S.cutAt<2500){c.cutT=1.7;S.cutAt=0}
     S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
-    if(S.target){for(var k=0;k<3;k++)fire(e.ai,S.target,false,500+k*180)}
+    S.sub="রাউন্ড "+curRound+(curRound==="1"?" · উদ্বোধনী বক্তব্য":" · সবার যুক্তি খণ্ডন ও নিজের দাবি");
+    if(curRound!=="1"){var tg=chars.filter(function(x){return x.id!==e.ai&&x.id!=="judge"});tg.forEach(function(x,q){for(var k=0;k<2;k++)fire(e.ai,x.id,false,450+q*420+k*170)})}   // a jab at EVERY opponent
+    else if(S.target){for(var k2=0;k2<3;k2++)fire(e.ai,S.target,false,500+k2*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
     showSheet(e.ai,"রাউন্ড "+curRound,"");typeText(e.x,e.ms);addLog(e.ai,"রাউন্ড "+curRound,e.x);break;
   case"cutin":
@@ -673,7 +786,7 @@ window.arena={ev:function(e){
   case"phase":
     banner("🗳 ভোট","প্রতিটা AI সেরা উত্তরে ভোট দেবে");$("status").textContent="🗳 ভোট চলছে";setShot("vote");break;
   case"vote":
-    S.thinking={};S.speaker=e.ai;S.target=e.to;S.bubText="";setShot("vote");
+    S.thinking={};S.speaker=e.ai;S.target=e.to;S.bubText="";setShot("vote");S.sub="ভোট";
     if(e.to)fire(e.ai,e.to,true,700);
     $("status").textContent="🗳 "+(c?c.name:"")+" ভোট দিচ্ছে";
     showSheet(e.ai,"ভোট → "+(byId(e.to)?byId(e.to).name:e.to),"");typeText(e.x,e.ms);addLog(e.ai,"ভোট → "+e.to,e.x);break;
@@ -685,7 +798,7 @@ window.arena={ev:function(e){
     showSheet(e.ai,e.judged?"বিচারকের নম্বর":"ভোটের ফল",s2);if(e.judged)S.bang=1.4;
     setTimeout(function(){S.winner=e.ai;setShot("win",e.ai);confetti();var w=byId(e.ai);if(w){shock(headPos(w,1.2),COLI[w.id]);shock(headPos(w,1.8),0xffd34d)}},1700);break;
   case"final":
-    S.thinking={};S.speaker=e.ai;S.target=null;S.winner=e.ai;S.bubText="";setShot("win",e.ai);
+    S.thinking={};S.speaker=e.ai;S.target=null;S.winner=e.ai;S.bubText="";setShot("win",e.ai);S.sub="চূড়ান্ত উত্তর";
     lastFinal=e.x;$("status").textContent="✅ চূড়ান্ত উত্তর";
     showSheet(e.ai,"চূড়ান্ত উত্তর","");typeText(e.x,e.ms);addLog(e.ai,"চূড়ান্ত উত্তর",e.x);break;
   case"done":

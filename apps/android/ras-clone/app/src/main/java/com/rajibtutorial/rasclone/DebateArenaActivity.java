@@ -30,6 +30,7 @@ import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -564,19 +565,85 @@ public class DebateArenaActivity extends Activity {
         return new Reply(ai, out, out != null ? null : err[0] == null ? "ব্যর্থ" : err[0]);
     }
 
-    private Pending startTurn(int id, Ai ai, String topic, CharSequence log, String style) {
-        final Pending p = new Pending();
-        final String prompt = brief(ai) + "Topic from the user: " + topic + "\n\nDebate so far:\n" + tail(log)
-                + "\nYou are " + ai.name + ". " + role(ai)
-                + "React to what the PREVIOUS speaker just said: name them, restate their exact claim in a few words and refute it with one concrete fact, number or example. "
-                + "Concede a point only if it is truly correct. Then add ONE new argument nobody has made yet, and end with a sharp question aimed at them. "
-                + "Never repeat earlier points, stay strictly on the topic, no greetings, no headings. "
+    /** Spoken, colloquial style for every line (Bangla: চলতি ভাষা). */
+    private static String spokenStyle(boolean live) {
+        return (live ? "This is a LIVE spoken debate: at most 70 words, 4-5 short punchy sentences. "
+                : "Keep it tight: at most 110 words. ")
+                + "Talk the way people really argue face to face, in everyday spoken language - if the topic is Bangla use natural চলতি ভাষা "
+                + "(like \"দেখুন ভাই\", \"আরে না\", \"এটা তো ভুল\", \"শুনুন\"), never bookish or translated-sounding. "
+                + "No lists, no markdown, no headings, no emojis, no greetings. ";
+    }
+
+    /**
+     * One turn of round 2+. Everybody writes at the same time, from what ALL the others said in the previous round,
+     * so every debater attacks EVERY opponent and still pushes its own case.
+     */
+    private String roundPrompt(Ai ai, List<Ai> who, String topic, Map<String, String> snap, String style) {
+        StringBuilder said = new StringBuilder();
+        StringBuilder names = new StringBuilder();
+        for (Ai o : who) {
+            String t = snap.get(o.id);
+            if (t == null) continue;
+            if (o == ai) {
+                said.append("[YOU - ").append(o.name).append(", your last turn]\n").append(t).append("\n\n");
+            } else {
+                said.append("[").append(o.name).append("]\n").append(t).append("\n\n");
+                if (names.length() > 0) names.append(", ");
+                names.append(o.name);
+            }
+        }
+        return brief(ai) + "Topic from the user: " + topic + "\n\nWhat everybody just said:\n" + said
+                + "You are " + ai.name + ". " + role(ai)
+                + "Now it is your turn, and you want to WIN this debate and be seen as the best of all the AIs. In ONE spoken turn do all three, in this order: "
+                + "(1) Hit EVERY opponent (" + names + ") by name, one quick concrete jab each at the weakest thing they just said - a wrong fact, a gap, a contradiction, a missing number; "
+                + "(2) then put your own strongest argument on the table, with one concrete fact, number or example; "
+                + "(3) finish with one confident line on why YOU should win. "
+                + "Concede something only if it is truly correct. Never repeat earlier points, stay strictly on the topic. "
                 + style;
+    }
+
+    private Pending startPending(final int id, final Ai ai, final String prompt) {
+        final Pending p = new Pending();
         new Thread(() -> {
-            p.reply = askSafe(id, ai, prompt, false);   // fresh chat every turn: the prompt carries the whole debate
+            p.reply = askSafe(id, ai, prompt, false);   // fresh chat every turn: the prompt carries what matters
             p.done.countDown();
         }).start();
         return p;
+    }
+
+    /**
+     * Writes round r for all debaters at once, then (when every answer is in) starts round r+1 straight away, so the next
+     * round is usually ready before the current one has finished speaking. When the last round is written, the judge starts.
+     */
+    private void genRound(final int id, final int r, final int rounds, final List<Ai> who, final String topic, final String style,
+                          final Map<String, String> last, final StringBuilder log, final Map<Integer, Map<String, Pending>> gen,
+                          final JudgeJob[] jobBox, final String lang) {
+        final Map<String, String> snap = new HashMap<>(last);
+        final Map<String, Pending> pm = new LinkedHashMap<>();
+        for (Ai ai : who) pm.put(ai.id, startPending(id, ai, roundPrompt(ai, who, topic, snap, style + lang)));
+        gen.put(r, pm);
+        new Thread(() -> {
+            List<Ai> ok = new ArrayList<>();
+            for (Ai ai : who) {
+                Pending p = pm.get(ai.id);
+                Reply rp = p.await(id);
+                if (rp == null) return;   // the debate was stopped
+                if (rp.text != null) {
+                    ok.add(ai);
+                    last.put(ai.id, rp.text);
+                    synchronized (log) {
+                        log.append("[").append(ai.name).append(" · round ").append(r).append("]\n").append(rp.text).append("\n\n");
+                    }
+                }
+            }
+            if (!alive(id)) return;
+            if (r < rounds) {
+                if (ok.size() >= 2) genRound(id, r + 1, rounds, ok, topic, style, last, log, gen, jobBox, lang);
+                else gen.put(r + 1, new LinkedHashMap<String, Pending>());   // nobody left to argue with
+            } else if (ok.size() >= 2) {
+                jobBox[0] = startJudge(id, topic, ok, last, log, lang);   // the verdict is written while the last speeches are spoken
+            }
+        }).start();
     }
 
     /** The person's own instruction for this AI (side to take, tone, role). */
@@ -598,7 +665,7 @@ public class DebateArenaActivity extends Activity {
                 + "You are " + me.name + ". Your opponents are " + others + ". Speaking order: " + order + ". "
                 + (judge ? "A neutral judge (who sees the debaters only as 'Debater A, B, C') scores everyone 0-10 on logic, correctness, answering the opponents and clarity, and names the winner; the winner then writes the final answer for the user. "
                         : "At the end the AIs vote for the best answer (never for themselves), and the winner writes the final answer for the user. ")
-                + "There are " + rounds + " round(s): in round 1 everybody states a position, in the later rounds you rebut each other directly. "
+                + "There are " + rounds + " round(s): in round 1 everybody states a bold opening position; in every later round you attack ALL the other debaters by name (a quick concrete jab at each one's weakest point), then push your own strongest argument and say why you should win. Everybody is fighting to be the best AI in the room - be sharp, fast and confident, never rude or personal. "
                 + "A text-to-speech voice reads your words aloud and an avatar acts them out, so write ONLY what you would say out loud.\n"
                 + "HOW TO SOUND HUMAN: talk like a real person in a heated but respectful face-to-face debate. Natural spoken language, short sentences, contractions, "
                 + "a little personality and humour, real reactions (\"Look,\", \"Hold on -\", \"Okay, fair point, but...\"), call opponents by name, show some feeling when you are right or when a point lands on you. "
@@ -624,7 +691,7 @@ public class DebateArenaActivity extends Activity {
     }
 
     private boolean liveMode() {
-        return prefs().getBoolean("live", false);
+        return prefs().getBoolean("live", true);
     }
 
     private volatile boolean netVoiceBad;
@@ -825,14 +892,14 @@ public class DebateArenaActivity extends Activity {
                 }).start();
             }
         }
-        StringBuilder log = new StringBuilder();
-        Map<String, String> last = new HashMap<>();
+        final StringBuilder log = new StringBuilder();
+        final Map<String, String> last = new ConcurrentHashMap<>();
         final String lang = "Reply in the same language the person used for the topic.";
 
         final boolean live = liveMode();
-        final String style = live
-                ? "This is a LIVE spoken debate. Talk like a person arguing face to face: at most 45 words, 2-3 short sentences, no lists, no markdown. "
-                : "Be concrete, at most 90 words. ";
+        final String style = spokenStyle(live);
+        final JudgeJob[] jobBox = new JudgeJob[1];
+        final Map<Integer, Map<String, Pending>> gen = new ConcurrentHashMap<>();
 
         // ---- round 1: everybody thinks at the same time, then speaks in the chosen order ----
         emit("round", on.get(0).id, "1");
@@ -840,27 +907,56 @@ public class DebateArenaActivity extends Activity {
         final BlockingQueue<Reply> ready = new LinkedBlockingQueue<>();
         for (final Ai ai : on) {
             final String p1 = brief(ai) + "Topic from the user: " + topic + "\n\n" + role(ai)
-                    + "Give your own honest position: your single strongest argument in the very first sentence, then the proof. No greetings. " + style + lang;
+                    + "This is your opening statement and you want to WIN and be seen as the best AI here. Your single strongest claim goes in the very first sentence, then the proof, "
+                    + "then one confident line saying why your answer will beat the others'. " + style + lang;
             new Thread(() -> {
                 // fresh chat on this AI's own page, then ask at once
                 String e = pool.prepare(ai.id, () -> alive(id));
                 ready.add(e != null ? new Reply(ai, null, e) : askSafe(id, ai, p1, true));
             }).start();
         }
+        // collector: as soon as ALL opening statements are in, round 2 starts writing (while round 1 is still being spoken)
+        final Map<String, Reply> got = new ConcurrentHashMap<>();
+        final int n1 = chosen.size();
+        new Thread(() -> {
+            int k = 0;
+            while (k < n1) {
+                if (!alive(id)) return;
+                try {
+                    Reply x = ready.poll(500, TimeUnit.MILLISECONDS);
+                    if (x != null) {
+                        got.put(x.ai.id, x);
+                        k++;
+                    }
+                } catch (InterruptedException ignored) {
+                }
+            }
+            List<Ai> ok = new ArrayList<>();
+            for (Ai a1 : chosen) {
+                Reply rp = got.get(a1.id);
+                if (rp != null && rp.text != null) {
+                    ok.add(a1);
+                    last.put(a1.id, rp.text);
+                    synchronized (log) {
+                        log.append("[").append(a1.name).append(" · round 1]\n").append(rp.text).append("\n\n");
+                    }
+                }
+            }
+            if (rounds >= 2) {
+                if (ok.size() >= 2) genRound(id, 2, rounds, ok, topic, style, last, log, gen, jobBox, lang);
+                else gen.put(2, new LinkedHashMap<String, Pending>());
+            } else if (ok.size() >= 2) {
+                jobBox[0] = startJudge(id, topic, ok, last, log, lang);
+            }
+        }).start();
         // the voice starts immediately, while the pages are still writing
         introductions(id, chosen, topic);
         emit("thinkall", "", "");
-        final Map<String, Reply> got = new HashMap<>();
-        JudgeJob job = null;
         for (final Ai turn : chosen) {
             if (!got.containsKey(turn.id)) emit("think", turn.id, "");
             while (!got.containsKey(turn.id)) {
                 if (!alive(id)) return;
-                try {
-                    Reply x = ready.poll(500, TimeUnit.MILLISECONDS);
-                    if (x != null) got.put(x.ai.id, x);
-                } catch (InterruptedException ignored) {
-                }
+                sleep(150);
             }
             Reply rp = got.get(turn.id);
             emit("round", rp.ai.id, "1");
@@ -869,10 +965,6 @@ public class DebateArenaActivity extends Activity {
                 on.remove(rp.ai);   // sits out the rest of the debate
                 continue;
             }
-            log.append("[").append(rp.ai.name).append(" · round 1]\n").append(rp.text).append("\n\n");
-            last.put(rp.ai.id, rp.text);
-            if (rounds <= 1 && turn == chosen.get(chosen.size() - 1) && on.size() >= 2)
-                job = startJudge(id, topic, on, last, log, lang);   // writes the verdict while this last speaker is still talking
             say(id, "say", rp.ai, rp.text, null, null);
         }
 
@@ -882,36 +974,42 @@ public class DebateArenaActivity extends Activity {
         }
         Collections.sort(on, (x, y) -> chosen.indexOf(x) - chosen.indexOf(y));
 
-        // ---- rounds 2+: the next speaker writes while the current one is still talking ----
-        final int turns = (rounds - 1) * on.size();
-        Pending next = null;
-        for (int i = 0; i < turns; i++) {
-            if (!alive(id)) return;
-            Ai ai = on.get(i % on.size());
-            int r = 2 + i / on.size();
-            if (next == null) next = startTurn(id, ai, topic, log, style + lang);
-            if (next.done.getCount() > 0) {
+        // ---- rounds 2+: written in parallel, spoken in order; every AI attacks ALL the others and argues its own case ----
+        for (int r = 2; r <= rounds; r++) {
+            Map<String, Pending> pm;
+            while ((pm = gen.get(r)) == null) {
+                if (!alive(id)) return;
+                sleep(150);
+            }
+            for (int k = 0; k < on.size(); k++) {
+                if (!alive(id)) return;
+                Ai ai = on.get(k);
+                Pending cur = pm.get(ai.id);
+                if (cur == null) continue;
+                if (cur.done.getCount() > 0) {
+                    emit("round", ai.id, String.valueOf(r));
+                    emit("think", ai.id, "");
+                }
+                Reply rp = cur.await(id);
+                if (rp == null) return;
                 emit("round", ai.id, String.valueOf(r));
-                emit("think", ai.id, "");
-            }
-            Reply rp = next.await(id);
-            if (rp == null) return;
-            next = null;
-            if (rp.text != null) {
-                log.append("[").append(ai.name).append(" · round ").append(r).append("]\n").append(rp.text).append("\n\n");
-                last.put(ai.id, rp.text);
-                if (i == turns - 1 && on.size() >= 2) job = startJudge(id, topic, on, last, log, lang);   // verdict is written during the last speech
-            }
-            // ask the following speaker now: it already sees this answer
-            if (i + 1 < turns) next = startTurn(id, on.get((i + 1) % on.size()), topic, log, style + lang);
-            emit("round", ai.id, String.valueOf(r));
-            if (rp.text == null) emit("fail", ai.id, rp.error);
-            else {
-                cutIn = next;   // if the next answer is ready before this one ends, it cuts in over the last words
+                if (rp.text == null) {
+                    emit("fail", ai.id, rp.error);
+                    continue;
+                }
+                // the next speaker (same round, else the first of the next round) may cut in if already written
+                Pending nx = null;
+                for (int q = k + 1; q < on.size() && nx == null; q++) nx = pm.get(on.get(q).id);
+                if (nx == null) {
+                    Map<String, Pending> nm = gen.get(r + 1);
+                    if (nm != null && !on.isEmpty()) nx = nm.get(on.get(0).id);
+                }
+                cutIn = nx;
                 say(id, "say", ai, rp.text, null, null);
                 cutIn = null;
             }
         }
+        JudgeJob job = jobBox[0];
 
         // ---- the judge decides; without a judge (or if the judge fails) the AIs vote ----
         if (!alive(id)) return;
