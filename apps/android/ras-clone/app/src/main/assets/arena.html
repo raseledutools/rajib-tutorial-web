@@ -30,6 +30,7 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 .btn{border:0;border-radius:12px;padding:9px 13px;font-size:14px;font-weight:700;color:#fff;background:#2a3050;font-family:inherit}
 .btn.pri{background:linear-gradient(135deg,#6a5cff,#b04bff)}
 .btn.red{background:#c23a46}
+.btn.mode{background:#1b2150;border:1px solid #2f3878}.btn.mode small{font-weight:500;color:#9aa3c4;font-size:10.5px}.btn.mode.on{background:linear-gradient(135deg,#6a5cff,#b04bff);border-color:#b04bff}.btn.mode.on small{color:#e8e4ff}
 .btn.sm{padding:7px 10px;font-size:13px}
 #sheet{position:fixed;left:0;right:0;bottom:0;max-height:36vh;min-height:22vh;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(#0a0e24ee,#070a1cf8);border-top:1px solid #2a3260;border-radius:20px 20px 0 0;z-index:5;display:flex;flex-direction:column}
 #who{font-size:13px;font-weight:800;margin-bottom:6px;display:flex;gap:8px;align-items:center}
@@ -110,7 +111,13 @@ textarea{min-height:96px;resize:none}
   <h2>🎬 3D বিতর্ক আরেনা</h2>
   <p>আগে বিষয় বলুন। ChatGPT, Gemini, Claude, DeepSeek নিজেদের মধ্যে তর্ক করবে (গলা দিয়ে বলবে), তারপর ভোট দিয়ে সেরা উত্তর ঠিক করবে।</p>
   <textarea id="inTopic" placeholder="যেমন: নতুন ব্যবসা শুরু করতে কোনটা ভালো — অনলাইন নাকি দোকান?"></textarea>
-  <div class="row"><span style="font-size:13px;color:#9aa3c4">তর্কের রাউন্ড</span>
+  <div id="modes" style="display:flex;gap:6px;margin-top:10px">
+    <button class="btn mode on" data-m="free" style="flex:1;font-size:12.5px;padding:10px 6px">🥊 ফ্রি তর্ক<br><small>সবাই সবার বিপক্ষে</small></button>
+    <button class="btn mode" data-m="classic" style="flex:1;font-size:12.5px;padding:10px 6px">🏫 ক্লাসিক্যাল<br><small>স্কুল-কলেজ নিয়মে</small></button>
+    <button class="btn mode" data-m="parl" style="flex:1;font-size:12.5px;padding:10px 6px">🏛 সংসদ<br><small>স্পিকার, সরকার-বিরোধী</small></button>
+  </div>
+  <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
+  <div class="row"><span style="font-size:13px;color:#9aa3c4">তর্কের রাউন্ড (ফ্রি মোডে)</span>
     <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
   <div class="row"><button class="btn pri" style="flex:1;padding:14px" id="bGo">🚀 বিতর্ক শুরু</button></div>
   <div id="warn" style="margin-top:12px;color:#ff9aa2;font-size:13px"></div>
@@ -277,7 +284,7 @@ function setReal(on){
   try{localStorage.setItem("arenaReal",realMode?"1":"0")}catch(e){}
 }
 $("bQual").onclick=function(){setReal(!realMode);note(realMode?"🎬 রিয়েল মোড চালু":"কার্টুন মোড")};
-(function(){var w=false;try{w=localStorage.getItem("arenaReal")==="1"}catch(e){}if(w)setReal(true);else $("bQual").style.opacity=.55})();
+(function(){var w=true;try{w=localStorage.getItem("arenaReal")!=="0"}catch(e){}if(w)setReal(true);else $("bQual").style.opacity=.55})();
 
 /* ---------- studio backdrop ---------- */
 var wall=null,beam=null,wallKey="";
@@ -444,7 +451,7 @@ function build(){
   chars.forEach(function(c){if(c.id!=="judge")c.pod=makePodium(c)});
 }
 function makeJudge(idx){
-  var c=makeChar("judge","⚖ বিচারক",COLI.judge,0,-4.7,idx);c.lift=.6;
+  var c=makeChar("judge",judgeName(),COLI.judge,0,-4.7,idx);c.lift=.6;
   var white=new THREE.MeshStandardMaterial({color:0xece8dc,roughness:.9});
   [[-.46,.55],[.46,.55],[-.5,.3],[.5,.3],[-.46,.05],[.46,.05],[-.25,.86],[0,.93],[.25,.86]].forEach(function(p){
     var curl=new THREE.Mesh(new THREE.SphereGeometry(.15,12,10),white);curl.position.set(p[0],p[1],0);c.head.add(curl)});
@@ -744,8 +751,8 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.thinking={};S.winner=null;S.out={};S.thoughtId=null;setShot("wide");
     chars.forEach(function(x){x.votes=0;x.pips.textContent=""});break;
   case"round":
-    if(e.x!==curRound){curRound=e.x;banner("রাউন্ড "+e.x,e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!")}
-    $("status").textContent="রাউন্ড "+e.x+(c?" · "+c.name:"");break;
+    if(e.x!==curRound){curRound=e.x;banner(rl(e.x),/^\d+$/.test(e.x)?(e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!"):(cfg.mode==="parl"?"মাননীয় সদস্যবৃন্দ, আসন গ্রহণ করুন":"শালীনতা ও সময় মেনে বলুন"))}
+    $("status").textContent=rl(e.x)+(c?" · "+c.name:"");break;
   case"thinkall":
     S.speaker=null;S.target=null;S.thinking={};chars.forEach(function(x){if(x.id!=="judge")S.thinking[x.id]=true});
     $("status").textContent="🤔 সবাই ভাবছে…";setShot("wide");break;
@@ -763,16 +770,16 @@ window.arena={ev:function(e){
     S.speaker=e.ai;S.target=null;S.thinking={};S.mood="happy";S.bubText="";S.sayT=performance.now()/1000;
     if(e.ai==="judge")setShot("judge");else{side=-side;setShot("close",e.ai)}
     $("status").textContent=e.ai==="judge"?"⚖ বিচারক স্বাগত জানাচ্ছেন":"🎬 "+(c?c.name:"")+" পরিচয় দিচ্ছে";
-    S.sub=e.ai==="judge"?"স্বাগত বক্তব্য":"পরিচয়";showSheet(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়","");typeText(e.x,e.ms);addLog(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়",e.x);break;
+    S.sub=e.tag||(e.ai==="judge"?"স্বাগত বক্তব্য":"পরিচয়");showSheet(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়","");typeText(e.x,e.ms);addLog(e.ai,e.ai==="judge"?"স্বাগতম":"পরিচয়",e.x);break;
   case"say":
     if(c&&S.cutAt&&performance.now()-S.cutAt<2500){c.cutT=1.7;S.cutAt=0}
     S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
-    S.sub="রাউন্ড "+curRound+(curRound==="1"?" · উদ্বোধনী বক্তব্য":" · সবার যুক্তি খণ্ডন ও নিজের দাবি");
-    if(curRound!=="1"){var tg=chars.filter(function(x){return x.id!==e.ai&&x.id!=="judge"});tg.forEach(function(x,q){for(var k=0;k<2;k++)fire(e.ai,x.id,false,450+q*420+k*170)})}   // a jab at EVERY opponent
+    S.sub=e.tag||(rl(curRound)+(curRound==="1"?" · উদ্বোধনী বক্তব্য":" · সবার যুক্তি খণ্ডন ও নিজের দাবি"));
+    if(curRound!=="1"&&!e.tag){var tg=chars.filter(function(x){return x.id!==e.ai&&x.id!=="judge"});tg.forEach(function(x,q){for(var k=0;k<2;k++)fire(e.ai,x.id,false,450+q*420+k*170)})}   // a jab at EVERY opponent
     else if(S.target){for(var k2=0;k2<3;k2++)fire(e.ai,S.target,false,500+k2*180)}
     prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
-    showSheet(e.ai,"রাউন্ড "+curRound,"");typeText(e.x,e.ms);addLog(e.ai,"রাউন্ড "+curRound,e.x);break;
+    showSheet(e.ai,e.tag||rl(curRound),"");typeText(e.x,e.ms);addLog(e.ai,e.tag||rl(curRound),e.x);break;
   case"cutin":
     clearInterval(typer);S.speaker=null;S.bubText="";S.cutAt=performance.now();
     if(c){hit(c);shock(headPos(c,1.8),0xff5560)}
@@ -792,7 +799,7 @@ window.arena={ev:function(e){
     showSheet(e.ai,"ভোট → "+(byId(e.to)?byId(e.to).name:e.to),"");typeText(e.x,e.ms);addLog(e.ai,"ভোট → "+e.to,e.x);break;
   case"result":
     S.speaker=null;S.target=null;S.thinking={};
-    banner(e.tie?"⚖ সমান ভোট":"🏆 বিজয়ী",c?c.name:"");
+    banner(e.label?"🏆 "+e.label:e.tie?"⚖ সমান ভোট":"🏆 বিজয়ী",c?c.name:"");
     $("status").textContent=(e.tie?"⚖ সমান ভোট — ":"🏆 ")+(c?c.name:"")+" জিতেছে";
     var s2="";chars.forEach(function(a){if(a.id!=="judge")s2+=a.name+": "+(e.votes[a.id]||0)+(e.judged?"/10":"")+"   "});
     showSheet(e.ai,e.judged?"বিচারকের নম্বর":"ভোটের ফল",s2);if(e.judged)S.bang=1.4;
@@ -808,6 +815,16 @@ window.arena={ev:function(e){
   case"stopped":running=false;S.speaker=null;S.thinking={};$("bStop").classList.add("hide");$("status").textContent="থামানো হয়েছে";$("finalbar").style.display="flex";break;
   }
 }};
+
+/* ---------- debate modes ---------- */
+var MODE_HINT={free:"চারজন AI-ই একে অপরের সব ভুল ধরবে আর নিজেকে সেরা প্রমাণ করবে।",
+  classic:"স্কুল-কলেজের বিতর্ক সভার নিয়মে: সভাপতি, প্রস্তাবক দল বনাম বিরোধী দল, নির্দিষ্ট বক্তার ক্রম, শেষে দলগত রায়।",
+  parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান, সরকারি দল বিল তোলে, বিরোধী দল আপত্তি জানায়, শেষে প্রস্তাব গৃহীত বা নাকচ হয়।"};
+function judgeName(){return cfg.mode==="parl"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
+function rl(x){return /^\d+$/.test(String(x))?"রাউন্ড "+x:x}
+function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||""}
+[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.onclick=function(){var m=b.getAttribute("data-m");setModeUi(m);if(A.setMode)A.setMode(m)}});
+setModeUi(cfg.mode||"free");
 
 /* ---------- settings + buttons ---------- */
 function fillCfg(){

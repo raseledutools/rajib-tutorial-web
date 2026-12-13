@@ -86,12 +86,18 @@ function makeHuman(id,col){
     var src=o.material,m=toon(src,null,null,"human");
     if(!judge){
       // debaters: shirt + hat in the AI's colour (flat, no texture) so they can be told apart; some go clean-shaven
-      if(o.name==="Wolf3D_Outfit_Top"||o.name==="Wolf3D_Headwear"){m.map=null;m.color.copy(tint)}
+      // formal look: dark suit (a hint of the AI's colour), dark trousers, no hat, a different hair colour per debater
+      if(o.name==="Wolf3D_Outfit_Top"){m.map=null;m.color.set(0x161a2c).lerp(tint,.2)}
+      if(o.name==="Wolf3D_Outfit_Bottom"){m.map=null;m.color.set(0x15171f)}
+      if(o.name==="Wolf3D_Headwear")o.visible=false;
+      var HAIR={chatgpt:0x6b4a32,gemini:0xb0652c,claude:0x3a3a3f,deepseek:0xa9a9ad};
+      if((o.name==="Wolf3D_Hair"||o.name==="Wolf3D_Beard")&&HAIR[id]!==undefined)m.color.set(HAIR[id]);
       if(o.name==="Wolf3D_Beard"&&(id==="gemini"||id==="chatgpt"))o.visible=false;
     }
     // realistic (PBR) twin of the toon material, switched by AG.setReal()
     var pb=src.clone();pb.userData={};
     if(m.map===null&&src.map){pb.map=null;pb.color.copy(m.color)}
+    else if(!judge&&(o.name==="Wolf3D_Hair"||o.name==="Wolf3D_Beard"))pb.color.copy(m.color);
     pb.metalness=Math.min(pb.metalness||0,.1);pb.roughness=o.name==="Wolf3D_Outfit_Footwear"?.5:.62;
     pb.emissive=pb.emissive||new T.Color(0);pb.userData.base=pb.emissive.clone();
     o.userData.toon=m;o.userData.pbr=pb;
