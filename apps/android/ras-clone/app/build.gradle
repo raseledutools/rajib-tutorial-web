@@ -38,9 +38,15 @@ android {
         targetCompatibility JavaVersion.VERSION_21
     }
 
-    packaging { jniLibs { useLegacyPackaging true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            // sherpa-onnx C / C++ APIs: the Java side only loads the JNI library
+            excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so']
+        }
+    }
 
-    androidResources { noCompress 'onnx' }   // the 70 MB voice model is read straight from assets
+    androidResources { noCompress 'onnx' }   // the 38 MB voice model is read straight from assets
 
     lint {
         abortOnError false

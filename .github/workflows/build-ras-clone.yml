@@ -53,7 +53,10 @@ jobs:
           curl -fL --retry 3 -o /tmp/bn.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mimic3-bn-multi_low.tar.bz2
           tar xjf /tmp/bn.tar.bz2 -C /tmp
           M=/tmp/vits-mimic3-bn-multi_low
-          cp $M/bn-multi_low.onnx $M/tokens.txt $D/src/main/assets/tts/bn/
+          cp $M/tokens.txt $D/src/main/assets/tts/bn/
+          # voice model 76 MB -> 38 MB (float16 weight storage, same maths)
+          python3 -m pip install -q --break-system-packages onnx==1.23.2 numpy==2.5.4
+          python3 apps/android/ras-clone/tools/shrink_voice.py $M/bn-multi_low.onnx $D/src/main/assets/tts/bn/bn-multi_low.onnx
           cp -r $M/espeak-ng-data $D/src/main/assets/tts/bn/espeak-ng-data
           find $D/src/main/assets/tts/bn/espeak-ng-data -name '*_dict' ! -name bn_dict ! -name en_dict -delete
           du -sh $D/src/main/assets/tts/bn $D/libs
