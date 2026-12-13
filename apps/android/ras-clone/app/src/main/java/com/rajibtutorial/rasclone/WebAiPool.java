@@ -211,8 +211,8 @@ final class WebAiPool {
             int seen = 0;
             long t0 = System.currentTimeMillis();
             while (alive.ok() && System.currentTimeMillis() - t0 < 70000) {
-                sleep(1000);
-                if (System.currentTimeMillis() - t0 < 3000) continue;
+                sleep(400);
+                if (System.currentTimeMillis() - t0 < 1200) continue;
                 final CountDownLatch cl = new CountDownLatch(1);
                 final boolean[] found = {false};
                 ui.post(() -> {
@@ -352,7 +352,7 @@ final class WebAiPool {
             if (r.startsWith("ok:")) {
                 j.before = Integer.parseInt(r.substring(3));
                 j.started = System.currentTimeMillis();
-                ui.postDelayed(() -> check(s, j), 2000);
+                ui.postDelayed(() -> check(s, j), 1000);
                 ui.postDelayed(() -> verifySend(s, j), 4500);
             } else if (r.startsWith("noinsert:") && j.attempts % 2 == 1) {
                 j.attempts++;
@@ -395,7 +395,7 @@ final class WebAiPool {
                 if (r.startsWith("nobtn:")) nativeEnter(s, j);
                 j.before = before;
                 j.started = System.currentTimeMillis();
-                ui.postDelayed(() -> check(s, j), 2000);
+                ui.postDelayed(() -> check(s, j), 1000);
                 ui.postDelayed(() -> verifySend(s, j), 4500);
             } else if (j.attempts < 25) {
                 ui.postDelayed(() -> trySend(s, j), 1000);
@@ -523,7 +523,7 @@ final class WebAiPool {
                     else j.stable = 0;
                     j.last = text;
                     // a "stop" button that never goes away must not block the reply forever
-                    if (j.stable >= (viaFb ? 6 : 2) || j.same >= 12) {
+                    if (j.stable >= (viaFb ? 12 : 3) || j.same >= 28) {
                         finish(s, j, text, null);
                         return;
                     }
@@ -547,7 +547,7 @@ final class WebAiPool {
             if (age > TIMEOUT_MS) {
                 finish(s, j, j.last.isEmpty() ? null : j.last, s.name + " সময়মতো উত্তর দেয়নি [" + j.diag + "]");
             } else {
-                ui.postDelayed(() -> check(s, j), 1200);
+                ui.postDelayed(() -> check(s, j), 500);
             }
         });
     }
