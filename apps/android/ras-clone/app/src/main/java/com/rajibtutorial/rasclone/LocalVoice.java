@@ -66,6 +66,8 @@ final class LocalVoice {
         v.setModel(MODEL);
         v.setTokens(TOKENS);
         v.setDataDir(ed.getAbsolutePath());
+        v.setNoiseScale(0.333f);    // values the voice was trained with (bn-multi_low.onnx.json)
+        v.setNoiseScaleW(0.333f);
         OfflineTtsModelConfig m = new OfflineTtsModelConfig();
         m.setVits(v);
         m.setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)));
@@ -73,7 +75,7 @@ final class LocalVoice {
         m.setProvider("cpu");
         OfflineTtsConfig cfg = new OfflineTtsConfig();
         cfg.setModel(m);
-        cfg.setMaxNumSentences(2);
+        cfg.setMaxNumSentences(1);
         tts = new OfflineTts(app.getAssets(), cfg);
         return tts;
     }
@@ -95,21 +97,64 @@ final class LocalVoice {
         try {
             OfflineTts t = engine(c);
             int sid = Math.min(speaker(aiId), Math.max(0, t.numSpeakers() - 1));
-            GeneratedAudio a;
-            synchronized (LocalVoice.class) {
-                a = t.generate(text.trim(), sid, Math.max(0.6f, Math.min(2.5f, speed)));
+            float sp = Math.max(0.7f, Math.min(1.3f, speed));   // faster than this blurs the words
+            int sr = t.sampleRate();
+            java.util.ArrayList<float[]> parts = new java.util.ArrayList<>();
+            int total = 0;
+            for (String[] ch : chunks(text)) {
+                GeneratedAudio a;
+                synchronized (LocalVoice.class) {
+                    a = t.generate(ch[0], sid, sp);
+                }
+                float[] y = a.getSamples();
+                if (y == null || y.length == 0) continue;
+                sr = a.getSampleRate();
+                parts.add(y);
+                total += y.length;
+                float[] gap = new float[(int) (sr * ("1".equals(ch[1]) ? 0.28f : 0.13f) / sp)];   // pause after sentence / after comma
+                parts.add(gap);
+                total += gap.length;
             }
-            float[] x = a.getSamples();
-            if (x == null || x.length == 0) {
+            if (total == 0) {
                 lastError = "খালি অডিও";
                 return null;
             }
-            return wav(x, a.getSampleRate());
+            float[] x = new float[total];
+            int o = 0;
+            for (float[] p : parts) {
+                System.arraycopy(p, 0, x, o, p.length);
+                o += p.length;
+            }
+            return wav(x, sr);
         } catch (Throwable e) {
             broken = true;
             lastError = String.valueOf(e);
             return null;
         }
+    }
+
+    /** Splits into short phrases ({text, "1" = sentence end}); each is spoken alone so every word gets said clearly. */
+    private static java.util.List<String[]> chunks(String text) {
+        String t = text.replaceAll("[\\*_#`\"“”‘’()\\[\\]{}<>|~^]", " ").replaceAll("[\\r\\n]+", "। ").replaceAll("\\s+", " ").trim();
+        java.util.ArrayList<String[]> out = new java.util.ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            cur.append(c);
+            boolean end = c == '\u0964' || c == '?' || c == '!' || c == '.' || c == '\u2026';
+            boolean soft = c == ',' || c == ';' || c == ':' || c == '\u2014';
+            boolean longEnough = cur.length() >= 28;
+            boolean tooLong = cur.length() >= 85 && c == ' ';
+            if (end || (soft && longEnough) || tooLong) {
+                String p = cur.toString().trim();
+                if (p.replaceAll("[\\p{Punct}\u0964\\s]", "").length() > 0) out.add(new String[]{p, end ? "1" : "0"});
+                cur.setLength(0);
+            }
+        }
+        String p = cur.toString().trim();
+        if (p.replaceAll("[\\p{Punct}\u0964\\s]", "").length() > 0) out.add(new String[]{p, "1"});
+        if (out.isEmpty()) out.add(new String[]{t, "1"});
+        return out;
     }
 
     private static byte[] wav(float[] x, int sr) {
