@@ -480,7 +480,7 @@ var fx=[],trails=[],shocks=[];
 var sphG=glOk?new THREE.SphereGeometry(1,12,10):null;
 function headPos(c,y){return new THREE.Vector3(c.x,(y||1.8)+(c.g.position.y||0),c.z)}
 function fire(from,to,vote,delay){
-  if(!glOk)return;var f=byId(from),t=byId(to);if(!f||!t)return;
+  if(!glOk||!vote)return;var f=byId(from),t=byId(to);if(!f||!t)return;
   setTimeout(function(){
     var m=new THREE.Mesh(sphG,new THREE.MeshBasicMaterial({color:COLI[from]}));
     var sc=vote?.2:.13;m.scale.setScalar(sc);scene.add(m);
@@ -488,10 +488,11 @@ function fire(from,to,vote,delay){
   },delay||0);
 }
 function shock(pos,col){
+  return;   // talk-show look: no shockwaves
   var m=new THREE.Mesh(new THREE.RingGeometry(.25,.34,40),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:1,side:THREE.DoubleSide,depthWrite:false}));
   m.position.copy(pos);scene.add(m);shocks.push({m:m,t:0});
 }
-function hit(c){c.hitT=.55}
+function hit(c){}
 function stepFx(now,dt){
   for(var i=fx.length-1;i>=0;i--){
     var o=fx[i],k=Math.min(1,(now-o.t0)/o.D),e=k*k*(3-2*k);
@@ -518,6 +519,18 @@ function moodOf(text){
   if(/ভুল|একমত নই|কিন্তু|অথচ|না,|wrong|disagree|but |however/i.test(text))return "angry";
   if(/একমত|ঠিক বলেছ|দারুণ|ভালো পয়েন্ট|agree|great|good point/i.test(text))return "happy";
   return "sure";
+}
+function lipLoad(b64,sp){
+  S.lip=null;var t0=performance.now(),OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OC)return;
+  var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  var seq=S.lipSeq=(S.lipSeq||0)+1;
+  new OC(1,1,22050).decodeAudioData(u.buffer,function(a){
+    if(seq!==S.lipSeq)return;
+    var d=a.getChannelData(0),n=Math.floor(a.sampleRate/30),env=[];
+    for(var i=0;i+n<=d.length;i+=n){var q=0;for(var j=i;j<i+n;j++)q+=d[j]*d[j];env.push(Math.sqrt(q/n))}
+    var top=env.slice().sort(function(x,y){return x-y})[Math.floor(env.length*.95)]||1;
+    S.lip={env:env.map(function(v){return Math.min(1,v/top)}),t0:t0,sp:sp};
+  },function(){});
 }
 function animChar(c,t,dt){
   var spk=S.speaker===c.id,thk=!!S.thinking[c.id],win=S.winner===c.id,out=!!S.out[c.id];
@@ -557,6 +570,7 @@ function animChar(c,t,dt){
   if(spk){var syl=Math.max(0,Math.sin(t*(11+Math.sin(t*.7)*2.5)+c.ph));open=.15+Math.pow(syl,.7)*(.55+.45*Math.sin(t*2.3+c.ph*3))*.75}
   else if(win)open=.6;
   if(spk&&S.wordAt){var since=t*1000-S.wordAt;open=since<260?.2+.85*Math.abs(Math.sin(since/260*Math.PI*1.5)):.12}
+  if(spk&&S.lip){var li=Math.floor((performance.now()-S.lip.t0)/1000*S.lip.sp*30);if(li<S.lip.env.length)open=.08+S.lip.env[li]*.52}
   if(shocked)open=.55;
   c.mo=lerp(c.mo||.4,Math.min(2.4,Math.max(.15,open*4)),1-Math.exp(-dt*22));
   c.mw=lerp(c.mw||1,shocked?.55:happy?1.5:sad?.7:spk?.85+Math.sin(t*9)*.15:1,kk);
@@ -613,7 +627,8 @@ if(glOk){camPos.copy(camera.position)}
 var tPos=new THREE.Vector3(),tLook=new THREE.Vector3(),tFov=48;
 function shot(t){
   var c=S.shotId?byId(S.shotId):null;
-  var cut=S.speaker&&Math.floor((t-(S.sayT||0))/5)%2===1;
+  var seg=Math.floor((t-(S.sayT||0))/5),cut=S.speaker&&seg%2===1;
+  if(S.shot==="close"&&S.speaker&&S.target&&seg%4===3&&byId(S.target)){c=byId(S.target);cut=false}
   if((S.shot==="close"||S.shot==="medium")&&c){
     // stand in front of wherever the speaker is facing, so the face is always on screen
     var near=S.shot==="close"&&!cut,yaw=c.g.rotation.y+side*(near?.22:.4),d=near?2.7:4.2;
@@ -774,6 +789,7 @@ window.arena={ev:function(e){
   case"judge":
     S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");S.sub="বিচারকের রায়";
     $("status").textContent="⚖ বিচারকের রায়";showSheet("judge","রায়","");typeText(e.x,e.ms);addLog("judge","রায়",e.x);break;
+  case"lip":lipLoad(e.x,+e.sp||1);break;
   case"word":S.wf=+e.x;S.wordAt=performance.now();break;
   case"intro":
     S.speaker=e.ai;S.target=null;S.thinking={};S.mood="happy";S.bubText="";S.sayT=performance.now()/1000;

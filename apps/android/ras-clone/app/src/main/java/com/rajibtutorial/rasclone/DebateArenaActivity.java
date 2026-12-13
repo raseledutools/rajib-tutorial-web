@@ -378,6 +378,11 @@ public class DebateArenaActivity extends Activity {
                 }
             }
             m.start();
+            try {   // the 3D face moves its mouth from this same audio
+                emit(new JSONObject().put("t", "lip").put("sp", netSpeed)
+                        .put("x", android.util.Base64.encodeToString(mp3, android.util.Base64.NO_WRAP)));
+            } catch (Exception ignored) {
+            }
             final int dur = Math.max(1, (int) (m.getDuration() / Math.max(0.5f, netSpeed)));
             ui.post(new Runnable() {
                 @Override public void run() {
@@ -607,7 +612,8 @@ public class DebateArenaActivity extends Activity {
     /** Spoken, colloquial style for every line (Bangla: চলতি ভাষা). */
     private static String spokenStyle(boolean live) {
         return (live ? "This is a LIVE spoken debate: at most 70 words, 4-5 short punchy sentences. "
-                : "Keep it tight: at most 110 words. ")
+                : "Keep it tight: at most 90 words. ")
+                + "If an opponent has already spoken, pick one specific thing they said and answer exactly that. "
                 + "Talk the way people really argue face to face, in everyday spoken language - if the topic is Bangla use natural চলতি ভাষা "
                 + "(like \"দেখুন ভাই\", \"আরে না\", \"এটা তো ভুল\", \"শুনুন\"), never bookish or translated-sounding. "
                 + "No lists, no markdown, no headings, no emojis, no greetings. ";
@@ -1449,7 +1455,7 @@ public class DebateArenaActivity extends Activity {
         final String p = teams + "You are a strict, fair debate judge. Topic: " + topic + "\n\nDebate:\n" + hidden
                 + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. "
                 + "Start with exactly these lines:\n" + format + "WINNER: <letter>\n"
-                + "Then give your verdict in at most 90 words: why the winner won and each debater's biggest weakness. "
+                + "Then give your verdict in at most 90 words: why the winner won (logic, facts, rebuttal, delivery) and each debater's biggest weakness. "
                 + "Call them exactly 'Debater A', 'Debater B' and so on. "
                 + "Context: this is the Ras Clone Debate Arena and your verdict is spoken aloud by a human-like judge character, so write the verdict part as natural spoken words, as a real judge would say it: no markdown, no lists, no emojis. " + lang;
         final JudgeWarm w = judgeWarm;
