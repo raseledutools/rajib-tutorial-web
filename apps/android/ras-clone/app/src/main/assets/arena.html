@@ -148,9 +148,6 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <button class="btn" style="width:100%;margin-top:8px" id="bHot">🔥 আজকের গরম খবর থেকে বাছুন</button>
     <div id="hotList"></div>
   </div>
-  <div id="docBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">📄 ডকুমেন্ট (না দিলেও চলবে)</div>
-    <textarea id="inDoc" maxlength="18000" placeholder="লেখাটা এখানে পেস্ট করুন, অথবা নিচের বোতামে ফাইল বাছুন"></textarea>
-    <button class="btn" style="width:100%;margin-top:8px" id="bDoc">📂 ফাইল বাছুন (.txt / .docx)</button></div>
   <div class="cfg" style="margin-top:10px">
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="inResearch"> 🔎 আগে ইন্টারনেট থেকে রিয়েল-টাইম তথ্য নেবে</label>
     <div class="row" style="margin:8px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">কথার ভাষা</span>
@@ -165,6 +162,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <button class="btn" style="width:100%" id="bHist">🗂 পুরনো বিতর্ক ও 🏆 স্কোরবোর্ড</button></div>
   <div class="row"><button class="btn pri" style="flex:1;padding:14px" id="bGo">🚀 বিতর্ক শুরু</button></div>
   <div id="warn" style="margin-top:12px;color:#ff9aa2;font-size:13px"></div>
+  <div id="ver" style="margin-top:8px;color:#6a7090;font-size:11px;text-align:center"></div>
 </div>
 
 <div class="panel hide" id="set">
@@ -886,7 +884,6 @@ setInterval(function(){
 
 /* ---------- events from Java ---------- */
 window.arena={ev:function(e){
-  if(e.t==="doc"){$("inDoc").value=e.x;$("warn").textContent="";return}
   if(e.t==="hot"){hotEv(e.x);return}
   if(e.t==="status"){$("status").textContent=e.x;return}
   if(e.t==="research"){addLog("judge","🔎 রিসার্চ",e.x);return}
@@ -976,10 +973,10 @@ window.arena={ev:function(e){
 var MODE_HINT={free:"চারজন AI-ই একে অপরের সব ভুল ধরবে আর নিজেকে সেরা প্রমাণ করবে।",
   classic:"স্কুল-কলেজের বিতর্ক সভার নিয়মে: সভাপতি, প্রস্তাবক দল বনাম বিরোধী দল, নির্দিষ্ট বক্তার ক্রম, জেরা পর্ব, শেষে দলগত রায়।",
   parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান: প্রশ্নোত্তর পর্ব, বিল ও বিতর্ক, পয়েন্ট অব অর্ডার, সমাপনী, তারপর কণ্ঠভোট।",
-  tv:"একটা টপিক বাছুন। সঞ্চালক ইন্টারনেট থেকে তথ্য নিয়ে অতিথিদের কড়া প্রশ্ন ও পাল্টা প্রশ্ন করবে। ডকুমেন্ট দিলে সেটা নিয়ে আলোচনা হবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
+  tv:"একটা টপিক বাছুন। সঞ্চালক ইন্টারনেট থেকে তথ্য নিয়ে অতিথিদের কড়া প্রশ্ন ও পাল্টা প্রশ্ন করবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
 function judgeName(){return cfg.mode==="tv"?"🎙 সঞ্চালক":cfg.mode==="parl"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
 function rl(x){return /^\d+$/.test(String(x))?"রাউন্ড "+x:x}
-function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||"";$("docBox").classList.toggle("hide",m!=="tv");$("tvBox").classList.toggle("hide",m!=="tv")}
+function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||"";$("tvBox").classList.toggle("hide",m!=="tv")}
 [].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.onclick=function(){var m=b.getAttribute("data-m");setModeUi(m);if(A.setMode)A.setMode(m);if(!running)build()}});
 setModeUi(cfg.mode||"free");
 
@@ -989,7 +986,7 @@ function topicButtons(box,list){
   box.textContent="";
   list.forEach(function(t){var b=document.createElement("button");b.className="btn";b.textContent=t;
     b.style.cssText="display:block;width:100%;text-align:left;font-size:13px;margin-top:6px";
-    b.onclick=function(){$("inTopic").value=t;$("inDoc").value="";$("warn").textContent="";
+    b.onclick=function(){$("inTopic").value=t;$("warn").textContent="";
       [].forEach.call(document.querySelectorAll("#tvBox .btn.on"),function(x){x.classList.remove("on")});b.classList.add("on")};
     box.appendChild(b)});
 }
@@ -1002,6 +999,7 @@ function hotEv(x){
   topicButtons($("hotList"),list);
 }
 $("inResearch").checked=cfg.research!==false;
+$("ver").textContent=cfg.ver?"RasClone "+cfg.ver:"";
 $("inTalkLang").value=cfg.tvlang||"mix";
 
 /* ---------- settings + buttons ---------- */
@@ -1064,10 +1062,7 @@ $("bGo").onclick=function(){
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
   var t=$("inTopic").value.trim();
   var ready=cfg.ais.filter(function(a){return a.on}).length;
-  var doc=cfg.mode==="tv"?$("inDoc").value.trim():"";
-  if(!t&&doc)t=doc.split("\n")[0].slice(0,80);
-  if(!t){$("warn").textContent=cfg.mode==="tv"?"ডকুমেন্ট দিন অথবা বিষয় লিখুন":"আগে একটা বিষয় লিখুন";return}
-  if(A.setDoc)A.setDoc(doc);
+  if(!t){$("warn").textContent=cfg.mode==="tv"?"একটা টপিক বাছুন বা লিখুন":"আগে একটা বিষয় লিখুন";return}
   if(A.setTalk)A.setTalk($("inTalkLang").value,$("inResearch").checked);
   if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI চালু রাখুন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
   build();
@@ -1081,7 +1076,6 @@ $("bCopy").onclick=function(){
   try{navigator.clipboard.writeText(lastFinal)}catch(e){var t=document.createElement("textarea");t.value=lastFinal;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove()}
   $("bCopy").textContent="কপি হয়েছে ✓";setTimeout(function(){$("bCopy").textContent="কপি"},1500);
 };
-$("bDoc").onclick=function(){if(A.pickDoc)A.pickDoc()};
 $("bBack").onclick=function(){if(running)A.stop();A.close()};
 $("bLog").onclick=function(){$("log").style.display="flex"};
 $("bLogX").onclick=function(){$("log").style.display="none"};

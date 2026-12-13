@@ -46,11 +46,36 @@ final class TalkResearch {
 
     /** Recent news about the topic (Bangla and English sources). Empty when offline. */
     static List<News> search(String topic, int max) {
-        String q = enc(shorten(topic));
         List<News> out = new ArrayList<>();
-        merge(out, fetch(GOOGLE + q + "%20when%3A30d" + GOOGLE_BN), (max + 1) / 2);
-        merge(out, fetch(GOOGLE + q + "%20when%3A30d" + GOOGLE_EN), max - 3);
-        merge(out, fetch("https://www.bing.com/news/search?q=" + q + "&format=rss"), max);
+        for (String query : queries(topic)) {
+            String q = enc(query);
+            merge(out, fetch(GOOGLE + q + "%20when%3A30d" + GOOGLE_BN), max);
+            merge(out, fetch(GOOGLE + q + "%20when%3A30d" + GOOGLE_EN), max);
+            merge(out, fetch("https://www.bing.com/news/search?q=" + q + "&format=rss"), max);
+            if (out.size() >= 5) break;
+        }
+        return out;
+    }
+
+    /**
+     * From exact to loose: all the words, then any two neighbouring key words. A news search wants every word
+     * to match, so a whole sentence alone often finds nothing.
+     */
+    static List<String> queries(String topic) {
+        List<String> key = new ArrayList<>();
+        for (String w : shorten(topic).split(" ")) {
+            if (w.length() > 1 && !w.matches("এবং|আর|কি|কী|না|এর|ওপর|উপর|জন্য|নাকি|কোথায়|ভালো|the|and|for|what|how")) key.add(w);
+        }
+        List<String> out = new ArrayList<>();
+        out.add(shorten(topic));
+        if (key.size() > 2) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i + 1 < key.size(); i += 2) {
+                b.append(b.length() > 0 ? " OR " : "").append('(').append(key.get(i)).append(' ').append(key.get(i + 1)).append(')');
+            }
+            out.add("বাংলাদেশ (" + b + ")");
+        }
+        if (!key.isEmpty()) out.add("বাংলাদেশ " + key.get(0));
         return out;
     }
 
