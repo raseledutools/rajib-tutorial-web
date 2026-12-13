@@ -549,7 +549,7 @@ public class DebateArenaActivity extends Activity {
 
         @JavascriptInterface
         public void setMode(String m) {
-            prefs().edit().putString("mode", "classic".equals(m) || "parl".equals(m) || "tv".equals(m) ? m : "free").apply();
+            prefs().edit().putString("mode", "classic".equals(m) || "parl".equals(m) || "rp".equals(m) || "tv".equals(m) ? m : "free").apply();
         }
 
         @JavascriptInterface
@@ -1519,41 +1519,81 @@ public class DebateArenaActivity extends Activity {
     private static final String[] HECKLES = {"পয়েন্ট অব অর্ডার, মাননীয় স্পিকার!", "তথ্যটা ঠিক নয়!", "এটা মেনে নেওয়া যায় না!", "প্রশ্নের উত্তর দিন!", "এটা মিসলিডিং!"};
     private static final String[] CHEERS = {"শুনুন, শুনুন!", "ঠিক বলেছেন!", "সঠিক কথা!", "একদম পয়েন্টে!"};
 
-    private List<FTurn> planFormal(boolean parl, List<Ai> on) {
+    // ---------- "Real Parliament" mode: fixed benches and made-up offices (no real person is portrayed) ----------
+    private static final String[] RP_HECKLES = {"লজ্জা, লজ্জা!", "এটা সত্য নয়, মাননীয় স্পিকার!", "প্রশ্নের জবাব দিন!", "পয়েন্ট অব অর্ডার, মাননীয় স্পিকার!", "তথ্য দিন, তথ্য!"};
+    private static final String[] RP_CHEERS = {"শুনুন, শুনুন!", "বেঞ্চে করতালি!", "ঠিক বলেছেন!", "সাধুবাদ, সাধুবাদ!"};
+    private static final String RP_NOTE = " This is a fictional 'Real Parliament' role-play: your office and the House are imaginary. Never imitate, quote or speak as any real "
+            + "politician, and never name a real person as a member of this House. Let the manner of your office show: the Prime Minister is firm and statesmanlike; "
+            + "the Home Minister speaks of law, order and security; the Leader of the Opposition is experienced, sharp and cutting; "
+            + "the Deputy Leader is energetic and quick with rebuttals.";
+
+    /** Government benches: ChatGPT and DeepSeek. Opposition benches: Gemini and Claude. */
+    private static boolean rpGov(Ai a) { return "chatgpt".equals(a.id) || "deepseek".equals(a.id); }
+
+    /** Speaking order inside the House: PM, Leader of the Opposition, Home Minister, Deputy Leader. */
+    private static int rpRank(Ai a) {
+        switch (a.id) {
+            case "chatgpt": return 0;
+            case "gemini": return 1;
+            case "deepseek": return 2;
+            default: return 3;
+        }
+    }
+
+    private static String rpRole(Ai a) {
+        switch (a.id) {
+            case "chatgpt": return "প্রধানমন্ত্রী";
+            case "deepseek": return "স্বরাষ্ট্রমন্ত্রী";
+            case "gemini": return "বিরোধীদলীয় নেতা";
+            default: return "বিরোধী দলের উপনেতা";
+        }
+    }
+
+    /** The fixed benches need at least one AI on each side. */
+    private static boolean rpFits(List<Ai> on) {
+        boolean g = false, o = false;
+        for (Ai a : on) { if (rpGov(a)) g = true; else o = true; }
+        return g && o;
+    }
+
+    private List<FTurn> planFormal(boolean parl, boolean rp, List<Ai> on) {
         List<Ai> pr = new ArrayList<>(), op = new ArrayList<>();
-        for (int i = 0; i < on.size(); i++) (i % 2 == 0 ? pr : op).add(on.get(i));
+        for (int i = 0; i < on.size(); i++) ((rp ? rpGov(on.get(i)) : i % 2 == 0) ? pr : op).add(on.get(i));
         String[] ord = {"প্রথম", "দ্বিতীয়", "তৃতীয়", "চতুর্থ"};
         String pN = parl ? "সরকারি দলের" : "প্রস্তাবক দলের", oN = parl ? "বিরোধী দলের" : "বিরোধী দলের";
         List<FTurn> out = new ArrayList<>();
         String mainStage = parl ? "বিল ও বিতর্ক" : "মূল বক্তব্য";
         Ai gov = pr.get(0), opp = op.get(0);
+        // Real Parliament: the deputy leader asks in question hour and the home minister answers; the PM and the Leader of the Opposition keep the big speeches
+        Ai askr = rp && op.size() > 1 ? op.get(1) : opp;
+        Ai ansr = rp && pr.size() > 1 ? pr.get(1) : gov;
         if (parl) {   // a sitting starts with question hour
             String qh = "প্রশ্নোত্তর পর্ব";
-            out.add(new FTurn(opp, 1, "প্রশ্নকর্তা সংসদ সদস্য", qh, "QUESTION HOUR: ask the minister ONE sharp, factual question about the subject. At most 3 sentences, no speech.",
-                    "প্রশ্নোত্তর পর্ব। মাননীয় সদস্য " + opp.name + ", আপনার প্রশ্ন করুন।"));
-            out.add(new FTurn(gov, 0, "দায়িত্বপ্রাপ্ত মন্ত্রী", qh, "QUESTION HOUR: answer exactly that question with facts. At most 4 sentences.",
+            out.add(new FTurn(askr, 1, "প্রশ্নকর্তা সংসদ সদস্য", qh, "QUESTION HOUR: ask the minister ONE sharp, factual question about the subject. At most 3 sentences, no speech.",
+                    "প্রশ্নোত্তর পর্ব। মাননীয় সদস্য " + askr.name + ", আপনার প্রশ্ন করুন।"));
+            out.add(new FTurn(ansr, 0, rp ? rpRole(ansr) : "দায়িত্বপ্রাপ্ত মন্ত্রী", qh, "QUESTION HOUR: answer exactly that question with facts. At most 4 sentences.",
                     "মাননীয় মন্ত্রী, জবাব দিন।"));
-            out.add(new FTurn(opp, 1, "সম্পূরক প্রশ্ন", qh, "SUPPLEMENTARY question: press on what the minister avoided or could not prove. At most 3 sentences.",
+            out.add(new FTurn(askr, 1, "সম্পূরক প্রশ্ন", qh, "SUPPLEMENTARY question: press on what the minister avoided or could not prove. At most 3 sentences.",
                     "সম্পূরক প্রশ্ন, মাননীয় সদস্য।"));
-            out.add(new FTurn(gov, 0, "মন্ত্রীর সম্পূরক জবাব", qh, "Answer the supplementary question directly. At most 4 sentences.",
+            out.add(new FTurn(ansr, 0, "মন্ত্রীর সম্পূরক জবাব", qh, "Answer the supplementary question directly. At most 4 sentences.",
                     "মাননীয় মন্ত্রী।"));
         }
         for (int k = 0; k < Math.max(pr.size(), op.size()); k++) {
             if (k < pr.size()) {
-                String lbl = parl ? (k == 0 ? "মন্ত্রী (বিল উত্থাপক)" : "সরকারি দলের সংসদ সদস্য") : ord[k] + " প্রস্তাবক";
+                String lbl = rp ? rpRole(pr.get(k)) + (k == 0 ? " (বিল উত্থাপক)" : "") : parl ? (k == 0 ? "মন্ত্রী (বিল উত্থাপক)" : "সরকারি দলের সংসদ সদস্য") : ord[k] + " প্রস্তাবক";
                 String task = k == 0
                         ? (parl ? "Introduce the bill/motion and justify why it must pass: the problem, what the bill does, and your 2 strongest reasons."
                                 : "Define the key terms of the motion, then present your team's 2-3 main arguments.")
                         : "Rebut what the opposition has said so far, then strengthen your team's case with a NEW argument backed by a fact, number or example.";
-                out.add(new FTurn(pr.get(k), 0, lbl, mainStage, task, "এবার " + pN + " " + lbl + " মাননীয় " + (parl ? "সদস্য " : "বক্তা ") + pr.get(k).name + " বলবেন।"));
+                out.add(new FTurn(pr.get(k), 0, lbl, mainStage, task, "এবার " + pN + " " + lbl + " মাননীয় " + (rp ? "" : parl ? "সদস্য " : "বক্তা ") + pr.get(k).name + " বলবেন।"));
             }
             if (k < op.size()) {
-                String lbl = parl ? (k == 0 ? "বিরোধীদলীয় নেতা" : "বিরোধী দলের সংসদ সদস্য") : ord[k] + " বিরোধী";
+                String lbl = rp ? rpRole(op.get(k)) : parl ? (k == 0 ? "বিরোধীদলীয় নেতা" : "বিরোধী দলের সংসদ সদস্য") : ord[k] + " বিরোধী";
                 String task = k == 0
                         ? (parl ? "Oppose the bill: attack its costs, flaws and risks, answer the minister's points one by one, and offer a better alternative."
                                 : "Challenge the proposition's definitions and arguments, rebut them one by one, then present your team's 2-3 main arguments.")
                         : "Rebut what the government/proposition has said so far, then add a NEW argument backed by a fact, number or example.";
-                out.add(new FTurn(op.get(k), 1, lbl, mainStage, task, "এবার " + oN + " " + lbl + " মাননীয় " + (parl ? "সদস্য " : "বক্তা ") + op.get(k).name + " বলবেন।"));
+                out.add(new FTurn(op.get(k), 1, lbl, mainStage, task, "এবার " + oN + " " + lbl + " মাননীয় " + (rp ? "" : parl ? "সদস্য " : "বক্তা ") + op.get(k).name + " বলবেন।"));
             }
         }
         if (parl) {
@@ -1572,17 +1612,17 @@ public class DebateArenaActivity extends Activity {
             out.add(new FTurn(opp, 1, "বিরোধীর উত্তর", cx, "Answer that exact question; do not dodge. At most 4 sentences.", "বিরোধী দল, উত্তর দিন।"));
         }
         String endStage = parl ? "সমাপনী ভাষণ" : "খণ্ডন ও সমাপনী";
-        Ai oLast = op.get(op.size() - 1), pLast = pr.get(pr.size() - 1);
-        out.add(new FTurn(oLast, 1, parl ? "বিরোধী পক্ষের সমাপনী" : "বিরোধী দলের সমাপনী", endStage,
+        Ai oLast = rp ? opp : op.get(op.size() - 1), pLast = rp ? gov : pr.get(pr.size() - 1);
+        out.add(new FTurn(oLast, 1, rp ? rpRole(oLast) + "র সমাপনী" : parl ? "বিরোধী পক্ষের সমাপনী" : "বিরোধী দলের সমাপনী", endStage,
                 "Closing speech: sum up why your side is right, answer the other side's single strongest point, and make a final appeal. NO new arguments.",
                 "এবার " + oN + " সমাপনী বক্তব্য রাখবেন " + oLast.name + "।"));
-        out.add(new FTurn(pLast, 0, parl ? "মন্ত্রীর জবাবি ভাষণ" : "প্রস্তাবক দলের সমাপনী", endStage,
+        out.add(new FTurn(pLast, 0, rp ? rpRole(pLast) + "র জবাবি ভাষণ" : parl ? "মন্ত্রীর জবাবি ভাষণ" : "প্রস্তাবক দলের সমাপনী", endStage,
                 "Closing speech: sum up why your side is right, answer the other side's single strongest point, and make a final appeal. NO new arguments.",
                 "সবশেষে " + pN + " সমাপনী বক্তব্য রাখবেন " + pLast.name + "।"));
         return out;
     }
 
-    private String formalRules(boolean parl, FTurn t, boolean first) {
+    private String formalRules(boolean parl, boolean rp, FTurn t, boolean first) {
         String side = t.team == 0 ? (parl ? "GOVERNMENT benches (you SUPPORT the bill)" : "PROPOSITION (প্রস্তাবক - you SUPPORT the motion)")
                 : (parl ? "OPPOSITION benches (you OPPOSE the bill)" : "OPPOSITION (বিরোধী - you OPPOSE the motion)");
         String open = parl ? "Start with 'মাননীয় স্পিকার,'" : (first ? "Start with the traditional address 'মাননীয় সভাপতি, সম্মানিত বিচারকমণ্ডলী ও উপস্থিত সুধীবৃন্দ,'" : "Start with 'মাননীয় সভাপতি,'");
@@ -1596,16 +1636,20 @@ public class DebateArenaActivity extends Activity {
                 + open + ". " + close + " Be firm but respectful, no insults or personal attacks. "
                 + "You are an AI debater in this role, not any real person: never claim to be a real politician. You may discuss real parties, governments, policies and events "
                 + "when the facts support it, but never invent quotes, numbers or allegations about them. "
-                + "If the topic is a question, treat it as a motion ('এই সভা মনে করে যে...').";
+                + "If the topic is a question, treat it as a motion ('এই সভা মনে করে যে...')." + (rp ? RP_NOTE : "");
     }
 
     /** Classical (school/college) debate and parliament sitting: chair/speaker, two sides, fixed speaking order, team verdict. */
     private void runFormal(final int id, final String topic, final List<Ai> chosen) {
-        final boolean parl = "parl".equals(mode());
+        final boolean rpWanted = "rp".equals(mode());
+        final boolean parl = "parl".equals(mode()) || rpWanted;
         final List<Ai> on = new ArrayList<>(chosen);
-        final List<FTurn> plan = planFormal(parl, on);
+        final boolean rpOn = rpWanted && rpFits(on);   // fixed benches need at least one AI on each side, otherwise it runs as the plain sitting
+        if (rpOn) Collections.sort(on, (x, y) -> rpRank(x) - rpRank(y));
+        else if (rpWanted) emit("note", "", "রিয়েল পার্লামেন্টে সরকারি (ChatGPT, DeepSeek) ও বিরোধী (Gemini, Claude) দুই পক্ষেই অন্তত একজন লাগে, তাই সাধারণ সংসদ চলছে");
+        final List<FTurn> plan = planFormal(parl, rpOn, on);
         final Map<String, Integer> team = new HashMap<>();
-        for (int i = 0; i < on.size(); i++) team.put(on.get(i).id, i % 2);
+        for (int i = 0; i < on.size(); i++) team.put(on.get(i).id, rpOn ? (rpGov(on.get(i)) ? 0 : 1) : i % 2);
         fTeam = team;
         fKind = parl ? "parl" : "classic";
         final String lang = talkStyle(talkLang());
@@ -1678,7 +1722,7 @@ public class DebateArenaActivity extends Activity {
                 for (int q = 0; q < k; q++) if (plan.get(q).who == t.who) first = false;
                 String prompt;
                 synchronized (log) {
-                    prompt = brief(t.who) + "Motion: " + topic + "\n\n" + role(t.who) + formalRules(parl, t, first)
+                    prompt = brief(t.who) + "Motion: " + topic + "\n\n" + role(t.who) + formalRules(parl, rpOn, t, first)
                             + "\n" + facts() + "\nThe debate so far:\n" + (log.length() == 0 ? "(you speak first)\n" : tail(log))
                             + "\nYOUR TASK: " + t.task + " " + style + lang;
                 }
@@ -1711,17 +1755,17 @@ public class DebateArenaActivity extends Activity {
         for (Ai a : on) {
             StringBuilder sb = team.get(a.id) == 0 ? pt : ot;
             if (sb.length() > 0) sb.append(" ও ");
-            sb.append(a.name);
+            sb.append(rpOn ? rpRole(a) + " " + a.name : a.name);
         }
         String open = parl
                 ? "মাননীয় সদস্যবৃন্দ, আমি স্পিকার। সংসদের অধিবেশন শুরু হলো। আজকের আলোচ্য প্রস্তাব: " + topic + "। সরকারি দলের পক্ষে আছেন " + pt
                   + ", আর বিরোধী দলের পক্ষে আছেন " + ot + "। সবাই শৃঙ্খলা বজায় রেখে আসন থেকে বলবেন। প্রথমে সরকারি দল।"
                 : "মাননীয় সভাপতি হিসেবে আমি আজকের বিতর্ক সভার সূচনা ঘোষণা করছি। আজকের বিষয়: " + topic + "। প্রস্তাবক দলে আছেন " + pt
                   + ", আর বিরোধী দলে আছেন " + ot + "। প্রত্যেক বক্তা সময় মেনে, শালীনভাবে নিজের পক্ষের কথা বলবেন। প্রথমে প্রস্তাবক দল।";
-        emit("round", on.get(0).id, parl ? "সংসদ অধিবেশন" : "ক্লাসিক্যাল ডিবেট");
+        emit("round", on.get(0).id, rpOn ? "রিয়েল পার্লামেন্ট" : parl ? "সংসদ অধিবেশন" : "ক্লাসিক্যাল ডিবেট");
         emit("thinkall", "", "");
         sayTag = parl ? "অধিবেশন শুরু" : "সভাপতির উদ্বোধন";
-        say(id, "intro", JUDGE, open, null, null);
+        say(id, "intro", JUDGE, rpOn ? "অর্ডার, অর্ডার! " + open : open, null, null);
         sayTag = "";
         // everybody introduces themselves quickly (same lines as the free mode)
         for (Ai a : on) {
@@ -1772,7 +1816,12 @@ public class DebateArenaActivity extends Activity {
                 if (!pool2.isEmpty()) {
                     Ai h = pool2.get((int) (Math.random() * pool2.size()));
                     sayTag = heckle ? "বিরোধী কণ্ঠ" : "সমর্থন";
-                    say(id, "say", h, heckle ? HECKLES[(int) (Math.random() * HECKLES.length)] : CHEERS[(int) (Math.random() * CHEERS.length)], null, null);
+                    String[] hk = rpOn ? RP_HECKLES : HECKLES, ch = rpOn ? RP_CHEERS : CHEERS;
+                    say(id, "say", h, heckle ? hk[(int) (Math.random() * hk.length)] : ch[(int) (Math.random() * ch.length)], null, null);
+                    if (rpOn && heckle && alive(id) && Math.random() < 0.4) {   // the Speaker calls the House to order
+                        sayTag = "স্পিকার";
+                        say(id, "intro", JUDGE, "অর্ডার, অর্ডার! মাননীয় সদস্যগণ, আসন গ্রহণ করুন।", null, null);
+                    }
                     sayTag = "";
                 }
             }
@@ -2039,10 +2088,10 @@ public class DebateArenaActivity extends Activity {
         }
     }
 
-    /** free = everybody against everybody, classic = school/college debate, parl = parliament sitting. */
+    /** free = everybody against everybody, classic = school/college debate, parl = parliament sitting, rp = "Real Parliament" (fixed benches and offices), tv = talk show. */
     private String mode() {
         String m = prefs().getString("mode", "free");
-        return "classic".equals(m) || "parl".equals(m) || "tv".equals(m) ? m : "free";
+        return "classic".equals(m) || "parl".equals(m) || "rp".equals(m) || "tv".equals(m) ? m : "free";
     }
 
     private String judgeId() {

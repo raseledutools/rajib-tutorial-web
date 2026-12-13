@@ -140,6 +140,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <button class="btn mode on" data-m="free" style="flex:1;font-size:12.5px;padding:10px 6px">🥊 ফ্রি তর্ক<br><small>সবাই সবার বিপক্ষে</small></button>
     <button class="btn mode" data-m="classic" style="flex:1;font-size:12.5px;padding:10px 6px">🏫 ক্লাসিক্যাল<br><small>স্কুল-কলেজ নিয়মে</small></button>
     <button class="btn mode" data-m="parl" style="flex:1;font-size:12.5px;padding:10px 6px">🏛 সংসদ<br><small>স্পিকার, সরকার-বিরোধী</small></button>
+    <button class="btn mode" data-m="rp" style="flex:1 1 100%;font-size:13px;padding:10px 6px">🏛 রিয়েল পার্লামেন্ট<br><small>সরকারি বেঞ্চ (ChatGPT, DeepSeek) বনাম বিরোধী বেঞ্চ (Gemini, Claude), কাল্পনিক মন্ত্রিসভা</small></button>
     <button class="btn mode" data-m="tv" style="flex:1 1 100%;font-size:13px;padding:10px 6px">📺 টিভি টক শো<br><small>টপিক বাছুন, সঞ্চালক খবর খুঁজে কড়া প্রশ্ন করবে</small></button>
   </div>
   <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
@@ -365,7 +366,7 @@ function drawWall(){
   var g=x.createLinearGradient(0,0,0,384);g.addColorStop(0,"#0b1035");g.addColorStop(1,"#05060d");x.fillStyle=g;x.fillRect(0,0,1024,384);
   x.strokeStyle=col;x.lineWidth=10;x.strokeRect(5,5,1014,374);
   x.textAlign="center";x.textBaseline="middle";
-  x.fillStyle=col;x.font="900 120px system-ui,sans-serif";x.fillText(c?(S.winner===c.id?"🏆 ":"")+c.name:cfg.mode==="tv"?"📺 RAS টক শো":"বিতর্ক আরেনা",512,150,960);
+  x.fillStyle=col;x.font="900 120px system-ui,sans-serif";x.fillText(c?(S.winner===c.id?"🏆 ":"")+c.name:cfg.mode==="tv"?"📺 RAS টক শো":cfg.mode==="rp"?"🏛 REAL PARLIAMENT":"বিতর্ক আরেনা",512,150,960);
   x.fillStyle="#dfe4ff";x.font="600 46px system-ui,sans-serif";x.fillText(topic.length>52?topic.slice(0,52)+"…":topic,512,290,960);
   wall.t.needsUpdate=true;
 }
@@ -444,16 +445,39 @@ function stepStudio(t){
   }
   studio.aud.instanceMatrix.needsUpdate=true;studio.head.instanceMatrix.needsUpdate=true;
 }
-function plateTex(name,col){var cv=document.createElement("canvas");cv.width=256;cv.height=72;var x=cv.getContext("2d");
+function plateTex(name,col,role){var cv=document.createElement("canvas");cv.width=256;cv.height=72;var x=cv.getContext("2d");
   x.fillStyle="#0a0d22";x.fillRect(0,0,256,72);x.fillStyle=col;x.fillRect(0,0,256,8);
-  x.fillStyle="#fff";x.font="800 34px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(name,128,42,240);
+  x.fillStyle="#fff";x.font="800 34px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";
+  if(role){x.font="800 27px system-ui,sans-serif";x.fillText(name,128,30,240);x.fillStyle="#ffd34d";x.font="700 21px system-ui,sans-serif";x.fillText(role,128,56,240)}else{x.fillText(name,128,42,240)}
   var t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;return t}
+/* ---------- Real Parliament: government and opposition benches, the mace on the table ---------- */
+var RP_ROLE={chatgpt:"প্রধানমন্ত্রী",deepseek:"স্বরাষ্ট্রমন্ত্রী",gemini:"বিরোধীদলীয় নেতা",claude:"বিরোধী দলের উপনেতা"};
+var RP_RANK={chatgpt:0,gemini:1,deepseek:2,claude:3};
+function rpGov(id){return id==="chatgpt"||id==="deepseek"}
+function rpOk(list){var g=false,o=false;list.forEach(function(a){if(rpGov(a.id))g=true;else o=true});return g&&o}
+var parlSet=null;
+function makeParlSet(){
+  var g=new THREE.Group();
+  function box(w,h,d,color,x,y,z,basic){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),basic?new THREE.MeshBasicMaterial({color:color}):new THREE.MeshStandardMaterial({color:color,roughness:.75,metalness:.05}));m.position.set(x,y,z);g.add(m);return m}
+  [[-1,0x0b2a1c,0x2ee59d],[1,0x33101a,0xff5d6c]].forEach(function(s){
+    var sd=s[0];
+    box(.8,.5,5.2,s[1],sd*3.4,.25,0);                 // seat
+    box(.16,1.1,5.2,s[1],sd*3.82,.8,0);               // back
+    box(.2,.06,5.2,s[2],sd*3.82,1.38,0,true);         // glowing top rail
+    });
+  // the mace lies on the table of the House
+  var gold=new THREE.MeshStandardMaterial({color:0xffd34d,roughness:.25,metalness:.9,emissive:0x664400,emissiveIntensity:.5});
+  var sh=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.8,12),gold);sh.rotation.x=Math.PI/2;sh.position.set(0,.91,0);g.add(sh);
+  var hd=new THREE.Mesh(new THREE.SphereGeometry(.09,16,12),gold);hd.position.set(0,.93,-.42);g.add(hd);
+  var cn=new THREE.Mesh(new THREE.ConeGeometry(.065,.12,8),gold);cn.position.set(0,1.02,-.42);g.add(cn);
+  scene.add(g);return g;
+}
 function makePodium(c){
   var g=new THREE.Group(),col=COLI[c.id];
   var body=new THREE.Mesh(new THREE.BoxGeometry(1.0,.9,.46),new THREE.MeshStandardMaterial({color:0x10153a,roughness:.45,metalness:.55}));body.position.y=.45;g.add(body);
   var top=new THREE.Mesh(new THREE.BoxGeometry(1.08,.06,.54),new THREE.MeshStandardMaterial({color:0x1b2152,roughness:.3,metalness:.7}));top.position.y=.93;g.add(top);
   var strip=new THREE.Mesh(new THREE.BoxGeometry(1.1,.035,.56),new THREE.MeshBasicMaterial({color:col}));strip.position.y=.97;g.add(strip);
-  var pt=plateTex(c.name,COL[c.id]);
+  var pt=plateTex(c.name,COL[c.id],c.role);
   [1,-1].forEach(function(sd){var pl=new THREE.Mesh(new THREE.PlaneGeometry(.86,.24),new THREE.MeshBasicMaterial({map:pt}));pl.position.set(0,.5,sd*.2335);if(sd<0)pl.rotation.y=Math.PI;g.add(pl)});
   var r=Math.sqrt(c.x*c.x+c.z*c.z)||1;
   g.position.set(c.x-c.x/r*1.0,0,c.z-c.z/r*1.0);g.rotation.y=Math.atan2(-c.x,-c.z);
@@ -508,13 +532,31 @@ function build(){
   if(window.ArenaGLB)ArenaGLB.reset();
   chars.forEach(function(c){scene.remove(c.g);c.el.remove();if(c.bench)scene.remove(c.bench);if(c.pod)scene.remove(c.pod);if(c.chair)scene.remove(c.chair)});chars=[];
   var tv=cfg.mode==="tv";
-  [table,tring,leg,holo,holo2].forEach(function(m){m.visible=!tv});
-  if(tvSet)tvSet.visible=tv;
-  wallKey="";layout();
   var on=cfg.ais.filter(function(a){return a.on});
   var list=on.length>=2?on:cfg.ais;
+  var rpm=cfg.mode==="rp"&&rpOk(list);   // Real Parliament: fixed benches (ChatGPT + DeepSeek government, Gemini + Claude opposition)
+  [table,tring,leg].forEach(function(m){m.visible=!tv});
+  [holo,holo2].forEach(function(m){m.visible=!tv&&!rpm});
+  if(tvSet)tvSet.visible=tv;
+  if(rpm&&!parlSet)parlSet=makeParlSet();
+  if(parlSet)parlSet.visible=rpm;
+  if(window.ArenaGLB)ArenaGLB.alt=rpm?{gemini:"Business_Male_05"}:{};   // the senior speaker on the opposition front bench gets a male body + skullcap
+  wallKey="";layout();
   var n=list.length,rx=2.1,rz=3.0;
-  list.forEach(function(a,i){
+  if(rpm){
+    var byRank=function(a,b){return RP_RANK[a.id]-RP_RANK[b.id]};
+    var gv=list.filter(function(a){return rpGov(a.id)}).sort(byRank),opn=list.filter(function(a){return !rpGov(a.id)}).sort(byRank);
+    [[gv,-1],[opn,1]].forEach(function(side){
+      side[0].forEach(function(a,k){
+        var z=side[0].length===1?0:(k===0?-1.15:1.15);
+        var c=makeChar(a.id,a.name,COLI[a.id],side[1]*2.55,z,chars.length);
+        c.role=RP_ROLE[a.id]||"";
+        c.el.querySelector(".nm").innerHTML=esc(a.name)+'<br><small style="font-weight:700;color:#ffd34d">'+esc(c.role)+'</small>';
+        if(a.id==="gemini"&&c.glb&&window.ArenaGLB&&ArenaGLB.addCap)ArenaGLB.addCap(c.glb,0xf2efe6);
+        chars.push(c);
+      });
+    });
+  }else list.forEach(function(a,i){
     var th=(i+.5)*Math.PI*2/n;
     chars.push(makeChar(a.id,a.name,COLI[a.id],Math.sin(th)*rx,Math.cos(th)*rz,i));
   });
@@ -896,7 +938,7 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.thinking={};S.winner=null;S.out={};S.thoughtId=null;setShot("wide");
     chars.forEach(function(x){x.votes=0;x.pips.textContent=""});break;
   case"round":
-    if(e.x!==curRound){curRound=e.x;banner(rl(e.x),cfg.mode==="tv"?"":/^\d+$/.test(e.x)?(e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!"):(cfg.mode==="parl"?"মাননীয় সদস্যবৃন্দ, আসন গ্রহণ করুন":"শালীনতা ও সময় মেনে বলুন"))}
+    if(e.x!==curRound){curRound=e.x;banner(rl(e.x),cfg.mode==="tv"?"":/^\d+$/.test(e.x)?(e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!"):(cfg.mode==="parl"||cfg.mode==="rp"?"মাননীয় সদস্যবৃন্দ, আসন গ্রহণ করুন":"শালীনতা ও সময় মেনে বলুন"))}
     $("status").textContent=rl(e.x)+(c?" · "+c.name:"");break;
   case"thinkall":
     S.speaker=null;S.target=null;S.thinking={};chars.forEach(function(x){if(x.id!=="judge")S.thinking[x.id]=true});
@@ -973,8 +1015,9 @@ window.arena={ev:function(e){
 var MODE_HINT={free:"চারজন AI-ই একে অপরের সব ভুল ধরবে আর নিজেকে সেরা প্রমাণ করবে।",
   classic:"স্কুল-কলেজের বিতর্ক সভার নিয়মে: সভাপতি, প্রস্তাবক দল বনাম বিরোধী দল, নির্দিষ্ট বক্তার ক্রম, জেরা পর্ব, শেষে দলগত রায়।",
   parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান: প্রশ্নোত্তর পর্ব, বিল ও বিতর্ক, পয়েন্ট অব অর্ডার, সমাপনী, তারপর কণ্ঠভোট।",
+  rp:"রিয়েল পার্লামেন্ট: ChatGPT প্রধানমন্ত্রী ও DeepSeek স্বরাষ্ট্রমন্ত্রী (সরকারি বেঞ্চ), Gemini বিরোধীদলীয় নেতা ও Claude উপনেতা (বিরোধী বেঞ্চ)। সব পদ ও চরিত্র কাল্পনিক। প্রশ্নোত্তর, বিল-বিতর্ক, পয়েন্ট অব অর্ডার, বেঞ্চ থেকে হাঁকডাক, স্পিকারের \"অর্ডার, অর্ডার!\", শেষে কণ্ঠভোট।",
   tv:"একটা টপিক বাছুন। সঞ্চালক ইন্টারনেট থেকে তথ্য নিয়ে অতিথিদের কড়া প্রশ্ন ও পাল্টা প্রশ্ন করবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
-function judgeName(){return cfg.mode==="tv"?"🎙 সঞ্চালক":cfg.mode==="parl"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
+function judgeName(){return cfg.mode==="tv"?"🎙 সঞ্চালক":cfg.mode==="parl"||cfg.mode==="rp"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
 function rl(x){return /^\d+$/.test(String(x))?"রাউন্ড "+x:x}
 function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||"";$("tvBox").classList.toggle("hide",m!=="tv")}
 [].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.onclick=function(){var m=b.getAttribute("data-m");setModeUi(m);if(A.setMode)A.setMode(m);if(!running)build()}});

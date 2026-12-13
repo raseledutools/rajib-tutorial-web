@@ -6,7 +6,8 @@
 (function(){
 "use strict";
 var T=window.THREE,L=window.ArenaGLBLibs,M=window.__ARENA_GLB;
-var AG=window.ArenaGLB={ready:false,failed:false,real:false,_cb:[],inst:[],
+var AG=window.ArenaGLB={ready:false,failed:false,real:false,_cb:[],inst:[],alt:{},   // alt: {aiId: "Business_Male_05"} swaps one debater's body for a mode (Real Parliament)
+ 
   onReady:function(f){if(AG.ready)f();else AG._cb.push(f)},
   reset:function(){AG.inst=[]}};
 if(!T||!L||!M){AG.failed=true;return}
@@ -131,7 +132,7 @@ function makeHuman(id,col){
 var RBMAP={judge:"Business_Male_04",chatgpt:"Business_Male_02",gemini:"Business_Female_01",claude:"Business_Male_01",deepseek:"Business_Female_04"};
 var RBALT=["Business_Male_05","Business_Male_02","Business_Female_04","Business_Male_01"];
 function rbName(id){
-  var n=RBMAP[id];if(n&&RBM[n])return n;
+  var n=AG.alt&&AG.alt[id]&&RBM[AG.alt[id]]?AG.alt[id]:RBMAP[id];if(n&&RBM[n])return n;
   var h=0;for(var i=0;i<id.length;i++)h+=id.charCodeAt(i);
   var a=RBALT[h%RBALT.length];return RBM[a]?a:null;
 }
@@ -148,7 +149,7 @@ function nudge(h,bn,x,y,z){
 }
 function makeRB(id,col){
   var nm=rbName(id);if(!nm)return null;
-  var I={kind:"human",rb:true,mats:[],morphMeshes:[],topY:2.35};
+  var I={kind:"human",rb:true,model:nm,mats:[],morphMeshes:[],topY:2.35};
   var root=L.SkeletonUtils.clone(RBM[nm].scene);
   var holder=new T.Group();holder.add(root);I.holder=holder;
   var meshes=[];root.traverse(function(o){if(o.isMesh)meshes.push(o)});
@@ -291,6 +292,17 @@ AG.attach=function(id,g,parts,col){
     I.tick=function(c,f){try{humanTick(I,c,f)}catch(e){AG.tickError=String(e&&e.stack||e)}};
     return I;
   }catch(e){AG.error=String(e);return null}
+};
+/* A plain white skullcap (topi) on the head bone of the Rocketbox "Business_Male_05" body, so it follows every nod.
+ * Numbers come from that model's bind pose: in the head-bone frame +x is up, the skull top is at x=.216, half width .089 (z), half depth ~.113 (y). */
+AG.addCap=function(I,color){
+  var h=I&&I.rb&&I.model==="Business_Male_05"&&I.b&&I.b.head;if(!h)return;
+  var geo=new T.SphereGeometry(1,28,14,0,Math.PI*2,0,Math.PI*.46);geo.rotateZ(-Math.PI/2);   // dome with its pole pointing up the bone (+x)
+  var tm=new T.MeshToonMaterial({color:color,gradientMap:gradient("human")}),pm=new T.MeshStandardMaterial({color:color,roughness:.85,metalness:0});
+  tm.userData.base=tm.emissive.clone();pm.userData.base=pm.emissive.clone();
+  var cap=new T.Mesh(geo,AG.real?pm:tm);cap.userData.toon=tm;cap.userData.pbr=pm;cap.frustumCulled=false;
+  cap.scale.set(.085,.115,.088);cap.position.set(.14,.017,0);
+  h.add(cap);I.meshes.push(cap);
 };
 AG.addBench=function(I,bench){
   // sound block + gavel on the judge's bench (hops when the judge bangs)
