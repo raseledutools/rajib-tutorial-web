@@ -37,6 +37,10 @@ body{background:radial-gradient(ellipse at 50% 25%,#151b3d 0%,#080b1c 55%,#04050
 #who span.r{font-weight:600;color:#9aa3c4;font-size:11px}
 #say{padding:0 8px 0 8px;overflow:auto;font-size:14.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;flex:1}
 #say .s{opacity:.38;transition:opacity .3s,color .3s}
+#say .w{text-decoration:underline dotted #8fa0ff;text-underline-offset:3px;cursor:pointer}
+#trCard{position:fixed;left:12px;right:12px;bottom:calc(36vh + 12px);z-index:9;display:none;background:#0b1030f2;border:1px solid #4a56a8;border-radius:14px;padding:10px 12px;color:#fff;font-size:15px;box-shadow:0 8px 30px #000a}
+#trCard .tb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}#trCard button{background:#ffffff1c;border:0;color:#fff;border-radius:16px;padding:5px 12px;font-size:13px}
+#trCard .wl{max-height:28vh;overflow:auto;margin-top:6px;font-size:14px;line-height:1.7}
 #say .s.done{opacity:.8}
 #say .s.on{opacity:1;color:#fff;background:#ffffff14;border-radius:5px}
 #say.all .s{opacity:1;background:none}
@@ -108,7 +112,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
   <button class="btn sm" id="bTts">🔊</button>
   <button class="btn sm" id="bQual">🎬</button>
   <button class="btn sm" id="bRB">👤</button>
-  <button class="btn sm" id="bLog">📜</button>
+  <button class="btn sm" id="bLog">📜</button><button class="btn sm" id="bWords">📚</button>
   <button class="btn sm red hide" id="bStop">■</button>
   <button class="btn sm" id="bSet">⚙</button>
   <div id="strip"></div>
@@ -892,11 +896,19 @@ window.addEventListener("resize",function(){layout()});
 function who(id,extra){var a=byId(id);$("who").innerHTML='<span style="color:'+(COL[id]||"#fff")+'">'+(a?a.name:"")+'</span>'+(extra?'<span class="r">'+extra+'</span>':"")}
 function showSheet(id,extra,text){clearInterval(typer);$("sheet").classList.remove("hide");who(id,extra);$("say").textContent=text;$("say").scrollTop=0}
 function clean(t){return String(t||"").replace(/\*\*|__|`|^#{1,6}\s*/gm,"").replace(/^\s*[-*]\s+/gm,"• ").replace(/\n{3,}/g,"\n\n").trim()}
+function fillWords(el,p){
+  var bits=p.split(/([A-Za-z][A-Za-z'’-]{2,})/);
+  for(var i=0;i<bits.length;i++){
+    if(!bits[i])continue;
+    if(i%2===1){var u=document.createElement("u");u.className="w";u.textContent=bits[i];el.appendChild(u)}
+    else el.appendChild(document.createTextNode(bits[i]));
+  }
+}
 function typeText(text,ms){
   clearInterval(typer);
   var box=$("say"),parts=clean(text).match(/[^।.!?\n]+[।.!?]*\s*|\n+/g)||[clean(text)],spans=[],ends=[],total=0,cur=-1;
   box.textContent="";box.classList.remove("all");
-  parts.forEach(function(p){var e=document.createElement("span");e.className="s";e.textContent=p;box.appendChild(e);spans.push(e);total+=p.length;ends.push(total)});
+  parts.forEach(function(p){var e=document.createElement("span");e.className="s";fillWords(e,p);box.appendChild(e);spans.push(e);total+=p.length;ends.push(total)});
   var t0=Date.now(),D=Math.max(1500,(ms||3000)*.92);
   S.wf=null;S.wordAt=0;
   function step(){
@@ -924,10 +936,53 @@ setInterval(function(){
   thoughtI++;S.thoughtId=ids[thoughtI%ids.length];S.thoughtTxt=PHR[Math.floor(Math.random()*PHR.length)];
 },2000);
 
+/* ---------- learn English on the way: tap a word ---------- */
+var sessWords=[];
+function loadWords(){try{return JSON.parse(localStorage.getItem("arena_words")||"[]")}catch(e){return[]}}
+function saveWord(w,m){try{var a=loadWords().filter(function(x){return x.w.toLowerCase()!==w.toLowerCase()});a.unshift({w:w,m:m});localStorage.setItem("arena_words",JSON.stringify(a.slice(0,300)))}catch(e){}
+  if(!sessWords.some(function(x){return x.w.toLowerCase()===w.toLowerCase()}))sessWords.push({w:w,m:m})}
+function trCard(){var c=$("trCard");if(!c){c=document.createElement("div");c.id="trCard";document.body.appendChild(c)}return c}
+function showTr(w,m){
+  var c=trCard();c.innerHTML="<b>"+esc(w)+"</b> — <span id=\"trM\">"+esc(m||"…")+"</span><div class=\"tb\"><button id=\"trSlow\">🐢 ধীরে শুনুন</button><button id=\"trSave\">⭐ সেভ</button><button id=\"trX\">✕</button></div>";
+  c.style.display="block";
+  $("trX").onclick=function(){c.style.display="none"};
+  $("trSlow").onclick=function(){try{A.speakSlow(w)}catch(e){}};
+  $("trSave").onclick=function(){saveWord(w,$("trM").textContent);$("trSave").textContent="✅ সেভ হয়েছে"};
+}
+function showWords(list,title){
+  var c=trCard();
+  c.innerHTML="<b>"+esc(title)+"</b><div class=\"wl\">"+(list.length?list.map(function(x){return"<div><b>"+esc(x.w)+"</b> — "+esc(x.m)+"</div>"}).join(""):"এখনো কোনো শব্দ নেই — বক্তব্যের ইংরেজি শব্দে ট্যাপ করুন")+"</div><div class=\"tb\"><button id=\"trX\">✕</button></div>";
+  c.style.display="block";$("trX").onclick=function(){c.style.display="none"};
+}
+$("say").addEventListener("click",function(ev){var t=ev.target;
+  if(t&&t.classList&&t.classList.contains("w")){var w=t.textContent;showTr(w,"…");try{A.translate(w)}catch(e){}}});
+$("bWords").onclick=function(){showWords(loadWords(),"📚 সেভ করা শব্দ")};
+
+/* ---------- sound effects: gavel, desk thump, division bell, murmur ---------- */
+var sac=null;
+function sfx(k){try{
+  var C=window.AudioContext||window.webkitAudioContext;sac=sac||new C();sac.resume();var t=sac.currentTime,sr=sac.sampleRate;
+  function thump(at,f,v,len){var o=sac.createOscillator(),g=sac.createGain();o.type="sine";o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(Math.max(30,f*.5),at+len);
+    g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.001,at+len);o.connect(g);g.connect(sac.destination);o.start(at);o.stop(at+len+.02)}
+  function tick(at,v){var n=Math.floor(sr*.05),b=sac.createBuffer(1,n,sr),d=b.getChannelData(0);for(var i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(n*.18));
+    var s=sac.createBufferSource(),g=sac.createGain();g.gain.value=v;s.buffer=b;s.connect(g);g.connect(sac.destination);s.start(at)}
+  function bell(at){[900,1350].forEach(function(f,q){var o=sac.createOscillator(),g=sac.createGain();o.type="sine";o.frequency.value=f;
+    g.gain.setValueAtTime(q?.12:.25,at);g.gain.exponentialRampToValueAtTime(.001,at+.3);o.connect(g);g.connect(sac.destination);o.start(at);o.stop(at+.32)})}
+  if(k==="gavel"){tick(t,.7);thump(t,170,.9,.18);tick(t+.22,.7);thump(t+.22,170,.9,.18);tick(t+.46,.9);thump(t+.46,140,1,.26)}
+  else if(k==="thump"){for(var i=0;i<4;i++)thump(t+i*.16,95,.55,.12)}
+  else if(k==="bell"){for(var j=0;j<6;j++)bell(t+j*.3)}
+  else if(k==="murmur"){var n2=Math.floor(sr*1.5),b2=sac.createBuffer(1,n2,sr),d2=b2.getChannelData(0),last=0;
+    for(var m=0;m<n2;m++){last=(last+(Math.random()*2-1)*.06)*.985;d2[m]=last*Math.min(1,m/(sr*.25),(n2-m)/(sr*.5))}
+    var s2=sac.createBufferSource(),f2=sac.createBiquadFilter(),g2=sac.createGain();f2.type="lowpass";f2.frequency.value=700;g2.gain.value=1.6;s2.buffer=b2;s2.connect(f2);f2.connect(g2);g2.connect(sac.destination);s2.start(t)}
+}catch(e){}}
+
 /* ---------- events from Java ---------- */
 window.arena={ev:function(e){
   if(e.t==="hot"){hotEv(e.x);return}
   if(e.t==="status"){$("status").textContent=e.x;return}
+  if(e.t==="sfx"){sfx(e.x);return}
+  if(e.t==="tr"){if($("trM"))$("trM").textContent=e.x||"(অর্থ পাওয়া যায়নি)";return}
+  if(e.t==="done"&&sessWords.length){setTimeout(function(){showWords(sessWords,"📚 আজকের নতুন শব্দ")},2500)}
   if(e.t==="research"){addLog("judge","🔎 রিসার্চ",e.x);return}
   if(e.t==="speakend"&&Math.random()<.35)applause(1.6);
   if(e.t==="winner")applause(4);

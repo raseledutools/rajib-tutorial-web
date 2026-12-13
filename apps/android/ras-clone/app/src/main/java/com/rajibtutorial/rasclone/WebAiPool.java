@@ -65,6 +65,7 @@ final class WebAiPool {
         boolean probedAfter;
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicBoolean cancelled = new AtomicBoolean();
+        java.util.function.Consumer<String> onPartial;   // the answer so far (not from the page-text fallback)
     }
 
     private final Activity act;
@@ -261,6 +262,10 @@ final class WebAiPool {
 
     /** Sends the prompt to the AI's page and returns its reply text, or null (error text in err[0]). */
     String ask(String id, String prompt, String[] err, Alive alive) {
+        return ask(id, prompt, err, alive, null);
+    }
+
+    String ask(String id, String prompt, String[] err, Alive alive, java.util.function.Consumer<String> partial) {
         final Site s = site(id);
         if (s == null) {
             err[0] = "অজানা AI";
@@ -269,6 +274,7 @@ final class WebAiPool {
         synchronized (s.lock) {
             final Job j = new Job();
             j.prompt = prompt;
+            j.onPartial = partial;
             s.job = j;
             ui.post(() -> {
                 ensureWeb(s);
@@ -522,6 +528,9 @@ final class WebAiPool {
                     if (!busy && text.equals(j.last)) j.stable++;
                     else j.stable = 0;
                     j.last = text;
+                    if (!viaFb && j.onPartial != null) {
+                        try { j.onPartial.accept(text); } catch (Throwable ignored) { }
+                    }
                     // a "stop" button that never goes away must not block the reply forever
                     if (j.stable >= (viaFb ? 14 : 4) || j.same >= 28) {
                         finish(s, j, text, null);

@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -230,6 +231,10 @@ public class DebateArenaActivity extends Activity {
                 tts.stop();
                 tts.shutdown();
             }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (slowTts != null) slowTts.shutdown();
         } catch (Throwable ignored) {
         }
         if (pool != null) pool.destroy();
@@ -480,6 +485,20 @@ public class DebateArenaActivity extends Activity {
 
     // ---------- JS -> Java ----------
 
+    // a second, separate voice for "listen again slowly" taps (never cuts the debate's own voice)
+    private TextToSpeech slowTts;
+    private volatile boolean slowReady;
+    private volatile String slowWord = "";
+
+    private void speakSlowNow(String w) {
+        try {
+            slowTts.setLanguage(Locale.US);
+            slowTts.setSpeechRate(0.55f);
+            slowTts.speak(w, TextToSpeech.QUEUE_FLUSH, null, "slow" + System.nanoTime());
+        } catch (Throwable ignored) {
+        }
+    }
+
     private final class Bridge {
         @JavascriptInterface
         public String config() {
@@ -654,6 +673,47 @@ public class DebateArenaActivity extends Activity {
                     startActivityForResult(i, REQ_MIC);
                 } catch (Throwable e) {
                     emit("note", "", "এই ফোনে ভয়েস টাইপিং নেই — লিখে দিন");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void translate(final String word) {
+            new Thread(() -> {
+                String mean = "";
+                try {
+                    String wd = word == null ? "" : word.trim();
+                    if (wd.isEmpty() || wd.length() > 40) return;
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=bn&dt=t&q=" + java.net.URLEncoder.encode(wd, "UTF-8")).openConnection();
+                    c.setConnectTimeout(6000);
+                    c.setReadTimeout(6000);
+                    java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), "UTF-8"));
+                    StringBuilder sb = new StringBuilder();
+                    String ln;
+                    while ((ln = br.readLine()) != null) sb.append(ln);
+                    br.close();
+                    mean = new JSONArray(sb.toString()).getJSONArray(0).getJSONArray(0).getString(0);
+                } catch (Exception ignored) {
+                }
+                emit("tr", word, mean);
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void speakSlow(final String word) {
+            ui.post(() -> {
+                try {
+                    if (slowTts == null) {
+                        slowWord = word;
+                        slowTts = new TextToSpeech(DebateArenaActivity.this, st -> {
+                            slowReady = st == TextToSpeech.SUCCESS;
+                            if (slowReady) speakSlowNow(slowWord);
+                        });
+                    } else if (slowReady) {
+                        speakSlowNow(word);
+                    }
+                } catch (Throwable ignored) {
                 }
             });
         }
@@ -851,7 +911,9 @@ public class DebateArenaActivity extends Activity {
     private Reply askSafe(int id, Ai ai, String prompt, boolean prepared) {
         Reply rp = null;
         long failedFast = 0;
+        partials.remove(ai.id);
         for (int attempt = 0; attempt < 3 && alive(id); attempt++) {
+            partials.remove(ai.id);
             if (attempt == 2 && failedFast < 2) break;   // a 3rd try only after two quick failures (a slow one is a real timeout)
             long t0 = System.currentTimeMillis();
             if (!(attempt == 0 && prepared)) {
@@ -1195,13 +1257,20 @@ public class DebateArenaActivity extends Activity {
             sleep(120);
             return;
         }
+        if (holdEnd) {
+            sleep(150);
+            return;
+        }
         emit("speakend", ai.id, "");
         sleep((long) (700 / speed()));
     }
 
     /** True when cut-in is on and the next speaker's reply has already arrived. */
+    private volatile boolean holdEnd;   // true while one speech is spoken in several pieces: no "speech over" in between
+
     private boolean cutReady() {
         Pending p = cutIn;
+        if (holdEnd) return false;
         return cutinOn() && p != null && p.done.getCount() == 0 && p.reply != null && p.reply.text != null;
     }
 
@@ -1591,6 +1660,54 @@ public class DebateArenaActivity extends Activity {
         return g && o;
     }
 
+    // ---------- realism helpers: sound effects, context-aware shouts, speech pieces ----------
+
+    private void sfx(String kind) {
+        emit("sfx", "", kind);
+    }
+
+    private static final Pattern NUM = Pattern.compile("[0-9০-৯][0-9০-৯,.]*(\\s?(কোটি|লাখ|হাজার|শতাংশ|%|টাকা|ডলার))?");
+    private static final String[] BAD_WORDS = {"মিথ্যুক", "চোর", "ডাকাত", "বেহায়া", "বোকা", "লুটেরা"};
+
+    private static String[] sentences(String t) {
+        return t.trim().split("(?<=[।.!?])\\s+");
+    }
+
+    /** First finished sentence of a half-written answer, only when more text already follows it. "" otherwise. */
+    private static String firstSentence(String p) {
+        if (p == null) return "";
+        String t = p.trim();
+        java.util.regex.Matcher m = Pattern.compile("^(.{25,}?[।.!?])\\s+\\S").matcher(t.replace('\n', ' '));
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    private static String norm(String t) {
+        return t == null ? "" : t.replaceAll("\\s+", " ").trim();
+    }
+
+    /** A short shout from the benches that reacts to what the speaker just said. */
+    private String contextShout(String said, boolean rp) {
+        String t = said == null ? "" : said;
+        java.util.regex.Matcher m = NUM.matcher(t);
+        if (m.find() && m.group().trim().length() >= 2) {
+            String n = m.group().trim();
+            String[] a = {"ওই " + n + "-এর হিসাব কোথায়?", n + "? প্রমাণ দিন, প্রমাণ!", "এই " + n + " কোথা থেকে পেলেন?"};
+            return a[(int) (Math.random() * a.length)];
+        }
+        if (t.contains("উন্নয়ন")) return "উন্নয়ন কাগজে, মাঠে নেই!";
+        if (t.contains("দুর্নীতি")) return "দুর্নীতির জবাব দিন!";
+        if (t.contains("দাম") || t.contains("মূল্যস্ফীতি")) return "বাজারে গিয়ে দাম দেখুন!";
+        if (t.contains("নিরাপত্তা")) return "নিরাপত্তা কোথায়, নিরাপত্তা?";
+        if (t.contains("জনগণ") || t.contains("মানুষ")) return "জনগণ সব দেখছে!";
+        String[] f = rp ? RP_HECKLES : HECKLES;
+        return f[(int) (Math.random() * f.length)];
+    }
+
+    private static boolean hasBadWord(String t) {
+        for (String b : BAD_WORDS) if (t.contains(b)) return true;
+        return false;
+    }
+
     private List<FTurn> planFormal(boolean parl, boolean rp, List<Ai> on) {
         List<Ai> pr = new ArrayList<>(), op = new ArrayList<>();
         for (int i = 0; i < on.size(); i++) ((rp ? rpGov(on.get(i)) : i % 2 == 0) ? pr : op).add(on.get(i));
@@ -1675,6 +1792,8 @@ public class DebateArenaActivity extends Activity {
     }
 
     /** Classical (school/college) debate and parliament sitting: chair/speaker, two sides, fixed speaking order, team verdict. */
+    private final Map<String, Integer> deadAi = new ConcurrentHashMap<>();
+
     private void runFormal(final int id, final String topic, final List<Ai> chosen) {
         final boolean rpWanted = "rp".equals(mode());
         final boolean parl = "parl".equals(mode()) || rpWanted;
@@ -1682,6 +1801,7 @@ public class DebateArenaActivity extends Activity {
         final boolean rpOn = rpWanted && rpFits(on);   // fixed benches need at least one AI on each side, otherwise it runs as the plain sitting
         if (rpOn) Collections.sort(on, (x, y) -> rpRank(x) - rpRank(y));
         else if (rpWanted) emit("note", "", "রিয়েল পার্লামেন্টে সরকারি (ChatGPT, DeepSeek) ও বিরোধী (Gemini, Claude) দুই পক্ষেই অন্তত একজন লাগে, তাই সাধারণ সংসদ চলছে");
+        deadAi.clear();
         final List<FTurn> plan = planFormal(parl, rpOn, on);
         final Map<String, Integer> team = new HashMap<>();
         for (int i = 0; i < on.size(); i++) team.put(on.get(i).id, rpOn ? (rpGov(on.get(i)) ? 0 : 1) : i % 2);
@@ -1772,7 +1892,22 @@ public class DebateArenaActivity extends Activity {
                     }
                     pre = pr.err == null;
                 }
-                Reply rp = askSafe(id, t.who, prompt, pre);
+                Reply rp;
+                if (deadAi.getOrDefault(t.who.id, 0) >= 2) rp = new Reply(t.who, null, "বাদ");   // it already failed twice: straight to the stand-in
+                else rp = askSafe(id, t.who, prompt, pre);
+                if (rp.text == null && alive(id)) {
+                    deadAi.merge(t.who.id, 1, Integer::sum);
+                    Ai alt = null;   // a working AI of the same side (or any working one) speaks in its place
+                    for (Ai c : on) {
+                        if (c == t.who || deadAi.getOrDefault(c.id, 0) >= 2 || !last.containsKey(c.id)) continue;
+                        if (alt == null || (team.get(c.id) != null && team.get(c.id).equals(team.get(t.who.id)))) alt = c;
+                    }
+                    if (alt != null) {
+                        emit("note", "", t.who.name + " জবাব দিতে পারেনি — " + alt.name + " তার হয়ে বলছে");
+                        Reply r2 = askSafe(id, alt, prompt + "\n(Your teammate could not answer, so you are speaking in their place as " + t.label + ". Do not mention this.)", false);
+                        if (r2.text != null) rp = new Reply(t.who, r2.text, null);
+                    }
+                }
                 if (rp.text != null) {
                     last.put(t.who.id, rp.text);
                     synchronized (log) {
@@ -1800,8 +1935,16 @@ public class DebateArenaActivity extends Activity {
         emit("round", on.get(0).id, rpOn ? "রিয়েল পার্লামেন্ট" : parl ? "সংসদ অধিবেশন" : "ক্লাসিক্যাল ডিবেট");
         emit("thinkall", "", "");
         sayTag = parl ? "অধিবেশন শুরু" : "সভাপতির উদ্বোধন";
+        sfx("murmur");
+        sleep(900);
+        if (parl) sfx("gavel");
         say(id, "intro", JUDGE, rpOn ? "অর্ডার, অর্ডার! " + open : open, null, null);
         sayTag = "";
+        if (parl && alive(id)) {
+            sayTag = "প্রথম পাঠ";
+            say(id, "intro", JUDGE, "প্রস্তাবিত বিলটি প্রথম পাঠের জন্য সভায় উত্থাপিত হলো। প্রশ্নোত্তর পর্ব দিয়ে আজকের কার্যক্রম শুরু হচ্ছে।", null, null);
+            sayTag = "";
+        }
         // everybody introduces themselves quickly (same lines as the free mode)
         for (Ai a : on) {
             if (!alive(id)) return;
@@ -1821,6 +1964,7 @@ public class DebateArenaActivity extends Activity {
                 if (!cont) return;
             }
             if (!t.stage.equals(stage)) {
+                if (parl && !stage.isEmpty()) sfx("gavel");
                 stage = t.stage;
                 emit("round", t.who.id, stage);
             }
@@ -1828,20 +1972,92 @@ public class DebateArenaActivity extends Activity {
             say(id, "intro", JUDGE, t.call, null, null);   // chair / speaker calls the speaker
             sayTag = "";
             Pending cur = pend.get(k);
-            if (cur.done.getCount() > 0) emit("think", t.who.id, "");
+            String early = "";   // the first finished sentence is spoken while the rest is still being written
+            if (cur.done.getCount() > 0) {
+                emit("think", t.who.id, "");
+                while (alive(id) && early.isEmpty() && cur.done.getCount() > 0) {
+                    early = firstSentence(partials.get(t.who.id));
+                    if (early.isEmpty()) {
+                        try {
+                            cur.done.await(250, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                }
+            }
+            if (!alive(id)) return;
+            if (!early.isEmpty()) {
+                emit("round", t.who.id, stage);
+                holdEnd = true;
+                sayTag = t.label + " · " + t.stage;
+                say(id, "say", t.who, early, null, null);
+                sayTag = "";
+            }
             Reply rp = cur.await(id);
-            if (rp == null) return;
+            if (rp == null) {
+                holdEnd = false;
+                return;
+            }
             emit("round", t.who.id, stage);
             if (rp.text == null) {
+                holdEnd = false;
+                if (!early.isEmpty()) emit("speakend", t.who.id, "");
                 emit("fail", t.who.id, rp.error);
                 if (!last.containsKey(t.who.id)) on.remove(t.who);   // only given up on if it never answered at all
                 continue;
             }
+            String body = rp.text;
+            if (!early.isEmpty()) {
+                String nb = norm(body), ne = norm(early);
+                if (nb.startsWith(ne)) body = nb.substring(ne.length()).trim();   // else the text changed: speak all of it
+            }
+            String[] sn = body.isEmpty() ? new String[0] : sentences(body);
+            // parliament: now and then the other side shouts INTO the speech, and the Speaker has to call for order
+            final boolean mid = parl && sn.length >= 4 && body.length() > 220 && k > 0 && k < plan.size() - 2 && Math.random() < 0.5;
             sayTag = t.label + " · " + t.stage;
-            say(id, "say", t.who, rp.text, null, null);
+            if (mid) {
+                int cutAt = Math.max(2, (int) Math.round(sn.length * 0.55));
+                StringBuilder p1 = new StringBuilder(), p2 = new StringBuilder();
+                for (int q = 0; q < sn.length; q++) (q < cutAt ? p1 : p2).append(sn[q]).append(' ');
+                holdEnd = true;
+                say(id, "say", t.who, p1.toString().trim(), null, null);
+                List<Ai> opp = new ArrayList<>();
+                for (Ai a2 : on) {
+                    Integer tm = team.get(a2.id);
+                    if (tm != null && tm != t.team) opp.add(a2);
+                }
+                if (!opp.isEmpty() && alive(id)) {
+                    Ai h2 = opp.get((int) (Math.random() * opp.size()));
+                    sfx("murmur");
+                    sayTag = "বিরোধী কণ্ঠ";
+                    say(id, "say", h2, contextShout(p1.toString(), rpOn), null, null);
+                    if (alive(id) && (rpOn || Math.random() < 0.5)) {
+                        sfx("gavel");
+                        sayTag = "স্পিকার";
+                        say(id, "intro", JUDGE, "অর্ডার, অর্ডার! মাননীয় সদস্যকে বলতে দিন।", null, null);
+                    }
+                    sayTag = t.label + " · " + t.stage;
+                }
+                holdEnd = false;
+                say(id, "say", t.who, p2.toString().trim(), null, null);
+            } else if (!body.isEmpty()) {
+                holdEnd = false;
+                say(id, "say", t.who, body, null, null);
+            } else {
+                holdEnd = false;
+                emit("speakend", t.who.id, "");
+            }
+            holdEnd = false;
             sayTag = "";
+            // unparliamentary words: the Speaker orders them withdrawn
+            if (parl && alive(id) && hasBadWord(rp.text)) {
+                sfx("gavel");
+                sayTag = "স্পিকার";
+                say(id, "intro", JUDGE, "মাননীয় সদস্য, অসংসদীয় শব্দ ব্যবহার করবেন না। শব্দটি কার্যবিবরণী থেকে প্রত্যাহার করা হলো।", null, null);
+                sayTag = "";
+            }
             // parliament: a short shout from the benches after a speech (fixed lines, no extra AI call)
-            if (parl && alive(id) && k < plan.size() - 2 && Math.random() < 0.7) {
+            if (parl && alive(id) && !mid && k < plan.size() - 2 && Math.random() < 0.7) {
                 List<Ai> pool2 = new ArrayList<>();
                 boolean heckle = Math.random() < 0.65;
                 for (Ai a : on) {
@@ -1851,10 +2067,12 @@ public class DebateArenaActivity extends Activity {
                 if (!pool2.isEmpty()) {
                     Ai h = pool2.get((int) (Math.random() * pool2.size()));
                     sayTag = heckle ? "বিরোধী কণ্ঠ" : "সমর্থন";
-                    String[] hk = rpOn ? RP_HECKLES : HECKLES, ch = rpOn ? RP_CHEERS : CHEERS;
-                    say(id, "say", h, heckle ? hk[(int) (Math.random() * hk.length)] : ch[(int) (Math.random() * ch.length)], null, null);
+                    String[] ch = rpOn ? RP_CHEERS : CHEERS;
+                    sfx(heckle ? "murmur" : "thump");
+                    say(id, "say", h, heckle ? contextShout(rp.text, rpOn) : ch[(int) (Math.random() * ch.length)], null, null);
                     if (rpOn && heckle && alive(id) && Math.random() < 0.4) {   // the Speaker calls the House to order
                         sayTag = "স্পিকার";
+                        sfx("gavel");
                         say(id, "intro", JUDGE, "অর্ডার, অর্ডার! মাননীয় সদস্যগণ, আসন গ্রহণ করুন।", null, null);
                     }
                     sayTag = "";
@@ -1869,6 +2087,10 @@ public class DebateArenaActivity extends Activity {
             return;
         }
         if (parl) {   // voice vote
+            sayTag = "ভোটাভুটি";
+            sfx("bell");
+            say(id, "intro", JUDGE, "ডিভিশন বেল বাজানো হচ্ছে। মাননীয় সদস্যগণ নিজ নিজ আসনে বসুন।", null, null);
+            sfx("gavel");
             sayTag = "কণ্ঠভোট";
             say(id, "intro", JUDGE, "এখন আমি প্রস্তাবটি ভোটে দিচ্ছি। যাঁরা এর পক্ষে আছেন, তাঁরা 'হ্যাঁ' বলুন।", null, null);
             for (Ai a : on) if (alive(id) && Integer.valueOf(0).equals(team.get(a.id))) say(id, "say", a, "হ্যাঁ!", null, null);
@@ -2324,7 +2546,10 @@ public class DebateArenaActivity extends Activity {
         return t.length() > 6000 ? "…" + t.substring(t.length() - 6000) : t;
     }
 
+    /** The answer each AI has written so far (lets the first sentence be spoken while the rest is still being written). */
+    private final Map<String, String> partials = new ConcurrentHashMap<>();
+
     private String call(int id, Ai ai, String prompt, String[] err) {
-        return pool.ask(ai.id, prompt, err, () -> alive(id));
+        return pool.ask(ai.id, prompt, err, () -> alive(id), t -> partials.put(ai.id, t));
     }
 }
