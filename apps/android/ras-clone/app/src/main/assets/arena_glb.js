@@ -175,7 +175,7 @@ function makeRB(id,col){
     var bl=I.bl;if(t>bl.next){bl.start=t;bl.next=t+2+Math.random()*4.5}
     var bt=t-bl.start,blink=bt<0?0:bt<.07?bt/.07:bt<.2?1-(bt-.07)/.13:0;
     blink=Math.max(blink,f.sad?.22:0,f.angry?.12:0);
-    if(F.jaw)delta(h,F.jaw,open*.3,0,0);
+    if(F.jaw)delta(h,F.jaw,open*.2,0,0);
     var lift=(f.shocked?.007:0)+(f.thk?.003:0)+f.beat*.003;
     var inner=lift-(f.angry?.006:0)+(f.sad?.004:0),outer=lift+(f.angry?.002:0)-(f.sad?.004:0);
     var sm=smile-.12,mx=sm>0?sm*.007:sm*.005;
@@ -226,10 +226,10 @@ function humanTick(I,c,f){
   E.x=lerp(E.x,E.tx,.28);E.y=lerp(E.y,E.ty,.28);
   D(b.eyeL,E.x,E.y,0);D(b.eyeR,E.x,E.y,0);
   // --- mouth: syllable-shaped opening + mood smile
-  var open=Math.max(0,Math.min(1,(c.mo-.15)/2.2))*.95;
+  var open=Math.max(0,Math.min(1,(c.mo-.15)/4))*.36;   // small natural opening (was saturating at ~.95 = monster mouth)
   var smile=f.happy?.9:f.angry?0:f.sad?0:f.spk?.2+f.beat*.15:.12+(f.win?.5:0);
   I.morphMeshes.forEach(function(o){var d=o.morphTargetDictionary,mi=o.morphTargetInfluences;
-    mi[d.mouthOpen]=lerp(mi[d.mouthOpen]||0,open,.55);if(d.mouthSmile!==undefined)mi[d.mouthSmile]=lerp(mi[d.mouthSmile]||0,smile,.15)});
+    mi[d.mouthOpen]=lerp(mi[d.mouthOpen]||0,open,.4);if(d.mouthSmile!==undefined)mi[d.mouthSmile]=lerp(mi[d.mouthSmile]||0,smile,.15)});
   if(I.face)I.face(f,t,open,smile,h);
   // --- mocap talking gestures: fade in while this person speaks, fade out when they stop
   var cl=I.cl;

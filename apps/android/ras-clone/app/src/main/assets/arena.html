@@ -559,7 +559,7 @@ function animChar(c,t,dt){
   else if(win)open=.6;
   if(spk&&S.wordAt){var since=t*1000-S.wordAt;open=since<260?.2+.85*Math.abs(Math.sin(since/260*Math.PI*1.5)):.12}
   if(shocked)open=.55;
-  c.mo=lerp(c.mo||.4,Math.max(.15,open*4),1-Math.exp(-dt*22));
+  c.mo=lerp(c.mo||.4,Math.min(2.4,Math.max(.15,open*4)),1-Math.exp(-dt*22));
   c.mw=lerp(c.mw||1,shocked?.55:happy?1.5:sad?.7:spk?.85+Math.sin(t*9)*.15:1,kk);
   c.mouth.scale.y=c.mo;c.mouth.scale.x=c.mw;
   // eyes
