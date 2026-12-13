@@ -532,6 +532,7 @@ public class DebateArenaActivity extends Activity {
                 o.put("research", prefs().getBoolean("tv_research", true));
                 o.put("slen", prefs().getString("slen", "mid"));
                 o.put("crowd", prefs().getBoolean("flag_crowd", true));
+                o.put("afile", prefs().getBoolean("flag_audiofile", false));
             } catch (Exception ignored) {
             }
             return o.toString();
@@ -849,7 +850,7 @@ public class DebateArenaActivity extends Activity {
             if (t.isEmpty()) return;
             final int id = ++runId;
             stopTts();
-            new Thread(() -> runDebate(id, t), "arena").start();
+            new Thread(() -> runShow(id, t), "arena").start();
         }
 
         @JavascriptInterface
@@ -1119,6 +1120,7 @@ public class DebateArenaActivity extends Activity {
                     @Override public void onDone(String utteranceId) { ttsDone = true; }
                     @Override public void onError(String utteranceId) { netVoiceBad = true; ttsDone = true; }
                     @Override public void onRangeStart(String utteranceId, int start, int end, int frame) {
+                        if (synthesizing) return;   // only writing a file, nobody is talking yet
                         ttsFrac = start / (double) spokenLen;
                         emit("word", "", String.valueOf(ttsFrac));
                     }
@@ -1147,7 +1149,8 @@ public class DebateArenaActivity extends Activity {
             tts.setPitch(Math.max(0.5f, Math.min(1.6f, ai.pitch * (0.97f + (float) Math.random() * 0.06f) * (q ? 1.04f : 1f) * (heated ? 1.05f : 1f))));
             ttsFrac = 0;
             tts.setSpeechRate(Math.min(3.2f, ai.rate * speed() * (0.96f + (float) Math.random() * 0.08f) * (heated ? 1.06f : 1f)));
-            int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
+            int res = ttsOut != null ? tts.synthesizeToFile(text, (Bundle) null, ttsOut, "u" + System.nanoTime())
+                    : tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u" + System.nanoTime());
             return res == TextToSpeech.SUCCESS;
         } catch (Throwable e) {
             return false;
@@ -1202,7 +1205,15 @@ public class DebateArenaActivity extends Activity {
             ttsDone = false;
             final boolean[] ok = {false};
             final CountDownLatch cl = new CountDownLatch(1);
-            final byte[] mp3 = netVoiceOn() ? fetchNetVoice(ai, sp) : null;
+            byte[] voice = netVoiceOn() ? fetchNetVoice(ai, sp) : null;
+            final AudioStudio s = studioRun == id ? studio : null;
+            if (s != null && alive(id)) {
+                if (voice == null && ttsReady) voice = phoneVoiceFile(id, ai, sp);
+                if (voice != null) voice = s.add(voice, netPitch);
+                if (!alive(id)) return;
+                ttsDone = false;
+            }
+            final byte[] mp3 = voice;
             final java.util.concurrent.atomic.AtomicBoolean skip = new java.util.concurrent.atomic.AtomicBoolean(false);
             ui.post(() -> {
                 if (skip.get()) {   // we gave up waiting: never start the line late, it would be spoken on top of the next one
@@ -1279,6 +1290,75 @@ public class DebateArenaActivity extends Activity {
 
     private boolean alive(int id) {
         return id == runId && !isFinishing();
+    }
+
+    // ---------- "audio file" switch: every line as cleaned-up audio, the whole show saved at the end ----------
+
+    private volatile AudioStudio studio;
+    private volatile int studioRun;
+    private volatile File ttsOut;   // set = the phone voice writes into this file instead of speaking
+
+    private void runShow(final int id, final String topic) {
+        final AudioStudio s = prefs().getBoolean("flag_audiofile", false) && ttsOn() ? new AudioStudio(this, id) : null;
+        studio = s;
+        studioRun = id;
+        try {
+            runDebate(id, topic);
+        } finally {
+            if (s != null) {   // also after "stop": keep what was said so far
+                try {
+                    String where = s.finish();
+                    if (where != null) emit("note", "", "💾 অডিও সেভ হয়েছে: " + where);
+                } catch (Throwable e) {
+                    emit("note", "", "অডিও সেভ করা যায়নি: " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    /** Worker thread: the phone's own voice as a WAV, so it can be edited and drive the lips. Null = could not. */
+    private byte[] phoneVoiceFile(int id, Ai ai, String text) {
+        final File f = new File(getCacheDir(), "tts" + id + ".wav");
+        final boolean[] ok = {false};
+        final CountDownLatch cl = new CountDownLatch(1);
+        ttsDone = false;
+        ui.post(() -> {
+            ttsOut = f;
+            ok[0] = speakNow(ai, text);
+            ttsOut = null;
+            cl.countDown();
+        });
+        try {
+            if (!cl.await(3, TimeUnit.SECONDS) || !ok[0]) return null;
+            long t0 = System.currentTimeMillis();
+            synthesizing = true;
+            while (!ttsDone && alive(id) && System.currentTimeMillis() - t0 < 30000) sleep(50);
+            if (!ttsDone || !alive(id) || f.length() < 100) return null;
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                byte[] b = readAll(in, 20 * 1024 * 1024);
+                netPitch = 1f;
+                netSpeed = 1f;
+                return b;
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            synthesizing = false;
+            f.delete();
+        }
+    }
+
+    private volatile boolean synthesizing;
+
+    private static byte[] readAll(java.io.InputStream in, int max) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            if (out.size() + n > max) throw new java.io.IOException("file too big");
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
     }
 
     private void runDebate(final int id, final String topic) {

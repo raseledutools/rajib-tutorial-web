@@ -186,6 +186,9 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
       <button class="btn" style="width:100%" id="bVpDl">⬇ ভয়েস প্যাক নামান (~৭০ MB, একবারই)</button>
       <button class="btn" style="width:100%;margin-top:6px" id="bVpDel">🗑 ভয়েস প্যাক মুছুন</button></div>
     <button class="btn" style="width:100%;margin-top:8px" id="bNvTest">▶ ভয়েস টেস্ট করুন</button></div>
+  <div class="cfg"><div class="h">💾 অডিও ফাইল</div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="inAfile"> অডিও ফাইল করে রাখো</label>
+    <div style="font-size:12px;color:#9aa3c4;margin-top:6px">চালু থাকলে প্রতিটা কথার সাউন্ড পরিষ্কার করা হয়, আর পুরো অনুষ্ঠান শেষে সেভ হয় (Android 10+ এ Download/RasTalk ফোল্ডারে)। ভয়েস (🔊) চালু থাকতে হবে। কথার ফাঁকে একটু বেশি সময় লাগতে পারে।</div></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -1197,6 +1200,8 @@ $("bUSend").onclick=function(){var t=$("ubText").value.trim();if(!t){note("ক�
 $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
+try{$("inAfile").checked=!!cfg.afile}catch(e){}
+$("inAfile").onchange=function(){cfg.afile=$("inAfile").checked;if(A.setFlag)A.setFlag("audiofile",cfg.afile)};
 $("inPart").onchange=function(){if(A.setParticipate)A.setParticipate($("inPart").checked)};
 $("inCrowd").onchange=function(){if(A.setFlag)A.setFlag("crowd",$("inCrowd").checked)};
 $("inLen").onchange=function(){if(A.setSpeechLen)A.setSpeechLen($("inLen").value)};
