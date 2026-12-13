@@ -37,8 +37,16 @@ function parse(s){
   });
 }
 try{var CC=window.__ARENA_CLIPS;if(CC)for(var k in CC)CLIPS[k]=decodeClip(CC[k])}catch(e){AG.clipError=String(e)}
+var RBM={};
+function loadRB(){
+  var R=window.__ARENA_RB;if(!R)return Promise.resolve();
+  return Promise.all(Object.keys(R).map(function(k){return parse(R[k]).then(function(r){RBM[k]=r}).catch(function(e){AG.rbError=String(e)})}))
+    .then(function(){window.__ARENA_RB=null});
+}
+try{AG.useRB=localStorage.getItem("arenaRB")!=="0"}catch(e){AG.useRB=true}
 parse(M.human).then(function(r){
-  HUMAN=r;window.__ARENA_GLB=M=null;
+  HUMAN=r;window.__ARENA_GLB=M=null;return loadRB();
+}).then(function(){
   AG.ready=true;var q=AG._cb;AG._cb=[];q.forEach(function(f){try{f()}catch(e){}});
 }).catch(function(e){AG.failed=true;AG.error=String(e)});
 
@@ -118,6 +126,71 @@ function makeHuman(id,col){
   holder.scale.setScalar(1.1);holder.position.y=.1;
   return I;
 }
+/* ---------- Microsoft Rocketbox avatars (Biped rig "Bip01 ...", bone-driven face with eyelids) ---------- */
+var RBMAP={judge:"Business_Male_04",chatgpt:"Business_Male_02",gemini:"Business_Female_01",claude:"Business_Male_01",deepseek:"Business_Female_04"};
+var RBALT=["Business_Male_05","Business_Male_02","Business_Female_04","Business_Male_01"];
+function rbName(id){
+  var n=RBMAP[id];if(n&&RBM[n])return n;
+  var h=0;for(var i=0;i<id.length;i++)h+=id.charCodeAt(i);
+  var a=RBALT[h%RBALT.length];return RBM[a]?a:null;
+}
+var _m4=new T.Matrix4(),_m3=new T.Matrix3(),_nv=new T.Vector3(),_nq=new T.Quaternion();
+/* put `bn` at its rest position plus an offset (x,y,z) given in the character's frame (+x = avatar's left, y up, z forward) */
+function nudge(h,bn,x,y,z){
+  if(!bn)return;
+  bn.position.copy(bn.userData.rp);
+  if(!x&&!y&&!z)return;
+  bn.parent.updateWorldMatrix(true,false);
+  h.getWorldQuaternion(_nq);_nv.set(x,y,z).applyQuaternion(_nq);
+  _m4.copy(bn.parent.matrixWorld).invert();_m3.setFromMatrix4(_m4);_nv.applyMatrix3(_m3);
+  bn.position.add(_nv);
+}
+function makeRB(id,col){
+  var nm=rbName(id);if(!nm)return null;
+  var I={kind:"human",rb:true,mats:[],morphMeshes:[],topY:2.35};
+  var root=L.SkeletonUtils.clone(RBM[nm].scene);
+  var holder=new T.Group();holder.add(root);I.holder=holder;
+  var meshes=[];root.traverse(function(o){if(o.isMesh)meshes.push(o)});
+  meshes.forEach(function(o){
+    var src=o.material,m=toon(src,null,null,"human");
+    var pb=src.clone();pb.userData={};pb.emissive=pb.emissive||new T.Color(0);pb.userData.base=pb.emissive.clone();
+    o.userData.toon=m;o.userData.pbr=pb;o.frustumCulled=false;
+    o.material=AG.real?pb:m;o.castShadow=AG.real;I.mats.push(m,pb);
+  });
+  I.meshes=meshes;
+  var N={};root.traverse(function(o){if(o.name)N[o.name.replace(/[\s_]+/g,"")]=o});
+  var B=function(n){return N[n]||null};
+  I.b={head:B("Bip01Head"),neck:B("Bip01Neck"),spine:B("Bip01Spine2"),spine1:B("Bip01Spine1"),spine0:B("Bip01Spine"),shL:B("Bip01LClavicle"),shR:B("Bip01RClavicle"),
+    eyeL:B("Bip01LEye"),eyeR:B("Bip01REye"),aL:B("Bip01LUpperArm"),aR:B("Bip01RUpperArm"),fL:B("Bip01LForearm"),fR:B("Bip01RForearm")}; // Left = +x side
+  if(!I.b.head||!I.b.aL||!I.b.aR||!I.b.fL||!I.b.spine)return null;
+  I.rest=Object.keys(I.b).filter(function(k){return I.b[k]}).map(function(k){return{b:I.b[k],q:I.b[k].quaternion.clone()}});
+  I.eye={x:0,y:0,tx:0,ty:0,next:0,sway:0};
+  // face bones: moved in the character frame every frame (blink, brows, mouth corners); the jaw is rotated
+  var F={jaw:B("Bip01MJaw"),lidTL:B("Bip01LEyeBlinkTop"),lidBL:B("Bip01LEyeBlinkBottom"),lidTR:B("Bip01REyeBlinkTop"),lidBR:B("Bip01REyeBlinkBottom"),
+    inL:B("Bip01LInnerEyebrow"),inR:B("Bip01RInnerEyebrow"),outL:B("Bip01LOuterEyebrow"),outR:B("Bip01ROuterEyebrow"),mid:B("Bip01MMiddleEyebrow"),
+    cL:B("Bip01LMouthCorner"),cR:B("Bip01RMouthCorner"),upL:B("Bip01MUpperLip")};
+  Object.keys(F).forEach(function(k){if(F[k]&&k!=="jaw")F[k].userData.rp=F[k].position.clone()});
+  I.bl={next:1+Math.random()*3,start:-9};
+  I.face=function(f,t,open,smile,h){
+    var bl=I.bl;if(t>bl.next){bl.start=t;bl.next=t+2+Math.random()*4.5}
+    var bt=t-bl.start,blink=bt<0?0:bt<.07?bt/.07:bt<.2?1-(bt-.07)/.13:0;
+    blink=Math.max(blink,f.sad?.22:0,f.angry?.12:0);
+    if(F.jaw)delta(h,F.jaw,open*.3,0,0);
+    var lift=(f.shocked?.007:0)+(f.thk?.003:0)+f.beat*.003;
+    var inner=lift-(f.angry?.006:0)+(f.sad?.004:0),outer=lift+(f.angry?.002:0)-(f.sad?.004:0);
+    var sm=smile-.12,mx=sm>0?sm*.007:sm*.005;
+    var lt=-.0075*blink+(f.shocked?.002:0),lb=.0035*blink,ix=f.angry?.004:0;
+    nudge(h,F.lidTL,0,lt,0);nudge(h,F.lidTR,0,lt,0);nudge(h,F.lidBL,0,lb,0);nudge(h,F.lidBR,0,lb,0);
+    nudge(h,F.inL,-ix,inner,0);nudge(h,F.inR,ix,inner,0);nudge(h,F.outL,0,outer,0);nudge(h,F.outR,0,outer,0);nudge(h,F.mid,0,(inner+outer)/2,0);
+    nudge(h,F.cL,Math.max(0,sm)*.004,mx,0);nudge(h,F.cR,-Math.max(0,sm)*.004,mx,0);
+    nudge(h,F.upL,0,open*.002,0);
+  };
+  // the suit is in a ~45° A-pose: lower the arms to ~10° from the body
+  I.preL=new T.Quaternion().setFromEuler(new T.Euler(0,0,-.6));
+  I.preR=new T.Quaternion().setFromEuler(new T.Euler(0,0,.6));
+  holder.scale.setScalar(1.1);holder.position.y=.1;
+  return I;
+}
 function humanTick(I,c,f){
   I.rest.forEach(function(r){r.b.quaternion.copy(r.q)});
   var h=I.holder,b=I.b,t=f.t,ph=c.ph;
@@ -157,6 +230,7 @@ function humanTick(I,c,f){
   var smile=f.happy?.9:f.angry?0:f.sad?0:f.spk?.2+f.beat*.15:.12+(f.win?.5:0);
   I.morphMeshes.forEach(function(o){var d=o.morphTargetDictionary,mi=o.morphTargetInfluences;
     mi[d.mouthOpen]=lerp(mi[d.mouthOpen]||0,open,.55);if(d.mouthSmile!==undefined)mi[d.mouthSmile]=lerp(mi[d.mouthSmile]||0,smile,.15)});
+  if(I.face)I.face(f,t,open,smile,h);
   // --- mocap talking gestures: fade in while this person speaks, fade out when they stop
   var cl=I.cl;
   if(cl){
@@ -188,7 +262,9 @@ AG.setReal=function(on){
 AG.attach=function(id,g,parts,col){
   if(!AG.ready)return null;
   try{
-    var I=makeHuman(id,col);
+    var I=null;
+    if(AG.useRB){try{I=makeRB(id,col)}catch(e){AG.rbError=String(e&&e.stack||e);I=null}}
+    if(!I)I=makeHuman(id,col);
     I.inst=I;
     ["body","chest","head","aL","aR"].forEach(function(k){if(parts[k])parts[k].visible=false});
     if(parts.crown){g.add(parts.crown);parts.crown.position.set(0,I.topY,0)}

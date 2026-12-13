@@ -92,6 +92,7 @@ textarea{min-height:96px;resize:none}
   <div class="t"><div><span id="live">LIVE</span><span id="status">বিষয় দিন</span></div><div id="topic"></div></div>
   <button class="btn sm" id="bTts">🔊</button>
   <button class="btn sm" id="bQual">🎬</button>
+  <button class="btn sm" id="bRB">👤</button>
   <button class="btn sm" id="bLog">📜</button>
   <button class="btn sm red hide" id="bStop">■</button>
   <button class="btn sm" id="bSet">⚙</button>
@@ -144,6 +145,7 @@ textarea{min-height:96px;resize:none}
 <script src="gltf-bundle.js"></script>
 <script src="arena_models.js"></script>
 <script src="arena_clips.js"></script>
+<script src="arena_rb.js"></script>
 <script src="arena_glb.js"></script>
 <script>
 (function(){
@@ -283,6 +285,13 @@ function setReal(on){
   scene.traverse(function(o){var m=o.material;if(!m)return;(Array.isArray(m)?m:[m]).forEach(function(x){x.needsUpdate=true})});
   try{localStorage.setItem("arenaReal",realMode?"1":"0")}catch(e){}
 }
+$("bRB").onclick=function(){
+  if(!window.ArenaGLB||!ArenaGLB.ready){note("মডেল এখনো লোড হচ্ছে");return}
+  ArenaGLB.useRB=!ArenaGLB.useRB;try{localStorage.setItem("arenaRB",ArenaGLB.useRB?"1":"0")}catch(e){}
+  $("bRB").style.opacity=ArenaGLB.useRB?1:.55;
+  if(!running){build();note(ArenaGLB.useRB?"👤 নতুন বাস্তব মডেল":"👤 পুরোনো মডেল")}else note("পরের বিতর্কে কার্যকর হবে");
+};
+if(window.ArenaGLB&&!ArenaGLB.useRB)$("bRB").style.opacity=.55;
 $("bQual").onclick=function(){setReal(!realMode);note(realMode?"🎬 রিয়েল মোড চালু":"কার্টুন মোড")};
 (function(){var w=true;try{w=localStorage.getItem("arenaReal")!=="0"}catch(e){}if(w)setReal(true);else $("bQual").style.opacity=.55})();
 

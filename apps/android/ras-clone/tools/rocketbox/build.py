@@ -18,12 +18,12 @@ def build(name,out,tex=512):
     for m in g.materials:
         part='opacity' if 'opacity' in m.name else ('head' if 'head' in m.name else 'body')
         bc=m.pbrMetallicRoughness.baseColorTexture
-        if bc: files[g.textures[bc.index].source]=(T+f'_{part}_color.tga','a' if part=='opacity' else 'c')
+        if bc: files[g.textures[bc.index].source]=(T+f'_{part}_color.tga','a' if part=='opacity' else ('h' if part=='head' else 'c'))
         if m.normalTexture: files[g.textures[m.normalTexture.index].source]=(T+f'_{part}_normal.tga','n')
     blob=bytearray(g.binary_blob())
     for ii,im in enumerate(g.images):
         path,kind=files[ii]
-        data,mime=jpeg(path,tex if kind!='n' else 512,alpha=(kind=='a'))
+        data,mime=jpeg(path,1024 if kind=='h' else (512 if kind in 'na' else tex),alpha=(kind=='a'))
         while len(blob)%4:blob.append(0)
         bv=BufferView(buffer=0,byteOffset=len(blob),byteLength=len(data));blob+=data
         g.bufferViews.append(bv);im.bufferView=len(g.bufferViews)-1;im.mimeType=mime;im.uri=None
