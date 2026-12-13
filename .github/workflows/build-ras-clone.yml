@@ -44,22 +44,24 @@ jobs:
           echo "VERSION_NAME=1.${{ github.run_number }}" >> $GITHUB_ENV
           echo "TAG=clone-v${{ github.run_number }}" >> $GITHUB_ENV
 
-      - name: Fetch real-human voices (sherpa-onnx + Bengali multi-speaker model)
+      - name: Fetch sherpa-onnx + build the downloadable Bengali voice pack
         run: |
           set -e
           D=apps/android/ras-clone/app
-          mkdir -p $D/libs $D/src/main/assets/tts/bn
+          mkdir -p $D/libs /tmp/pack
           curl -fL --retry 3 -o $D/libs/sherpa-onnx-1.13.8.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
           curl -fL --retry 3 -o /tmp/bn.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mimic3-bn-multi_low.tar.bz2
           tar xjf /tmp/bn.tar.bz2 -C /tmp
           M=/tmp/vits-mimic3-bn-multi_low
-          cp $M/tokens.txt $D/src/main/assets/tts/bn/
+          cp $M/tokens.txt /tmp/pack/
           # voice model 76 MB -> 38 MB (float16 weight storage, same maths)
           python3 -m pip install -q --break-system-packages onnx==1.23.2 numpy==2.5.4
-          python3 apps/android/ras-clone/tools/shrink_voice.py $M/bn-multi_low.onnx $D/src/main/assets/tts/bn/bn-multi_low.onnx
-          cp -r $M/espeak-ng-data $D/src/main/assets/tts/bn/espeak-ng-data
-          find $D/src/main/assets/tts/bn/espeak-ng-data -name '*_dict' ! -name bn_dict ! -name en_dict -delete
-          du -sh $D/src/main/assets/tts/bn $D/libs
+          python3 apps/android/ras-clone/tools/shrink_voice.py $M/bn-multi_low.onnx /tmp/pack/bn-multi_low.onnx
+          cp -r $M/espeak-ng-data /tmp/pack/espeak-ng-data
+          find /tmp/pack/espeak-ng-data -name '*_dict' ! -name bn_dict ! -name en_dict -delete
+          # NOT put in the APK: zipped and published as a release asset, the app downloads it from settings
+          (cd /tmp/pack && zip -qr9 /tmp/voice-bn.zip .)
+          ls -la /tmp/voice-bn.zip; du -sh $D/libs
 
       - name: Build Release APK
         working-directory: apps/android/ras-clone
@@ -106,4 +108,13 @@ jobs:
           files: |
             RasClone.apk
             version.txt
+          make_latest: false
+
+      # fixed URL used by the app: .../releases/download/voice-pack/voice-bn.zip
+      - name: Publish the voice pack (downloaded from app settings)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: voice-pack
+          name: "Bengali voice pack (offline)"
+          files: /tmp/voice-bn.zip
           make_latest: false

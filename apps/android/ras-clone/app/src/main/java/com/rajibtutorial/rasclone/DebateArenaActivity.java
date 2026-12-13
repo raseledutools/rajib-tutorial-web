@@ -30,10 +30,12 @@ import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -440,6 +442,7 @@ public class DebateArenaActivity extends Activity {
                 o.put("nvp", nvProvider());
                 o.put("nvr", prefs().getString("nv_region", "eastus"));
                 o.put("nvk", !prefs().getString("nv_key", "").trim().isEmpty());
+                o.put("voiceInstalled", LocalVoice.installed(DebateArenaActivity.this));
             } catch (Exception ignored) {
             }
             return o.toString();
@@ -487,6 +490,41 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void setCutin(boolean on) {
             prefs().edit().putBoolean("cutin", on).apply();
+        }
+
+        private volatile boolean voiceBusy;
+
+        /** Settings button: downloads the offline voice pack (kept out of the APK to keep the app small). */
+        @JavascriptInterface
+        public void downloadVoice() {
+            if (voiceBusy) return;
+            voiceBusy = true;
+            emit("voice", "", "0");
+            new Thread(() -> {
+                try {
+                    LocalVoice.download(DebateArenaActivity.this, pc -> emit("voice", "", String.valueOf(pc)));
+                    prefs().edit().putString("nv_provider", NetVoice.LOCAL).putBoolean("nv_local_mig", true).putBoolean("nv_google_mig", true).apply();
+                    netFails = 0;
+                    emit("voice", "", "done");
+                    emit("note", "", "ভয়েস প্যাক নামানো হয়েছে ✓");
+                    LocalVoice.warm(DebateArenaActivity.this);
+                } catch (Throwable e) {
+                    emit("voice", "", "fail");
+                    emit("note", "", "ভয়েস নামানো যায়নি: " + e.getMessage() + " (নেট দেখে আবার চাপুন)");
+                } finally {
+                    voiceBusy = false;
+                }
+            }).start();
+        }
+
+        /** Settings button: deletes the downloaded voice pack to free space. */
+        @JavascriptInterface
+        public void deleteVoice() {
+            if (voiceBusy) return;
+            LocalVoice.delete(DebateArenaActivity.this);
+            if (NetVoice.LOCAL.equals(prefs().getString("nv_provider", ""))) prefs().edit().putString("nv_provider", NetVoice.GOOGLE).apply();
+            emit("voice", "", "removed");
+            emit("note", "", "ভয়েস প্যাক মুছে ফেলা হয়েছে");
         }
 
         /** Saves the net-voice choice. An empty key keeps the one already saved. */
@@ -568,16 +606,23 @@ public class DebateArenaActivity extends Activity {
         }
     }
 
+    /** A fresh chat page being opened in the background for a later speech (saves the reload wait when its turn comes). */
+    private static final class Prep {
+        final CountDownLatch done = new CountDownLatch(1);
+        volatile String err;
+    }
+
     /** An answer being written in the background. */
     private final class Pending {
         final CountDownLatch done = new CountDownLatch(1);
         volatile Reply reply;
         Ai ai;
-        final long born = System.currentTimeMillis();
+        volatile long born = System.currentTimeMillis();   // reset when the writing really starts (formal modes create all Pendings up front)
+        volatile long limitMs = 300000;   // an ask can take 150 s and is retried once
 
         Reply await(int id) {
             while (alive(id)) {
-                if (done.getCount() > 0 && System.currentTimeMillis() - born > 100000) return new Reply(ai, null, "সময় শেষ");
+                if (done.getCount() > 0 && System.currentTimeMillis() - born > limitMs) return new Reply(ai, null, "সময় শেষ");
                 try {
                     if (done.await(500, TimeUnit.MILLISECONDS)) return reply;
                 } catch (InterruptedException ignored) {
@@ -594,13 +639,17 @@ public class DebateArenaActivity extends Activity {
      */
     private Reply askSafe(int id, Ai ai, String prompt, boolean prepared) {
         Reply rp = null;
-        for (int attempt = 0; attempt < 2 && alive(id); attempt++) {
+        long failedFast = 0;
+        for (int attempt = 0; attempt < 3 && alive(id); attempt++) {
+            if (attempt == 2 && failedFast < 2) break;   // a 3rd try only after two quick failures (a slow one is a real timeout)
+            long t0 = System.currentTimeMillis();
             if (!(attempt == 0 && prepared)) {
                 String e = pool.prepare(ai.id, () -> alive(id));
                 if (e != null) return new Reply(ai, null, e);   // not logged in / page not usable: retrying will not help
             }
             rp = ask(id, ai, prompt);
             if (rp.text != null) return rp;
+            if (System.currentTimeMillis() - t0 < 60000) failedFast++;
             if (attempt == 0 && alive(id)) emit("note", "", ai.name + ": আবার চেষ্টা করছি…");
         }
         return rp != null ? rp : new Reply(ai, null, "বাতিল");
@@ -1008,12 +1057,25 @@ public class DebateArenaActivity extends Activity {
         // the voice starts immediately, while the pages are still writing
         introductions(id, chosen, topic);
         emit("thinkall", "", "");
-        for (final Ai turn : chosen) {
+        final List<Ai> rem1 = new ArrayList<>(chosen);
+        while (!rem1.isEmpty()) {
+            if (!alive(id)) return;
+            Ai turn = rem1.get(0);
             if (!got.containsKey(turn.id)) emit("think", turn.id, "");
+            final long w0 = System.currentTimeMillis();
             while (!got.containsKey(turn.id)) {
                 if (!alive(id)) return;
+                if (System.currentTimeMillis() - w0 > 6000) {   // the one in line is slow: an AI that is already written speaks first
+                    Ai alt = null;
+                    for (int q = 1; q < rem1.size() && alt == null; q++) if (got.containsKey(rem1.get(q).id)) alt = rem1.get(q);
+                    if (alt != null) {
+                        turn = alt;
+                        break;
+                    }
+                }
                 sleep(150);
             }
+            rem1.remove(turn);
             Reply rp = got.get(turn.id);
             emit("round", rp.ai.id, "1");
             if (rp.text == null) {
@@ -1045,11 +1107,16 @@ public class DebateArenaActivity extends Activity {
                         : "Next round. Take on your opponents' arguments, one at a time."), null, null);
                 sayTag = "";
             }
-            for (int k = 0; k < on.size(); k++) {
+            final List<Ai> rem = new ArrayList<>(on);
+            final Set<String> told = new HashSet<>();
+            while (!rem.isEmpty()) {
                 if (!alive(id)) return;
-                Ai ai = on.get(k);
+                Ai ai = rem.get(0);
                 Pending cur = pm.get(ai.id);
-                if (cur == null) continue;
+                if (cur == null) {
+                    rem.remove(0);
+                    continue;
+                }
                 if (cur.done.getCount() > 0) {
                     emit("round", ai.id, String.valueOf(r));
                     emit("think", ai.id, "");
@@ -1058,15 +1125,28 @@ public class DebateArenaActivity extends Activity {
                         written = cur.done.await(6, TimeUnit.SECONDS);
                     } catch (InterruptedException ignored) {
                     }
-                    if (!written && !jb.isEmpty() && alive(id)) {
-                        sayTag = "সঞ্চালক";
-                        say(id, "intro", JUDGE, hasBengali(topic) ? ai.name + " উত্তর গুছিয়ে নিচ্ছেন, একটু অপেক্ষা করুন।"
-                                : ai.name + " is preparing an answer, one moment please.", null, null);
-                        sayTag = "";
+                    if (!written) {
+                        Ai alt = null;   // someone behind is already written: let them speak while this one finishes
+                        for (int q = 1; q < rem.size() && alt == null; q++) {
+                            Pending pq = pm.get(rem.get(q).id);
+                            if (pq != null && pq.done.getCount() == 0) alt = rem.get(q);
+                        }
+                        if (alt != null) {
+                            rem.remove(alt);
+                            rem.add(0, alt);
+                            continue;
+                        }
+                        if (!jb.isEmpty() && alive(id) && told.add(ai.id)) {
+                            sayTag = "সঞ্চালক";
+                            say(id, "intro", JUDGE, hasBengali(topic) ? ai.name + " উত্তর গুছিয়ে নিচ্ছেন, একটু অপেক্ষা করুন।"
+                                    : ai.name + " is preparing an answer, one moment please.", null, null);
+                            sayTag = "";
+                        }
                     }
                 }
                 Reply rp = cur.await(id);
                 if (rp == null) return;
+                rem.remove(0);
                 emit("round", ai.id, String.valueOf(r));
                 if (rp.text == null) {
                     emit("fail", ai.id, rp.error);
@@ -1074,7 +1154,7 @@ public class DebateArenaActivity extends Activity {
                 }
                 // the next speaker (same round, else the first of the next round) may cut in if already written
                 Pending nx = null;
-                for (int q = k + 1; q < on.size() && nx == null; q++) nx = pm.get(on.get(q).id);
+                for (int q = 0; q < rem.size() && nx == null; q++) nx = pm.get(rem.get(q).id);
                 if (nx == null) {
                     Map<String, Pending> nm = gen.get(r + 1);
                     if (nm != null && !on.isEmpty()) nx = nm.get(on.get(0).id);
@@ -1265,12 +1345,39 @@ public class DebateArenaActivity extends Activity {
         final Map<String, String> last = new ConcurrentHashMap<>();
         final JudgeJob[] jobBox = new JudgeJob[1];
         final List<Pending> pend = new ArrayList<>();
-        for (int i = 0; i < plan.size(); i++) pend.add(new Pending());
+        for (int i = 0; i < plan.size(); i++) {
+            Pending pp = new Pending();
+            pp.ai = plan.get(i).who;
+            pp.limitMs = 300000;   // one ask can take 150 s and is retried once
+            pend.add(pp);
+        }
+
+        // pages for the next speeches are opened ahead of time (another AI's page, so it does not clash with the one being asked)
+        final Map<Integer, Prep> preps = new ConcurrentHashMap<>();
+        final Runnable[] ahead = new Runnable[1];
+        final int[] cursor = {0};
+        ahead[0] = () -> {
+            int j = cursor[0] + 1;
+            for (int q = Math.max(0, cursor[0]); q <= j && q < plan.size(); q++) {
+                if (preps.containsKey(q)) continue;
+                if (q > 0 && plan.get(q).who == plan.get(q - 1).who) continue;   // same AI as the speech before: its page is busy
+                final Prep pp = new Prep();
+                preps.put(q, pp);
+                final Ai who = plan.get(q).who;
+                new Thread(() -> {
+                    pp.err = pool.prepare(who.id, () -> alive(id));
+                    pp.done.countDown();
+                }).start();
+            }
+        };
 
         // writer: speech k+1 is written as soon as speech k exists, while speeches are still being spoken
         new Thread(() -> {
             for (int k = 0; k < plan.size() && alive(id); k++) {
                 FTurn t = plan.get(k);
+                pend.get(k).born = System.currentTimeMillis();   // the clock starts now, not when the debate started
+                cursor[0] = k;
+                ahead[0].run();
                 boolean first = true;
                 for (int q = 0; q < k; q++) if (plan.get(q).who == t.who) first = false;
                 String prompt;
@@ -1279,7 +1386,18 @@ public class DebateArenaActivity extends Activity {
                             + "\n\nThe debate so far:\n" + (log.length() == 0 ? "(you speak first)\n" : tail(log))
                             + "\nYOUR TASK: " + t.task + " " + style + lang;
                 }
-                Reply rp = askSafe(id, t.who, prompt, false);
+                boolean pre = false;
+                Prep pr = preps.get(k);
+                if (pr != null) {
+                    while (alive(id) && pr.done.getCount() > 0) {
+                        try {
+                            pr.done.await(300, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                    pre = pr.err == null;
+                }
+                Reply rp = askSafe(id, t.who, prompt, pre);
                 if (rp.text != null) {
                     last.put(t.who.id, rp.text);
                     synchronized (log) {
@@ -1336,7 +1454,7 @@ public class DebateArenaActivity extends Activity {
             emit("round", t.who.id, stage);
             if (rp.text == null) {
                 emit("fail", t.who.id, rp.error);
-                on.remove(t.who);
+                if (!last.containsKey(t.who.id)) on.remove(t.who);   // only given up on if it never answered at all
                 continue;
             }
             sayTag = t.label + " · " + t.stage;
