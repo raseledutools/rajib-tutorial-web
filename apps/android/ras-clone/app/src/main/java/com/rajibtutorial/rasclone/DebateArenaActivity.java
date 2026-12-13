@@ -2327,17 +2327,48 @@ public class DebateArenaActivity extends Activity {
                 emit("round", on.get(0).id, seg > segs ? "সমাপনী" : "পর্ব " + seg);
             }
             Pending cur = pend.get(k);
-            if (cur.done.getCount() > 0) emit("think", t.who == null ? "judge" : t.who.id, "");
+            String early = "";   // a guest's first finished sentence is spoken while the rest is still being written
+            if (cur.done.getCount() > 0) {
+                emit("think", t.who == null ? "judge" : t.who.id, "");
+                while (t.who != null && alive(id) && early.isEmpty() && cur.done.getCount() > 0) {
+                    early = firstSentence(partials.get(t.who.id));
+                    if (early.isEmpty()) {
+                        try {
+                            cur.done.await(250, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                }
+            }
+            if (!alive(id)) return;
+            if (!early.isEmpty()) {
+                holdEnd = true;
+                sayTag = seg > segs ? "সমাপনী" : "পর্ব " + seg + " / " + segs;
+                say(id, "say", t.who, early, null, null);
+                sayTag = "";
+            }
             Reply rp = cur.await(id);
-            if (rp == null) return;
+            if (rp == null) {
+                holdEnd = false;
+                return;
+            }
             if (rp.text == null) {
-                emit("fail", t.who.id, rp.error);
-                emit("note", "", t.who.name + " বলতে পারেনি: " + rp.error);
+                holdEnd = false;
+                if (!early.isEmpty()) emit("speakend", t.who.id, "");
+                emit("fail", t.who == null ? "judge" : t.who.id, rp.error);
+                emit("note", "", (t.who == null ? "সঞ্চালক" : t.who.name) + " বলতে পারেনি: " + rp.error);
                 continue;
             }
+            String body = rp.text;
+            if (!early.isEmpty()) {
+                String nb = norm(body), ne = norm(early);
+                if (nb.startsWith(ne)) body = nb.substring(ne.length()).trim();   // else the text changed: speak all of it
+            }
+            holdEnd = false;
             sayTag = seg > segs ? "সমাপনী" : "পর্ব " + seg + " / " + segs;
-            if (t.who == null) say(id, "intro", JUDGE, rp.text, null, null);
-            else say(id, "say", t.who, rp.text, null, null);
+            if (body.isEmpty()) emit("speakend", t.who.id, "");
+            else if (t.who == null) say(id, "intro", JUDGE, body, null, null);
+            else say(id, "say", t.who, body, null, null);
             sayTag = "";
         }
         if (alive(id)) emit("done", "", "");
