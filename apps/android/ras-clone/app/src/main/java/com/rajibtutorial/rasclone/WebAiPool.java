@@ -211,8 +211,8 @@ final class WebAiPool {
             int seen = 0;
             long t0 = System.currentTimeMillis();
             while (alive.ok() && System.currentTimeMillis() - t0 < 70000) {
-                sleep(400);
-                if (System.currentTimeMillis() - t0 < 1200) continue;
+                sleep(500);
+                if (System.currentTimeMillis() - t0 < 2500) continue;
                 final CountDownLatch cl = new CountDownLatch(1);
                 final boolean[] found = {false};
                 ui.post(() -> {
@@ -523,7 +523,7 @@ final class WebAiPool {
                     else j.stable = 0;
                     j.last = text;
                     // a "stop" button that never goes away must not block the reply forever
-                    if (j.stable >= (viaFb ? 12 : 3) || j.same >= 28) {
+                    if (j.stable >= (viaFb ? 14 : 4) || j.same >= 28) {
                         finish(s, j, text, null);
                         return;
                     }

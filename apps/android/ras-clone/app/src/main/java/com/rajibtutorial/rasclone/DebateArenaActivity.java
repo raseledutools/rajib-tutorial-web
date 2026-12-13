@@ -1099,7 +1099,31 @@ public class DebateArenaActivity extends Activity {
     /** Sends the event to the 3D page, then waits until the voice (or the estimated reading time) is over. */
     private volatile String sayTag = "";
 
+    /** Removes a speech that was accidentally scraped twice (the same block of sentences right after itself). */
+    static String dedupe(String t) {
+        if (t == null) return null;
+        String[] sn = t.trim().split("(?<=[।.!?])\\s+");
+        java.util.List<String> a = new java.util.ArrayList<>(java.util.Arrays.asList(sn));
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (int k = a.size() / 2; k >= 1 && !changed; k--) {
+                for (int i = 0; i + 2 * k <= a.size() && !changed; i++) {
+                    boolean same = true;
+                    for (int j = 0; j < k && same; j++) same = a.get(i + j).trim().equals(a.get(i + k + j).trim());
+                    if (same && (k >= 2 || a.get(i).trim().length() >= 25)) {
+                        for (int j = 0; j < k; j++) a.remove(i + k);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return a.size() == sn.length ? t : android.text.TextUtils.join(" ", a);
+    }
+
     private void say(int id, String type, Ai ai, String text, String to, String speak) {
+        text = dedupe(text);
+        if (speak != null) speak = dedupe(speak);
         long ms = estMs(text);
         try {
             JSONObject o = new JSONObject().put("t", type).put("ai", ai.id).put("x", text).put("ms", ms);
@@ -1116,15 +1140,26 @@ public class DebateArenaActivity extends Activity {
             final boolean[] ok = {false};
             final CountDownLatch cl = new CountDownLatch(1);
             final byte[] mp3 = netVoiceOn() ? fetchNetVoice(ai, sp) : null;
+            final java.util.concurrent.atomic.AtomicBoolean skip = new java.util.concurrent.atomic.AtomicBoolean(false);
             ui.post(() -> {
+                if (skip.get()) {   // we gave up waiting: never start the line late, it would be spoken on top of the next one
+                    cl.countDown();
+                    return;
+                }
+                try {   // one voice at a time (directly: stopTts() would post a stop that runs after the new line has started)
+                    if (tts != null) tts.stop();
+                } catch (Throwable ignored) {
+                }
+                releaseNetPlayer();
                 ok[0] = mp3 != null && playMp3(mp3);
                 if (!ok[0] && ttsReady) ok[0] = speakNow(ai, sp);
                 cl.countDown();
             });
             try {
-                cl.await(3, TimeUnit.SECONDS);
+                if (!cl.await(8, TimeUnit.SECONDS)) skip.set(true);
             } catch (InterruptedException ignored) {
             }
+            if (cl.getCount() > 0 && !ok[0]) skip.set(true);
             if (ok[0]) {
                 started = true;
                 long t0 = System.currentTimeMillis();
