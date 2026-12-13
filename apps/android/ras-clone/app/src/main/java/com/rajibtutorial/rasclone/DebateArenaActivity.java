@@ -1053,12 +1053,12 @@ public class DebateArenaActivity extends Activity {
                 if (cur.done.getCount() > 0) {
                     emit("round", ai.id, String.valueOf(r));
                     emit("think", ai.id, "");
-                    boolean ready = false;
+                    boolean written = false;
                     try {
-                        ready = cur.done.await(6, TimeUnit.SECONDS);
+                        written = cur.done.await(6, TimeUnit.SECONDS);
                     } catch (InterruptedException ignored) {
                     }
-                    if (!ready && !jb.isEmpty() && alive(id)) {
+                    if (!written && !jb.isEmpty() && alive(id)) {
                         sayTag = "সঞ্চালক";
                         say(id, "intro", JUDGE, hasBengali(topic) ? ai.name + " উত্তর গুছিয়ে নিচ্ছেন, একটু অপেক্ষা করুন।"
                                 : ai.name + " is preparing an answer, one moment please.", null, null);
