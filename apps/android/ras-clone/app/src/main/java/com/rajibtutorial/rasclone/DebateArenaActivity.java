@@ -2256,13 +2256,13 @@ public class DebateArenaActivity extends Activity {
         // the offline Bengali voice cannot pronounce Latin letters, so English words are spelled in Bangla script for it
         boolean bnScript = NetVoice.LOCAL.equals(nvProvider());
         String script = bnScript
-                ? "Write EVERYTHING in Bangla script, English words too, spelled as they sound. Example: \"দেখুন, ইনফ্লেশন মানে হলো জিনিসের দাম বাড়ার হার, আর গভর্নমেন্ট এটা কন্ট্রোল করতে পারছে না।\""
-                : "Write Bangla words in Bangla script and English words in English letters. Example: \"দেখুন, inflation মানে হলো জিনিসের দাম বাড়ার হার, আর government এটা control করতে পারছে না।\"";
-        String gloss = " The first time a harder English word appears, give its Bangla meaning right after it in a natural way (like \"inflation মানে দাম বাড়ার হার\"), "
-                + "so the listener understands the Bangla and also learns useful English.";
+                ? "Write EVERYTHING in Bangla script, English words too, spelled as they sound. Example: \"দেখুন, ইনফ্লেশন এখন অনেক হাই, আর গভর্নমেন্ট এটা কন্ট্রোল করতে পারছে না।\""
+                : "Write Bangla words in Bangla script and English words in English letters. Example: \"দেখুন, inflation এখন অনেক high, আর government এটা control করতে পারছে না।\"";
+        String gloss = " Use English words naturally, the way people really talk, and NEVER explain or translate them: "
+                + "no Bangla meaning after an English word, no brackets, no \"X মানে Y\".";
         if ("bn".equals(lang))
             return "Speak SMART spoken Bangla (চলতি ভাষা, like a clever friend explaining): clear, easy Bangla sentences, with the key words and short phrases in English "
-                    + "(about a quarter of the words) so that the idea is easy to follow AND English is learned on the way. " + gloss + " " + script + SMART + FAST;
+                    + "(about a quarter of the words) so that the idea is easy to follow. " + gloss + " " + script + SMART + FAST;
         return "Speak the way educated people in Bangladesh argue in a live TV debate: Bangla and English MIXED in the same sentence "
                 + "(code-mixing). Bangla sentence structure, with everyday English words and short English phrases for about a third of it. " + gloss + " " + script + SMART + FAST;
     }
