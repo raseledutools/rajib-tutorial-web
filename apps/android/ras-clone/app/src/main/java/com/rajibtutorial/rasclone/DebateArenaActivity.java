@@ -127,6 +127,7 @@ public class DebateArenaActivity extends Activity {
         startPages();
         try {
             tts = new TextToSpeech(this, status -> ttsReady = status == TextToSpeech.SUCCESS);
+            new Thread(() -> { if (NetVoice.LOCAL.equals(nvProvider())) LocalVoice.warm(this); }).start();
         } catch (Throwable ignored) {
         }
         web.loadUrl("file:///android_asset/arena.html");
@@ -274,15 +275,19 @@ public class DebateArenaActivity extends Activity {
     private boolean netNoted;
 
     private String nvProvider() {
+        if (!prefs().getBoolean("nv_local_mig", false) && LocalVoice.available(this)) {   // one-time: switch to the real-human voices
+            prefs().edit().putBoolean("nv_local_mig", true).putString("nv_provider", NetVoice.LOCAL).apply();
+        }
         String p = prefs().getString("nv_provider", NetVoice.GOOGLE);
-        return NetVoice.AZURE.equals(p) || NetVoice.ELEVEN.equals(p) || NetVoice.GOOGLE.equals(p) ? p : NetVoice.NONE;
+        if (NetVoice.LOCAL.equals(p) && !LocalVoice.available(this)) p = NetVoice.GOOGLE;
+        return NetVoice.AZURE.equals(p) || NetVoice.ELEVEN.equals(p) || NetVoice.GOOGLE.equals(p) || NetVoice.LOCAL.equals(p) ? p : NetVoice.NONE;
     }
 
     /** On when a provider is set (and a key, except for Google), and it has not failed twice in a row. */
     private boolean netVoiceOn() {
         String p = nvProvider();
         if (NetVoice.NONE.equals(p) || netFails >= 2) return false;
-        return NetVoice.GOOGLE.equals(p) || !prefs().getString("nv_key", "").trim().isEmpty();
+        return NetVoice.GOOGLE.equals(p) || NetVoice.LOCAL.equals(p) || !prefs().getString("nv_key", "").trim().isEmpty();
     }
 
     /** Worker thread: asks the net for this line's voice. Null = use the phone voice. */
@@ -291,11 +296,22 @@ public class DebateArenaActivity extends Activity {
         boolean q = text.trim().endsWith("?");
         float rate = ai.rate * speed() * (0.97f + (float) Math.random() * 0.06f);
         float pitch = ai.pitch * (0.98f + (float) Math.random() * 0.04f);
-        byte[] mp3 = NetVoice.synth(nvProvider(), prefs().getString("nv_key", ""), prefs().getString("nv_region", "eastus"),
+        String prov = nvProvider();
+        if (NetVoice.LOCAL.equals(prov)) {
+            byte[] wav = bn ? LocalVoice.synth(this, ai.id, text, rate) : null;   // the Bengali voices only speak Bengali
+            if (wav != null) {
+                netFails = 0;
+                netPitch = 1f;
+                netSpeed = 1f;
+                return wav;
+            }
+            prov = NetVoice.GOOGLE;   // English line, or the local voice failed: Google voice for this line
+        }
+        byte[] mp3 = NetVoice.synth(prov, prefs().getString("nv_key", ""), prefs().getString("nv_region", "eastus"),
                 ai.id, text, bn, rate, pitch, q);
         if (mp3 != null) {
             netFails = 0;
-            boolean g = NetVoice.GOOGLE.equals(nvProvider());   // one Google voice only: shift pitch/speed per AI
+            boolean g = NetVoice.GOOGLE.equals(prov);   // one Google voice only: shift pitch/speed per AI
             netPitch = g ? Math.max(0.7f, Math.min(1.35f, pitch)) : 1f;
             netSpeed = g ? Math.max(0.7f, Math.min(2.0f, rate)) : 1f;
             return mp3;
@@ -321,7 +337,8 @@ public class DebateArenaActivity extends Activity {
     private boolean playMp3(byte[] mp3) {
         try {
             releaseNetPlayer();
-            File f = new File(getCacheDir(), "nv" + (System.nanoTime() & 0xffff) + ".mp3");
+            boolean wavData = mp3.length > 4 && mp3[0] == 'R' && mp3[1] == 'I' && mp3[2] == 'F' && mp3[3] == 'F';
+            File f = new File(getCacheDir(), "nv" + (System.nanoTime() & 0xffff) + (wavData ? ".wav" : ".mp3"));
             try (FileOutputStream fo = new FileOutputStream(f)) {
                 fo.write(mp3);
             }
@@ -458,7 +475,8 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void setNetVoice(String provider, String key, String region) {
             SharedPreferences.Editor e = prefs().edit();
-            e.putString("nv_provider", NetVoice.AZURE.equals(provider) || NetVoice.ELEVEN.equals(provider) || NetVoice.GOOGLE.equals(provider) ? provider : NetVoice.NONE);
+            e.putString("nv_provider", NetVoice.AZURE.equals(provider) || NetVoice.ELEVEN.equals(provider) || NetVoice.GOOGLE.equals(provider) || NetVoice.LOCAL.equals(provider) ? provider : NetVoice.NONE);
+            e.putBoolean("nv_local_mig", true);
             if (key != null && !key.trim().isEmpty()) e.putString("nv_key", key.trim());
             if (region != null && !region.trim().isEmpty()) e.putString("nv_region", region.trim().toLowerCase());
             e.apply();
@@ -474,10 +492,12 @@ public class DebateArenaActivity extends Activity {
                     emit("note", "", "আগে প্রোভাইডার বেছে সেভ করুন");
                     return;
                 }
-                byte[] mp3 = NetVoice.synth(nvProvider(), prefs().getString("nv_key", ""), prefs().getString("nv_region", "eastus"),
-                        "chatgpt", "নমস্কার, আমি বিতর্ক এরিনার প্রথম বক্তা। আমার গলাটা কেমন লাগছে?", true, 1f, 1f, true);
+                final String hello = "নমস্কার, আমি বিতর্ক এরিনার প্রথম বক্তা। আমার গলাটা কেমন লাগছে?";
+                byte[] mp3 = NetVoice.LOCAL.equals(nvProvider()) ? LocalVoice.synth(DebateArenaActivity.this, "chatgpt", hello, 1f)
+                        : NetVoice.synth(nvProvider(), prefs().getString("nv_key", ""), prefs().getString("nv_region", "eastus"),
+                        "chatgpt", hello, true, 1f, 1f, true);
                 if (mp3 == null) {
-                    emit("note", "", "টেস্ট ব্যর্থ: " + NetVoice.lastError);
+                    emit("note", "", "টেস্ট ব্যর্থ: " + (NetVoice.LOCAL.equals(nvProvider()) ? LocalVoice.lastError : NetVoice.lastError));
                     return;
                 }
                 netFails = 0;

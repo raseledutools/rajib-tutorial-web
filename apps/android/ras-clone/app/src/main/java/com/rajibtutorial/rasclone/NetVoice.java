@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  */
 final class NetVoice {
 
-    static final String NONE = "none", AZURE = "azure", ELEVEN = "eleven", GOOGLE = "google";
+    static final String NONE = "none", AZURE = "azure", ELEVEN = "eleven", GOOGLE = "google", LOCAL = "local";
 
     /** Last error text (for a short note in the arena); empty when the last call worked. */
     static volatile String lastError = "";

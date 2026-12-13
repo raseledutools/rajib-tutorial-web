@@ -57,7 +57,7 @@ textarea{min-height:96px;resize:none}
 .cfg input[type=checkbox]{width:20px;height:20px}
 .cfg input[type=password],.cfg input[type=text]{margin-top:6px;font-size:13px;padding:9px 10px}
 .hide{display:none!important}
-#spd{position:fixed;right:10px;bottom:calc(38vh + 8px);z-index:5;display:flex;align-items:center;gap:4px;background:#0b0d1acc;border:1px solid #ffffff22;border-radius:20px;padding:3px 6px;font-size:13px;color:#fff;backdrop-filter:blur(6px)}#spd button{background:#ffffff18;border:0;color:#fff;border-radius:50%;width:26px;height:26px;font-size:16px;font-weight:900;line-height:1}#spd span{min-width:42px;text-align:center;font-weight:700}#spd .cut{border-radius:14px;width:auto;padding:0 8px;font-size:12px;height:26px}#spd .cut.off{opacity:.45}#banner{position:fixed;left:0;right:0;top:56px;text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
+#spd{position:static;flex:none;align-self:flex-end;margin:0 0 6px;display:flex;align-items:center;gap:4px;background:#0b0d1acc;border:1px solid #ffffff22;border-radius:20px;padding:3px 6px;font-size:13px;color:#fff;backdrop-filter:blur(6px)}#spd button{background:#ffffff18;border:0;color:#fff;border-radius:50%;width:26px;height:26px;font-size:16px;font-weight:900;line-height:1}#spd span{min-width:42px;text-align:center;font-weight:700}#spd .cut{border-radius:14px;width:auto;padding:0 8px;font-size:12px;height:26px}#spd .cut.off{opacity:.45}#banner{position:fixed;left:0;right:0;top:56px;text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
 #banner small{display:block;font-size:14px;letter-spacing:0;color:#c3caf0;font-weight:600;margin-top:4px;padding:0 20px}
 #banner.show{animation:ban 1.9s ease-out}
 @keyframes ban{0%{opacity:0;transform:scale(2.4)}14%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:scale(.92) translateY(-24px)}}
@@ -99,8 +99,8 @@ textarea{min-height:96px;resize:none}
   <div id="strip"></div>
 </div>
 
-<div id="spd"><button id="bSlow">−</button><span id="spdLbl">1×</span><button id="bFast">+</button><button class="cut" id="bCut">⚡ টক্কর</button></div>
 <div id="sheet" class="hide">
+  <div id="spd"><button id="bSlow">−</button><span id="spdLbl">1×</span><button id="bFast">+</button><button class="cut" id="bCut">⚡ টক্কর</button></div>
   <div id="who"></div>
   <div id="say"></div>
   <div id="finalbar"><button class="btn pri" id="bCopy">কপি</button><button class="btn" id="bNew">নতুন বিতর্ক</button></div>
@@ -132,7 +132,7 @@ textarea{min-height:96px;resize:none}
   <div class="cfg"><div class="h" style="color:#ffd34d">⚖ বিচারক</div>
     <select id="inJudge"><option value="chatgpt">ChatGPT বিচার করবে</option><option value="gemini">Gemini বিচার করবে</option><option value="claude">Claude বিচার করবে</option><option value="deepseek">DeepSeek বিচার করবে</option><option value="">বিচারক নেই, AI-রা ভোট দেবে</option></select></div>
   <div class="cfg"><div class="h">🎙 মানুষের মতো ভয়েস (নেট)</div>
-    <select id="nvProv"><option value="google">Google ভয়েস — key লাগে না (সহজ, কম প্রাণবন্ত)</option><option value="none">বন্ধ — ফোনের নিজের ভয়েস</option><option value="azure">Microsoft Azure (বাংলা: Nabanita, Pradeep…)</option><option value="eleven">ElevenLabs</option></select>
+    <select id="nvProv"><option value="local">🎙 আসল মানুষের ভয়েস — অফলাইন, প্রতি AI-র আলাদা গলা (key লাগে না)</option><option value="google">Google ভয়েস — key লাগে না (সহজ, কম প্রাণবন্ত)</option><option value="none">বন্ধ — ফোনের নিজের ভয়েস</option><option value="azure">Microsoft Azure (বাংলা: Nabanita, Pradeep…)</option><option value="eleven">ElevenLabs</option></select>
     <input id="nvKey" type="password" autocomplete="off" placeholder="API key" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:14px">
     <input id="nvReg" placeholder="Azure region, যেমন: eastus, southeastasia" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:14px">
     <div id="nvHint" style="font-size:12px;color:#9aa3c4;margin-top:6px">Google ভয়েসে সবার গলা এক, শুধু সুর ও গতি আলাদা। সবচেয়ে মানুষের মতো গলা চাইলে Azure বেছে key দিন। key না থাকলে বা নেট না থাকলে ফোনের ভয়েসে চলবে।</div>
@@ -842,7 +842,7 @@ function fillCfg(){
     $("nvKey").placeholder=c0.nvk?"key সেভ করা আছে (বদলাতে নতুনটা দিন)":"API key"}catch(e){}
   nvUi();renderCfg();
 }
-function nvUi(){var p=$("nvProv").value;$("nvKey").style.display=(p==="none"||p==="google")?"none":"block";$("nvReg").style.display=p==="azure"?"block":"none";$("bNvTest").style.display=p==="none"?"none":"block"}
+function nvUi(){var p=$("nvProv").value;$("nvKey").style.display=(p==="none"||p==="google"||p==="local")?"none":"block";$("nvReg").style.display=p==="azure"?"block":"none";$("bNvTest").style.display=p==="none"?"none":"block"}
 function nvSave(){if(A.setNetVoice)A.setNetVoice($("nvProv").value,$("nvKey").value.trim(),$("nvReg").value.trim())}
 $("nvProv").onchange=nvUi;
 $("bNvTest").onclick=function(){nvSave();$("nvKey").value="";if(A.testNetVoice)A.testNetVoice()};
@@ -879,7 +879,6 @@ function spdUi(){$("spdLbl").textContent=(+cfg.speed).toFixed(2).replace(/0$/,""
 function setSpd(d){var i=Math.max(0,Math.min(SPD.length-1,spdIdx()+d));cfg.speed=SPD[i];A.setSpeed(cfg.speed);spdUi()}
 $("bSlow").onclick=function(){setSpd(-1)};$("bFast").onclick=function(){setSpd(1)};
 $("bCut").onclick=function(){cfg.cutin=!cfg.cutin;A.setCutin(cfg.cutin);spdUi()};
-function placeSpd(){$("spd").style.top=($("hud").offsetHeight+2)+"px"}placeSpd();window.addEventListener("resize",placeSpd);setInterval(placeSpd,1500);
 if(cfg.speed==null)cfg.speed=1;if(cfg.cutin==null)cfg.cutin=true;spdUi();
 $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
 $("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};

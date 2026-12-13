@@ -40,6 +40,8 @@ android {
 
     packaging { jniLibs { useLegacyPackaging true } }
 
+    androidResources { noCompress 'onnx' }   // the 70 MB voice model is read straight from assets
+
     lint {
         abortOnError false
         checkReleaseBuilds false
@@ -48,4 +50,7 @@ android {
 
 dependencies {
     implementation project(':Bcore')
+    // real-human offline voices: CI downloads sherpa-onnx-1.13.8.aar into app/libs (see build-ras-clone.yml)
+    implementation fileTree(dir: 'libs', include: ['*.aar'])
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.9.23'
 }

@@ -44,6 +44,20 @@ jobs:
           echo "VERSION_NAME=1.${{ github.run_number }}" >> $GITHUB_ENV
           echo "TAG=clone-v${{ github.run_number }}" >> $GITHUB_ENV
 
+      - name: Fetch real-human voices (sherpa-onnx + Bengali multi-speaker model)
+        run: |
+          set -e
+          D=apps/android/ras-clone/app
+          mkdir -p $D/libs $D/src/main/assets/tts/bn
+          curl -fL --retry 3 -o $D/libs/sherpa-onnx-1.13.8.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
+          curl -fL --retry 3 -o /tmp/bn.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-mimic3-bn-multi_low.tar.bz2
+          tar xjf /tmp/bn.tar.bz2 -C /tmp
+          M=/tmp/vits-mimic3-bn-multi_low
+          cp $M/bn-multi_low.onnx $M/tokens.txt $D/src/main/assets/tts/bn/
+          cp -r $M/espeak-ng-data $D/src/main/assets/tts/bn/espeak-ng-data
+          find $D/src/main/assets/tts/bn/espeak-ng-data -name '*_dict' ! -name bn_dict ! -name en_dict -delete
+          du -sh $D/src/main/assets/tts/bn $D/libs
+
       - name: Build Release APK
         working-directory: apps/android/ras-clone
         env:
