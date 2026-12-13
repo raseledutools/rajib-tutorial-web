@@ -161,10 +161,21 @@ function makeRB(id,col){
   var N={};root.traverse(function(o){if(o.name)N[o.name.replace(/[\s_]+/g,"")]=o});
   var B=function(n){return N[n]||null};
   I.b={head:B("Bip01Head"),neck:B("Bip01Neck"),spine:B("Bip01Spine2"),spine1:B("Bip01Spine1"),spine0:B("Bip01Spine"),shL:B("Bip01LClavicle"),shR:B("Bip01RClavicle"),
-    eyeL:B("Bip01LEye"),eyeR:B("Bip01REye"),aL:B("Bip01LUpperArm"),aR:B("Bip01RUpperArm"),fL:B("Bip01LForearm"),fR:B("Bip01RForearm")}; // Left = +x side
+    eyeL:B("Bip01LEye"),eyeR:B("Bip01REye"),hL:B("Bip01LHand"),hR:B("Bip01RHand"),aL:B("Bip01LUpperArm"),aR:B("Bip01RUpperArm"),fL:B("Bip01LForearm"),fR:B("Bip01RForearm")}; // Left = +x side
   if(!I.b.head||!I.b.aL||!I.b.aR||!I.b.fL||!I.b.spine)return null;
   I.rest=Object.keys(I.b).filter(function(k){return I.b[k]}).map(function(k){return{b:I.b[k],q:I.b[k].quaternion.clone()}});
   I.eye={x:0,y:0,tx:0,ty:0,next:0,sway:0};
+  // relaxed fingers: bend every finger joint a little towards the palm (once; nothing else moves these bones)
+  root.updateMatrixWorld(true);
+  var curl=[];
+  Object.keys(N).forEach(function(k){
+    var m=/^Bip01([LR])Finger[1-4]\d?$/.exec(k),o=N[k];if(!m)return;
+    var kid=o.children.filter(function(c){return c.isBone})[0],a=o.getWorldPosition(new T.Vector3());
+    var dir=kid?kid.getWorldPosition(new T.Vector3()).sub(a):a.clone().sub(o.parent.getWorldPosition(new T.Vector3()));
+    var axis=dir.normalize().cross(new T.Vector3(m[1]==="L"?-.7:.7,-.7,0)).normalize();
+    curl.push([o,axis.applyQuaternion(o.getWorldQuaternion(new T.Quaternion()).invert())]);
+  });
+  curl.forEach(function(c){c[0].rotateOnAxis(c[1],.28)});
   // face bones: moved in the character frame every frame (blink, brows, mouth corners); the jaw is rotated
   var F={jaw:B("Bip01MJaw"),lidTL:B("Bip01LEyeBlinkTop"),lidBL:B("Bip01LEyeBlinkBottom"),lidTR:B("Bip01REyeBlinkTop"),lidBR:B("Bip01REyeBlinkBottom"),
     inL:B("Bip01LInnerEyebrow"),inR:B("Bip01RInnerEyebrow"),outL:B("Bip01LOuterEyebrow"),outR:B("Bip01ROuterEyebrow"),mid:B("Bip01MMiddleEyebrow"),
@@ -212,6 +223,9 @@ function humanTick(I,c,f){
   var wob=Math.sin(t*1.9+ph)*.02;
   D(b.aL,lx,0,lz,I.preL);D(b.fL,-.16-Math.max(0,-lx)*.5-f.beat*.18+wob,0,0);
   D(b.aR,rx,0,rz,I.preR);D(b.fR,-.16-Math.max(0,-rx)*.5-f.beat*.18-wob,0,0);
+  // --- wrists: small turns that follow the speech
+  var wr=f.spk?.16+f.beat*.2:.02;
+  D(b.hL,Math.sin(t*2.3+ph)*wr,Math.sin(t*1.7+ph)*wr,0);D(b.hR,Math.sin(t*2.1+ph+2)*wr,Math.sin(t*1.5+ph+1)*wr,0);
   // --- head: neck turns first, head follows, a little body twist; plus tiny involuntary movement
   var hy=c.head.rotation.y,hx=c.head.rotation.x,hz=c.head.rotation.z;
   var ny=Math.sin(t*.37+ph)*.018,nx=Math.sin(t*.53+ph*2)*.012,nz=Math.sin(t*.29+ph*3)*.012;

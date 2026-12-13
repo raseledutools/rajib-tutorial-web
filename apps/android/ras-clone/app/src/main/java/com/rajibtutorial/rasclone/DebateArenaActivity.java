@@ -1033,6 +1033,14 @@ public class DebateArenaActivity extends Activity {
                 if (!alive(id)) return;
                 sleep(150);
             }
+            if (!jb.isEmpty()) {   // the moderator opens every new round
+                sayTag = "সঞ্চালক";
+                say(id, "intro", JUDGE, hasBengali(topic) ? (r == rounds ? "এবার শেষ পর্ব। প্রতিপক্ষের যুক্তির সরাসরি জবাব দিন, আর নিজের অবস্থান পরিষ্কার করুন।"
+                        : "পরের পর্ব শুরু হচ্ছে। একে একে প্রতিপক্ষের যুক্তি খণ্ডন করুন।")
+                        : (r == rounds ? "Final round. Answer your opponents directly and make your position clear."
+                        : "Next round. Take on your opponents' arguments, one at a time."), null, null);
+                sayTag = "";
+            }
             for (int k = 0; k < on.size(); k++) {
                 if (!alive(id)) return;
                 Ai ai = on.get(k);
