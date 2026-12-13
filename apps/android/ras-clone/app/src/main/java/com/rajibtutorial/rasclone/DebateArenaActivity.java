@@ -1469,15 +1469,21 @@ public class DebateArenaActivity extends Activity {
                     rem.remove(0);
                     continue;
                 }
+                String early = "";   // first finished sentence, spoken while the rest is still being written
                 if (cur.done.getCount() > 0) {
                     emit("round", ai.id, String.valueOf(r));
                     emit("think", ai.id, "");
                     boolean written = false;
-                    try {
-                        written = cur.done.await(6, TimeUnit.SECONDS);
-                    } catch (InterruptedException ignored) {
+                    long w0 = System.currentTimeMillis();
+                    while (alive(id) && !written && System.currentTimeMillis() - w0 < 6000) {
+                        early = firstSentence(partials.get(ai.id));
+                        if (!early.isEmpty()) break;
+                        try {
+                            written = cur.done.await(250, TimeUnit.MILLISECONDS);
+                        } catch (InterruptedException ignored) {
+                        }
                     }
-                    if (!written) {
+                    if (!written && early.isEmpty()) {
                         Ai alt = null;   // someone behind is already written: let them speak while this one finishes
                         for (int q = 1; q < rem.size() && alt == null; q++) {
                             Pending pq = pm.get(rem.get(q).id);
@@ -1496,13 +1502,28 @@ public class DebateArenaActivity extends Activity {
                         }
                     }
                 }
+                if (!early.isEmpty() && alive(id)) {
+                    emit("round", ai.id, String.valueOf(r));
+                    holdEnd = true;
+                    say(id, "say", ai, early, null, null);
+                }
                 Reply rp = cur.await(id);
-                if (rp == null) return;
+                if (rp == null) {
+                    holdEnd = false;
+                    return;
+                }
                 rem.remove(0);
                 emit("round", ai.id, String.valueOf(r));
                 if (rp.text == null) {
+                    holdEnd = false;
+                    if (!early.isEmpty()) emit("speakend", ai.id, "");
                     emit("fail", ai.id, rp.error);
                     continue;
+                }
+                String body = rp.text;
+                if (!early.isEmpty()) {
+                    String nb = norm(body), ne = norm(early);
+                    if (nb.startsWith(ne)) body = nb.substring(ne.length()).trim();   // else the text changed: speak all of it
                 }
                 // the next speaker (same round, else the first of the next round) may cut in if already written
                 Pending nx = null;
@@ -1512,7 +1533,9 @@ public class DebateArenaActivity extends Activity {
                     if (nm != null && !on.isEmpty()) nx = nm.get(on.get(0).id);
                 }
                 cutIn = nx;
-                say(id, "say", ai, rp.text, null, null);
+                holdEnd = false;
+                if (!body.isEmpty()) say(id, "say", ai, body, null, null);
+                else emit("speakend", ai.id, "");
                 cutIn = null;
             }
         }
