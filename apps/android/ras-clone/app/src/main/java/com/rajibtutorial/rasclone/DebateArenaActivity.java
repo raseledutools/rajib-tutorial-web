@@ -297,6 +297,11 @@ public class DebateArenaActivity extends Activity {
                 public void note(String bn, String en) {
                     emit("note", "", L(bn, en));
                 }
+
+                @Override
+                public void shorts(boolean ready) {
+                    emit("shorts", "", ready ? "ready" : "off");
+                }
             });
         }
         return screenRec;
@@ -728,6 +733,12 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void record(String kind) {
             ui.post(() -> toggleRec("clip".equals(kind) ? 30000 : 0));
+        }
+
+        /** Cuts the last recorded show into shorts (at speech boundaries) and saves them. */
+        @JavascriptInterface
+        public void shorts() {
+            ui.post(() -> screenRec().makeShorts());
         }
 
         /** A question typed while the show is running; the host reads it out before the next speech. */
@@ -1360,6 +1371,7 @@ public class DebateArenaActivity extends Activity {
             emit(o);
         } catch (Exception ignored) {
         }
+        if (screenRec != null) screenRec.mark();   // a new speech starts here: a possible cut point for shorts
         final String sp = spoken(speak == null ? text : speak);
         boolean started = false;
         boolean cut = false;

@@ -113,7 +113,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 <div id="note"></div>
 <div id="cap"><span></span></div>
 <div id="vbox"></div>
-<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button><button id="cRec">🔴</button><button id="cClip">⭐</button></div>
+<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button><button id="cRec">🔴</button><button id="cClip">⭐</button><button id="cShorts" style="display:none">✂</button></div>
 <div id="askbox"><textarea id="askText" maxlength="300" style="min-height:70px"></textarea>
   <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" id="askSend">পাঠান</button><button class="btn" style="flex:1" id="askNo">বাতিল</button></div></div>
 
@@ -1107,6 +1107,7 @@ window.arena={ev:function(e){
     running=false;setTimeout(voteShow,300);$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
   case"note":note(e.x);break;
   case"rec":recOn=e.x==="on";fxShow();break;
+  case"shorts":shortsReady=e.x==="ready";fxShow();break;
   case"userturn":var up=String(e.x).split("|");ubShow(up[0],parseInt(up[1])||120);break;
   case"userdone":ubHide();break;
   case"userline":S.speaker=null;S.thinking={};S.target=null;$("sheet").classList.remove("hide");$("who").innerHTML='<b style="color:#4cf0b2">🙋 আপনি</b>';$("say").textContent=e.x;$("status").textContent=L("🙋 আপনি বললেন","🙋 You said");addLog("user",L("আপনার যুক্তি","Your point"),e.x);break;
@@ -1252,7 +1253,7 @@ $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
 /* subtitle, show controls, live question: each with its own switch */
-var recOn=false,FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false,rec:true,clip:true},CAP=null,pausedAt=0;
+var shortsReady=false,recOn=false,FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false,rec:true,clip:true},CAP=null,pausedAt=0;
 [["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"],["practice","fPractice"],["duel","fDuel"],["interview","fInterview"],["rec","fRec"],["clip","fClip"]].forEach(function(p){
   try{if(A.getFlag)FX[p[0]]=A.getFlag(p[0])}catch(e){}
   $(p[1]).checked=FX[p[0]];
@@ -1274,7 +1275,7 @@ function capParts(text){   // short pieces that fit on two lines
 function capSet(text,ms){CAP={p:capParts(text),n:0,ms:ms||4000,t0:performance.now()};CAP.n=CAP.p.join("").length}
 function fxResume(){if(!pausedAt)return;var d=performance.now()-pausedAt;pausedAt=0;if(CAP)CAP.t0+=d;if(S.lip)S.lip.t0+=d;$("cPause").textContent="⏸"}
 function fxShow(){
-  $("ctl").style.display=running||recOn?"flex":"none";
+  $("ctl").style.display=running||recOn||shortsReady?"flex":"none";
   $("cRec").style.display=FX.rec||recOn?"block":"none";$("cRec").textContent=recOn?"⏹":"🔴";
   $("cClip").style.display=FX.clip&&!recOn?"block":"none";
   $("cCap").style.opacity=FX.cap?"1":".4";
@@ -1282,6 +1283,8 @@ function fxShow(){
   ["cPause","cRep","cSkip"].forEach(function(i){$(i).style.display=FX.ctl?"block":"none"});
   $("cAsk").style.display=FX.ask?"block":"none";
   if(!running){$("askbox").style.display="none";pausedAt=0;$("cPause").textContent="⏸"}
+  $("cShorts").style.display=shortsReady&&!recOn?"block":"none";
+  if(!running&&!recOn){["cCap","cPause","cRep","cSkip","cAsk","cRec","cClip"].forEach(function(i){$(i).style.display="none"})}
 }
 setInterval(function(){
   fxShow();
@@ -1314,6 +1317,7 @@ function voteShow(){
 }
 $("cRec").onclick=function(){if(A.record)A.record("rec")};
 $("cClip").onclick=function(){if(A.record)A.record("clip")};
+$("cShorts").onclick=function(){if(A.shorts)A.shorts()};
 $("cRep").onclick=function(){fxResume();if(CAP)CAP.t0=performance.now();if(A.ctl)A.ctl("repeat")};
 $("cSkip").onclick=function(){fxResume();if(A.ctl)A.ctl("skip")};
 $("cAsk").onclick=function(){$("askText").value="";$("askText").placeholder=L("আপনার প্রশ্ন লিখুন","Type your question");$("askbox").style.display="block";$("askText").focus()};
