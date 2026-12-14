@@ -304,7 +304,18 @@ public class DebateArenaActivity extends Activity {
         if (t.length() > 1500) t = t.substring(0, 1500);
         emit("userline", "", t);
         userSaid = userSaid.isEmpty() ? t : userSaid + "\n" + t;
+        if (flag("practice") && alive(id)) coach(id, t);
         return t;
+    }
+
+    /** English practice: a short correction of what the person just said. */
+    private void coach(int id, String said) {
+        Ai c = judgeAi(AIS[0]);
+        emit("think", "judge", "");
+        Reply rp = askSafe(id, c, "You are a kind English teacher. A learner said:\n\"" + said + "\"\n"
+                + "In simple spoken English, at most 60 words: give the corrected, natural version of what they said, then one short tip. "
+                + "If it was already good, say so. If it was not English, give the English version. No lists or markdown.", false);
+        if (alive(id) && rp.text != null) say(id, "intro", JUDGE, rp.text, null, null);
     }
 
     /** The human's turn after a round (or the closing word). False = the debate was stopped meanwhile. */
@@ -705,7 +716,7 @@ public class DebateArenaActivity extends Activity {
                 try {
                     android.content.Intent i = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                     i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                    i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+                    i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en".equals(talkLang()) ? "en-US" : "bn-BD");
                     i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "বলুন…");
                     startActivityForResult(i, REQ_MIC);
                 } catch (Throwable e) {
@@ -1467,7 +1478,8 @@ public class DebateArenaActivity extends Activity {
         for (Ai ai : ordered()) {
             if (prefs().getBoolean("on_" + ai.id, true)) chosen.add(ai);
         }
-        if (chosen.size() < 2) {
+        final boolean interview = flag("interview"), duel = !interview && flag("duel");
+        if (chosen.size() < (interview || duel ? 1 : 2)) {
             emit("error", "", L("কমপক্ষে ২টা AI চালু রাখুন (⚙ সেটিংস)", "Keep at least 2 AIs on (⚙ settings)"));
             return;
         }
@@ -1481,6 +1493,18 @@ public class DebateArenaActivity extends Activity {
         userSaid = "";
         judgeWarm = null;
         factsFile = "";
+        if (flag("practice")) {   // English practice: everything in easy English, the person speaks too
+            EN = true;
+            userMode = true;
+        }
+        if (interview) {
+            runInterview(id, topic, chosen.get(0));
+            return;
+        }
+        if (duel) {
+            runDuel(id, topic, chosen.get(0));
+            return;
+        }
         if ("tv".equals(mode())) {   // the talk show has its own flow: no judge, no vote
             runTalkShow(id, topic, chosen);
             return;
@@ -1804,6 +1828,82 @@ public class DebateArenaActivity extends Activity {
         if (fin == null) fin = "";
         say(id, "final", winner, fin, null, null);
         emit("done", "", "");
+    }
+
+    private boolean flag(String k) {
+        return prefs().getBoolean("flag_" + k, false);
+    }
+
+    /** One speech written by an AI for the solo modes. Null = it could not (already reported). */
+    private String soloSpeech(int id, Ai ai, String prompt) {
+        emit("think", ai.id, "");
+        Reply rp = askSafe(id, ai, prompt, false);
+        if (!alive(id)) return null;
+        if (rp.text == null) emit("error", "", ai.name + ": " + rp.error);
+        return rp.text;
+    }
+
+    /** The AI that judges a solo mode: the chosen judge, else the one on stage. */
+    private Ai judgeAi(Ai fallback) {
+        for (Ai a : AIS) if (a.id.equals(judgeId())) return a;
+        return fallback;
+    }
+
+    /** One AI against the person. */
+    private void runDuel(int id, String topic, Ai ai) {
+        int rounds = Math.max(1, Math.min(6, prefs().getInt("rounds", 2)));
+        String style = " Speak as yourself in plain spoken words, no lists or markdown, at most 90 words." + talkStyle(talkLang());
+        StringBuilder log = new StringBuilder();
+        for (int r = 1; r <= rounds; r++) {
+            emit("round", ai.id, String.valueOf(r));
+            String t = soloSpeech(id, ai, "A one-on-one spoken debate between you (" + ai.name + ") and a human.\nTopic: " + topic + "\n" + role(ai)
+                    + (log.length() == 0 ? "Take one clear side and open with your strongest argument."
+                    : "So far:\n" + log + "Answer the human's last point directly, then add one new argument.") + style);
+            if (t == null) return;
+            sayTag = L("রাউন্ড ", "Round ") + r;
+            say(id, "say", ai, t, null, null);
+            sayTag = "";
+            if (!alive(id)) return;
+            String mine = askUser(id, L("রাউন্ড " + r + " — আপনার যুক্তি", "Round " + r + ": your argument"), 180);
+            if (!alive(id)) return;
+            log.append(ai.name).append(": ").append(t).append("\nHuman: ").append(mine == null ? "(said nothing)" : mine).append("\n");
+        }
+        Ai j = judgeAi(ai);
+        emit("think", "judge", "");
+        String v = soloSpeech(id, j, "You are a fair judge of a debate between " + ai.name + " and a human.\nTopic: " + topic + "\n" + log
+                + "Give each a score out of 10, say who won and why, then tell the human one thing they did well and one thing to improve." + style);
+        if (v == null) return;
+        say(id, "intro", JUDGE, v, null, null);
+        if (alive(id)) emit("done", "", "");
+    }
+
+    /** The AI interviews the person; feedback at the end. The topic is the job or subject. */
+    private void runInterview(int id, String topic, Ai ai) {
+        String style = " Plain spoken words only, no lists or markdown." + talkStyle(talkLang());
+        StringBuilder log = new StringBuilder();
+        final int total = 5;
+        for (int q = 1; q <= total; q++) {
+            emit("round", ai.id, String.valueOf(q));
+            String t = soloSpeech(id, ai, "You are a professional, friendly interviewer. The interview is for: " + topic + "\n"
+                    + (log.length() == 0 ? "Greet the candidate in one sentence and ask the first question."
+                    : "So far:\n" + log + "Ask the next single question; follow up on the last answer when useful. Do not repeat a question.")
+                    + " At most 45 words." + style);
+            if (t == null) return;
+            sayTag = L("প্রশ্ন ", "Question ") + q + " / " + total;
+            say(id, "say", ai, t, null, null);
+            sayTag = "";
+            if (!alive(id)) return;
+            String mine = askUser(id, L("আপনার উত্তর (" + q + "/" + total + ")", "Your answer (" + q + "/" + total + ")"), 240);
+            if (!alive(id)) return;
+            log.append("Interviewer: ").append(t).append("\nCandidate: ").append(mine == null ? "(no answer)" : mine).append("\n");
+        }
+        String f = soloSpeech(id, ai, "You interviewed a candidate for: " + topic + "\n" + log
+                + "Now give honest feedback to the candidate: a score out of 10, two strengths, two things to improve, and a better answer to their weakest question. At most 150 words." + style);
+        if (f == null) return;
+        sayTag = L("মতামত", "Feedback");
+        say(id, "say", ai, f, null, null);
+        sayTag = "";
+        if (alive(id)) emit("done", "", "");
     }
 
     private void sleep(long ms) {
@@ -2366,6 +2466,7 @@ public class DebateArenaActivity extends Activity {
     }
 
     private String talkLang() {
+        if (flag("practice")) return "en";
         String l = prefs().getString("tv_lang", "mix");
         return "bn".equals(l) || "en".equals(l) ? l : "mix";
     }
@@ -2379,7 +2480,8 @@ public class DebateArenaActivity extends Activity {
     /** How everybody at the table must talk. */
     private String talkStyle(String lang) {
         if ("en".equals(lang)) return " Speak ONLY in natural conversational English, even if the topic, the notes or earlier speeches are in Bangla: "
-                + "translate the idea and never use Bangla script." + SMART + FAST;
+                + "translate the idea and never use Bangla script."
+                + (flag("practice") ? " The listener is learning English: use simple everyday words and short sentences." : "") + SMART + FAST;
         // the offline Bengali voice cannot pronounce Latin letters, so English words are spelled in Bangla script for it
         boolean bnScript = NetVoice.LOCAL.equals(nvProvider());
         String script = bnScript

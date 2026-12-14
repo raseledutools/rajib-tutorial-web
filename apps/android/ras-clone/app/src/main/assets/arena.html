@@ -158,6 +158,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <button class="btn mode" data-m="rp" style="flex:1 1 100%;font-size:13px;padding:10px 6px">🏛 রিয়েল পার্লামেন্ট<br><small>সরকারি বেঞ্চ (ChatGPT, DeepSeek) বনাম বিরোধী বেঞ্চ (Gemini, Claude), কাল্পনিক মন্ত্রিসভা</small></button>
     <button class="btn mode" data-m="tv" style="flex:1 1 100%;font-size:13px;padding:10px 6px">📺 টিভি টক শো<br><small>টপিক বাছুন, সঞ্চালক খবর খুঁজে কড়া প্রশ্ন করবে</small></button>
   </div>
+  <div id="soloNote" style="font-size:13px;color:#ffd34d;margin-top:6px"></div>
   <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
   <div class="row" style="margin:10px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">🌐 কথার ভাষা (সব মোডে)</span>
       <select id="inTalkLang" style="width:210px"><option value="mix">বাংলা + English মিক্স (স্মার্ট)</option><option value="bn">স্মার্ট বাংলা (ইংরেজি শব্দসহ, শেখার জন্য)</option><option value="en">English</option></select></div>
@@ -207,6 +208,10 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fAsk"> ❓ চলার মাঝে প্রশ্ন করার বোতাম</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fVote"> 🗳 শেষে দর্শক হিসেবে আমার vote</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fPersona"> 🎭 অতিথি চরিত্র (শিক্ষক, ব্যবসায়ী, কৃষক, ছাত্র)</label></div>
+  <div class="cfg"><div class="h">🎓 শেখা ও অনুশীলন</div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fPractice"> 🇬🇧 ইংরেজি practice (সহজ English, ভুল শুধরে দেবে)</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fDuel"> ⚔ 1 বনাম AI (আপনি আর তালিকার প্রথম AI)</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fInterview"> 💼 Interview (বিষয়ের ঘরে চাকরি বা বিষয় লিখুন)</label></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -1208,7 +1213,7 @@ $("bGo").onclick=function(){
   var ready=cfg.ais.filter(function(a){return a.on}).length;
   if(!t){$("warn").textContent=cfg.mode==="tv"?"একটা টপিক বাছুন বা লিখুন":"আগে একটা বিষয় লিখুন";return}
   if(A.setTalk)A.setTalk($("inTalkLang").value,$("inResearch").checked);
-  if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI চালু রাখুন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
+  if(ready<(FX.duel||FX.interview?1:2)){$("warn").textContent="কমপক্ষে ২টা AI চালু রাখুন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
   build();
   $("warn").textContent="";$("start").classList.add("hide");$("finalbar").style.display="none";$("sheet").classList.add("hide");
   $("bStop").classList.remove("hide");running=true;$("status").textContent=L("শুরু হচ্ছে…","Starting…");setTimeout(layout,100);
@@ -1244,12 +1249,20 @@ $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
 /* subtitle, show controls, live question: each with its own switch */
-var FX={cap:true,ctl:true,ask:true,vote:true,persona:false},CAP=null,pausedAt=0;
-[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"]].forEach(function(p){
+var FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false},CAP=null,pausedAt=0;
+[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"],["practice","fPractice"],["duel","fDuel"],["interview","fInterview"]].forEach(function(p){
   try{if(A.getFlag)FX[p[0]]=A.getFlag(p[0])}catch(e){}
   $(p[1]).checked=FX[p[0]];
-  $(p[1]).onchange=function(){FX[p[0]]=$(p[1]).checked;if(A.setFlag)A.setFlag(p[0],FX[p[0]]);fxShow()};
+  $(p[1]).onchange=function(){FX[p[0]]=$(p[1]).checked;if(A.setFlag)A.setFlag(p[0],FX[p[0]]);
+    var other={duel:"interview",interview:"duel"}[p[0]];
+    if(other&&FX[p[0]]&&FX[other]){FX[other]=false;$(other==="duel"?"fDuel":"fInterview").checked=false;if(A.setFlag)A.setFlag(other,false)}
+    soloHint();fxShow()};
 });
+function soloHint(){
+  var t=[];if(FX.interview)t.push("💼 Interview চালু");if(FX.duel)t.push("⚔ 1 বনাম AI চালু");if(FX.practice)t.push("🇬🇧 ইংরেজি practice চালু");
+  $("soloNote").textContent=t.length?t.join(" · ")+" (⚙ থেকে বন্ধ করা যায়)":"";
+}
+soloHint();
 function capParts(text){   // short pieces that fit on two lines
   var out=[],cur="";String(text).split(/\s+/).forEach(function(w){if(!w)return;cur+=(cur?" ":"")+w;
     if(cur.length>=60||(cur.length>=25&&/[।.?!,;]$/.test(w))){out.push(cur);cur=""}});
@@ -1280,7 +1293,7 @@ $("cCap").onclick=function(){FX.cap=!FX.cap;$("fCap").checked=FX.cap;if(A.setFla
 /* the viewer's own vote at the end */
 function voteShow(){
   var box=$("vbox"),list=chars.filter(function(c){return c.id!=="judge"&&!S.out[c.id]});
-  if(!FX.vote||list.length<2)return;
+  if(!FX.vote||FX.duel||FX.interview||list.length<2)return;
   var win=S.winner;box.innerHTML="<b>"+L("🗳 আপনার মতে কে সেরা বলল?","🗳 Who was the best?")+"</b>";
   function btn(t,f){var b=document.createElement("button");b.className="btn";b.style.cssText="display:block;width:100%;margin-top:8px";b.textContent=t;b.onclick=f;box.appendChild(b)}
   list.forEach(function(c){btn(c.name,function(){
