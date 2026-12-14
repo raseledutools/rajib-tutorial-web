@@ -98,8 +98,8 @@ body.tv #tick{display:block;position:absolute;left:0;right:0;bottom:0;height:22p
 body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 #cap{position:fixed;left:8px;right:8px;bottom:8px;z-index:8;text-align:center;pointer-events:none;display:none}
 #cap span{display:inline-block;background:#000e;color:#fff;font-size:15px;font-weight:700;line-height:1.45;padding:6px 12px;border-radius:10px}
-#ctl{position:fixed;right:8px;top:30%;z-index:7;display:none;flex-direction:column;gap:8px}
-#ctl button{width:42px;height:42px;border-radius:50%;border:1px solid #ffffff40;background:#10142ecc;color:#fff;font-size:17px}
+#ctl{position:fixed;right:8px;top:22%;z-index:7;display:none;flex-direction:column;gap:8px}
+#ctl button{width:40px;height:40px;border-radius:50%;border:1px solid #ffffff40;background:#10142ecc;color:#fff;font-size:17px}
 #vbox{position:fixed;left:14px;right:14px;top:28%;z-index:19;background:#141936f5;border:1px solid #4a5590;border-radius:14px;padding:14px;display:none;text-align:center}
 #askbox{position:fixed;left:12px;right:12px;top:30%;z-index:20;background:#141936;border:1px solid #4a5590;border-radius:14px;padding:12px;display:none}
 </style>
@@ -113,7 +113,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 <div id="note"></div>
 <div id="cap"><span></span></div>
 <div id="vbox"></div>
-<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button></div>
+<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button><button id="cRec">🔴</button><button id="cClip">⭐</button></div>
 <div id="askbox"><textarea id="askText" maxlength="300" style="min-height:70px"></textarea>
   <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" id="askSend">পাঠান</button><button class="btn" style="flex:1" id="askNo">বাতিল</button></div></div>
 
@@ -207,7 +207,9 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fCtl"> ⏯ Pause, আবার শোনা, skip বোতাম</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fAsk"> ❓ চলার মাঝে প্রশ্ন করার বোতাম</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fVote"> 🗳 শেষে দর্শক হিসেবে আমার vote</label>
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fPersona"> 🎭 অতিথি চরিত্র (শিক্ষক, ব্যবসায়ী, কৃষক, ছাত্র)</label></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fPersona"> 🎭 অতিথি চরিত্র (শিক্ষক, ব্যবসায়ী, কৃষক, ছাত্র)</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fRec"> 🔴 ভিডিও রেকর্ড ও শেয়ার বোতাম</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fClip"> ⭐ ৩০ সেকেন্ডের highlight clip বোতাম</label></div>
   <div class="cfg"><div class="h">🎓 শেখা ও অনুশীলন</div>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fPractice"> 🇬🇧 ইংরেজি practice (সহজ English, ভুল শুধরে দেবে)</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fDuel"> ⚔ 1 বনাম AI (আপনি আর তালিকার প্রথম AI)</label>
@@ -1104,6 +1106,7 @@ window.arena={ev:function(e){
   case"done":
     running=false;setTimeout(voteShow,300);$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
   case"note":note(e.x);break;
+  case"rec":recOn=e.x==="on";fxShow();break;
   case"userturn":var up=String(e.x).split("|");ubShow(up[0],parseInt(up[1])||120);break;
   case"userdone":ubHide();break;
   case"userline":S.speaker=null;S.thinking={};S.target=null;$("sheet").classList.remove("hide");$("who").innerHTML='<b style="color:#4cf0b2">🙋 আপনি</b>';$("say").textContent=e.x;$("status").textContent=L("🙋 আপনি বললেন","🙋 You said");addLog("user",L("আপনার যুক্তি","Your point"),e.x);break;
@@ -1249,8 +1252,8 @@ $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
 /* subtitle, show controls, live question: each with its own switch */
-var FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false},CAP=null,pausedAt=0;
-[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"],["practice","fPractice"],["duel","fDuel"],["interview","fInterview"]].forEach(function(p){
+var recOn=false,FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false,rec:true,clip:true},CAP=null,pausedAt=0;
+[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"],["practice","fPractice"],["duel","fDuel"],["interview","fInterview"],["rec","fRec"],["clip","fClip"]].forEach(function(p){
   try{if(A.getFlag)FX[p[0]]=A.getFlag(p[0])}catch(e){}
   $(p[1]).checked=FX[p[0]];
   $(p[1]).onchange=function(){FX[p[0]]=$(p[1]).checked;if(A.setFlag)A.setFlag(p[0],FX[p[0]]);
@@ -1271,7 +1274,9 @@ function capParts(text){   // short pieces that fit on two lines
 function capSet(text,ms){CAP={p:capParts(text),n:0,ms:ms||4000,t0:performance.now()};CAP.n=CAP.p.join("").length}
 function fxResume(){if(!pausedAt)return;var d=performance.now()-pausedAt;pausedAt=0;if(CAP)CAP.t0+=d;if(S.lip)S.lip.t0+=d;$("cPause").textContent="⏸"}
 function fxShow(){
-  $("ctl").style.display=running?"flex":"none";
+  $("ctl").style.display=running||recOn?"flex":"none";
+  $("cRec").style.display=FX.rec||recOn?"block":"none";$("cRec").textContent=recOn?"⏹":"🔴";
+  $("cClip").style.display=FX.clip&&!recOn?"block":"none";
   $("cCap").style.opacity=FX.cap?"1":".4";
   if(running)$("vbox").style.display="none";
   ["cPause","cRep","cSkip"].forEach(function(i){$(i).style.display=FX.ctl?"block":"none"});
@@ -1307,6 +1312,8 @@ function voteShow(){
   btn(L("এখন না","Not now"),function(){box.style.display="none"});
   box.style.display="block";
 }
+$("cRec").onclick=function(){if(A.record)A.record("rec")};
+$("cClip").onclick=function(){if(A.record)A.record("clip")};
 $("cRep").onclick=function(){fxResume();if(CAP)CAP.t0=performance.now();if(A.ctl)A.ctl("repeat")};
 $("cSkip").onclick=function(){fxResume();if(A.ctl)A.ctl("skip")};
 $("cAsk").onclick=function(){$("askText").value="";$("askText").placeholder=L("আপনার প্রশ্ন লিখুন","Type your question");$("askbox").style.display="block";$("askText").focus()};

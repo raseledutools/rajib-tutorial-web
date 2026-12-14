@@ -224,6 +224,7 @@ public class DebateArenaActivity extends Activity {
     @Override
     protected void onDestroy() {
         runId++;
+        if (screenRec != null) screenRec.stop(false);
         ui.removeCallbacksAndMessages(null);
         releaseNetPlayer();
         try {
@@ -280,7 +281,52 @@ public class DebateArenaActivity extends Activity {
     private volatile String userText;
     private volatile boolean userMode;          // set when a debate starts
     private volatile String userSaid = "";      // everything the human has said, given to the AIs in the next round
-    private static final int REQ_MIC = 7711;
+    private static final int REQ_MIC = 7711, REQ_REC = 7712, REQ_REC_PERM = 7713;
+    private ScreenRec screenRec;
+    private int recMaxMs;
+
+    private ScreenRec screenRec() {
+        if (screenRec == null) {
+            screenRec = new ScreenRec(this, new ScreenRec.Listener() {
+                @Override
+                public void state(boolean on) {
+                    emit("rec", "", on ? "on" : "off");
+                }
+
+                @Override
+                public void note(String bn, String en) {
+                    emit("note", "", L(bn, en));
+                }
+            });
+        }
+        return screenRec;
+    }
+
+    /** UI thread. A second press stops and saves; the first asks for what Android needs and starts. */
+    private void toggleRec(int maxMs) {
+        if (screenRec().active()) {
+            screenRec().stop(true);
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            List<String> need = new ArrayList<>();
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                need.add(android.Manifest.permission.RECORD_AUDIO);
+            if (android.os.Build.VERSION.SDK_INT < 29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                need.add(android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            if (!need.isEmpty()) {
+                requestPermissions(need.toArray(new String[0]), REQ_REC_PERM);
+                emit("note", "", L("অনুমতি দিন, তারপর বোতামটা আবার চাপুন", "Allow it, then press the button again"));
+                return;
+            }
+        }
+        recMaxMs = maxMs;
+        try {
+            startActivityForResult(screenRec().consentIntent(), REQ_REC);
+        } catch (Throwable e) {
+            emit("note", "", L("এই ফোনে স্ক্রিন রেকর্ড করা যায় না", "This phone cannot record the screen"));
+        }
+    }
 
     /** Worker thread: shows the input box, waits for the person (or the timeout / skip). Null = they said nothing. */
     private String askUser(int id, String label, int seconds) {
@@ -340,6 +386,7 @@ public class DebateArenaActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, android.content.Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_REC && res == RESULT_OK && data != null) screenRec().start(res, data, recMaxMs);
         if (req == REQ_MIC && res == RESULT_OK && data != null) {
             List<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (r != null && !r.isEmpty()) emit("usermic", "", r.get(0));
@@ -646,7 +693,7 @@ public class DebateArenaActivity extends Activity {
 
         @JavascriptInterface
         public boolean getFlag(String k) {
-            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k) || "vote".equals(k));
+            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k) || "vote".equals(k) || "rec".equals(k) || "clip".equals(k));
         }
 
         /** Show controls: pause / resume / repeat / skip the line that is being spoken. */
@@ -675,6 +722,12 @@ public class DebateArenaActivity extends Activity {
                 skipReq = true;
                 paused = false;
             }
+        }
+
+        /** "rec" records until pressed again (or the show ends), "clip" records 30 seconds. */
+        @JavascriptInterface
+        public void record(String kind) {
+            ui.post(() -> toggleRec("clip".equals(kind) ? 30000 : 0));
         }
 
         /** A question typed while the show is running; the host reads it out before the next speech. */
@@ -906,6 +959,9 @@ public class DebateArenaActivity extends Activity {
             paused = false;
             stopTts();
             emit("stopped", "", "");
+            ui.post(() -> {
+                if (screenRec != null) screenRec.stop(true);
+            });
         }
 
         @JavascriptInterface
@@ -1417,6 +1473,9 @@ public class DebateArenaActivity extends Activity {
         try {
             runDebate(id, topic);
         } finally {
+            if (id == runId) ui.postDelayed(() -> {   // the show ended by itself: close the video too
+                if (id == runId && screenRec != null) screenRec.stop(true);
+            }, 3000);
             if (s != null) {   // also after "stop": keep what was said so far
                 try {
                     String where = s.finish();
