@@ -635,7 +635,42 @@ public class DebateArenaActivity extends Activity {
 
         @JavascriptInterface
         public boolean getFlag(String k) {
-            return prefs().getBoolean("flag_" + k, "crowd".equals(k));
+            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k));
+        }
+
+        /** Show controls: pause / resume / repeat / skip the line that is being spoken. */
+        @JavascriptInterface
+        public void ctl(String c) {
+            if ("pause".equals(c)) {
+                paused = true;
+                ui.post(() -> {
+                    try {
+                        if (netPlayer != null && netPlayer.isPlaying()) netPlayer.pause();
+                    } catch (Throwable ignored) {
+                    }
+                });
+            } else if ("resume".equals(c)) {
+                paused = false;
+                ui.post(() -> {
+                    try {
+                        if (netPlayer != null && !ttsDone) netPlayer.start();
+                    } catch (Throwable ignored) {
+                    }
+                });
+            } else if ("repeat".equals(c)) {
+                repeatReq = true;
+                paused = false;
+            } else if ("skip".equals(c)) {
+                skipReq = true;
+                paused = false;
+            }
+        }
+
+        /** A question typed while the show is running; the host reads it out before the next speech. */
+        @JavascriptInterface
+        public void askLive(String q) {
+            String t = q == null ? "" : q.trim();
+            if (!t.isEmpty()) liveQ = t.length() > 300 ? t.substring(0, 300) : t;
         }
 
         /** The person's own turn: text typed (or spoken) in the box; empty = skip. */
@@ -857,6 +892,7 @@ public class DebateArenaActivity extends Activity {
         @JavascriptInterface
         public void stop() {
             runId++;
+            paused = false;
             stopTts();
             emit("stopped", "", "");
         }
@@ -1190,7 +1226,25 @@ public class DebateArenaActivity extends Activity {
         return a.size() == sn.length ? t : android.text.TextUtils.join(" ", a);
     }
 
+    private volatile boolean paused, skipReq, repeatReq;
+    private volatile String liveQ;
+    private volatile boolean lastHeld;   // the line before was only a piece of a speech
+
     private void say(int id, String type, Ai ai, String text, String to, String speak) {
+        while (paused && alive(id)) sleep(100);
+        // a viewer's question goes in between two speeches, never inside one
+        String q = liveQ;
+        if (q != null && !holdEnd && !lastHeld && ai != JUDGE && ("say".equals(type) || "intro".equals(type))) {
+            liveQ = null;
+            userSaid = userSaid.isEmpty() ? q : userSaid + "\n" + q;
+            String tag = sayTag;
+            sayTag = L("দর্শকের প্রশ্ন", "Viewer's question");
+            say(id, "intro", JUDGE, L("একজন দর্শক জানতে চেয়েছেন: ", "A viewer asks: ") + q, null, null);
+            sayTag = tag;
+        }
+        lastHeld = holdEnd;
+        skipReq = false;
+        repeatReq = false;
         text = dedupe(text);
         if (speak != null) speak = dedupe(speak);
         long ms = estMs(text);
@@ -1218,6 +1272,7 @@ public class DebateArenaActivity extends Activity {
             }
             final byte[] mp3 = voice;
             final java.util.concurrent.atomic.AtomicBoolean skip = new java.util.concurrent.atomic.AtomicBoolean(false);
+            while (paused && alive(id)) sleep(100);   // paused while the voice was being made
             ui.post(() -> {
                 if (skip.get()) {   // we gave up waiting: never start the line late, it would be spoken on top of the next one
                     cl.countDown();
@@ -1241,7 +1296,31 @@ public class DebateArenaActivity extends Activity {
                 started = true;
                 long t0 = System.currentTimeMillis();
                 long max = ms * 2 + 10000;
-                while (!ttsDone && alive(id) && System.currentTimeMillis() - t0 < max) {
+                while ((!ttsDone || paused || repeatReq) && alive(id) && System.currentTimeMillis() - t0 < max) {
+                    if (skipReq) {
+                        stopTts();
+                        break;
+                    }
+                    if (repeatReq) {   // the same line again, from the start
+                        repeatReq = false;
+                        ui.post(() -> {
+                            try {
+                                if (tts != null) tts.stop();
+                            } catch (Throwable ignored) {
+                            }
+                            releaseNetPlayer();
+                            if (mp3 == null || !playMp3(mp3)) speakNow(ai, sp);
+                        });
+                        sleep(350);   // late "done" calls of the stopped voice arrive now
+                        ttsDone = false;
+                        t0 = System.currentTimeMillis();
+                        continue;
+                    }
+                    if (paused) {
+                        t0 += 100;
+                        sleep(100);
+                        continue;
+                    }
                     if (type.equals("say") && ttsFrac > 0.72 && cutReady()) {   // the next speaker's answer is already written: jump in
                         cut = true;
                         stopTts();
@@ -1255,7 +1334,12 @@ public class DebateArenaActivity extends Activity {
         }
         if (!started) {
             long t0 = System.currentTimeMillis();
-            while (alive(id) && System.currentTimeMillis() - t0 < ms) {
+            while (alive(id) && !skipReq && System.currentTimeMillis() - t0 < ms) {
+                if (paused) {
+                    t0 += 100;
+                    sleep(100);
+                    continue;
+                }
                 if (type.equals("say") && System.currentTimeMillis() - t0 > ms * 0.8 && cutReady()) {
                     cut = true;
                     break;
@@ -1376,6 +1460,8 @@ public class DebateArenaActivity extends Activity {
         final List<Ai> on = new ArrayList<>(chosen);
         int rounds = prefs().getInt("rounds", 2);
         EN = "en".equals(talkLang());
+        paused = skipReq = repeatReq = lastHeld = false;
+        liveQ = null;
         emit("topic", "", topic);
         userMode = prefs().getBoolean("participate", false);
         userSaid = "";
@@ -1994,7 +2080,7 @@ public class DebateArenaActivity extends Activity {
                 String prompt;
                 synchronized (log) {
                     prompt = brief(t.who) + "Motion: " + topic + "\n\n" + role(t.who) + formalRules(parl, rpOn, t, first)
-                            + "\n" + facts() + "\nThe debate so far:\n" + (log.length() == 0 ? "(you speak first)\n" : tail(log))
+                            + "\n" + facts() + (userSaid.isEmpty() ? "" : "\nA viewer asked (answer it briefly in your speech):\n" + userSaid + "\n") + "\nThe debate so far:\n" + (log.length() == 0 ? "(you speak first)\n" : tail(log))
                             + "\nYOUR TASK: " + t.task + " " + style + lang;
                 }
                 boolean pre = false;

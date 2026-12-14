@@ -96,6 +96,11 @@ body.tv #tick{display:block;position:absolute;left:0;right:0;bottom:0;height:22p
 #tick span{display:inline-block;padding-left:100%;animation:tk 22s linear infinite}
 @keyframes tk{to{transform:translateX(-100%)}}
 body.tv #l3{bottom:calc(38vh + 34px);left:20px}
+#cap{position:fixed;left:10px;right:10px;bottom:calc(38vh + 92px);z-index:4;text-align:center;pointer-events:none;display:none}
+#cap span{display:inline-block;background:#000c;color:#fff;font-size:17px;font-weight:700;line-height:1.45;padding:6px 12px;border-radius:10px}
+#ctl{position:fixed;right:8px;top:35%;z-index:7;display:none;flex-direction:column;gap:8px}
+#ctl button{width:42px;height:42px;border-radius:50%;border:1px solid #ffffff40;background:#10142ecc;color:#fff;font-size:17px}
+#askbox{position:fixed;left:12px;right:12px;top:30%;z-index:20;background:#141936;border:1px solid #4a5590;border-radius:14px;padding:12px;display:none}
 </style>
 </head>
 <body>
@@ -105,6 +110,10 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 <div id="tvf"><div id="tick"><span></span></div></div>
 <div id="l3"><b></b><small></small><div class="bar"><u></u></div></div>
 <div id="note"></div>
+<div id="cap"><span></span></div>
+<div id="ctl"><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button></div>
+<div id="askbox"><textarea id="askText" maxlength="300" style="min-height:70px"></textarea>
+  <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" id="askSend">পাঠান</button><button class="btn" style="flex:1" id="askNo">বাতিল</button></div></div>
 
 <div id="hud">
   <button class="btn sm" id="bBack">←</button>
@@ -190,6 +199,10 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
   <div class="cfg"><div class="h">💾 অডিও ফাইল</div>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="inAfile"> অডিও ফাইল করে রাখো</label>
     <div style="font-size:12px;color:#9aa3c4;margin-top:6px">চালু থাকলে প্রতিটা কথার সাউন্ড পরিষ্কার করা হয়, আর পুরো অনুষ্ঠান শেষে সেভ হয় (Android 10+ এ Download/RasTalk ফোল্ডারে)। ভয়েস (🔊) চালু থাকতে হবে। কথার ফাঁকে একটু বেশি সময় লাগতে পারে।</div></div>
+  <div class="cfg"><div class="h">🎛 অনুষ্ঠানের সুবিধা</div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fCap"> 💬 বড় subtitle</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fCtl"> ⏯ Pause, আবার শোনা, skip বোতাম</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fAsk"> ❓ চলার মাঝে প্রশ্ন করার বোতাম</label></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -745,7 +758,7 @@ function animChar(c,t,dt){
   else if(win)open=.6;
   if(spk&&S.wordAt){var since=t*1000-S.wordAt;open=since<260?.2+.85*Math.abs(Math.sin(since/260*Math.PI*1.5)):.12}
   var vw=0,vr=0,vh=0;
-  if(spk&&S.lip){var li=Math.floor((performance.now()-S.lip.t0)/1000*S.lip.sp*60);if(li<S.lip.env.length){open=.08+S.lip.env[li]*.52;vw=S.lip.wide[li];vr=S.lip.round[li];vh=S.lip.hiss[li]}}
+  if(spk&&S.lip){var li=Math.floor(((pausedAt||performance.now())-S.lip.t0)/1000*S.lip.sp*60);if(li<S.lip.env.length){open=.08+S.lip.env[li]*.52;vw=S.lip.wide[li];vr=S.lip.round[li];vh=S.lip.hiss[li]}}
   var vk=1-Math.exp(-dt*18);c.vw=lerp(c.vw||0,vw,vk);c.vr=lerp(c.vr||0,vr,vk);c.vh=lerp(c.vh||0,vh,vk);
   if(shocked)open=.55;
   c.mo=lerp(c.mo||.4,Math.min(2.4,Math.max(.15,open*4)),1-Math.exp(-dt*22));
@@ -934,6 +947,7 @@ function typeText(text,ms){
   var t0=Date.now(),D=Math.max(1500,(ms||3000)*.92);
   S.wf=null;S.wordAt=0;
   function step(){
+    if(pausedAt){t0+=120;return}
     var at=(S.wf!==null?S.wf:Math.min(1,(Date.now()-t0)/D))*total,i=0;
     while(i<ends.length-1&&ends[i]<at)i++;
     if(i!==cur){if(cur>=0)spans[cur].className="s done";cur=i;spans[i].className="s on";box.scrollTop=Math.max(0,spans[i].offsetTop-box.offsetTop-box.clientHeight/3)}
@@ -1033,11 +1047,13 @@ window.arena={ev:function(e){
   case"lip":lipLoad(e.x,+e.sp||1);break;
   case"word":S.wf=+e.x;S.wordAt=performance.now();break;
   case"intro":
+    capSet(e.x,e.ms);
     S.speaker=e.ai;S.target=null;S.thinking={};S.mood="happy";S.bubText="";S.sayT=performance.now()/1000;
     if(e.ai==="judge")setShot("judge");else{side=-side;setShot("close",e.ai)}
     $("status").textContent=cfg.mode==="tv"?(e.ai==="judge"?L("🎙 সঞ্চালক বলছেন","🎙 The host is speaking"):"🎤 "+(c?c.name:"")+L(" বলছে"," is speaking")):e.ai==="judge"?L("⚖ বিচারক স্বাগত জানাচ্ছেন","⚖ Welcome from the judge"):"🎬 "+(c?c.name:"")+L(" পরিচয় দিচ্ছে"," is introducing");
     S.sub=e.tag||(e.ai==="judge"?L("স্বাগত বক্তব্য","Welcome"):L("পরিচয়","Introduction"));var it=e.tag||(e.ai==="judge"?L("স্বাগতম","Welcome"):L("পরিচয়","Introduction"));showSheet(e.ai,it,"");typeText(e.x,e.ms);addLog(e.ai,it,e.x);break;
   case"say":
+    capSet(e.x,e.ms);
     if(c&&S.cutAt&&performance.now()-S.cutAt<2500){c.cutT=1.7;S.cutAt=0}
     S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
@@ -1223,6 +1239,42 @@ $("bUSend").onclick=function(){var t=$("ubText").value.trim();if(!t){note("ক�
 $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
+/* subtitle, show controls, live question: each with its own switch */
+var FX={cap:true,ctl:true,ask:true},CAP=null,pausedAt=0;
+[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"]].forEach(function(p){
+  try{if(A.getFlag)FX[p[0]]=A.getFlag(p[0])}catch(e){}
+  $(p[1]).checked=FX[p[0]];
+  $(p[1]).onchange=function(){FX[p[0]]=$(p[1]).checked;if(A.setFlag)A.setFlag(p[0],FX[p[0]]);fxShow()};
+});
+function capParts(text){   // short pieces that fit on two lines
+  var out=[],cur="";String(text).split(/\s+/).forEach(function(w){if(!w)return;cur+=(cur?" ":"")+w;
+    if(cur.length>=60||(cur.length>=25&&/[।.?!,;]$/.test(w))){out.push(cur);cur=""}});
+  if(cur)out.push(cur);return out;
+}
+function capSet(text,ms){CAP={p:capParts(text),n:0,ms:ms||4000,t0:performance.now()};CAP.n=CAP.p.join("").length}
+function fxResume(){if(!pausedAt)return;var d=performance.now()-pausedAt;pausedAt=0;if(CAP)CAP.t0+=d;if(S.lip)S.lip.t0+=d;$("cPause").textContent="⏸"}
+function fxShow(){
+  $("ctl").style.display=running&&(FX.ctl||FX.ask)?"flex":"none";
+  ["cPause","cRep","cSkip"].forEach(function(i){$(i).style.display=FX.ctl?"block":"none"});
+  $("cAsk").style.display=FX.ask?"block":"none";
+  if(!running){$("askbox").style.display="none";pausedAt=0;$("cPause").textContent="⏸"}
+}
+setInterval(function(){
+  fxShow();
+  var box=$("cap"),on=FX.cap&&running&&CAP&&S.speaker&&CAP.n;
+  box.style.display=on?"block":"none";if(!on)return;
+  var now=pausedAt||performance.now(),f=(now-CAP.t0)/CAP.ms;
+  if(S.lip&&S.lip.env.length)f=(now-S.lip.t0)/1000*S.lip.sp*60/S.lip.env.length;   // follow the real audio when there is one
+  var at=Math.max(0,Math.min(.999,f))*CAP.n,i=0;
+  while(i<CAP.p.length-1&&at>=CAP.p[i].length){at-=CAP.p[i].length;i++}
+  box.firstChild.textContent=CAP.p[i];
+},200);
+$("cPause").onclick=function(){if(pausedAt){fxResume();if(A.ctl)A.ctl("resume")}else{pausedAt=performance.now();$("cPause").textContent="▶";if(A.ctl)A.ctl("pause")}};
+$("cRep").onclick=function(){fxResume();if(CAP)CAP.t0=performance.now();if(A.ctl)A.ctl("repeat")};
+$("cSkip").onclick=function(){fxResume();if(A.ctl)A.ctl("skip")};
+$("cAsk").onclick=function(){$("askText").value="";$("askText").placeholder=L("আপনার প্রশ্ন লিখুন","Type your question");$("askbox").style.display="block";$("askText").focus()};
+$("askNo").onclick=function(){$("askbox").style.display="none"};
+$("askSend").onclick=function(){var q=$("askText").value.trim();$("askbox").style.display="none";if(q&&A.askLive){A.askLive(q);note(L("প্রশ্ন নেওয়া হলো, পরের বক্তার আগে পড়া হবে","Question received. It will be read before the next speaker."))}};
 try{$("inAfile").checked=!!cfg.afile}catch(e){}
 $("inAfile").onchange=function(){cfg.afile=$("inAfile").checked;if(A.setFlag)A.setFlag("audiofile",cfg.afile)};
 $("inPart").onchange=function(){if(A.setParticipate)A.setParticipate($("inPart").checked)};
