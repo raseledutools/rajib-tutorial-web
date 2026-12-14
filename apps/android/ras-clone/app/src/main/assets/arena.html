@@ -148,6 +148,8 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <button class="btn mode" data-m="tv" style="flex:1 1 100%;font-size:13px;padding:10px 6px">📺 টিভি টক শো<br><small>টপিক বাছুন, সঞ্চালক খবর খুঁজে কড়া প্রশ্ন করবে</small></button>
   </div>
   <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
+  <div class="row" style="margin:10px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">🌐 কথার ভাষা (সব মোডে)</span>
+      <select id="inTalkLang" style="width:210px"><option value="mix">বাংলা + English মিক্স (স্মার্ট)</option><option value="bn">স্মার্ট বাংলা (ইংরেজি শব্দসহ, শেখার জন্য)</option><option value="en">English</option></select></div>
   <div id="tvBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">🗳 টপিক বাছুন (বা ওপরে নিজে লিখুন)</div>
     <div id="topics"></div>
     <button class="btn" style="width:100%;margin-top:8px" id="bHot">🔥 আজকের গরম খবর থেকে বাছুন</button>
@@ -155,8 +157,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
   </div>
   <div class="cfg" style="margin-top:10px">
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="inResearch"> 🔎 আগে ইন্টারনেট থেকে রিয়েল-টাইম তথ্য নেবে</label>
-    <div class="row" style="margin:8px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">কথার ভাষা</span>
-      <select id="inTalkLang" style="width:210px"><option value="mix">বাংলা + English মিক্স (স্মার্ট)</option><option value="bn">স্মার্ট বাংলা (ইংরেজি শব্দসহ, শেখার জন্য)</option><option value="en">English</option></select></div></div>
+  </div>
   <div class="row"><span style="font-size:13px;color:#9aa3c4">রাউন্ড (ফ্রি মোড) / পর্ব (টক শো)</span>
     <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
   <div class="cfg" style="margin-top:10px">
@@ -209,7 +210,8 @@ var cfg=JSON.parse(A.config());
 var running=false,logs=[],lastFinal="",typer=null,curRound="",prev=null,side=1;
 var S={speaker:null,target:null,thinking:{},thoughtId:null,thoughtTxt:"",winner:null,out:{},shot:"wide",shotId:null,bubText:""};
 var chars=[];
-var PHR=["পয়েন্ট সাজাচ্ছে…","বাকিদের কথা পড়ছে…","ভুল খুঁজছে…","যুক্তি যাচাই করছে…","উত্তর লিখছে…","হিসাব মেলাচ্ছে…"];
+var PHR_BN=["পয়েন্ট সাজাচ্ছে…","বাকিদের কথা পড়ছে…","ভুল খুঁজছে…","যুক্তি যাচাই করছে…","উত্তর লিখছে…","হিসাব মেলাচ্ছে…"];
+var PHR_EN=["Lining up points…","Reading the others…","Looking for flaws…","Checking the logic…","Writing the answer…","Doing the sums…"],PHR=PHR_BN;
 
 /* ---------- three.js setup ---------- */
 var W=window.innerWidth,H=Math.round(window.innerHeight*0.62);
@@ -373,7 +375,7 @@ function drawWall(){
   var g=x.createLinearGradient(0,0,0,384);g.addColorStop(0,"#0b1035");g.addColorStop(1,"#05060d");x.fillStyle=g;x.fillRect(0,0,1024,384);
   x.strokeStyle=col;x.lineWidth=10;x.strokeRect(5,5,1014,374);
   x.textAlign="center";x.textBaseline="middle";
-  x.fillStyle=col;x.font="900 120px system-ui,sans-serif";x.fillText(c?(S.winner===c.id?"🏆 ":"")+c.name:cfg.mode==="tv"?"📺 RAS টক শো":cfg.mode==="rp"?"🏛 REAL PARLIAMENT":"বিতর্ক আরেনা",512,150,960);
+  x.fillStyle=col;x.font="900 120px system-ui,sans-serif";x.fillText(c?(S.winner===c.id?"🏆 ":"")+c.name:cfg.mode==="tv"?L("📺 RAS টক শো","📺 RAS Talk Show"):cfg.mode==="rp"?"🏛 REAL PARLIAMENT":L("বিতর্ক আরেনা","Debate Arena"),512,150,960);
   x.fillStyle="#dfe4ff";x.font="600 46px system-ui,sans-serif";x.fillText(topic.length>52?topic.slice(0,52)+"…":topic,512,290,960);
   wall.t.needsUpdate=true;
 }
@@ -1009,39 +1011,40 @@ window.arena={ev:function(e){
   var c=byId(e.ai);
   switch(e.t){
   case"topic":
-    $("topic").textContent=e.x;$("tick").firstChild.textContent="🔴 সরাসরি  •  আজকের বিষয়: "+e.x+"  •  RAS TV টক শো";logs=[];$("logBody").innerHTML="";prev=null;curRound="";
+    PHR=cfg.tvlang==="en"?PHR_EN:PHR_BN;
+    $("topic").textContent=e.x;$("tick").firstChild.textContent=L("🔴 সরাসরি  •  আজকের বিষয়: ","🔴 LIVE  •  Today: ")+e.x+L("  •  RAS TV টক শো","  •  RAS TV Talk Show");logs=[];$("logBody").innerHTML="";prev=null;curRound="";
     S.speaker=null;S.target=null;S.thinking={};S.winner=null;S.out={};S.thoughtId=null;setShot("wide");
     chars.forEach(function(x){x.votes=0;x.pips.textContent=""});break;
   case"round":
-    if(e.x!==curRound){curRound=e.x;banner(rl(e.x),cfg.mode==="tv"?"":/^\d+$/.test(e.x)?(e.x==="1"?"সবাই নিজের মত ভাবছে…":"এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!"):(cfg.mode==="parl"||cfg.mode==="rp"?"মাননীয় সদস্যবৃন্দ, আসন গ্রহণ করুন":"শালীনতা ও সময় মেনে বলুন"))}
+    if(e.x!==curRound){curRound=e.x;banner(rl(e.x),cfg.mode==="tv"?"":/^\d+$/.test(e.x)?(e.x==="1"?L("সবাই নিজের মত ভাবছে…","Everyone is preparing…"):L("এবার সবাই সবার ভুল ধরবে — আর নিজেকে সেরা প্রমাণ করবে!","Now they take apart each other's arguments!")):(cfg.mode==="parl"||cfg.mode==="rp"?L("মাননীয় সদস্যবৃন্দ, আসন গ্রহণ করুন","Honourable members, take your seats"):L("শালীনতা ও সময় মেনে বলুন","Keep to time and stay respectful")))}
     $("status").textContent=rl(e.x)+(c?" · "+c.name:"");break;
   case"thinkall":
     S.speaker=null;S.target=null;S.thinking={};chars.forEach(function(x){if(x.id!=="judge")S.thinking[x.id]=true});
-    $("status").textContent="🤔 সবাই ভাবছে…";setShot("wide");break;
+    $("status").textContent=L("🤔 সবাই ভাবছে…","🤔 Everyone is thinking…");setShot("wide");break;
   case"think":
     S.speaker=null;S.target=null;S.thinking={};S.thinking[e.ai]=true;S.thoughtId=e.ai;S.thoughtTxt=PHR[0];
-    $("status").textContent="🤔 "+(c?c.name:"")+" ভাবছে…";setShot("medium",e.ai);break;
+    $("status").textContent="🤔 "+(c?c.name:"")+L(" ভাবছে…"," is thinking…");setShot("medium",e.ai);break;
   case"judgethink":
     S.speaker=null;S.target=null;S.thinking={judge:true};S.thoughtId="judge";S.thoughtTxt=PHR[3];
-    banner("⚖ বিচার","যুক্তি আর তথ্য মিলিয়ে দেখা হচ্ছে");$("status").textContent="⚖ বিচারক ভাবছেন…";setShot("judge");break;
+    banner(L("⚖ বিচার","⚖ Verdict"),L("যুক্তি আর তথ্য মিলিয়ে দেখা হচ্ছে","Weighing the arguments and facts"));$("status").textContent=L("⚖ বিচারক ভাবছেন…","⚖ The judge is thinking…");setShot("judge");break;
   case"judge":
-    S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");S.sub="বিচারকের রায়";
-    $("status").textContent="⚖ বিচারকের রায়";showSheet("judge","রায়","");typeText(e.x,e.ms);addLog("judge","রায়",e.x);break;
+    S.thinking={};S.speaker="judge";S.target=null;S.mood="sure";S.bubText="";S.bang=1.4;setShot("judge");S.sub=L("বিচারকের রায়","Judge's verdict");
+    $("status").textContent=L("⚖ বিচারকের রায়","⚖ Judge's verdict");showSheet("judge",L("রায়","Verdict"),"");typeText(e.x,e.ms);addLog("judge",L("রায়","Verdict"),e.x);break;
   case"lip":lipLoad(e.x,+e.sp||1);break;
   case"word":S.wf=+e.x;S.wordAt=performance.now();break;
   case"intro":
     S.speaker=e.ai;S.target=null;S.thinking={};S.mood="happy";S.bubText="";S.sayT=performance.now()/1000;
     if(e.ai==="judge")setShot("judge");else{side=-side;setShot("close",e.ai)}
-    $("status").textContent=cfg.mode==="tv"?(e.ai==="judge"?"🎙 সঞ্চালক বলছেন":"🎤 "+(c?c.name:"")+" বলছে"):e.ai==="judge"?"⚖ বিচারক স্বাগত জানাচ্ছেন":"🎬 "+(c?c.name:"")+" পরিচয় দিচ্ছে";
-    S.sub=e.tag||(e.ai==="judge"?"স্বাগত বক্তব্য":"পরিচয়");var it=e.tag||(e.ai==="judge"?"স্বাগতম":"পরিচয়");showSheet(e.ai,it,"");typeText(e.x,e.ms);addLog(e.ai,it,e.x);break;
+    $("status").textContent=cfg.mode==="tv"?(e.ai==="judge"?L("🎙 সঞ্চালক বলছেন","🎙 The host is speaking"):"🎤 "+(c?c.name:"")+L(" বলছে"," is speaking")):e.ai==="judge"?L("⚖ বিচারক স্বাগত জানাচ্ছেন","⚖ Welcome from the judge"):"🎬 "+(c?c.name:"")+L(" পরিচয় দিচ্ছে"," is introducing");
+    S.sub=e.tag||(e.ai==="judge"?L("স্বাগত বক্তব্য","Welcome"):L("পরিচয়","Introduction"));var it=e.tag||(e.ai==="judge"?L("স্বাগতম","Welcome"):L("পরিচয়","Introduction"));showSheet(e.ai,it,"");typeText(e.x,e.ms);addLog(e.ai,it,e.x);break;
   case"say":
     if(c&&S.cutAt&&performance.now()-S.cutAt<2500){c.cutT=1.7;S.cutAt=0}
     S.out[e.ai]=false;S.sayT=performance.now()/1000;S.mood=moodOf(e.x);S.thinking={};S.speaker=e.ai;S.target=(prev&&prev!==e.ai)?prev:null;S.bubText="";
     side=-side;setShot("close",e.ai);
-    S.sub=e.tag||(rl(curRound)+(curRound==="1"?" · উদ্বোধনী বক্তব্য":" · সবার যুক্তি খণ্ডন ও নিজের দাবি"));
+    S.sub=e.tag||(rl(curRound)+(curRound==="1"?L(" · উদ্বোধনী বক্তব্য"," · Opening statement"):L(" · সবার যুক্তি খণ্ডন ও নিজের দাবি"," · Rebuttal")));
     if(curRound!=="1"&&!e.tag){var tg=chars.filter(function(x){return x.id!==e.ai&&x.id!=="judge"});tg.forEach(function(x,q){for(var k=0;k<2;k++)fire(e.ai,x.id,false,450+q*420+k*170)})}   // a jab at EVERY opponent
     else if(S.target){for(var k2=0;k2<3;k2++)fire(e.ai,S.target,false,500+k2*180)}
-    prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+" বলছে";
+    prev=e.ai;$("status").textContent="🎤 "+(c?c.name:"")+L(" বলছে"," is speaking");
     showSheet(e.ai,e.tag||rl(curRound),"");typeText(e.x,e.ms);addLog(e.ai,e.tag||rl(curRound),e.x);break;
   case"cutin":
     clearInterval(typer);S.speaker=null;S.bubText="";S.cutAt=performance.now();
@@ -1053,36 +1056,36 @@ window.arena={ev:function(e){
     S.speaker=null;S.target=null;S.bubText="";
     if(S.winner)setShot("win",S.winner);else if(S.shot==="vote")setShot("vote");else setShot("wide");break;
   case"fail":
-    S.thinking[e.ai]=false;S.out[e.ai]=true;note((c?c.name:"")+": "+e.x);showSheet(e.ai,"ব্যর্থ",e.x);addLog(e.ai,"ব্যর্থ",e.x);break;
+    S.thinking[e.ai]=false;S.out[e.ai]=true;note((c?c.name:"")+": "+e.x);showSheet(e.ai,L("ব্যর্থ","Failed"),e.x);addLog(e.ai,L("ব্যর্থ","Failed"),e.x);break;
   case"phase":
-    banner("🗳 ভোট","প্রতিটা AI সেরা উত্তরে ভোট দেবে");$("status").textContent="🗳 ভোট চলছে";setShot("vote");break;
+    banner(L("🗳 ভোট","🗳 Vote"),L("প্রতিটা AI সেরা উত্তরে ভোট দেবে","Each AI votes for the best answer"));$("status").textContent=L("🗳 ভোট চলছে","🗳 Voting");setShot("vote");break;
   case"vote":
-    S.thinking={};S.speaker=e.ai;S.target=e.to;S.bubText="";setShot("vote");S.sub="ভোট";
+    S.thinking={};S.speaker=e.ai;S.target=e.to;S.bubText="";setShot("vote");S.sub=L("ভোট","Vote");
     if(e.to)fire(e.ai,e.to,true,700);
-    $("status").textContent="🗳 "+(c?c.name:"")+" ভোট দিচ্ছে";
-    showSheet(e.ai,"ভোট → "+(byId(e.to)?byId(e.to).name:e.to),"");typeText(e.x,e.ms);addLog(e.ai,"ভোট → "+e.to,e.x);break;
+    $("status").textContent="🗳 "+(c?c.name:"")+L(" ভোট দিচ্ছে"," is voting");
+    showSheet(e.ai,L("ভোট → ","Vote → ")+(byId(e.to)?byId(e.to).name:e.to),"");typeText(e.x,e.ms);addLog(e.ai,L("ভোট → ","Vote → ")+e.to,e.x);break;
   case"result":
     try{if(!e.tie&&e.ai&&A.addWin)A.addWin(e.ai)}catch(x){}lastScores=e.votes||null;lastJudged=!!e.judged;
     S.speaker=null;S.target=null;S.thinking={};
-    banner(e.label?"🏆 "+e.label:e.tie?"⚖ সমান ভোট":"🏆 বিজয়ী",c?c.name:"");
-    $("status").textContent=(e.tie?"⚖ সমান ভোট — ":"🏆 ")+(c?c.name:"")+" জিতেছে";
+    banner(e.label?"🏆 "+e.label:e.tie?L("⚖ সমান ভোট","⚖ Tie"):L("🏆 বিজয়ী","🏆 Winner"),c?c.name:"");
+    $("status").textContent=(e.tie?L("⚖ সমান ভোট — ","⚖ Tie: "):"🏆 ")+(c?c.name:"")+L(" জিতেছে"," wins");
     var s2="";chars.forEach(function(a){if(a.id!=="judge")s2+=a.name+": "+(e.votes[a.id]||0)+(e.judged?"/10":"")+"   "});
-    showSheet(e.ai,e.judged?"বিচারকের নম্বর":"ভোটের ফল",s2);if(e.judged)S.bang=1.4;
+    showSheet(e.ai,e.judged?L("বিচারকের নম্বর","Judge's scores"):L("ভোটের ফল","Vote result"),s2);if(e.judged)S.bang=1.4;
     setTimeout(function(){S.winner=e.ai;setShot("win",e.ai);confetti();applause(4,.5);var w=byId(e.ai);if(w){shock(headPos(w,1.2),COLI[w.id]);shock(headPos(w,1.8),0xffd34d)}},1700);break;
   case"final":
-    S.thinking={};S.speaker=e.ai;S.target=null;S.winner=e.ai;S.bubText="";setShot("win",e.ai);S.sub="চূড়ান্ত উত্তর";
-    lastFinal=e.x;$("status").textContent="✅ চূড়ান্ত উত্তর";
-    showSheet(e.ai,"চূড়ান্ত উত্তর","");typeText(e.x,e.ms);addLog(e.ai,"চূড়ান্ত উত্তর",e.x);break;
+    S.thinking={};S.speaker=e.ai;S.target=null;S.winner=e.ai;S.bubText="";setShot("win",e.ai);S.sub=L("চূড়ান্ত উত্তর","Final answer");
+    lastFinal=e.x;$("status").textContent=L("✅ চূড়ান্ত উত্তর","✅ Final answer");
+    showSheet(e.ai,L("চূড়ান্ত উত্তর","Final answer"),"");typeText(e.x,e.ms);addLog(e.ai,L("চূড়ান্ত উত্তর","Final answer"),e.x);break;
   case"done":
-    running=false;$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?"📺 অনুষ্ঠান শেষ":"✅ সেরা উত্তর ঠিক হয়েছে";if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
+    running=false;$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
   case"note":note(e.x);break;
   case"userturn":var up=String(e.x).split("|");ubShow(up[0],parseInt(up[1])||120);break;
   case"userdone":ubHide();break;
-  case"userline":S.speaker=null;S.thinking={};S.target=null;$("sheet").classList.remove("hide");$("who").innerHTML='<b style="color:#4cf0b2">🙋 আপনি</b>';$("say").textContent=e.x;$("status").textContent="🙋 আপনি বললেন";addLog("user","আপনার যুক্তি",e.x);break;
+  case"userline":S.speaker=null;S.thinking={};S.target=null;$("sheet").classList.remove("hide");$("who").innerHTML='<b style="color:#4cf0b2">🙋 আপনি</b>';$("say").textContent=e.x;$("status").textContent=L("🙋 আপনি বললেন","🙋 You said");addLog("user",L("আপনার যুক্তি","Your point"),e.x);break;
   case"usermic":$("ubText").value=($("ubText").value+" "+e.x).trim();break;
   case"voice":vpEv(e.x);break;
   case"error":running=false;$("bStop").classList.add("hide");$("start").classList.remove("hide");$("warn").textContent=e.x;break;
-  case"stopped":running=false;S.speaker=null;S.thinking={};$("bStop").classList.add("hide");$("status").textContent="থামানো হয়েছে";$("finalbar").style.display="flex";break;
+  case"stopped":running=false;S.speaker=null;S.thinking={};$("bStop").classList.add("hide");$("status").textContent=L("থামানো হয়েছে","Stopped");$("finalbar").style.display="flex";break;
   }
 }};
 
@@ -1092,8 +1095,10 @@ var MODE_HINT={free:"চারজন AI-ই একে অপরের সব ভ
   parl:"সংসদের ধাঁচে: স্পিকার অধিবেশন চালান: প্রশ্নোত্তর পর্ব, বিল ও বিতর্ক, পয়েন্ট অব অর্ডার, সমাপনী, তারপর কণ্ঠভোট।",
   rp:"রিয়েল পার্লামেন্ট: ChatGPT প্রধানমন্ত্রী ও DeepSeek স্বরাষ্ট্রমন্ত্রী (সরকারি বেঞ্চ), Gemini বিরোধীদলীয় নেতা ও Claude উপনেতা (বিরোধী বেঞ্চ)। সব পদ ও চরিত্র কাল্পনিক। প্রশ্নোত্তর, বিল-বিতর্ক, পয়েন্ট অব অর্ডার, বেঞ্চ থেকে হাঁকডাক, স্পিকারের \"অর্ডার, অর্ডার!\", শেষে কণ্ঠভোট।",
   tv:"একটা টপিক বাছুন। সঞ্চালক ইন্টারনেট থেকে তথ্য নিয়ে অতিথিদের কড়া প্রশ্ন ও পাল্টা প্রশ্ন করবে। বিচারক হিসেবে বাছা AI-ই সঞ্চালক। কোনো ভোট নেই।"};
-function judgeName(){return cfg.mode==="tv"?"🎙 সঞ্চালক":cfg.mode==="parl"||cfg.mode==="rp"?"🔨 স্পিকার":cfg.mode==="classic"?"⚖ সভাপতি":"⚖ বিচারক"}
-function rl(x){return /^\d+$/.test(String(x))?"রাউন্ড "+x:x}
+function judgeName(){return cfg.mode==="tv"?L("🎙 সঞ্চালক","🎙 Host"):cfg.mode==="parl"||cfg.mode==="rp"?L("🔨 স্পিকার","🔨 Speaker"):cfg.mode==="classic"?L("⚖ সভাপতি","⚖ Chair"):L("⚖ বিচারক","⚖ Judge")}
+function rl(x){return /^\d+$/.test(String(x))?L("রাউন্ড ","Round ")+x:x}
+/* English picked: the words on the show screen are English as well */
+function L(b,e){return cfg.tvlang==="en"?e:b}
 function setModeUi(m){cfg.mode=m;if(m!=="free"&&cfg.judge==="")cfg.judge="chatgpt";[].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===m)});$("modeHint").textContent=MODE_HINT[m]||"";$("tvBox").classList.toggle("hide",m!=="tv")}
 [].forEach.call(document.querySelectorAll(".btn.mode"),function(b){b.onclick=function(){var m=b.getAttribute("data-m");setModeUi(m);if(A.setMode)A.setMode(m);if(!running)build()}});
 setModeUi(cfg.mode||"free");
@@ -1119,6 +1124,7 @@ function hotEv(x){
 $("inResearch").checked=cfg.research!==false;
 $("ver").textContent=cfg.ver?"RasClone "+cfg.ver:"";
 $("inTalkLang").value=cfg.tvlang||"mix";
+$("inTalkLang").onchange=function(){cfg.tvlang=$("inTalkLang").value;if(A.setTalk)A.setTalk(cfg.tvlang,$("inResearch").checked);if(!running)build()};
 
 /* ---------- settings + buttons ---------- */
 function fillCfg(){
@@ -1185,7 +1191,7 @@ $("bGo").onclick=function(){
   if(ready<2){$("warn").textContent="কমপক্ষে ২টা AI চালু রাখুন (⚙ বোতাম)";fillCfg();$("set").classList.remove("hide");return}
   build();
   $("warn").textContent="";$("start").classList.add("hide");$("finalbar").style.display="none";$("sheet").classList.add("hide");
-  $("bStop").classList.remove("hide");running=true;$("status").textContent="শুরু হচ্ছে…";setTimeout(layout,100);
+  $("bStop").classList.remove("hide");running=true;$("status").textContent=L("শুরু হচ্ছে…","Starting…");setTimeout(layout,100);
   A.start(t);
 };
 $("bStop").onclick=function(){A.stop()};
@@ -1211,7 +1217,7 @@ function applause(sec,gain){
 function ubShow(label,secs){$("ubLabel").textContent="🙋 "+label;$("ubText").value="";$("userbox").classList.remove("hide");
   var end=Date.now()+secs*1000;clearInterval(ubTick);
   ubTick=setInterval(function(){var l=Math.max(0,Math.round((end-Date.now())/1000));$("ubTimer").textContent=" — "+l+" সেকেন্ড";if(l<=0)clearInterval(ubTick)},500);
-  $("status").textContent="🙋 আপনার পালা"}
+  $("status").textContent=L("🙋 আপনার পালা","🙋 Your turn")}
 function ubHide(){clearInterval(ubTick);$("userbox").classList.add("hide")}
 $("bUSend").onclick=function(){var t=$("ubText").value.trim();if(!t){note("কিছু লিখুন, নয়তো এড়িয়ে যান");return}if(A.submitUser)A.submitUser(t)};
 $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
@@ -1223,7 +1229,7 @@ $("inPart").onchange=function(){if(A.setParticipate)A.setParticipate($("inPart")
 $("inCrowd").onchange=function(){if(A.setFlag)A.setFlag("crowd",$("inCrowd").checked)};
 $("inLen").onchange=function(){if(A.setSpeechLen)A.setSpeechLen($("inLen").value)};
 
-function transcript(){var out="বিষয়: "+($("topic").textContent||"")+"\n\n";
+function transcript(){var out=L("বিষয়: ","Topic: ")+($("topic").textContent||"")+"\n\n";
   logs.forEach(function(l){var a=byId(l.id);out+="["+(a?a.name:l.id==="user"?"আপনি":l.id)+(l.tag?" · "+l.tag:"")+"]\n"+l.text+"\n\n"});
   return out.trim()+"\n\n— Ras Clone বিতর্ক এরিনা"}
 $("bShare").onclick=function(){if(A.shareText)A.shareText($("topic").textContent||"বিতর্ক",transcript())};
