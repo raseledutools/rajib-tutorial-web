@@ -21,7 +21,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * Records the show as an MP4: the screen, with the sound picked up by the microphone (the phone's speaker has to be on).
+ * Records the show as an MP4. Android 10+: the screen with the phone's own sound ({@link InternalAv}).
+ * Older phones, or if that cannot start: the sound is picked up by the microphone (speaker has to be on).
  * All calls are on the UI thread.
  */
 final class ScreenRec {
@@ -35,7 +36,10 @@ final class ScreenRec {
     private final Listener out;
     private MediaProjection projection;
     private VirtualDisplay display;
-    private MediaRecorder rec;
+    private MediaRecorder rec;          // microphone way
+    private InternalAv av;              // internal sound way
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable clipEnd = () -> stop(true);
     private File file;
 
     ScreenRec(Activity act, Listener out) {
@@ -44,7 +48,7 @@ final class ScreenRec {
     }
 
     boolean active() {
-        return rec != null;
+        return rec != null || av != null;
     }
 
     Intent consentIntent() {
@@ -59,40 +63,35 @@ final class ScreenRec {
             float k = Math.min(1f, 720f / Math.min(m.widthPixels, m.heightPixels));
             int w = Math.round(m.widthPixels * k) / 16 * 16, h = Math.round(m.heightPixels * k) / 16 * 16;
             file = new File(act.getExternalCacheDir(), "RasTalk_" + System.currentTimeMillis() + ".mp4");
-            MediaRecorder r = new MediaRecorder();
-            r.setAudioSource(MediaRecorder.AudioSource.MIC);
-            r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            r.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
-            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            r.setVideoSize(w, h);
-            r.setVideoFrameRate(30);
-            r.setVideoEncodingBitRate(4000000);
-            r.setAudioEncodingBitRate(128000);
-            r.setAudioSamplingRate(44100);
-            r.setOutputFile(file.getAbsolutePath());
-            if (maxMs > 0) {
-                r.setMaxDuration(maxMs);
-                r.setOnInfoListener((mr, what, extra) -> {
-                    if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) stop(true);
-                });
-            }
-            rec = r;
-            r.prepare();
             projection = ((MediaProjectionManager) act.getSystemService(Activity.MEDIA_PROJECTION_SERVICE)).getMediaProjection(result, data);
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override
                 public void onStop() {   // stopped from the system's own notification
                     ScreenRec.this.stop(false);
                 }
-            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            }, main);
+            android.view.Surface surface = null;
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    av = new InternalAv(projection, file, w, h);
+                    surface = av.surface();
+                } catch (Throwable e) {
+                    av = null;   // fall back to the microphone
+                }
+            }
+            if (av == null) surface = micRecorder(w, h);
             display = projection.createVirtualDisplay("RasTalk", w, h, m.densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.getSurface(), null, null);
-            r.start();
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null);
+            if (av != null) av.start();
+            else rec.start();
+            if (maxMs > 0) main.postDelayed(clipEnd, maxMs);
             out.state(true);
-            out.note(maxMs > 0 ? "⭐ ৩০ সেকেন্ডের clip রেকর্ড হচ্ছে" : "🔴 ভিডিও রেকর্ড হচ্ছে (স্পিকার চালু রাখুন)",
-                    maxMs > 0 ? "⭐ Recording a 30 second clip" : "🔴 Recording video (keep the speaker on)");
+            String bn = av != null ? "" : " (mic দিয়ে, স্পিকার চালু রাখুন)", en = av != null ? "" : " (by microphone, keep the speaker on)";
+            out.note((maxMs > 0 ? "⭐ ৩০ সেকেন্ডের clip রেকর্ড হচ্ছে" : "🔴 ভিডিও রেকর্ড হচ্ছে") + bn,
+                    (maxMs > 0 ? "⭐ Recording a 30 second clip" : "🔴 Recording video") + en);
         } catch (Throwable e) {
+            if (av != null) av.release();
+            av = null;
             release();
             if (file != null) file.delete();
             out.state(false);
@@ -100,14 +99,40 @@ final class ScreenRec {
         }
     }
 
+    private android.view.Surface micRecorder(int w, int h) throws Exception {
+        MediaRecorder r = new MediaRecorder();
+        rec = r;
+        r.setAudioSource(MediaRecorder.AudioSource.MIC);
+        r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+        r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+        r.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+        r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+        r.setVideoSize(w, h);
+        r.setVideoFrameRate(30);
+        r.setVideoEncodingBitRate(4000000);
+        r.setAudioEncodingBitRate(128000);
+        r.setAudioSamplingRate(44100);
+        r.setOutputFile(file.getAbsolutePath());
+        r.prepare();
+        return r.getSurface();
+    }
+
     /** Ends the recording, saves it where the gallery sees it and (if share) opens the share sheet. */
     void stop(boolean share) {
-        if (rec == null) return;
+        if (!active()) return;
+        main.removeCallbacks(clipEnd);
         boolean ok = true;
-        try {
-            rec.stop();
-        } catch (Throwable e) {
-            ok = false;   // stopped too soon: nothing usable was written
+        InternalAv internal = av;
+        av = null;
+        if (internal != null) {
+            ok = internal.stop();
+            if (ok && !internal.heard()) out.note("ভিডিওতে ভেতরের আওয়াজ ধরা পড়েনি", "No internal sound was captured in the video");
+        } else {
+            try {
+                rec.stop();
+            } catch (Throwable e) {
+                ok = false;   // stopped too soon: nothing usable was written
+            }
         }
         release();
         out.state(false);
