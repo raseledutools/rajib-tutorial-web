@@ -182,7 +182,8 @@ function makeRB(id,col){
   // face bones: moved in the character frame every frame (blink, brows, mouth corners); the jaw is rotated
   var F={jaw:B("Bip01MJaw"),lidTL:B("Bip01LEyeBlinkTop"),lidBL:B("Bip01LEyeBlinkBottom"),lidTR:B("Bip01REyeBlinkTop"),lidBR:B("Bip01REyeBlinkBottom"),
     inL:B("Bip01LInnerEyebrow"),inR:B("Bip01RInnerEyebrow"),outL:B("Bip01LOuterEyebrow"),outR:B("Bip01ROuterEyebrow"),mid:B("Bip01MMiddleEyebrow"),
-    cL:B("Bip01LMouthCorner"),cR:B("Bip01RMouthCorner"),upL:B("Bip01MUpperLip")};
+    cL:B("Bip01LMouthCorner"),cR:B("Bip01RMouthCorner"),upL:B("Bip01MUpperLip"),
+    loL:B("Bip01MBottomLip"),bL:B("Bip01LMouthBottom"),bR:B("Bip01RMouthBottom"),chL:B("Bip01LCheek"),chR:B("Bip01RCheek")};
   Object.keys(F).forEach(function(k){if(F[k]&&k!=="jaw")F[k].userData.rp=F[k].position.clone()});
   var jawRest=F.jaw&&F.jaw.quaternion.clone();
   I.bl={next:1+Math.random()*3,start:-9};
@@ -190,15 +191,20 @@ function makeRB(id,col){
     var bl=I.bl;if(t>bl.next){bl.start=t;bl.next=t+2+Math.random()*4.5}
     var bt=t-bl.start,blink=bt<0?0:bt<.07?bt/.07:bt<.2?1-(bt-.07)/.13:0;
     blink=Math.max(blink,f.sad?.22:0,f.angry?.12:0);
-    if(F.jaw){F.jaw.quaternion.copy(jawRest);delta(h,F.jaw,open*.45,0,0)}   // from rest every frame, or the turn piles up
+    var vw=f.vw||0,vr=f.vr||0,vh=f.vh||0;   // lip shapes from the audio: wide, round, teeth together
+    if(F.jaw){F.jaw.quaternion.copy(jawRest);delta(h,F.jaw,open*.45*(1-.5*Math.max(vh,vw*.5)),0,0)}   // from rest every frame, or the turn piles up
     var lift=(f.shocked?.007:0)+(f.thk?.003:0)+f.beat*.003;
     var inner=lift-(f.angry?.006:0)+(f.sad?.004:0),outer=lift+(f.angry?.002:0)-(f.sad?.004:0);
     var sm=smile-.12,mx=sm>0?sm*.007:sm*.005;
     var lt=-.0075*blink+(f.shocked?.002:0),lb=.0035*blink,ix=f.angry?.004:0;
     nudge(h,F.lidTL,0,lt,0);nudge(h,F.lidTR,0,lt,0);nudge(h,F.lidBL,0,lb,0);nudge(h,F.lidBR,0,lb,0);
     nudge(h,F.inL,-ix,inner,0);nudge(h,F.inR,ix,inner,0);nudge(h,F.outL,0,outer,0);nudge(h,F.outR,0,outer,0);nudge(h,F.mid,0,(inner+outer)/2,0);
-    nudge(h,F.cL,Math.max(0,sm)*.004,mx,0);nudge(h,F.cR,-Math.max(0,sm)*.004,mx,0);
-    nudge(h,F.upL,0,open*.002,0);
+    var cx=Math.max(0,sm)*.004*(1-vr)+vw*.006-vr*.008;
+    nudge(h,F.cL,cx,mx,vr*.003);nudge(h,F.cR,-cx,mx,vr*.003);
+    nudge(h,F.upL,0,open*.002+vw*.0015+vh*.0015,vr*.006);
+    nudge(h,F.loL,0,-vw*.001-vh*.0015,vr*.006);
+    nudge(h,F.bL,vw*.003-vr*.004,0,vr*.004);nudge(h,F.bR,-vw*.003+vr*.004,0,vr*.004);
+    nudge(h,F.chL,0,vw*.002,0);nudge(h,F.chR,0,vw*.002,0);
   };
   // the suit is in a ~45° A-pose: lower the arms to ~10° from the body
   I.preL=new T.Quaternion().setFromEuler(new T.Euler(0,0,-.72));

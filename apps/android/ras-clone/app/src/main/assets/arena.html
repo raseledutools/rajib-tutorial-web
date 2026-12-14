@@ -677,16 +677,31 @@ function moodOf(text){
   if(/একমত|ঠিক বলেছ|দারুণ|ভালো পয়েন্ট|agree|great|good point/i.test(text))return "happy";
   return "sure";
 }
+/* Mouth shapes from the sound itself, 60 per second: how loud (env), lips wide (ই/এ), lips round (ও/উ), teeth together (স/শ).
+ * Each value is compared with what is usual for this voice, so it works for any speaker and any language. */
+function lipShapes(d,rate){
+  function band(f,q){var w=2*Math.PI*f/rate,al=Math.sin(w)/(2*q),a0=1+al,b=al/a0,a1=-2*Math.cos(w)/a0,a2=(1-al)/a0,x1=0,x2=0,y1=0,y2=0;
+    return function(x){var y=b*(x-x2)-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;return y}}
+  var f=[band(350,.8),band(1000,1.1),band(2400,1.6),band(5500,1)],n=Math.floor(rate/60),env=[],r=[];
+  for(var i=0;i+n<=d.length;i+=n){var q=0,e=[0,0,0,0];
+    for(var j=i;j<i+n;j++){var x=d[j];q+=x*x;for(var k=0;k<4;k++){var y=f[k](x);e[k]+=y*y}}
+    var v=e[0]+e[1]+e[2]+1e-12;env.push(Math.sqrt(q/n));r.push([e[0]/v,e[2]/v,e[3]/(v+e[3])])}
+  function at(a,p){var s=a.slice().sort(function(x,y){return x-y});return s[Math.floor(s.length*p)]||0}
+  var top=at(env,.95)||1,voiced=r.filter(function(a,i){return env[i]>top*.15&&a[2]<.45});
+  var m1=at(voiced.map(function(a){return a[0]}),.5)||.5,m3=at(voiced.map(function(a){return a[1]}),.5)||.1;
+  function cl(v){return v<0?0:v>1?1:v}
+  var wide=[],round=[],hiss=[];
+  env=env.map(function(v,i){var a=r[i],on=cl((v/top-.08)*5),h=cl((a[2]-.4)*3),w=cl((a[1]/m3-1.25)*.8)*(1-h);
+    hiss.push(h*on);wide.push(w*on);round.push(cl((a[0]/m1-.8)*3)*(1-cl((a[1]/m3-.75)*2))*(1-h)*on);return cl(v/top)});
+  return{env:env,wide:wide,round:round,hiss:hiss};
+}
 function lipLoad(b64,sp){
   S.lip=null;var t0=performance.now(),OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OC)return;
   var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
   var seq=S.lipSeq=(S.lipSeq||0)+1;
   new OC(1,1,22050).decodeAudioData(u.buffer,function(a){
     if(seq!==S.lipSeq)return;
-    var d=a.getChannelData(0),n=Math.floor(a.sampleRate/30),env=[];
-    for(var i=0;i+n<=d.length;i+=n){var q=0;for(var j=i;j<i+n;j++)q+=d[j]*d[j];env.push(Math.sqrt(q/n))}
-    var top=env.slice().sort(function(x,y){return x-y})[Math.floor(env.length*.95)]||1;
-    S.lip={env:env.map(function(v){return Math.min(1,v/top)}),t0:t0,sp:sp};
+    var p=lipShapes(a.getChannelData(0),a.sampleRate);p.t0=t0;p.sp=sp;S.lip=p;
   },function(){});
 }
 function animChar(c,t,dt){
@@ -727,7 +742,9 @@ function animChar(c,t,dt){
   if(spk){var syl=Math.max(0,Math.sin(t*(11+Math.sin(t*.7)*2.5)+c.ph));open=.15+Math.pow(syl,.7)*(.55+.45*Math.sin(t*2.3+c.ph*3))*.75}
   else if(win)open=.6;
   if(spk&&S.wordAt){var since=t*1000-S.wordAt;open=since<260?.2+.85*Math.abs(Math.sin(since/260*Math.PI*1.5)):.12}
-  if(spk&&S.lip){var li=Math.floor((performance.now()-S.lip.t0)/1000*S.lip.sp*30);if(li<S.lip.env.length)open=.08+S.lip.env[li]*.52}
+  var vw=0,vr=0,vh=0;
+  if(spk&&S.lip){var li=Math.floor((performance.now()-S.lip.t0)/1000*S.lip.sp*60);if(li<S.lip.env.length){open=.08+S.lip.env[li]*.52;vw=S.lip.wide[li];vr=S.lip.round[li];vh=S.lip.hiss[li]}}
+  var vk=1-Math.exp(-dt*18);c.vw=lerp(c.vw||0,vw,vk);c.vr=lerp(c.vr||0,vr,vk);c.vh=lerp(c.vh||0,vh,vk);
   if(shocked)open=.55;
   c.mo=lerp(c.mo||.4,Math.min(2.4,Math.max(.15,open*4)),1-Math.exp(-dt*22));
   c.mw=lerp(c.mw||1,shocked?.55:happy?1.5:sad?.7:spk?.85+Math.sin(t*9)*.15:1,kk);
@@ -775,7 +792,7 @@ function animChar(c,t,dt){
   c.ring.material.opacity=.35+(spk?.35+.25*Math.sin(t*8):0)+(win?.3:0);
   c.ring.scale.setScalar(1+(spk?.12*Math.sin(t*6):0));
   c.crown.visible=win;if(win)c.crown.rotation.y=t*2;
-  if(c.glb)c.glb.tick(c,{spk:spk,thk:thk,win:win,happy:happy,angry:angry,sad:sad,shocked:shocked,t:t,dt:dt,flash:c.cM.emissiveIntensity,bang:S.bang||0,beat:c.beat||0,gaze:c.gaze||0});
+  if(c.glb)c.glb.tick(c,{spk:spk,thk:thk,win:win,happy:happy,angry:angry,sad:sad,shocked:shocked,t:t,dt:dt,flash:c.cM.emissiveIntensity,bang:S.bang||0,beat:c.beat||0,gaze:c.gaze||0,vw:c.vw,vr:c.vr,vh:c.vh});
 }
 
 /* ---------- camera director ---------- */
