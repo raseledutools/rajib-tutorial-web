@@ -635,7 +635,7 @@ public class DebateArenaActivity extends Activity {
 
         @JavascriptInterface
         public boolean getFlag(String k) {
-            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k));
+            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k) || "vote".equals(k));
         }
 
         /** Show controls: pause / resume / repeat / skip the line that is being spoken. */
@@ -1096,12 +1096,26 @@ public class DebateArenaActivity extends Activity {
     private String role(Ai ai) {
         String r = prefs().getString("role_" + ai.id, "").trim();
         if (!r.isEmpty()) return "Your personal instruction from the user for this debate: " + r + "\n";
+        if (prefs().getBoolean("flag_persona", false)) {
+            return "Play this guest character for the whole show: " + persona(ai, true)
+                    + ". Think, argue and give examples the way such a person would. It is an imaginary character, never a real named person.\n";
+        }
         switch (ai.id) {   // default debating style, so the four do not sound alike
             case "chatgpt": return "Your debating style: the practical pragmatist - real-world examples, costs, trade-offs and what actually works.\n";
             case "gemini": return "Your debating style: the data-driven analyst - numbers, evidence and verifiable facts; call out weak arguments.\n";
             case "claude": return "Your debating style: the careful logician - find hidden assumptions, contradictions and gaps in the others' reasoning.\n";
             case "deepseek": return "Your debating style: the sharp contrarian - challenge the popular view and attack with edge cases and counter-examples.\n";
             default: return "";
+        }
+    }
+
+    /** The made-up guest each AI plays when "guest characters" is on. */
+    private static String persona(Ai ai, boolean en) {
+        switch (ai.id) {
+            case "chatgpt": return en ? "an experienced school teacher" : "একজন অভিজ্ঞ শিক্ষক";
+            case "gemini": return en ? "a small business owner" : "একজন ছোট ব্যবসায়ী";
+            case "claude": return en ? "a village farmer with sharp common sense" : "একজন বুদ্ধিমান কৃষক";
+            default: return en ? "a curious university student" : "একজন কৌতূহলী বিশ্ববিদ্যালয়ের ছাত্র";
         }
     }
 
@@ -2584,7 +2598,8 @@ public class DebateArenaActivity extends Activity {
         }
         for (Ai ai : chosen) {
             if (!alive(id)) return;
-            say(id, "intro", ai, introLine(ai), null, null);
+            say(id, "intro", ai, introLine(ai) + (prefs().getBoolean("flag_persona", false)
+                    ? L(" আজ আমি কথা বলব " + persona(ai, false) + " হিসেবে।", " Today I speak as " + persona(ai, true) + ".") : ""), null, null);
         }
         if (judge && alive(id)) say(id, "intro", JUDGE, L("ধন্যবাদ সবাইকে। এবার বিতর্ক শুরু হোক!", "Thank you all. Let the debate begin!"), null, null);
     }

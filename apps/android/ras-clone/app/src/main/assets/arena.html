@@ -96,10 +96,11 @@ body.tv #tick{display:block;position:absolute;left:0;right:0;bottom:0;height:22p
 #tick span{display:inline-block;padding-left:100%;animation:tk 22s linear infinite}
 @keyframes tk{to{transform:translateX(-100%)}}
 body.tv #l3{bottom:calc(38vh + 34px);left:20px}
-#cap{position:fixed;left:10px;right:10px;bottom:calc(38vh + 92px);z-index:4;text-align:center;pointer-events:none;display:none}
-#cap span{display:inline-block;background:#000c;color:#fff;font-size:17px;font-weight:700;line-height:1.45;padding:6px 12px;border-radius:10px}
-#ctl{position:fixed;right:8px;top:35%;z-index:7;display:none;flex-direction:column;gap:8px}
+#cap{position:fixed;left:8px;right:8px;bottom:8px;z-index:8;text-align:center;pointer-events:none;display:none}
+#cap span{display:inline-block;background:#000e;color:#fff;font-size:15px;font-weight:700;line-height:1.45;padding:6px 12px;border-radius:10px}
+#ctl{position:fixed;right:8px;top:30%;z-index:7;display:none;flex-direction:column;gap:8px}
 #ctl button{width:42px;height:42px;border-radius:50%;border:1px solid #ffffff40;background:#10142ecc;color:#fff;font-size:17px}
+#vbox{position:fixed;left:14px;right:14px;top:28%;z-index:19;background:#141936f5;border:1px solid #4a5590;border-radius:14px;padding:14px;display:none;text-align:center}
 #askbox{position:fixed;left:12px;right:12px;top:30%;z-index:20;background:#141936;border:1px solid #4a5590;border-radius:14px;padding:12px;display:none}
 </style>
 </head>
@@ -111,7 +112,8 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 <div id="l3"><b></b><small></small><div class="bar"><u></u></div></div>
 <div id="note"></div>
 <div id="cap"><span></span></div>
-<div id="ctl"><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button></div>
+<div id="vbox"></div>
+<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button></div>
 <div id="askbox"><textarea id="askText" maxlength="300" style="min-height:70px"></textarea>
   <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" id="askSend">পাঠান</button><button class="btn" style="flex:1" id="askNo">বাতিল</button></div></div>
 
@@ -202,7 +204,9 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
   <div class="cfg"><div class="h">🎛 অনুষ্ঠানের সুবিধা</div>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fCap"> 💬 বড় subtitle</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fCtl"> ⏯ Pause, আবার শোনা, skip বোতাম</label>
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fAsk"> ❓ চলার মাঝে প্রশ্ন করার বোতাম</label></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fAsk"> ❓ চলার মাঝে প্রশ্ন করার বোতাম</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fVote"> 🗳 শেষে দর্শক হিসেবে আমার vote</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fPersona"> 🎭 অতিথি চরিত্র (শিক্ষক, ব্যবসায়ী, কৃষক, ছাত্র)</label></div>
   <div id="cfgList"></div>
   <div class="row"><button class="btn pri" style="flex:1" id="bSave">সেভ করুন</button><button class="btn" id="bSetX">বাতিল</button></div>
 </div>
@@ -1093,7 +1097,7 @@ window.arena={ev:function(e){
     lastFinal=e.x;$("status").textContent=L("✅ চূড়ান্ত উত্তর","✅ Final answer");
     showSheet(e.ai,L("চূড়ান্ত উত্তর","Final answer"),"");typeText(e.x,e.ms);addLog(e.ai,L("চূড়ান্ত উত্তর","Final answer"),e.x);break;
   case"done":
-    running=false;$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
+    running=false;setTimeout(voteShow,300);$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
   case"note":note(e.x);break;
   case"userturn":var up=String(e.x).split("|");ubShow(up[0],parseInt(up[1])||120);break;
   case"userdone":ubHide();break;
@@ -1240,8 +1244,8 @@ $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
 /* subtitle, show controls, live question: each with its own switch */
-var FX={cap:true,ctl:true,ask:true},CAP=null,pausedAt=0;
-[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"]].forEach(function(p){
+var FX={cap:true,ctl:true,ask:true,vote:true,persona:false},CAP=null,pausedAt=0;
+[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"]].forEach(function(p){
   try{if(A.getFlag)FX[p[0]]=A.getFlag(p[0])}catch(e){}
   $(p[1]).checked=FX[p[0]];
   $(p[1]).onchange=function(){FX[p[0]]=$(p[1]).checked;if(A.setFlag)A.setFlag(p[0],FX[p[0]]);fxShow()};
@@ -1254,7 +1258,9 @@ function capParts(text){   // short pieces that fit on two lines
 function capSet(text,ms){CAP={p:capParts(text),n:0,ms:ms||4000,t0:performance.now()};CAP.n=CAP.p.join("").length}
 function fxResume(){if(!pausedAt)return;var d=performance.now()-pausedAt;pausedAt=0;if(CAP)CAP.t0+=d;if(S.lip)S.lip.t0+=d;$("cPause").textContent="⏸"}
 function fxShow(){
-  $("ctl").style.display=running&&(FX.ctl||FX.ask)?"flex":"none";
+  $("ctl").style.display=running?"flex":"none";
+  $("cCap").style.opacity=FX.cap?"1":".4";
+  if(running)$("vbox").style.display="none";
   ["cPause","cRep","cSkip"].forEach(function(i){$(i).style.display=FX.ctl?"block":"none"});
   $("cAsk").style.display=FX.ask?"block":"none";
   if(!running){$("askbox").style.display="none";pausedAt=0;$("cPause").textContent="⏸"}
@@ -1270,6 +1276,24 @@ setInterval(function(){
   box.firstChild.textContent=CAP.p[i];
 },200);
 $("cPause").onclick=function(){if(pausedAt){fxResume();if(A.ctl)A.ctl("resume")}else{pausedAt=performance.now();$("cPause").textContent="▶";if(A.ctl)A.ctl("pause")}};
+$("cCap").onclick=function(){FX.cap=!FX.cap;$("fCap").checked=FX.cap;if(A.setFlag)A.setFlag("cap",FX.cap);fxShow()};
+/* the viewer's own vote at the end */
+function voteShow(){
+  var box=$("vbox"),list=chars.filter(function(c){return c.id!=="judge"&&!S.out[c.id]});
+  if(!FX.vote||list.length<2)return;
+  var win=S.winner;box.innerHTML="<b>"+L("🗳 আপনার মতে কে সেরা বলল?","🗳 Who was the best?")+"</b>";
+  function btn(t,f){var b=document.createElement("button");b.className="btn";b.style.cssText="display:block;width:100%;margin-top:8px";b.textContent=t;b.onclick=f;box.appendChild(b)}
+  list.forEach(function(c){btn(c.name,function(){
+    var t={};try{t=JSON.parse(localStorage.getItem("myvotes")||"{}")}catch(e){}
+    t[c.id]=(t[c.id]||0)+1;try{localStorage.setItem("myvotes",JSON.stringify(t))}catch(e){}
+    var w=win&&byId(win);
+    box.innerHTML="<b>"+L("আপনার পছন্দ: ","Your pick: ")+c.name+"</b>"+(w?"<div style='margin-top:6px'>"+L("বিচারে জিতেছে: ","Official winner: ")+w.name+"</div>":"")
+      +"<div style='margin-top:6px;font-size:13px;color:#9aa3c4'>"+L("এ পর্যন্ত আপনার vote: ","Your votes so far: ")+list.map(function(x){return x.name+" "+(t[x.id]||0)}).join(", ")+"</div>";
+    btn(L("বন্ধ করুন","Close"),function(){box.style.display="none"});
+  })});
+  btn(L("এখন না","Not now"),function(){box.style.display="none"});
+  box.style.display="block";
+}
 $("cRep").onclick=function(){fxResume();if(CAP)CAP.t0=performance.now();if(A.ctl)A.ctl("repeat")};
 $("cSkip").onclick=function(){fxResume();if(A.ctl)A.ctl("skip")};
 $("cAsk").onclick=function(){$("askText").value="";$("askText").placeholder=L("আপনার প্রশ্ন লিখুন","Type your question");$("askbox").style.display="block";$("askText").focus()};
