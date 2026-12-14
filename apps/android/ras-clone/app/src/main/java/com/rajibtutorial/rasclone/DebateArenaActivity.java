@@ -1047,7 +1047,7 @@ public class DebateArenaActivity extends Activity {
                 + (EN ? "Talk the way people really argue face to face, in everyday spoken English, never bookish. "
                 : "Talk the way people really argue face to face, in everyday spoken language - if the topic is Bangla use natural চলতি ভাষা "
                 + "(like \"দেখুন ভাই\", \"আরে না\", \"এটা তো ভুল\", \"শুনুন\"), never bookish or translated-sounding. ")
-                + "No lists, no markdown, no headings, no emojis, no greetings. ";
+                + "No lists, no markdown, no headings, no emojis, no greetings. Never say the same sentence or idea twice in one answer, and never say things like \"glad to be here / happy to join the debate\" (বিতর্কে অংশগ্রহণ করতে পেরে ভালো লাগলো) - go straight to your point. ";
     }
 
     /**
@@ -1288,6 +1288,19 @@ public class DebateArenaActivity extends Activity {
     /** Removes a speech that was accidentally scraped twice (the same block of sentences right after itself). */
     static String dedupe(String t) {
         if (t == null) return null;
+        String a = dedupeAdj(t);
+        String[] sn = a.trim().split("(?<=[।.!?])\\s+");
+        java.util.List<String> keep = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String x : sn) {
+            String k = x.replaceAll("[\\s।.!?,;:\"'“”‘’\\-—]+", "").toLowerCase();
+            if (k.length() >= 18 && !seen.add(k)) continue;   // the same sentence said again later in the speech
+            keep.add(x);
+        }
+        return keep.size() == sn.length ? a : android.text.TextUtils.join(" ", keep);
+    }
+
+    private static String dedupeAdj(String t) {
         String[] sn = t.trim().split("(?<=[।.!?])\\s+");
         java.util.List<String> a = new java.util.ArrayList<>(java.util.Arrays.asList(sn));
         boolean changed = true;
@@ -1305,6 +1318,17 @@ public class DebateArenaActivity extends Activity {
             }
         }
         return a.size() == sn.length ? t : android.text.TextUtils.join(" ", a);
+    }
+
+    /** An AI that could not answer says so itself and asks the Speaker / moderator to move on to someone else. */
+    private void failSay(int id, Ai ai) {
+        if (!alive(id) || ai == null) return;
+        String m = L("দুঃখিত, এখনকার জন্য ওই মেসেজের উত্তর আমি দিতে পারলাম না। কোনো টেকনিক্যাল কারণে এমন হয়েছে। মাননীয় স্পিকার বা মডারেটর, অনুগ্রহ করে অন্য জনকে জিজ্ঞেস করুন।",
+                "Sorry, I could not answer that message right now - there was a technical problem. Honourable Speaker or moderator, please ask someone else.");
+        String tag = sayTag;
+        sayTag = L("প্রযুক্তিগত সমস্যা", "Technical issue");
+        say(id, "intro", ai, m, null, null);
+        sayTag = tag;
     }
 
     private volatile boolean paused, skipReq, repeatReq;
@@ -1693,6 +1717,7 @@ public class DebateArenaActivity extends Activity {
             emit("round", rp.ai.id, "1");
             if (rp.text == null) {
                 emit("fail", rp.ai.id, rp.error);
+                failSay(id, rp.ai);
                 on.remove(rp.ai);   // sits out the rest of the debate
                 continue;
             }
@@ -1786,6 +1811,7 @@ public class DebateArenaActivity extends Activity {
                     holdEnd = false;
                     if (!early.isEmpty()) emit("speakend", ai.id, "");
                     emit("fail", ai.id, rp.error);
+                    failSay(id, ai);
                     continue;
                 }
                 String body = rp.text;
@@ -2381,6 +2407,7 @@ public class DebateArenaActivity extends Activity {
                 holdEnd = false;
                 if (!early.isEmpty()) emit("speakend", t.who.id, "");
                 emit("fail", t.who.id, rp.error);
+                failSay(id, t.who);
                 if (!last.containsKey(t.who.id)) on.remove(t.who);   // only given up on if it never answered at all
                 continue;
             }
@@ -2726,6 +2753,7 @@ public class DebateArenaActivity extends Activity {
                 holdEnd = false;
                 if (!early.isEmpty()) emit("speakend", t.who.id, "");
                 emit("fail", t.who == null ? "judge" : t.who.id, rp.error);
+                failSay(id, t.who == null ? JUDGE : t.who);
                 emit("note", "", (t.who == null ? L("সঞ্চালক", "Moderator") : t.who.name) + L(" বলতে পারেনি: ", " could not speak: ") + rp.error);
                 continue;
             }
