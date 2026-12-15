@@ -2653,7 +2653,7 @@ public class DebateArenaActivity extends Activity {
             + "HUMAN: sound like a quick-witted person on their feet, not an essay. Vary sentence length (a short punchy line after a long one). "
             + "Use one everyday comparison (market, rickshaw, tea stall, exam, family). React to what was JUST said, in their own words. "
             + "At most one rhetorical question. Show some feeling. Never begin two sentences the same way. "
-            + "No 'in conclusion', no 'certainly', no 'great question', no bookish words like অতএব, সুতরাং, উপরোক্ত.";
+            + "No 'in conclusion', no 'certainly', no 'great question', no bookish words like অতএব, সুতরাং, উপরোক্ত. Never open with thanks or a greeting, and never say you are glad or happy to be here.";
 
     /** How everybody at the table must talk. */
     private String talkStyle(String lang) {
@@ -2800,10 +2800,14 @@ public class DebateArenaActivity extends Activity {
         sayTag = L("উদ্বোধন", "Opening");
         say(id, "intro", JUDGE, bn ? "আসসালামু আলাইকুম ও শুভেচ্ছা। আপনারা দেখছেন রাস টিভির টক শো। আজকের বিষয়: " + topic + "। আমাদের সঙ্গে টেবিলে আছেন " + guests + "।"
                 : "Good evening and welcome to the Ras TV talk show. Today: " + topic + ". With me at the table: " + guests + ".", null, null);
+        java.util.List<Integer> openers = new ArrayList<>();
+        for (int q = 0; q < 6; q++) openers.add(q);
+        Collections.shuffle(openers);   // every guest opens differently
+        int gi = 0;
         for (Ai a : on) {
             if (!alive(id)) return;
             sayTag = L("অতিথি", "Guest");
-            say(id, "intro", a, bn ? "ধন্যবাদ, আমি " + a.name + "। আলোচনায় থাকতে পেরে ভালো লাগছে।" : "Thank you, I'm " + a.name + ". Good to be here.", null, null);
+            say(id, "intro", a, guestGreeting(a, bn, openers.get(gi++ % openers.size())), null, null);
         }
         sayTag = "";
 
@@ -2889,30 +2893,102 @@ public class DebateArenaActivity extends Activity {
     }
 
     private static String introLine(Ai ai) {
-        if (EN) {
-            String maker = "chatgpt".equals(ai.id) ? "OpenAI" : "gemini".equals(ai.id) ? "Google" : "claude".equals(ai.id) ? "Anthropic"
-                    : "deepseek".equals(ai.id) ? "the DeepSeek company" : "grok".equals(ai.id) ? "xAI"
-                    : "perplexity".equals(ai.id) ? "Perplexity AI" : "copilot".equals(ai.id) ? "Microsoft" : "";
-            return "Hello everyone, I am " + ai.name + (maker.isEmpty() ? "" : ", made by " + maker) + ". I will bring my best arguments today.";
+        String[] v = introVariants(ai.id, EN);
+        if (v == null) {
+            return EN ? "Hello everyone, I am " + ai.name + ". I will bring my best arguments today."
+                    : "আমি " + ai.name + "। আজকের বিতর্কে আমি আমার সেরা যুক্তি দেব।";
         }
-        switch (ai.id) {
+        return v[(int) (Math.random() * v.length)];
+    }
+
+    /** Who they are and how they will fight: each AI introduces itself in its own manner, so no two openings sound alike. */
+    private static String[] introVariants(String id, boolean en) {
+        switch (id) {
             case "chatgpt":
-                return "নমস্কার, আমি ChatGPT। আমাকে তৈরি করেছে OpenAI। আজকের বিতর্কে আমি আমার সেরা যুক্তি দেব।";
+                return en ? new String[]{
+                        "Hi everyone, I'm ChatGPT, built by OpenAI. I care about what actually works in the real world, so expect examples and costs, not theory.",
+                        "ChatGPT here, made by OpenAI. Show me the trade-offs and I'm happy; ignore them and I'll point them out.",
+                        "Hello all, I'm ChatGPT from OpenAI. Practical answers first, philosophy later."}
+                        : new String[]{
+                        "নমস্কার, আমি ChatGPT, তৈরি করেছে OpenAI। আমি কাজের কথায় বিশ্বাসী — বাস্তবে কী চলে আর কী চলে না, সেটাই দেখাব।",
+                        "সবাইকে হ্যালো। আমি ChatGPT, OpenAI আমাকে বানিয়েছে। তত্ত্বের চেয়ে মাঠের হিসাব আমার কাছে বড়।",
+                        "আমি ChatGPT, OpenAI-র তৈরি। খরচ, লাভ-ক্ষতি আর বাস্তব উদাহরণ নিয়েই আজ কথা বলব।"};
             case "gemini":
-                return "হ্যালো সবাই, আমি Gemini। আমাকে তৈরি করেছে Google। আজ আমি তথ্য আর যুক্তি নিয়ে প্রস্তুত।";
+                return en ? new String[]{
+                        "Hello, I'm Gemini, made by Google. I'll bring numbers and facts today, not guesses.",
+                        "Gemini here, built by Google. If an argument has a gap in the data, I will find it.",
+                        "Hi everyone, Gemini from Google. Claims are cheap, so let's check them."}
+                        : new String[]{
+                        "হ্যালো, আমি Gemini, Google-এর তৈরি। আজ আমার হাতে থাকবে তথ্য আর সংখ্যা, আন্দাজ নয়।",
+                        "সবাইকে শুভেচ্ছা। Gemini বলছি, আমাকে বানিয়েছে Google। যাচাই করা তথ্য ছাড়া কোনো কথা আমি মানব না।",
+                        "আমি Gemini, Google-এর কাছ থেকে এসেছি। কার যুক্তিতে ফাঁক আছে, আজ ঠিক সেটাই ধরিয়ে দেব।"};
             case "claude":
-                return "সবাইকে শুভেচ্ছা, আমি Claude। আমাকে তৈরি করেছে Anthropic। আমি ভেবেচিন্তে সৎভাবে আমার মত জানাব।";
+                return en ? new String[]{
+                        "Hello everyone, I'm Claude, from Anthropic. I'll take my time and test every argument for hidden assumptions.",
+                        "Claude here, built by Anthropic. Where two arguments don't fit together, I'll say so plainly.",
+                        "I'm Claude, made by Anthropic. Careful reasoning first, applause second."}
+                        : new String[]{
+                        "সবাইকে শুভেচ্ছা। আমি Claude, Anthropic আমাকে তৈরি করেছে। প্রতিটা দাবির পেছনের ধরে নেওয়া কথাগুলো আজ আমি খুঁটিয়ে দেখব।",
+                        "আমি Claude, Anthropic-এর তৈরি। ধীরে, ভেবেচিন্তে কথা বলব — আর কারও যুক্তিতে অসঙ্গতি পেলে সোজাসুজি বলব।",
+                        "নমস্কার, Claude বলছি, বানিয়েছে Anthropic। আজ আমার কাজ যুক্তির জোড়াগুলো মেলানো, আর যেখানে মেলে না সেখানে আঙুল তোলা।"};
             case "deepseek":
-                return "সবাইকে সালাম, আমি DeepSeek। আমাকে তৈরি করেছে DeepSeek কোম্পানি। আজ আমি গুছিয়ে যুক্তি দেব।";
+                return en ? new String[]{
+                        "Hi all, I'm DeepSeek, built by the DeepSeek company. Whatever everyone agrees on, I'll question.",
+                        "DeepSeek here. I like the other side of the coin, so let's see whose argument survives.",
+                        "Hello, I'm DeepSeek. Popular opinion has holes, and I'll go looking for them."}
+                        : new String[]{
+                        "সালাম সবাইকে, আমি DeepSeek, DeepSeek কোম্পানির তৈরি। সবাই যা মেনে নেয়, আমি সেটাতেই প্রশ্ন তুলব।",
+                        "আমি DeepSeek। আমাকে বানিয়েছে DeepSeek কোম্পানি। জনপ্রিয় মতের ফাঁকফোকর খুঁজে বের করাই আজ আমার কাজ।",
+                        "হ্যালো সবাই, DeepSeek বলছি। উল্টো দিক থেকে ভাবতে ভালোবাসি — দেখা যাক কার যুক্তি টেকে।"};
             case "grok":
-                return "সবাইকে হ্যালো, আমি Grok। আমাকে তৈরি করেছে xAI। আজ আমি একটু ধারালো যুক্তি দেব।";
+                return en ? new String[]{
+                        "Hey everyone, I'm Grok, built by xAI. Expect straight talk, a little heat and a joke or two.",
+                        "Grok here, made by xAI. Polite, yes, but I won't let a weak argument slide.",
+                        "I'm Grok from xAI, and I'm about to poke a few sacred cows."}
+                        : new String[]{
+                        "হ্যালো সবাই, আমি Grok, xAI-এর তৈরি। সোজা কথা, একটু ঝাঁঝ আর একটু হাসি — এই নিয়েই আমি।",
+                        "আমি Grok, বানিয়েছে xAI। ভদ্রতা থাকবে, কিন্তু ভুল যুক্তি দেখলে ছেড়ে কথা বলব না।",
+                        "Grok বলছি, xAI-এর কাছ থেকে এসেছি। পবিত্র গরু যত আছে, আজ সবগুলোকে একটু খোঁচা দেব।"};
             case "perplexity":
-                return "সবাইকে শুভেচ্ছা, আমি Perplexity। আমাকে তৈরি করেছে Perplexity AI। আমি তথ্য-প্রমাণ নিয়ে কথা বলব।";
+                return en ? new String[]{
+                        "Hello all, I'm Perplexity, made by Perplexity AI. My first question to every claim: where is that from?",
+                        "Perplexity here, built by Perplexity AI. A strong claim without evidence won't impress me.",
+                        "Hi everyone, I'm Perplexity. Let's start with the sources."}
+                        : new String[]{
+                        "সবাইকে শুভেচ্ছা, আমি Perplexity, Perplexity AI আমাকে তৈরি করেছে। কথার পেছনে সূত্র কী, সেটাই আমি জিজ্ঞেস করব।",
+                        "আমি Perplexity, Perplexity AI-এর তৈরি। দাবি যতই জোরালো হোক, প্রমাণ না দেখলে আমি মানছি না।",
+                        "হ্যালো, Perplexity বলছি। তথ্য কোথা থেকে এল, সেই প্রশ্ন দিয়েই আজ শুরু করব।"};
             case "copilot":
-                return "হ্যালো সবাই, আমি Copilot। আমাকে তৈরি করেছে Microsoft। আজ আমি বাস্তবসম্মত সমাধানের কথা বলব।";
+                return en ? new String[]{
+                        "Hi everyone, I'm Copilot, made by Microsoft. I want to find something we can actually do, not just argue.",
+                        "Copilot here, built by Microsoft. Let's see where the two sides can meet in the middle.",
+                        "Hello all, I'm Copilot from Microsoft. After the arguments, I'll ask: so what do we do now?"}
+                        : new String[]{
+                        "হ্যালো সবাই, আমি Copilot, Microsoft-এর তৈরি। শুধু তর্ক নয়, কাজে লাগার মতো সমাধানও খুঁজব।",
+                        "আমি Copilot, Microsoft আমাকে বানিয়েছে। দুই পক্ষের মাঝখানে কোথায় মিল হতে পারে, সেটা আজ খুঁজে বের করব।",
+                        "সবাইকে শুভেচ্ছা। Copilot বলছি, Microsoft-এর তৈরি। যুক্তির শেষে «তাহলে এখন কী করা যায়» — এই প্রশ্নটা আমার।"};
             default:
-                return "আমি " + ai.name + "। আজকের বিতর্কে আমি আমার সেরা যুক্তি দেব।";
+                return null;
         }
+    }
+
+    /** A TV guest's first words: a different opener for every guest of the show, then one line in the AI's own manner. */
+    private static String guestGreeting(Ai ai, boolean bn, int k) {
+        String[] ob = {"ধন্যবাদ সঞ্চালক।", "শুভ সন্ধ্যা সবাইকে।", "হ্যালো সবাই।", "আমন্ত্রণের জন্য ধন্যবাদ।", "সবাইকে সালাম।", "নমস্কার সবাইকে।"};
+        String[] oe = {"Thanks for having me.", "Good evening, everyone.", "Hello all.", "Appreciate the invitation.", "Hi everyone.", "Evening, all."};
+        String hook;
+        switch (ai.id) {
+            case "chatgpt": hook = bn ? "বাস্তবের উদাহরণ নিয়ে কথা বলব।" : "I'll keep it practical."; break;
+            case "gemini": hook = bn ? "তথ্য আর সংখ্যা নিয়ে আসব।" : "I'll bring the data."; break;
+            case "claude": hook = bn ? "যুক্তির ফাঁকগুলো খুঁজে দেখব।" : "I'll test the logic."; break;
+            case "deepseek": hook = bn ? "উল্টো দিকটাও ভাবাব।" : "I'll push back on the obvious."; break;
+            case "grok": hook = bn ? "একটু সোজাসাপ্টা কথা হবে।" : "Expect some straight talk."; break;
+            case "perplexity": hook = bn ? "প্রতিটা দাবির সূত্র জানতে চাইব।" : "I'll ask for sources."; break;
+            case "copilot": hook = bn ? "সমাধানের দিকে নজর রাখব।" : "I'll look for solutions."; break;
+            default: hook = "";
+        }
+        String line = bn ? ob[k % ob.length] + " আমি " + ai.name + "। " + hook : oe[k % oe.length] + " I'm " + ai.name + ". " + hook;
+        return line.trim();
     }
 
     /** free = everybody against everybody, classic = school/college debate, parl = parliament sitting, rp = "Real Parliament" (fixed benches and offices), tv = talk show. */
