@@ -1300,32 +1300,36 @@ public class MainActivity extends Activity {
         open.setOnClickListener(v -> expand());
         row.addView(open, new LinearLayout.LayoutParams(0, -1, 1f));
 
-        // tap = open, swipe up = open, swipe left / right = dismiss (the bar follows the finger)
-        final float[] st = new float[2];
-        final int[] mode = new int[1];
+        // tap = open the video; drag (from the picture, title or progress line) = move the card to ANY place on the screen
+        final float[] st = new float[4];
+        final boolean[] dragging = new boolean[1];
+        final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         mini.setOnTouchListener((v, e) -> {
-            int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) { st[0] = e.getRawX(); st[1] = e.getRawY(); mode[0] = 0; return true; }
+            int a2 = e.getActionMasked();
+            if (a2 == MotionEvent.ACTION_DOWN) {
+                st[0] = e.getRawX(); st[1] = e.getRawY(); st[2] = mini.getTranslationX(); st[3] = mini.getTranslationY();
+                dragging[0] = false;
+                mini.animate().cancel();
+                return true;
+            }
             float dx = e.getRawX() - st[0], dy = e.getRawY() - st[1];
-            if (a == MotionEvent.ACTION_MOVE) {
-                if (mode[0] == 0) {
-                    if (Math.abs(dx) > dp(12) && Math.abs(dx) > Math.abs(dy)) mode[0] = 1;
-                    else if (Math.abs(dy) > dp(12)) mode[0] = 2;
+            if (a2 == MotionEvent.ACTION_MOVE) {
+                if (!dragging[0] && (Math.abs(dx) > slop || Math.abs(dy) > slop)) {
+                    dragging[0] = true;
+                    mini.setScaleX(1.04f); mini.setScaleY(1.04f);          // small "lifted" feel while moving
+                    mini.setElevation(dp(24));
                 }
-                if (mode[0] == 1) {
-                    mini.setTranslationX(dx);
-                    mini.setAlpha(Math.max(0.2f, 1f - Math.abs(dx) / Math.max(1, mini.getWidth())));
-                } else if (mode[0] == 2) {
-                    mini.setTranslationY(Math.max(-dp(40), Math.min(0, dy)));
+                if (dragging[0]) {
+                    mini.setTranslationX(clampMiniX(st[2] + dx));
+                    mini.setTranslationY(clampMiniY(st[3] + dy));
                 }
                 return true;
             }
-            if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                boolean up = a == MotionEvent.ACTION_UP;
-                if (mode[0] == 1 && Math.abs(dx) > mini.getWidth() * 0.35f) { dismissMini(dx > 0); return true; }
-                mini.animate().translationX(0).translationY(0).alpha(1f).setDuration(120).start();
-                if (up && mode[0] == 2 && dy < -dp(40)) expand();
-                else if (up && mode[0] == 0) expand();
+            if (a2 == MotionEvent.ACTION_UP || a2 == MotionEvent.ACTION_CANCEL) {
+                mini.setScaleX(1f); mini.setScaleY(1f);
+                mini.setElevation(dp(14));
+                if (dragging[0]) { miniOffX = mini.getTranslationX(); miniOffY = mini.getTranslationY(); }   // stays exactly where it was dropped
+                else if (a2 == MotionEvent.ACTION_UP) expand();
                 return true;
             }
             return true;
@@ -1335,15 +1339,27 @@ public class MainActivity extends Activity {
         root.addView(mini, miniLp);
     }
 
-    /** swipe the mini player away: the bar slides out and the video stops */
-    private void dismissMini(boolean right) {
-        mini.animate().translationX(right ? mini.getWidth() : -mini.getWidth()).alpha(0f).setDuration(160).withEndAction(() -> {
-            NativePlayer.stop();
-            resumeToWeb = false;
-            hideMini();
-            mini.setTranslationX(0);
-            mini.setAlpha(1f);
-        }).start();
+    /** where the user dropped the mini card, as an offset from its default spot (bottom right, above the tab bar) */
+    private float miniOffX, miniOffY;
+
+    private float clampMiniX(float tx) {
+        int rw = root.getWidth(), mw = mini.getWidth() > 0 ? mini.getWidth() : dp(160);
+        if (rw <= 0) return tx;
+        return Math.max(-(rw - dp(8) - mw), Math.min(dp(8), tx));            // from the left edge to the right edge
+    }
+
+    private float clampMiniY(float ty) {
+        int rh = root.getHeight(), mh = mini.getHeight() > 0 ? mini.getHeight() : dp(153);
+        if (rh <= 0) return ty;
+        int navH = (navOn && nav != null && customView == null) ? dp(56) : 0;
+        return Math.max(-(rh - navH - mh - dp(24)), Math.min(navH + dp(8), ty));   // from the top of the screen to the bottom edge
+    }
+
+    /** keep the card on screen after the tab bar / rotation changed */
+    private void keepMiniInside() {
+        if (mini == null || mini.getVisibility() != View.VISIBLE) return;
+        miniOffX = clampMiniX(miniOffX); miniOffY = clampMiniY(miniOffY);
+        mini.setTranslationX(miniOffX); mini.setTranslationY(miniOffY);
     }
 
     private final Runnable miniTick = new Runnable() {
@@ -1378,6 +1394,7 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams mp = (FrameLayout.LayoutParams) mini.getLayoutParams();
             mp.bottomMargin = navH;
             mini.setLayoutParams(mp);
+            mini.post(this::keepMiniInside);
         }
         if (feed != null && feed.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) feed.getLayoutParams();
@@ -1512,20 +1529,21 @@ public class MainActivity extends Activity {
         if (mini == null || !NativePlayer.active() || customView != null) return;
         miniTitle.setText(NativePlayer.title());
         final boolean wasVisible = mini.getVisibility() == View.VISIBLE;
+        if (slideIn) { miniOffX = 0; miniOffY = 0; }          // coming from the web page's shrinking picture: it lands at the default spot
         mini.setVisibility(View.VISIBLE);
-        mini.setTranslationX(0);
+        mini.setTranslationX(miniOffX);
         mini.setAlpha(1f);
         layoutForMini(true);
         if (slideIn || !wasVisible) {
             boolean fromWeb = slideIn;
             slideIn = false;
             mini.setAlpha(0f);                       // the card fades in right where the shrinking picture lands
-            mini.setTranslationY(fromWeb ? 0 : dp(10));
-            mini.animate().alpha(1f).translationY(0).setStartDelay(0).setDuration(fromWeb ? 220 : 160)
+            mini.setTranslationY(miniOffY + (fromWeb ? 0 : dp(10)));
+            mini.animate().alpha(1f).translationY(miniOffY).setStartDelay(0).setDuration(fromWeb ? 220 : 160)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f)).start();
             if (fromWeb) { ghostWantDrop = true; dropGhost(); }
         } else {
-            mini.setTranslationY(0);
+            mini.setTranslationY(miniOffY);
         }
         if (NativePlayer.player() != null) NativePlayer.player().setVideoTextureView(miniTv);
         ui.removeCallbacks(miniTick);
