@@ -1,7 +1,12 @@
 package com.rajibtutorial.ytpremium;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,6 +17,8 @@ import android.view.ViewGroup;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.PopupMenu;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -46,7 +53,7 @@ final class NativeFeed extends LinearLayout {
     }
 
     private static final class Row {
-        String id, title, sub, up, upUrl;
+        String id, title, sub, up, upUrl, av;
         long dur;
         boolean sh;
     }
@@ -143,6 +150,13 @@ final class NativeFeed extends LinearLayout {
     private final BaseAdapter adapter;
     private final int screenW;
 
+    private LinearLayout logo, chipRow;
+    private HorizontalScrollView chipScroll;
+    private int chipIdx = 0;
+    private boolean chipMode;                          // a topic chip is selected: the real-YouTube header stays, the list is that topic
+    private static final String[] CHIP_NAME = {"All", "Music", "Podcasts", "Live", "Gaming", "News", "Bangla", "Cricket"};
+    private static final String[] CHIP_Q = {"", "music", "podcasts", "live", "gaming", "news", "bangla", "cricket"};
+
     private String query = "";                        // "" = Home feed
     private int gen = 0;
     private boolean loading, done;
@@ -158,13 +172,28 @@ final class NativeFeed extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(Ui.BG);
 
-        bar = new LinearLayout(a);
-        bar.setOrientation(HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(6), dp(2), dp(6), dp(2));
+        bar = new LinearLayout(a);                     // header like the real YouTube app: logo + search, then the topic chips
+        bar.setOrientation(VERTICAL);
+        LinearLayout top = new LinearLayout(a);
+        top.setOrientation(HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(12), dp(6), dp(6), dp(2));
         backBtn = icon("←");
         backBtn.setOnClickListener(v -> showHome());
-        bar.addView(backBtn, new LayoutParams(-2, dp(44)));
+        top.addView(backBtn, new LayoutParams(-2, dp(48)));
+        logo = new LinearLayout(a);
+        logo.setOrientation(HORIZONTAL);
+        logo.setGravity(Gravity.CENTER_VERTICAL);
+        logo.addView(new LogoMark(a), new LayoutParams(dp(34), dp(24)));
+        TextView logoText = new TextView(a);
+        logoText.setText("YouTube");
+        logoText.setTextColor(Color.WHITE);
+        logoText.setTextSize(21);
+        logoText.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        logoText.setLetterSpacing(-0.04f);
+        logoText.setPadding(dp(3), 0, 0, 0);
+        logo.addView(logoText, new LayoutParams(-2, -2));
+        top.addView(logo, new LayoutParams(0, dp(48), 1f));
         head = new TextView(a);
         head.setTextColor(Color.WHITE);
         head.setTextSize(18);
@@ -172,13 +201,37 @@ final class NativeFeed extends LinearLayout {
         head.setSingleLine(true);
         head.setEllipsize(TextUtils.TruncateAt.END);
         head.setPadding(dp(8), 0, dp(8), 0);
-        bar.addView(head, new LayoutParams(0, -2, 1f));
-        TextView refresh = icon("↻");
-        refresh.setOnClickListener(v -> reload());
-        bar.addView(refresh, new LayoutParams(-2, dp(44)));
-        TextView search = icon("🔍");
+        top.addView(head, new LayoutParams(0, -2, 1f));
+        View search = new SearchMark(a);
         search.setOnClickListener(v -> host.openSearch());
-        bar.addView(search, new LayoutParams(-2, dp(44)));
+        top.addView(search, new LayoutParams(dp(48), dp(48)));
+        bar.addView(top, new LayoutParams(-1, -2));
+
+        chipScroll = new HorizontalScrollView(a);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        chipScroll.setOverScrollMode(OVER_SCROLL_NEVER);
+        chipRow = new LinearLayout(a);
+        chipRow.setOrientation(HORIZONTAL);
+        chipRow.setGravity(Gravity.CENTER_VERTICAL);
+        chipRow.setPadding(dp(8), dp(4), dp(8), dp(8));
+        View compass = new CompassMark(a);
+        compass.setOnClickListener(v -> act.startActivity(new Intent(act, ExploreActivity.class)));      // the compass = Explore, like the real app
+        chipRow.addView(compass, new LayoutParams(dp(44), dp(36)));
+        for (int i = 0; i < CHIP_NAME.length; i++) {
+            final int idx = i;
+            TextView c = new TextView(a);
+            c.setText(CHIP_NAME[i]);
+            c.setTextSize(15);
+            c.setTypeface(Typeface.DEFAULT_BOLD);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(dp(14), 0, dp(14), 0);
+            c.setOnClickListener(v -> selectChip(idx));
+            LayoutParams clp = new LayoutParams(-2, dp(36));
+            clp.setMargins(dp(2), 0, dp(2), 0);
+            chipRow.addView(c, clp);
+        }
+        chipScroll.addView(chipRow, new FrameLayout.LayoutParams(-2, -2));
+        bar.addView(chipScroll, new LayoutParams(-1, -2));
         addView(bar, new LayoutParams(-1, -2));
 
         FrameLayout body = new FrameLayout(a);
@@ -216,11 +269,13 @@ final class NativeFeed extends LinearLayout {
     /** Home feed. If it is already showing, this refreshes it (tap Home again = refresh). */
     void showHome() {
         boolean wasHome = getVisibility() == VISIBLE && query.isEmpty();
+        chipIdx = 0; chipMode = false;
         setVisibility(VISIBLE);
         if (wasHome || rows.isEmpty() || !query.isEmpty() || System.currentTimeMillis() - loadedAt > 15 * 60 * 1000L) reset("");
     }
 
     void showSearch(String q) {
+        chipIdx = 0; chipMode = false;
         setVisibility(VISIBLE);
         reset(q == null ? "" : q.trim());
     }
@@ -237,6 +292,25 @@ final class NativeFeed extends LinearLayout {
 
     private void reload() { reset(query); }
 
+    private void selectChip(int i) {
+        if (i == chipIdx && getVisibility() == VISIBLE) { list.smoothScrollToPosition(0); if (!loading) reset(CHIP_Q[i]); return; }
+        chipIdx = i;
+        chipMode = i > 0;
+        reset(CHIP_Q[i]);
+    }
+
+    private void updateChips() {
+        for (int i = 0; i < CHIP_NAME.length; i++) {
+            TextView c = (TextView) chipRow.getChildAt(i + 1);
+            boolean on = i == chipIdx;
+            c.setTextColor(on ? Color.WHITE : 0xFFE6E6E6);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(10));
+            g.setColor(on ? 0xFF2F2F2F : Color.TRANSPARENT);
+            c.setBackground(g);
+        }
+    }
+
     private void reset(String q) {
         gen++;
         query = q;
@@ -249,8 +323,13 @@ final class NativeFeed extends LinearLayout {
         loading = false;
         loadedAt = System.currentTimeMillis();
         if (q.isEmpty() && !pref("hideFeed")) queue.addAll(homeQueries());
-        head.setText(q.isEmpty() ? "Home" : q);
-        backBtn.setVisibility(q.isEmpty() ? GONE : VISIBLE);
+        boolean homeLook = q.isEmpty() || chipMode;
+        head.setText(q);
+        head.setVisibility(homeLook ? GONE : VISIBLE);
+        backBtn.setVisibility(homeLook ? GONE : VISIBLE);
+        logo.setVisibility(homeLook ? VISIBLE : GONE);
+        chipScroll.setVisibility(homeLook ? VISIBLE : GONE);
+        updateChips();
         adapter.notifyDataSetChanged();
         list.setSelection(0);
         if (q.isEmpty() && pref("hideFeed")) {
@@ -386,7 +465,9 @@ final class NativeFeed extends LinearLayout {
                     r.upUrl = s.getUploaderUrl() == null ? "" : s.getUploaderUrl();
                     String sub = s.getUploaderName() == null ? "" : s.getUploaderName();
                     if (s.getViewCount() > 0) sub += (sub.isEmpty() ? "" : " • ") + views(s.getViewCount());
+                    try { String dt = s.getTextualUploadDate(); if (dt != null && !dt.isEmpty()) sub += (sub.isEmpty() ? "" : " • ") + dt; } catch (Throwable ignored) { }
                     r.sub = sub;
+                    r.av = avatarOf(s);
                     rows.add(r);
                     added++;
                 }
@@ -418,7 +499,7 @@ final class NativeFeed extends LinearLayout {
             if (v == null) {
                 LinearLayout card = new LinearLayout(act);
                 card.setOrientation(VERTICAL);
-                card.setPadding(0, 0, 0, dp(16));
+                card.setPadding(0, 0, 0, dp(18));
                 FrameLayout th = new FrameLayout(act);
                 th.setBackgroundColor(0xFF222222);
                 h = new Holder();
@@ -427,27 +508,65 @@ final class NativeFeed extends LinearLayout {
                 th.addView(h.img, new FrameLayout.LayoutParams(-1, -1));
                 h.dur = new TextView(act);
                 h.dur.setTextColor(Color.WHITE);
-                h.dur.setTextSize(11);
-                h.dur.setBackgroundColor(0xCC000000);
-                h.dur.setPadding(dp(4), dp(1), dp(4), dp(1));
+                h.dur.setTextSize(12);
+                h.dur.setTypeface(Typeface.DEFAULT_BOLD);
+                GradientDrawable db = new GradientDrawable();
+                db.setCornerRadius(dp(5));
+                db.setColor(0xCC000000);
+                h.dur.setBackground(db);
+                h.dur.setPadding(dp(6), dp(2), dp(6), dp(2));
                 FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-                dlp.setMargins(0, 0, dp(8), dp(8));
+                dlp.setMargins(0, 0, dp(10), dp(10));
                 th.addView(h.dur, dlp);
                 card.addView(th, new LayoutParams(-1, screenW * 9 / 16));
+
+                LinearLayout info = new LinearLayout(act);
+                info.setOrientation(HORIZONTAL);
+                info.setPadding(dp(12), dp(12), dp(4), 0);
+                FrameLayout avBox = new FrameLayout(act);
+                GradientDrawable ab = new GradientDrawable();
+                ab.setShape(GradientDrawable.OVAL);
+                ab.setColor(0xFF3A3A3A);
+                avBox.setBackground(ab);
+                avBox.setClipToOutline(true);                 // round profile picture
+                h.letter = new TextView(act);
+                h.letter.setTextColor(Color.WHITE);
+                h.letter.setTextSize(16);
+                h.letter.setTypeface(Typeface.DEFAULT_BOLD);
+                h.letter.setGravity(Gravity.CENTER);
+                avBox.addView(h.letter, new FrameLayout.LayoutParams(-1, -1));
+                h.av = new ImageView(act);
+                h.av.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                avBox.addView(h.av, new FrameLayout.LayoutParams(-1, -1));
+                LayoutParams alp = new LayoutParams(dp(40), dp(40));
+                alp.setMargins(0, dp(2), dp(12), 0);
+                info.addView(avBox, alp);
+                h.avBox = avBox;
+
+                LinearLayout texts = new LinearLayout(act);
+                texts.setOrientation(VERTICAL);
                 h.t1 = new TextView(act);
                 h.t1.setTextColor(Color.WHITE);
-                h.t1.setTextSize(15);
+                h.t1.setTextSize(16);
                 h.t1.setMaxLines(2);
                 h.t1.setEllipsize(TextUtils.TruncateAt.END);
-                h.t1.setPadding(dp(12), dp(8), dp(12), 0);
-                card.addView(h.t1, new LayoutParams(-1, -2));
+                texts.addView(h.t1, new LayoutParams(-1, -2));
                 h.t2 = new TextView(act);
                 h.t2.setTextColor(0xFFAAAAAA);
-                h.t2.setTextSize(12);
-                h.t2.setSingleLine(true);
+                h.t2.setTextSize(13);
+                h.t2.setMaxLines(2);
                 h.t2.setEllipsize(TextUtils.TruncateAt.END);
-                h.t2.setPadding(dp(12), dp(2), dp(12), 0);
-                card.addView(h.t2, new LayoutParams(-1, -2));
+                h.t2.setPadding(0, dp(3), 0, 0);
+                texts.addView(h.t2, new LayoutParams(-1, -2));
+                info.addView(texts, new LayoutParams(0, -2, 1f));
+
+                h.more = new TextView(act);
+                h.more.setText("⋮");
+                h.more.setTextColor(Color.WHITE);
+                h.more.setTextSize(24);
+                h.more.setGravity(Gravity.CENTER);
+                info.addView(h.more, new LayoutParams(dp(40), dp(40)));
+                card.addView(info, new LayoutParams(-1, -2));
                 card.setTag(h);
                 v = card;
             } else h = (Holder) v.getTag();
@@ -457,9 +576,24 @@ final class NativeFeed extends LinearLayout {
             h.dur.setText(time(r.dur));
             h.t1.setText(r.title);
             h.t2.setText(r.sub);
+            h.letter.setText(r.up == null || r.up.trim().isEmpty() ? "" : r.up.trim().substring(0, 1).toUpperCase(Locale.ROOT));
+            if (r.av != null && r.av.startsWith("http")) Thumbs.load(h.av, r.av); else { h.av.setTag(null); h.av.setImageBitmap(null); }
             final String cu = r.upUrl;
-            if (cu != null && cu.startsWith("http")) h.t2.setOnClickListener(x -> host.openChannel(cu));       // tap the channel name = open the channel
-            else { h.t2.setOnClickListener(null); h.t2.setClickable(false); }
+            if (cu != null && cu.startsWith("http")) h.avBox.setOnClickListener(x -> host.openChannel(cu));      // tap the round picture = open the channel
+            else { h.avBox.setOnClickListener(null); h.avBox.setClickable(false); }
+            h.more.setOnClickListener(x -> {
+                PopupMenu pm = new PopupMenu(act, x);
+                pm.getMenu().add(0, 1, 0, "Share");
+                pm.getMenu().add(0, 2, 1, "Not interested");
+                pm.setOnMenuItemClickListener(mi -> {
+                    if (mi.getItemId() == 1) {
+                        Intent si = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, r.title + "\nhttps://youtu.be/" + r.id);
+                        act.startActivity(Intent.createChooser(si, "Share"));
+                    } else { rows.remove(r); adapter.notifyDataSetChanged(); }
+                    return true;
+                });
+                pm.show();
+            });
             v.setOnClickListener(x -> {
                 NativePlayer.prefetch(r.id);                       // start resolving the stream before the watch screen is even up
                 YtResolver.prefetchInfo(r.id);
@@ -470,11 +604,67 @@ final class NativeFeed extends LinearLayout {
     }
 
     private static final class Holder {
-        ImageView img;
-        TextView dur, t1, t2;
+        ImageView img, av;
+        FrameLayout avBox;
+        TextView dur, t1, t2, letter, more;
     }
 
     // ── small helpers ──
+
+    /** channel profile picture of a video (newer extractors give a list of sizes, older ones a single url) */
+    private static String avatarOf(StreamInfoItem s) {
+        try {
+            Object l = StreamInfoItem.class.getMethod("getUploaderAvatars").invoke(s);
+            if (l instanceof List && !((List<?>) l).isEmpty()) {
+                Object im = ((List<?>) l).get(0);
+                return String.valueOf(im.getClass().getMethod("getUrl").invoke(im));
+            }
+        } catch (Throwable ignored) { }
+        try { return (String) StreamInfoItem.class.getMethod("getUploaderAvatarUrl").invoke(s); } catch (Throwable ignored) { }
+        return null;
+    }
+
+    /** the red YouTube play mark */
+    private static final class LogoMark extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        LogoMark(android.content.Context c) { super(c); }
+        @Override protected void onDraw(Canvas cv) {
+            float w = getWidth(), h = getHeight();
+            p.setColor(0xFFFF0000);
+            cv.drawRoundRect(0, 0, w, h, h * 0.3f, h * 0.3f, p);
+            p.setColor(Color.WHITE);
+            Path t = new Path();
+            t.moveTo(w * 0.41f, h * 0.28f); t.lineTo(w * 0.41f, h * 0.72f); t.lineTo(w * 0.65f, h * 0.5f); t.close();
+            cv.drawPath(t, p);
+        }
+    }
+
+    /** thin white magnifier, like the real app (no colour emoji) */
+    private static final class SearchMark extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        SearchMark(android.content.Context c) { super(c); p.setStyle(Paint.Style.STROKE); p.setColor(Color.WHITE); p.setStrokeCap(Paint.Cap.ROUND); }
+        @Override protected void onDraw(Canvas cv) {
+            float d = getResources().getDisplayMetrics().density, cx = getWidth() / 2f - 2 * d, cy = getHeight() / 2f - 2 * d, r = 8 * d;
+            p.setStrokeWidth(2.2f * d);
+            cv.drawCircle(cx, cy, r, p);
+            cv.drawLine(cx + r * 0.72f, cy + r * 0.72f, cx + r * 0.72f + 7 * d, cy + r * 0.72f + 7 * d, p);
+        }
+    }
+
+    /** Explore compass shown before the chips */
+    private static final class CompassMark extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        CompassMark(android.content.Context c) { super(c); p.setColor(Color.WHITE); }
+        @Override protected void onDraw(Canvas cv) {
+            float d = getResources().getDisplayMetrics().density, cx = getWidth() / 2f, cy = getHeight() / 2f;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2f * d);
+            cv.drawCircle(cx, cy, 10 * d, p);
+            p.setStyle(Paint.Style.FILL);
+            Path t = new Path();
+            t.moveTo(cx + 4.5f * d, cy - 4.5f * d); t.lineTo(cx + 1.2f * d, cy + 1.2f * d); t.lineTo(cx - 4.5f * d, cy + 4.5f * d); t.lineTo(cx - 1.2f * d, cy - 1.2f * d); t.close();
+            cv.drawPath(t, p);
+        }
+    }
 
     private TextView icon(String s) {
         TextView t = new TextView(act);
