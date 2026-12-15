@@ -99,7 +99,7 @@ function makeHuman(id,col){
       if(o.name==="Wolf3D_Outfit_Top"){m.map=null;m.color.set(0x161a2c).lerp(tint,.2)}
       if(o.name==="Wolf3D_Outfit_Bottom"){m.map=null;m.color.set(0x15171f)}
       if(o.name==="Wolf3D_Headwear")o.visible=false;
-      var HAIR={chatgpt:0x6b4a32,gemini:0xb0652c,claude:0x3a3a3f,deepseek:0xa9a9ad};
+      var HAIR={chatgpt:0x6b4a32,gemini:0xb0652c,claude:0x3a3a3f,deepseek:0xa9a9ad,grok:0x2b2b2e,perplexity:0x8a5a3c,copilot:0x4a3b2e};
       if((o.name==="Wolf3D_Hair"||o.name==="Wolf3D_Beard")&&HAIR[id]!==undefined)m.color.set(HAIR[id]);
       if(o.name==="Wolf3D_Beard"&&(id==="gemini"||id==="chatgpt"))o.visible=false;
     }

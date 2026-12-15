@@ -210,6 +210,8 @@ final class LocalVoice {
             case "claude": return 2;
             case "deepseek": return 1;
             case "judge": return 9;
+            case "grok": return 9;
+            case "copilot": return 0;
             default: return 13;   // chatgpt + anyone else
         }
     }

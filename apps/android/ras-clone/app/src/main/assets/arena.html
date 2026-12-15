@@ -149,7 +149,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 
 <div class="panel" id="start">
   <h2>🎬 3D বিতর্ক আরেনা</h2>
-  <p>আগে বিষয় বলুন। ChatGPT, Gemini, Claude, DeepSeek নিজেদের মধ্যে তর্ক করবে (গলা দিয়ে বলবে), তারপর ভোট দিয়ে সেরা উত্তর ঠিক করবে।</p>
+  <p>আগে বিষয় বলুন। ChatGPT, Gemini, Claude, DeepSeek (চাইলে Grok, Perplexity, Copilot-ও) নিজেদের মধ্যে তর্ক করবে (গলা দিয়ে বলবে), তারপর ভোট দিয়ে সেরা উত্তর ঠিক করবে।</p>
   <textarea id="inTopic" placeholder="যেমন: নতুন ব্যবসা শুরু করতে কোনটা ভালো — অনলাইন নাকি দোকান?"></textarea>
   <div id="modes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
     <button class="btn mode on" data-m="free" style="flex:1;font-size:12.5px;padding:10px 6px">🥊 ফ্রি তর্ক<br><small>সবাই সবার বিপক্ষে</small></button>
@@ -189,7 +189,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
   <div class="cfg"><div class="h">তর্কের মোড</div>
     <select id="inMode"><option value="0">সাধারণ বিতর্ক</option><option value="1">⚡ লাইভ তর্ক (ছোট, দ্রুত, মুখোমুখি)</option></select></div>
   <div class="cfg"><div class="h" style="color:#ffd34d">⚖ বিচারক</div>
-    <select id="inJudge"><option value="chatgpt">ChatGPT বিচার করবে</option><option value="gemini">Gemini বিচার করবে</option><option value="claude">Claude বিচার করবে</option><option value="deepseek">DeepSeek বিচার করবে</option><option value="">বিচারক নেই, AI-রা ভোট দেবে</option></select></div>
+    <select id="inJudge"><option value="chatgpt">ChatGPT বিচার করবে</option><option value="gemini">Gemini বিচার করবে</option><option value="claude">Claude বিচার করবে</option><option value="deepseek">DeepSeek বিচার করবে</option><option value="grok">Grok বিচার করবে</option><option value="perplexity">Perplexity বিচার করবে</option><option value="copilot">Copilot বিচার করবে</option><option value="">বিচারক নেই, AI-রা ভোট দেবে</option></select></div>
   <div class="cfg"><div class="h">🎙 মানুষের মতো ভয়েস (নেট)</div>
     <select id="nvProv"><option value="local">🎙 আসল মানুষের ভয়েস — অফলাইন, প্রতি AI-র আলাদা গলা (key লাগে না)</option><option value="google">Google ভয়েস — key লাগে না (সহজ, কম প্রাণবন্ত)</option><option value="none">বন্ধ — ফোনের নিজের ভয়েস</option><option value="azure">Microsoft Azure (বাংলা: Nabanita, Pradeep…)</option><option value="eleven">ElevenLabs</option></select>
     <input id="nvKey" type="password" autocomplete="off" placeholder="API key" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #2a3160;background:#0c1030;color:#fff;font-size:14px">
@@ -226,10 +226,10 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 <script src="arena_glb.js"></script>
 <script>
 (function(){
-var COL={judge:"#ffd34d",chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe"};
-var COLI={judge:0xd4a73a,chatgpt:0x10a37f,gemini:0x4c8df6,claude:0xd97757,deepseek:0x4d6bfe};
+var COL={judge:"#ffd34d",chatgpt:"#10a37f",gemini:"#4c8df6",claude:"#d97757",deepseek:"#4d6bfe",grok:"#c9c9d1",perplexity:"#20b8cd",copilot:"#b86bff"};
+var COLI={judge:0xd4a73a,chatgpt:0x10a37f,gemini:0x4c8df6,claude:0xd97757,deepseek:0x4d6bfe,grok:0xc9c9d1,perplexity:0x20b8cd,copilot:0xb86bff};
 var $=function(i){return document.getElementById(i)};
-var A=window.Android||{config:function(){return JSON.stringify({ais:[{id:"chatgpt",name:"ChatGPT",ready:false,on:true},{id:"gemini",name:"Gemini",ready:false,on:true},{id:"claude",name:"Claude",ready:false,on:true},{id:"deepseek",name:"DeepSeek",ready:false,on:true}],rounds:2,tts:true})},openSite:function(){},save:function(){},setTts:function(){},start:function(){},stop:function(){},close:function(){history.back()}};
+var A=window.Android||{config:function(){return JSON.stringify({ais:[{id:"chatgpt",name:"ChatGPT",ready:false,on:true},{id:"gemini",name:"Gemini",ready:false,on:true},{id:"claude",name:"Claude",ready:false,on:true},{id:"deepseek",name:"DeepSeek",ready:false,on:true},{id:"grok",name:"Grok",ready:false,on:false},{id:"perplexity",name:"Perplexity",ready:false,on:false},{id:"copilot",name:"Copilot",ready:false,on:false}],rounds:2,tts:true})},openSite:function(){},save:function(){},setTts:function(){},start:function(){},stop:function(){},close:function(){history.back()}};
 var cfg=JSON.parse(A.config());
 var running=false,logs=[],lastFinal="",typer=null,curRound="",prev=null,side=1;
 var S={speaker:null,target:null,thinking:{},thoughtId:null,thoughtTxt:"",winner:null,out:{},shot:"wide",shotId:null,bubText:""};
@@ -484,8 +484,8 @@ function plateTex(name,col,role){var cv=document.createElement("canvas");cv.widt
   if(role){x.font="800 27px system-ui,sans-serif";x.fillText(name,128,30,240);x.fillStyle="#ffd34d";x.font="700 21px system-ui,sans-serif";x.fillText(role,128,56,240)}else{x.fillText(name,128,42,240)}
   var t=new THREE.CanvasTexture(cv);t.encoding=THREE.sRGBEncoding;return t}
 /* ---------- Real Parliament: government and opposition benches, the mace on the table ---------- */
-var RP_ROLE={chatgpt:"প্রধানমন্ত্রী",deepseek:"স্বরাষ্ট্রমন্ত্রী",gemini:"বিরোধীদলীয় নেতা",claude:"বিরোধী দলের উপনেতা"};
-var RP_RANK={chatgpt:0,gemini:1,deepseek:2,claude:3};
+var RP_ROLE={chatgpt:"প্রধানমন্ত্রী",deepseek:"স্বরাষ্ট্রমন্ত্রী",gemini:"বিরোধীদলীয় নেতা",claude:"বিরোধী দলের উপনেতা",grok:"বিরোধী দলের হুইপ",perplexity:"ছায়া অর্থমন্ত্রী",copilot:"ছায়া স্বরাষ্ট্রমন্ত্রী"};
+var RP_RANK={chatgpt:0,gemini:1,deepseek:2,claude:3,grok:4,perplexity:5,copilot:6};
 function rpGov(id){return id==="chatgpt"||id==="deepseek"}
 function rpOk(list){var g=false,o=false;list.forEach(function(a){if(rpGov(a.id))g=true;else o=true});return g&&o}
 var parlSet=null;

@@ -32,6 +32,9 @@ final class NetVoice {
             case "gemini": return bn ? "bn-IN-TanishaaNeural" : "en-US-JennyNeural";
             case "claude": return bn ? "bn-BD-PradeepNeural" : "en-US-GuyNeural";
             case "deepseek": return bn ? "bn-IN-BashkarNeural" : "en-US-DavisNeural";
+            case "grok": return bn ? "bn-BD-PradeepNeural" : "en-US-AndrewNeural";
+            case "perplexity": return bn ? "bn-BD-NabanitaNeural" : "en-US-EmmaNeural";
+            case "copilot": return bn ? "bn-IN-TanishaaNeural" : "en-US-AvaNeural";
             default: return bn ? "bn-BD-NabanitaNeural" : "en-US-AriaNeural";   // chatgpt + anyone else
         }
     }
@@ -42,6 +45,9 @@ final class NetVoice {
             case "gemini": return "EXAVITQu4vr4xnSDxMaL";   // Bella
             case "claude": return "pNInz6obpgDQGcFmaJgB";   // Adam
             case "deepseek": return "ErXwobaYiN019PkySvjV"; // Antoni
+            case "grok": return "TxGEqnHWrfWFTfGW9XjX";      // Josh
+            case "perplexity": return "AZnzlk1XvdvUeBnXmlld"; // Domi
+            case "copilot": return "MF3mGyEYCl7XYWbV9V6O";   // Elli
             default: return "21m00Tcm4TlvDq8ikWAM";         // Rachel
         }
     }

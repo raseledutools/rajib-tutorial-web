@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Talks to the AI websites (claude.ai, gemini.google.com, chatgpt.com, chat.deepseek.com) through hidden
+ * Talks to the AI websites (claude.ai, gemini.google.com, chatgpt.com, chat.deepseek.com, grok.com, perplexity.ai, copilot.microsoft.com) through hidden
  * WebViews — no API key, no server. Must run in the ":grp" process so it shares the logins made in the
  * AI group chat. {@link #ask} blocks, so call it from a worker thread.
  */
@@ -100,6 +100,21 @@ final class WebAiPool {
                 // the answer only - DeepThink's reasoning is also markdown and must not be read out
                 new String[]{".ds-assistant-message-main-content", ".ds-markdown:not(.ds-think-content .ds-markdown)"},
                 new String[]{"div[role=\"button\"][aria-label*=\"Stop\"]"}));
+        sites.add(new Site("grok", "Grok", "https://grok.com/",
+                new String[]{"textarea[aria-label*=\"Grok\"]", "div.tiptap.ProseMirror", "[contenteditable=\"true\"]", "textarea"},
+                new String[]{"button[aria-label=\"Submit\"]", "button[type=\"submit\"]", "button[aria-label*=\"Send\"]"},
+                new String[]{".response-content-markdown", "div.message-bubble .markdown", ".message-bubble"},
+                new String[]{"button[aria-label*=\"Stop\"]"}));
+        sites.add(new Site("perplexity", "Perplexity", "https://www.perplexity.ai/",
+                new String[]{"#ask-input", "div[contenteditable=\"true\"]", "textarea"},
+                new String[]{"button[aria-label=\"Submit\"]", "button[data-testid=\"submit-button\"]"},
+                new String[]{"div[id^=\"markdown-content\"]", ".prose"},
+                new String[]{"button[aria-label*=\"Stop\"]"}));
+        sites.add(new Site("copilot", "Copilot", "https://copilot.microsoft.com/",
+                new String[]{"textarea#userInput", "textarea[data-testid=\"composer-input\"]", "textarea"},
+                new String[]{"button[data-testid=\"submit-button\"]", "button[aria-label=\"Submit message\"]", "button[aria-label*=\"Submit\"]"},
+                new String[]{"[data-content=\"ai-message\"]", "[data-testid=\"ai-message\"]", "div[data-testid=\"message-item\"]"},
+                new String[]{"button[aria-label*=\"Stop\"]"}));
     }
 
     Site site(String id) {
@@ -248,7 +263,7 @@ final class WebAiPool {
                 return;
             }
             s.web.evaluateJavascript("location.href.slice(0,70)+' | '+document.readyState+' | '"
-                    + "+((document.body&&document.body.innerText)||'').replace(/\\s+/g,' ').slice(0,90)", v -> {
+                    + "+((document.body&&document.body.innerText)||'').replace(/\\s+/g,' ').slice(0,600)", v -> {
                 info[0] = str(v);
                 il.countDown();
             });
@@ -257,7 +272,13 @@ final class WebAiPool {
             il.await(3, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
         }
-        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। ⚙ থেকে «পেজ খুলুন» দিয়ে লগইন করুন। [" + info[0] + "]";
+        String low = info[0].toLowerCase(Locale.ROOT);
+        if (low.contains("verify you are human") || low.contains("just a moment") || low.contains("checking your browser")
+                || low.contains("captcha") || low.contains("are you a robot") || low.contains("security check")) {
+            return s.name + " — সাইট verify চাইছে। ⚙ থেকে «পেজ খুলুন» দিয়ে নিজে হাতে verify শেষ করে «আরেনায় ফিরুন» চাপুন, তারপর আবার চালান।";
+        }
+        String shortInfo = info[0].length() > 140 ? info[0].substring(0, 140) : info[0];
+        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। ⚙ থেকে «পেজ খুলুন» দিয়ে লগইন করুন। [" + shortInfo + "]";
     }
 
     /** Sends the prompt to the AI's page and returns its reply text, or null (error text in err[0]). */
@@ -272,6 +293,9 @@ final class WebAiPool {
             return null;
         }
         synchronized (s.lock) {
+            // a short, slightly random pause before each message, the way a person would take a moment
+            long pause = 1200 + (long) (Math.random() * 2800);
+            for (long w = 0; w < pause && alive.ok(); w += 250) sleep(250);
             final Job j = new Job();
             j.prompt = prompt;
             j.onPartial = partial;

@@ -70,8 +70,12 @@ public class DebateArenaActivity extends Activity {
     private static final class Ai {
         final String id, name, defModel;
         final float pitch, rate;
+        final boolean defOn;   // switched on the first time? (the newer AIs start off: they need a login first)
         Ai(String id, String name, String defModel, float pitch, float rate) {
-            this.id = id; this.name = name; this.defModel = defModel; this.pitch = pitch; this.rate = rate;
+            this(id, name, defModel, pitch, rate, true);
+        }
+        Ai(String id, String name, String defModel, float pitch, float rate, boolean defOn) {
+            this.id = id; this.name = name; this.defModel = defModel; this.pitch = pitch; this.rate = rate; this.defOn = defOn;
         }
     }
 
@@ -80,6 +84,9 @@ public class DebateArenaActivity extends Activity {
             new Ai("gemini", "Gemini", "gemini-2.0-flash", 1.1f, 1.02f),
             new Ai("claude", "Claude", "claude-sonnet-5-5", 0.93f, 0.97f),
             new Ai("deepseek", "DeepSeek", "deepseek-chat", 0.87f, 1.0f),
+            new Ai("grok", "Grok", "grok-3", 0.97f, 1.03f, false),
+            new Ai("perplexity", "Perplexity", "sonar", 1.05f, 1.0f, false),
+            new Ai("copilot", "Copilot", "copilot", 1.08f, 0.98f, false),
     };
 
     @Override
@@ -166,7 +173,7 @@ public class DebateArenaActivity extends Activity {
 
     private List<String> onIds() {
         List<String> l = new ArrayList<>();
-        for (Ai ai : AIS) if (prefs().getBoolean("on_" + ai.id, true)) l.add(ai.id);
+        for (Ai ai : AIS) if (prefs().getBoolean("on_" + ai.id, ai.defOn)) l.add(ai.id);
         return l;
     }
 
@@ -570,7 +577,7 @@ public class DebateArenaActivity extends Activity {
                 JSONArray a = new JSONArray();
                 for (Ai ai : ordered()) {
                     a.put(new JSONObject().put("id", ai.id).put("name", ai.name)
-                            .put("on", prefs().getBoolean("on_" + ai.id, true))
+                            .put("on", prefs().getBoolean("on_" + ai.id, ai.defOn))
                             .put("ready", pool != null && pool.isReady(ai.id))
                             .put("role", prefs().getString("role_" + ai.id, "")));
                 }
@@ -903,7 +910,7 @@ public class DebateArenaActivity extends Activity {
         public String scores() {
             JSONObject w = new JSONObject(), o = new JSONObject();
             try {
-                for (String k : new String[]{"chatgpt", "gemini", "claude", "deepseek"}) w.put(k, prefs().getInt("win_" + k, 0));
+                for (String k : new String[]{"chatgpt", "gemini", "claude", "deepseek", "grok", "perplexity", "copilot"}) w.put(k, prefs().getInt("win_" + k, 0));
                 o.put("w", w).put("n", prefs().getInt("debates", 0));
             } catch (Exception ignored) {
             }
@@ -1183,6 +1190,9 @@ public class DebateArenaActivity extends Activity {
             case "gemini": return "Your debating style: the data-driven analyst - numbers, evidence and verifiable facts; call out weak arguments.\n";
             case "claude": return "Your debating style: the careful logician - find hidden assumptions, contradictions and gaps in the others' reasoning.\n";
             case "deepseek": return "Your debating style: the sharp contrarian - challenge the popular view and attack with edge cases and counter-examples.\n";
+            case "grok": return "Your debating style: the witty rebel - blunt and funny, poke holes in sacred cows with sharp facts.\n";
+            case "perplexity": return "Your debating style: the researcher - ground every claim in evidence and sources, and ask where the others' facts come from.\n";
+            case "copilot": return "Your debating style: the pragmatic problem-solver - look for workable middle ground and concrete next steps.\n";
             default: return "";
         }
     }
@@ -1193,6 +1203,9 @@ public class DebateArenaActivity extends Activity {
             case "chatgpt": return en ? "an experienced school teacher" : "একজন অভিজ্ঞ শিক্ষক";
             case "gemini": return en ? "a small business owner" : "একজন ছোট ব্যবসায়ী";
             case "claude": return en ? "a village farmer with sharp common sense" : "একজন বুদ্ধিমান কৃষক";
+            case "grok": return en ? "a sharp-tongued stand-up comedian" : "একজন ধারালো জিভের স্ট্যান্ড-আপ কমেডিয়ান";
+            case "perplexity": return en ? "a careful newspaper reporter" : "একজন সতর্ক সংবাদকর্মী";
+            case "copilot": return en ? "a friendly office manager" : "একজন মিশুক অফিস ম্যানেজার";
             default: return en ? "a curious university student" : "একজন কৌতূহলী বিশ্ববিদ্যালয়ের ছাত্র";
         }
     }
@@ -1571,7 +1584,7 @@ public class DebateArenaActivity extends Activity {
     private void runDebate(final int id, final String topic) {
         final List<Ai> chosen = new ArrayList<>();
         for (Ai ai : ordered()) {
-            if (prefs().getBoolean("on_" + ai.id, true)) chosen.add(ai);
+            if (prefs().getBoolean("on_" + ai.id, ai.defOn)) chosen.add(ai);
         }
         final boolean interview = flag("interview"), duel = !interview && flag("duel");
         if (chosen.size() < (interview || duel ? 1 : 2)) {
@@ -2045,6 +2058,9 @@ public class DebateArenaActivity extends Activity {
             case "chatgpt": return 0;
             case "gemini": return 1;
             case "deepseek": return 2;
+            case "grok": return 4;
+            case "perplexity": return 5;
+            case "copilot": return 6;
             default: return 3;
         }
     }
@@ -2054,6 +2070,9 @@ public class DebateArenaActivity extends Activity {
             case "chatgpt": return L("প্রধানমন্ত্রী", "Prime Minister");
             case "deepseek": return L("স্বরাষ্ট্রমন্ত্রী", "Home Minister");
             case "gemini": return L("বিরোধীদলীয় নেতা", "Leader of the Opposition");
+            case "grok": return L("বিরোধী দলের হুইপ", "Opposition Chief Whip");
+            case "perplexity": return L("ছায়া অর্থমন্ত্রী", "Shadow Finance Minister");
+            case "copilot": return L("ছায়া স্বরাষ্ট্রমন্ত্রী", "Shadow Home Minister");
             default: return L("বিরোধী দলের উপনেতা", "Deputy Leader of the Opposition");
         }
     }
@@ -2808,7 +2827,8 @@ public class DebateArenaActivity extends Activity {
     private static String introLine(Ai ai) {
         if (EN) {
             String maker = "chatgpt".equals(ai.id) ? "OpenAI" : "gemini".equals(ai.id) ? "Google" : "claude".equals(ai.id) ? "Anthropic"
-                    : "deepseek".equals(ai.id) ? "the DeepSeek company" : "";
+                    : "deepseek".equals(ai.id) ? "the DeepSeek company" : "grok".equals(ai.id) ? "xAI"
+                    : "perplexity".equals(ai.id) ? "Perplexity AI" : "copilot".equals(ai.id) ? "Microsoft" : "";
             return "Hello everyone, I am " + ai.name + (maker.isEmpty() ? "" : ", made by " + maker) + ". I will bring my best arguments today.";
         }
         switch (ai.id) {
@@ -2820,6 +2840,12 @@ public class DebateArenaActivity extends Activity {
                 return "সবাইকে শুভেচ্ছা, আমি Claude। আমাকে তৈরি করেছে Anthropic। আমি ভেবেচিন্তে সৎভাবে আমার মত জানাব।";
             case "deepseek":
                 return "সবাইকে সালাম, আমি DeepSeek। আমাকে তৈরি করেছে DeepSeek কোম্পানি। আজ আমি গুছিয়ে যুক্তি দেব।";
+            case "grok":
+                return "সবাইকে হ্যালো, আমি Grok। আমাকে তৈরি করেছে xAI। আজ আমি একটু ধারালো যুক্তি দেব।";
+            case "perplexity":
+                return "সবাইকে শুভেচ্ছা, আমি Perplexity। আমাকে তৈরি করেছে Perplexity AI। আমি তথ্য-প্রমাণ নিয়ে কথা বলব।";
+            case "copilot":
+                return "হ্যালো সবাই, আমি Copilot। আমাকে তৈরি করেছে Microsoft। আজ আমি বাস্তবসম্মত সমাধানের কথা বলব।";
             default:
                 return "আমি " + ai.name + "। আজকের বিতর্কে আমি আমার সেরা যুক্তি দেব।";
         }

@@ -191,6 +191,22 @@ public class GroupChatActivity extends Activity {
                 new String[]{"button[aria-label*=\"Stop\"]"});
         pplx.defOn = false;
         bots.add(pplx);
+        Bot grok = new Bot("grok", "Grok", "https://grok.com/", 0xFFC9C9D1,
+                new String[]{"grok", "গ্রক"},
+                new String[]{"textarea[aria-label*=\"Grok\"]", "div.tiptap.ProseMirror", "[contenteditable=\"true\"]", "textarea"},
+                new String[]{"button[aria-label=\"Submit\"]", "button[type=\"submit\"]", "button[aria-label*=\"Send\"]"},
+                new String[]{".response-content-markdown", "div.message-bubble .markdown", ".message-bubble"},
+                new String[]{"button[aria-label*=\"Stop\"]"});
+        grok.defOn = false;
+        bots.add(grok);
+        Bot copilot = new Bot("copilot", "Copilot", "https://copilot.microsoft.com/", 0xFFB86BFF,
+                new String[]{"copilot", "কোপাইলট", "co pilot"},
+                new String[]{"textarea#userInput", "textarea[data-testid=\"composer-input\"]", "textarea"},
+                new String[]{"button[data-testid=\"submit-button\"]", "button[aria-label=\"Submit message\"]", "button[aria-label*=\"Submit\"]"},
+                new String[]{"[data-content=\"ai-message\"]", "[data-testid=\"ai-message\"]", "div[data-testid=\"message-item\"]"},
+                new String[]{"button[aria-label*=\"Stop\"]"});
+        copilot.defOn = false;
+        bots.add(copilot);
 
         load();
         loadRoom();
