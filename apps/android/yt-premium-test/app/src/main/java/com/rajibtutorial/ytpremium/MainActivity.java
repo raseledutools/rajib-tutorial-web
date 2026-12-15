@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
 
     private boolean feedEnabled() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
-        return feed != null && p.getBoolean("nativeFeed", true) && !Kids.on(this) && (!adultOn() || p.getBoolean("cleanFeed", false)) && !p.getBoolean("focusMode", false);
+        return feed != null && p.getBoolean("nativeFeed", true) && !Kids.on(this) && !p.getBoolean("focusMode", false);   // Adult block no longer forces the web page: the native feed filters adult titles/channels itself (see NativeFeed.pref)
     }
 
     private void buildFeed() {

@@ -71,7 +71,10 @@ final class NativeFeed extends LinearLayout {
 
     // ── sidebar modes: Clean feed / News feed / Hide feed / Black & white / Only video ──
 
-    private boolean pref(String k) { return act.getSharedPreferences("ytp", 0).getBoolean(k, false); }
+    private boolean pref(String k) {
+        if (k.equals("cleanFeed") && AdultGuard.masterOn(act) && !Kids.on(act)) return true;   // Adult block ON => native feed is always filtered
+        return act.getSharedPreferences("ytp", 0).getBoolean(k, false);
+    }
 
     /** the sidebar switches changed (or the feed was just built): re-apply them */
     void applyModes(boolean reload) {

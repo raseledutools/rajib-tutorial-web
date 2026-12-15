@@ -582,7 +582,7 @@ public class NativeWatchActivity extends Activity {
         List<InfoItem> items = si.getRelatedItems();
         int n = 0;
         final boolean hideShortsNow = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("blockShorts", false);
-        final boolean cleanNow = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("cleanFeed", false);
+        final boolean cleanNow = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("cleanFeed", false) || AdultGuard.masterOn(this);
         NativeFeed.gray(relatedBox, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("grayFeed", false));
         if (items != null) for (InfoItem it : items) {
             if (!(it instanceof StreamInfoItem) || n >= 25) continue;
