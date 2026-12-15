@@ -149,7 +149,7 @@ final class AudioStudio {
         return x;
     }
 
-    private static float[] resample(float[] x, float from, int to) {
+    static float[] resample(float[] x, float from, int to) {
         int n = Math.max(1, (int) (x.length * (double) to / from));
         float[] y = new float[n];
         for (int i = 0; i < n; i++) {
@@ -179,7 +179,7 @@ final class AudioStudio {
     // ---------- reading and writing audio ----------
 
     /** Any audio file the phone can read, as mono floats. */
-    private static float[] decode(File f, int[] rate) throws IOException {
+    static float[] decode(File f, int[] rate) throws IOException {
         MediaExtractor ex = new MediaExtractor();
         MediaCodec dec = null;
         try {
@@ -262,7 +262,7 @@ final class AudioStudio {
     }
 
     /** Raw 16 bit mono PCM to AAC in an .m4a file. */
-    private static void encode(File pcm, File out) throws IOException {
+    static void encode(File pcm, File out) throws IOException {
         MediaFormat f = MediaFormat.createAudioFormat("audio/mp4a-latm", RATE, 1);
         f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
         f.setInteger(MediaFormat.KEY_BIT_RATE, 64000);

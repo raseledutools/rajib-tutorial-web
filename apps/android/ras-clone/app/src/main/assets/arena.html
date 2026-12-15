@@ -127,7 +127,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 #cap{position:fixed;left:8px;right:8px;bottom:8px;z-index:8;text-align:center;pointer-events:none;display:none}
 #cap span{display:inline-block;background:#000e;color:#fff;font-size:15px;font-weight:700;line-height:1.45;padding:6px 12px;border-radius:10px}
 #ctl{position:fixed;right:8px;top:22%;z-index:7;display:none;flex-direction:column;gap:8px}
-#ctl button{width:40px;height:40px;border-radius:50%;border:1px solid #ffffff40;background:#10142ecc;color:#fff;font-size:17px}
+#ctl button{width:38px;height:38px;border-radius:50%;border:1px solid #ffffff40;background:#10142ecc;color:#fff;font-size:17px}
 #vbox{position:fixed;left:14px;right:14px;top:28%;z-index:19;background:#141936f5;border:1px solid #4a5590;border-radius:14px;padding:14px;display:none;text-align:center}
 #askbox{position:fixed;left:12px;right:12px;top:30%;z-index:20;background:#141936;border:1px solid #4a5590;border-radius:14px;padding:12px;display:none}
 </style>
@@ -141,7 +141,7 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
 <div id="note"></div>
 <div id="cap"><span></span></div>
 <div id="vbox"></div>
-<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button><button id="cRec">🔴</button><button id="cClip">⭐</button><button id="cShorts" style="display:none">✂</button></div>
+<div id="ctl"><button id="cCap">CC</button><button id="cPause">⏸</button><button id="cRep">🔁</button><button id="cSkip">⏭</button><button id="cAsk">❓</button><button id="cReel">🎬</button><button id="cRec">🔴</button><button id="cClip">⭐</button><button id="cShorts" style="display:none">✂</button></div>
 <div id="askbox"><textarea id="askText" maxlength="300" style="min-height:70px"></textarea>
   <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" id="askSend">পাঠান</button><button class="btn" style="flex:1" id="askNo">বাতিল</button></div></div>
 
@@ -256,8 +256,9 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="fAsk"> ❓ চলার মাঝে প্রশ্ন করার বোতাম</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fVote"> 🗳 শেষে দর্শক হিসেবে আমার vote</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fPersona"> 🎭 অতিথি চরিত্র (শিক্ষক, ব্যবসায়ী, কৃষক, ছাত্র)</label>
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fRec"> 🔴 ভিডিও রেকর্ড ও শেয়ার বোতাম</label>
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fClip"> ⭐ ৩০ সেকেন্ডের highlight clip বোতাম</label></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fReel"> 🎬 Reel ভিডিও (লম্বা 9:16, শুধু 3D দৃশ্য)</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fRec"> 🔴 পুরো স্ক্রিন রেকর্ড বোতাম</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="fClip"> ⭐ ৩০ সেকেন্ডের highlight reel বোতাম</label></div>
   <div class="cfg"><div class="h">🎓 শেখা ও অনুশীলন</div>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fPractice"> 🇬🇧 ইংরেজি practice (সহজ English, ভুল শুধরে দেবে)</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="fDuel"> ⚔ 1 বনাম AI (আপনি আর তালিকার প্রথম AI)</label>
@@ -683,6 +684,7 @@ function seatTalkShow(){
 }
 /* in talk-show mode the 3D view is the screen of a TV set below the top bar */
 function layout(){
+  if(REEL){reelLayout();return}
   var tv=cfg.mode==="tv";document.body.classList.toggle("tv",tv);
   var top=tv?Math.max(90,$("hud").offsetHeight)+6:0,left=tv?8:0;
   W=window.innerWidth-left*2;H=Math.round(window.innerHeight*0.62)-top;
@@ -956,7 +958,7 @@ function frame(now){
   // adaptive resolution: if the phone can't hold ~24 fps, drop the render scale step by step (never raised again, so it can't flicker)
   perfAcc+=dt;perfN++;
   if(perfN>=45){var avg=perfAcc/perfN*1000;perfAcc=0;perfN=0;
-    if(avg>52&&pr>1){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);renderer.setSize(W,H,false)}}
+    if(avg>52&&pr>1&&!REEL){pr=Math.max(1,pr-.25);renderer.setPixelRatio(pr);renderer.setSize(W,H,false)}}
   fno++;
   shot(t);
   var kc=1-Math.exp(-dt*2.4);
@@ -982,9 +984,71 @@ function frame(now){
   beam.material.opacity=lerp(beam.material.opacity,sc?.11:0,.08);
   stepFx(now,dt);
   renderer.render(scene,camera);
+  if(REEL)reelGrab();
   overlay();
 }
 window.addEventListener("resize",function(){layout()});
+
+/* ---------- reel: a 9:16 video of the 3D scene only, made by the page itself (no screen recording) ---------- */
+var REEL=null,RW=720,RH=1280;
+function reelLayout(){
+  var boxH=Math.round(window.innerHeight*0.62),w=Math.round(Math.min(window.innerWidth,boxH*RW/RH));
+  W=w;H=Math.round(w*RH/RW);var left=Math.round((window.innerWidth-w)/2);
+  [$("gl"),$("labels")].forEach(function(e){e.style.left=left+"px";e.style.top="0px";e.style.width=W+"px";e.style.height=H+"px"});
+  renderer.setPixelRatio(1);renderer.setSize(RW,RH,false);camera.aspect=RW/RH;camera.zoom=.85;camera.updateProjectionMatrix();
+}
+function reelStart(max){
+  if(REEL)return;
+  var no=L("এই ফোনে reel বানানো যাচ্ছে না। ⚙ থেকে 🔴 স্ক্রিন রেকর্ড চালু করুন।","This phone cannot build a reel. Turn on 🔴 screen recording in ⚙.");
+  if(!glOk||!window.VideoEncoder||!window.VideoFrame||!A.reelStart){note(no);return}
+  var conf={codec:"avc1.42001f",width:RW,height:RH,bitrate:4000000,framerate:30,avc:{format:"annexb"}};
+  VideoEncoder.isConfigSupported(conf).then(function(s){
+    if(!s.supported){note(no);return}
+    var R={n:0,max:max,paused:0,last:-1,done:false,cv:document.createElement("canvas")};
+    R.cv.width=RW;R.cv.height=RH;R.g=R.cv.getContext("2d");
+    R.enc=new VideoEncoder({
+      output:function(c){var u=new Uint8Array(c.byteLength),s="";c.copyTo(u);
+        for(var i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+        A.reelFrame(btoa(s),c.timestamp/1000,c.type==="key")},
+      error:function(){note(no);reelStop()}});
+    R.enc.configure(conf);
+    if(REEL||!A.reelStart()){R.enc.close();return}
+    R.t0=performance.now();REEL=R;reelLayout();fxShow();
+    note(max?L("⭐ ৩০ সেকেন্ডের reel হচ্ছে","⭐ Making a 30 second reel"):L("🎬 reel হচ্ছে, শেষ হলে ⏹ চাপুন","🎬 Making the reel, press ⏹ to finish"));
+  },function(){note(no)});
+}
+function reelLines(g,text,max){   // word wrap
+  var out=[],cur="";String(text).split(/\s+/).forEach(function(w){var t=cur?cur+" "+w:w;if(cur&&g.measureText(t).width>max){out.push(cur);cur=w}else cur=t});
+  if(cur)out.push(cur);return out;
+}
+function reelPill(g,lines,y,size,color){
+  g.font="bold "+size+"px sans-serif";g.textAlign="center";g.textBaseline="middle";
+  lines.forEach(function(t,i){var w=g.measureText(t).width+36,yy=y+i*size*1.5;
+    g.fillStyle="rgba(0,0,0,.72)";g.fillRect((RW-w)/2,yy-size*.75,w,size*1.5);g.fillStyle=color;g.fillText(t,RW/2,yy)});
+}
+function reelGrab(){
+  var R=REEL,now=performance.now();
+  if(pausedAt){if(!R.pause)R.pause=now;return}
+  if(R.pause){R.paused+=now-R.pause;R.pause=0}
+  var ms=now-R.t0-R.paused;
+  if(R.max&&ms>=R.max){setTimeout(reelStop,0);return}
+  if(R.enc.state!=="configured"||R.enc.encodeQueueSize>3||ms<=R.last)return;
+  R.last=ms;
+  var g=R.g;g.fillStyle="#0b0f24";g.fillRect(0,0,RW,RH);g.drawImage($("gl"),0,0,RW,RH);
+  g.font="bold 34px sans-serif";
+  if(S.topic)reelPill(g,reelLines(g,S.topic,640).slice(0,3),110,34,"#ffd34d");
+  var who=S.speaker&&byId(S.speaker);
+  if(who)reelPill(g,[who.name],880,36,COL[who.id]||"#fff");   // above the area the Reels buttons cover
+  if(FX.cap&&who&&CAP&&CAP.n){g.font="bold 36px sans-serif";reelPill(g,reelLines(g,capNow(),640).slice(0,3),950,36,"#fff")}
+  var f=new VideoFrame(R.cv,{timestamp:Math.round(ms*1000)});
+  R.enc.encode(f,{keyFrame:R.n++%60===0});f.close();
+}
+function reelStop(){
+  var R=REEL;if(!R||R.done)return;R.done=true;
+  var end=function(){if(REEL!==R)return;REEL=null;try{R.enc.close()}catch(e){}
+    camera.zoom=1;renderer.setPixelRatio(pr);layout();camera.updateProjectionMatrix();A.reelStop();fxShow()};
+  R.max=0;try{R.enc.flush().then(end,end)}catch(e){end()}
+}
 
 /* ---------- ui helpers ---------- */
 function who(id,extra){var a=byId(id);$("who").innerHTML='<span style="color:'+(COL[id]||"#fff")+'">'+(a?a.name:"")+'</span>'+(extra?'<span class="r">'+extra+'</span>':"")}
@@ -1085,6 +1149,7 @@ window.arena={ev:function(e){
   switch(e.t){
   case"topic":
     PHR=cfg.tvlang==="en"?PHR_EN:PHR_BN;
+    S.topic=e.x;
     $("topic").textContent=e.x;$("tick").firstChild.textContent=L("🔴 সরাসরি  •  আজকের বিষয়: ","🔴 LIVE  •  Today: ")+e.x+L("  •  RAS TV টক শো","  •  RAS TV Talk Show");logs=[];$("logBody").innerHTML="";prev=null;curRound="";
     S.speaker=null;S.target=null;S.thinking={};S.winner=null;S.out={};S.thoughtId=null;setShot("wide");
     chars.forEach(function(x){x.votes=0;x.pips.textContent=""});break;
@@ -1152,7 +1217,7 @@ window.arena={ev:function(e){
     lastFinal=e.x;$("status").textContent=L("✅ চূড়ান্ত উত্তর","✅ Final answer");
     showSheet(e.ai,L("চূড়ান্ত উত্তর","Final answer"),"");typeText(e.x,e.ms);addLog(e.ai,L("চূড়ান্ত উত্তর","Final answer"),e.x);break;
   case"done":
-    running=false;setTimeout(voteShow,300);$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
+    running=false;setTimeout(voteShow,300);setTimeout(reelStop,3000);$("bStop").classList.add("hide");$("finalbar").style.display="flex";$("status").textContent=cfg.mode==="tv"?L("📺 অনুষ্ঠান শেষ","📺 The show is over"):L("✅ সেরা উত্তর ঠিক হয়েছে","✅ Best answer chosen");if(cfg.mode==="tv"){lastFinal=transcript();setShot("wide");applause(3,.5)}try{if(A.saveDebate)A.saveDebate($("topic").textContent,transcript())}catch(x){}break;
   case"note":note(e.x);break;
   case"rec":recOn=e.x==="on";fxShow();break;
   case"shorts":shortsReady=e.x==="ready";fxShow();break;
@@ -1162,7 +1227,7 @@ window.arena={ev:function(e){
   case"usermic":$("ubText").value=($("ubText").value+" "+e.x).trim();break;
   case"voice":vpEv(e.x);break;
   case"error":running=false;$("bStop").classList.add("hide");$("start").classList.remove("hide");$("warn").textContent=e.x;break;
-  case"stopped":running=false;S.speaker=null;S.thinking={};$("bStop").classList.add("hide");$("status").textContent=L("থামানো হয়েছে","Stopped");$("finalbar").style.display="flex";break;
+  case"stopped":reelStop();running=false;S.speaker=null;S.thinking={};$("bStop").classList.add("hide");$("status").textContent=L("থামানো হয়েছে","Stopped");$("finalbar").style.display="flex";break;
   }
 }};
 
@@ -1301,8 +1366,8 @@ $("bUSkip").onclick=function(){if(A.submitUser)A.submitUser("")};
 $("bUMic").onclick=function(){if(A.micUser)A.micUser()};
 try{$("inPart").checked=!!cfg.part;$("inCrowd").checked=cfg.crowd!==false;$("inLen").value=cfg.slen||"mid"}catch(e){}
 /* subtitle, show controls, live question: each with its own switch */
-var shortsReady=false,recOn=false,FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false,rec:true,clip:true},CAP=null,pausedAt=0;
-[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"],["practice","fPractice"],["duel","fDuel"],["interview","fInterview"],["rec","fRec"],["clip","fClip"]].forEach(function(p){
+var shortsReady=false,recOn=false,FX={cap:true,ctl:true,ask:true,vote:true,persona:false,practice:false,duel:false,interview:false,reel:true,rec:true,clip:true},CAP=null,pausedAt=0;
+[["cap","fCap"],["ctl","fCtl"],["ask","fAsk"],["vote","fVote"],["persona","fPersona"],["practice","fPractice"],["duel","fDuel"],["interview","fInterview"],["reel","fReel"],["rec","fRec"],["clip","fClip"]].forEach(function(p){
   try{if(A.getFlag)FX[p[0]]=A.getFlag(p[0])}catch(e){}
   $(p[1]).checked=FX[p[0]];
   $(p[1]).onchange=function(){FX[p[0]]=$(p[1]).checked;if(A.setFlag)A.setFlag(p[0],FX[p[0]]);
@@ -1323,9 +1388,10 @@ function capParts(text){   // short pieces that fit on two lines
 function capSet(text,ms){CAP={p:capParts(text),n:0,ms:ms||4000,t0:performance.now()};CAP.n=CAP.p.join("").length}
 function fxResume(){if(!pausedAt)return;var d=performance.now()-pausedAt;pausedAt=0;if(CAP)CAP.t0+=d;if(S.lip)S.lip.t0+=d;$("cPause").textContent="⏸"}
 function fxShow(){
-  $("ctl").style.display=running||recOn||shortsReady?"flex":"none";
+  $("ctl").style.display=running||recOn||shortsReady||REEL?"flex":"none";
+  $("cReel").style.display=(FX.reel&&running)||REEL?"block":"none";$("cReel").textContent=REEL?"⏹":"🎬";
   $("cRec").style.display=FX.rec||recOn?"block":"none";$("cRec").textContent=recOn?"⏹":"🔴";
-  $("cClip").style.display=FX.clip&&!recOn?"block":"none";
+  $("cClip").style.display=FX.clip&&!REEL?"block":"none";
   $("cCap").style.opacity=FX.cap?"1":".4";
   if(running)$("vbox").style.display="none";
   ["cPause","cRep","cSkip"].forEach(function(i){$(i).style.display=FX.ctl?"block":"none"});
@@ -1338,12 +1404,15 @@ setInterval(function(){
   fxShow();
   var box=$("cap"),on=FX.cap&&running&&CAP&&S.speaker&&CAP.n;
   box.style.display=on?"block":"none";if(!on)return;
+  box.firstChild.textContent=capNow();
+},200);
+function capNow(){
   var now=pausedAt||performance.now(),f=(now-CAP.t0)/CAP.ms;
   if(S.lip&&S.lip.env.length)f=(now-S.lip.t0)/1000*S.lip.sp*60/S.lip.env.length;   // follow the real audio when there is one
   var at=Math.max(0,Math.min(.999,f))*CAP.n,i=0;
   while(i<CAP.p.length-1&&at>=CAP.p[i].length){at-=CAP.p[i].length;i++}
-  box.firstChild.textContent=CAP.p[i];
-},200);
+  return CAP.p[i];
+}
 $("cPause").onclick=function(){if(pausedAt){fxResume();if(A.ctl)A.ctl("resume")}else{pausedAt=performance.now();$("cPause").textContent="▶";if(A.ctl)A.ctl("pause")}};
 $("cCap").onclick=function(){FX.cap=!FX.cap;$("fCap").checked=FX.cap;if(A.setFlag)A.setFlag("cap",FX.cap);fxShow()};
 /* the viewer's own vote at the end */
@@ -1364,7 +1433,8 @@ function voteShow(){
   box.style.display="block";
 }
 $("cRec").onclick=function(){if(A.record)A.record("rec")};
-$("cClip").onclick=function(){if(A.record)A.record("clip")};
+$("cClip").onclick=function(){reelStart(30000)};
+$("cReel").onclick=function(){if(REEL)reelStop();else reelStart(0)};
 $("cShorts").onclick=function(){if(A.shorts)A.shorts()};
 $("cRep").onclick=function(){fxResume();if(CAP)CAP.t0=performance.now();if(A.ctl)A.ctl("repeat")};
 $("cSkip").onclick=function(){fxResume();if(A.ctl)A.ctl("skip")};

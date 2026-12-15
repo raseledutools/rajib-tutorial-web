@@ -380,7 +380,7 @@ final class ScreenRec {
         }
     }
 
-    private void save(File f, boolean share) {
+    void save(File f, boolean share) {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();

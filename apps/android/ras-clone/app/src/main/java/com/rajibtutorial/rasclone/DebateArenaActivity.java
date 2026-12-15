@@ -291,6 +291,8 @@ public class DebateArenaActivity extends Activity {
     private volatile String userSaid = "";      // everything the human has said, given to the AIs in the next round
     private static final int REQ_MIC = 7711, REQ_REC = 7712, REQ_REC_PERM = 7713;
     private ScreenRec screenRec;
+    private volatile ReelExport reel;
+    private volatile byte[] lastVoice;   // the line the player holds, for a recording that starts mid-line
     private int recMaxMs;
 
     private ScreenRec screenRec() {
@@ -480,6 +482,8 @@ public class DebateArenaActivity extends Activity {
         MediaPlayer m = netPlayer;
         netPlayer = null;
         if (m != null) {
+            ReelExport rr = reel;
+            if (rr != null) rr.lineStop();
             try { m.stop(); } catch (Throwable ignored) { }
             try { m.release(); } catch (Throwable ignored) { }
         }
@@ -518,6 +522,9 @@ public class DebateArenaActivity extends Activity {
             }
             m.start();
             // from here on the line IS playing: nothing below may make playMp3 return false, or the same line would be spoken again
+            lastVoice = mp3;
+            ReelExport rr = reel;
+            if (rr != null) rr.line(mp3, netSpeed, netPitch, 0);
             try {   // the 3D face moves its mouth from this same audio
                 emit(new JSONObject().put("t", "lip").put("sp", netSpeed)
                         .put("x", android.util.Base64.encodeToString(mp3, android.util.Base64.NO_WRAP)));
@@ -712,13 +719,15 @@ public class DebateArenaActivity extends Activity {
 
         @JavascriptInterface
         public boolean getFlag(String k) {
-            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k) || "vote".equals(k) || "rec".equals(k) || "clip".equals(k));
+            return prefs().getBoolean("flag_" + k, "crowd".equals(k) || "cap".equals(k) || "ctl".equals(k) || "ask".equals(k) || "vote".equals(k) || "rec".equals(k) || "reel".equals(k) || "clip".equals(k));
         }
 
         /** Show controls: pause / resume / repeat / skip the line that is being spoken. */
         @JavascriptInterface
         public void ctl(String c) {
+            ReelExport r = reel;
             if ("pause".equals(c)) {
+                if (r != null) r.pause(true);
                 paused = true;
                 ui.post(() -> {
                     try {
@@ -727,6 +736,7 @@ public class DebateArenaActivity extends Activity {
                     }
                 });
             } else if ("resume".equals(c)) {
+                if (r != null) r.pause(false);
                 paused = false;
                 ui.post(() -> {
                     try {
@@ -735,12 +745,59 @@ public class DebateArenaActivity extends Activity {
                     }
                 });
             } else if ("repeat".equals(c)) {
+                if (r != null) r.pause(false);
                 repeatReq = true;
                 paused = false;
             } else if ("skip".equals(c)) {
+                if (r != null) r.pause(false);
                 skipReq = true;
                 paused = false;
             }
+        }
+
+        /** Starts the 9:16 reel; the page then sends the frames. False = not started. */
+        @JavascriptInterface
+        public boolean reelStart() {
+            if (android.os.Build.VERSION.SDK_INT >= 23 && android.os.Build.VERSION.SDK_INT < 29
+                    && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                ui.post(() -> requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_REC_PERM));
+                emit("note", "", L("অনুমতি দিন, তারপর বোতামটা আবার চাপুন", "Allow it, then press the button again"));
+                return false;
+            }
+            final ReelExport r = new ReelExport(DebateArenaActivity.this);
+            reel = r;
+            ui.post(() -> {   // a line that is already being spoken joins from where it is now
+                try {
+                    if (netPlayer != null && netPlayer.isPlaying())
+                        r.line(lastVoice, netSpeed, netPitch, (long) (netPlayer.getCurrentPosition() / netSpeed));
+                } catch (Throwable ignored) {
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void reelFrame(String base64, double ms, boolean key) {
+            ReelExport r = reel;
+            if (r != null) r.frame(android.util.Base64.decode(base64, android.util.Base64.DEFAULT), (long) (ms * 1000), key);
+        }
+
+        /** Ends the reel: joins picture and voices, saves to Movies/RasTalk and opens the share sheet. */
+        @JavascriptInterface
+        public void reelStop() {
+            final ReelExport r = reel;
+            reel = null;
+            if (r == null) return;
+            emit("note", "", L("🎬 reel তৈরি হচ্ছে, একটু অপেক্ষা করুন…", "🎬 Building the reel, one moment…"));
+            new Thread(() -> {
+                try {
+                    java.io.File f = r.finish();
+                    if (f == null) emit("note", "", L("ভিডিওতে কোনো ছবি আসেনি, সেভ হয়নি", "No picture arrived, nothing was saved"));
+                    else screenRec().save(f, true);
+                } catch (Throwable e) {
+                    emit("note", "", L("reel তৈরি করা যায়নি: ", "Could not build the reel: ") + e.getMessage());
+                }
+            }).start();
         }
 
         /** "rec" records until pressed again (or the show ends), "clip" records 30 seconds. */
@@ -1401,9 +1458,9 @@ public class DebateArenaActivity extends Activity {
             final CountDownLatch cl = new CountDownLatch(1);
             byte[] voice = netVoiceOn() ? fetchNetVoice(ai, sp) : null;
             final AudioStudio s = studioRun == id ? studio : null;
-            if (s != null && alive(id)) {
+            if ((s != null || reel != null) && alive(id)) {
                 if (voice == null && ttsReady) voice = phoneVoiceFile(id, ai, sp);
-                if (voice != null) voice = s.add(voice, netPitch);
+                if (voice != null && s != null) voice = s.add(voice, netPitch);
                 if (!alive(id)) return;
                 ttsDone = false;
             }
