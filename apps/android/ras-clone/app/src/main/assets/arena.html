@@ -68,6 +68,34 @@ textarea{min-height:96px;resize:none}
 .cfg input[type=checkbox]{width:20px;height:20px}
 .cfg input[type=password],.cfg input[type=text]{margin-top:6px;font-size:13px;padding:9px 10px}
 .hide{display:none!important}
+#start.panel{padding-bottom:0}
+.hometop{display:flex;align-items:flex-start;gap:10px}.hometop>div{flex:1;min-width:0}.hometop .btn{flex:none;margin-top:6px;padding:9px 13px}
+.lbl{font-size:12.5px;font-weight:800;color:#9aa3c4;margin:18px 2px 8px}
+.hcard{border:1px solid #2f3878;border-radius:16px;padding:12px;background:#0b1030}
+.hcard textarea{min-height:78px;border:0;background:transparent;padding:2px;font-size:16px;line-height:1.5}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:10px -4px 0;padding:0 4px 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid #2f3878;background:#141a44;color:#cfd5f5;border-radius:16px;padding:7px 12px;font-size:12.5px;font-family:inherit;white-space:nowrap}
+.modeGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modeGrid .btn.mode{padding:11px 8px;font-size:13.5px;text-align:center;line-height:1.35}
+.modeGrid .wide{grid-column:1/-1}
+.aiStrip{display:flex;flex-wrap:wrap;gap:6px}
+.aic{display:flex;align-items:center;gap:6px;border:1px solid #2f3878;background:#141a44;color:#eef0f6;border-radius:18px;padding:6px 11px;font-size:13px;font-family:inherit}
+.aic i{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.aic small{font-size:11px;color:#8fe3a8}
+.aic.wait small{color:#ffd34d}
+.aic.off{opacity:.45}.aic.off small{color:#9aa3c4}
+details.more{margin-top:18px;border:1px solid #2a3260;border-radius:14px;background:#0b1030}
+details.more>summary{padding:13px 12px;font-weight:800;font-size:14px;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"▾";float:right;color:#9aa3c4}
+details.more[open]>summary::after{content:"▴"}
+details.more .in{padding:0 12px 12px}
+.opt{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:11px}
+.opt input[type=checkbox]{width:20px;height:20px;flex:none}
+.opt select{width:auto;max-width:56%;font-size:13px;padding:8px 10px}
+.gobar{position:sticky;bottom:0;margin:14px -16px 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(5,6,13,0),#05060d 30%);z-index:2}
+.gobar .row{margin:0}
 #spd{position:static;flex:none;align-self:flex-end;margin:0 0 6px;display:flex;align-items:center;gap:4px;background:#0b0d1acc;border:1px solid #ffffff22;border-radius:20px;padding:3px 6px;font-size:13px;color:#fff;backdrop-filter:blur(6px)}#spd button{background:#ffffff18;border:0;color:#fff;border-radius:50%;width:26px;height:26px;font-size:16px;font-weight:900;line-height:1}#spd span{min-width:42px;text-align:center;font-weight:700}#spd .cut{border-radius:14px;width:auto;padding:0 8px;font-size:12px;height:26px}#spd .cut.off{opacity:.45}#banner{position:fixed;left:0;right:0;top:56px;text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;pointer-events:none;z-index:6;opacity:0;text-shadow:0 0 30px #7a6bff,0 4px 20px #000}
 #banner small{display:block;font-size:14px;letter-spacing:0;color:#c3caf0;font-weight:600;margin-top:4px;padding:0 20px}
 #banner.show{animation:ban 1.9s ease-out}
@@ -148,39 +176,59 @@ body.tv #l3{bottom:calc(38vh + 34px);left:20px}
   <div class="row"><button class="btn" style="flex:1" id="bHistX">বন্ধ করুন</button></div></div>
 
 <div class="panel" id="start">
-  <h2>🎬 3D বিতর্ক আরেনা</h2>
-  <p>আগে বিষয় বলুন। ChatGPT, Gemini, Claude, DeepSeek (চাইলে Grok, Perplexity, Copilot-ও) নিজেদের মধ্যে তর্ক করবে (গলা দিয়ে বলবে), তারপর ভোট দিয়ে সেরা উত্তর ঠিক করবে।</p>
-  <textarea id="inTopic" placeholder="যেমন: নতুন ব্যবসা শুরু করতে কোনটা ভালো — অনলাইন নাকি দোকান?"></textarea>
-  <div id="modes" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
-    <button class="btn mode on" data-m="free" style="flex:1;font-size:12.5px;padding:10px 6px">🥊 ফ্রি তর্ক<br><small>সবাই সবার বিপক্ষে</small></button>
-    <button class="btn mode" data-m="classic" style="flex:1;font-size:12.5px;padding:10px 6px">🏫 ক্লাসিক্যাল<br><small>স্কুল-কলেজ নিয়মে</small></button>
-    <button class="btn mode" data-m="parl" style="flex:1;font-size:12.5px;padding:10px 6px">🏛 সংসদ<br><small>স্পিকার, সরকার-বিরোধী</small></button>
-    <button class="btn mode" data-m="rp" style="flex:1 1 100%;font-size:13px;padding:10px 6px">🏛 রিয়েল পার্লামেন্ট<br><small>সরকারি বেঞ্চ (ChatGPT, DeepSeek) বনাম বিরোধী বেঞ্চ (Gemini, Claude), কাল্পনিক মন্ত্রিসভা</small></button>
-    <button class="btn mode" data-m="tv" style="flex:1 1 100%;font-size:13px;padding:10px 6px">📺 টিভি টক শো<br><small>টপিক বাছুন, সঞ্চালক খবর খুঁজে কড়া প্রশ্ন করবে</small></button>
+  <div class="hometop">
+    <div><h2>🎬 3D বিতর্ক আরেনা</h2>
+      <p>একটা বিষয় দিন — AI-রা নিজেদের মধ্যে তর্ক করবে (গলা দিয়ে বলবে), তারপর সেরা উত্তর ঠিক হবে।</p></div>
+    <button class="btn sm" id="bSet2" aria-label="সেটিংস">⚙</button>
   </div>
-  <div id="soloNote" style="font-size:13px;color:#ffd34d;margin-top:6px"></div>
+
+  <div class="lbl">১ · বিষয় বা প্রশ্ন</div>
+  <div class="hcard">
+    <textarea id="inTopic" rows="3" enterkeyhint="done" placeholder="যেমন: নতুন ব্যবসা শুরু করতে কোনটা ভালো — অনলাইন নাকি দোকান?"></textarea>
+    <div class="chips" id="topicChips"></div>
+  </div>
+
+  <div class="lbl">২ · কেমন বিতর্ক?</div>
+  <div id="modes" class="modeGrid">
+    <button class="btn mode on" data-m="free">🥊 ফ্রি তর্ক<br><small>সবাই সবার বিপক্ষে</small></button>
+    <button class="btn mode" data-m="classic">🏫 ক্লাসিক্যাল<br><small>স্কুল-কলেজ নিয়মে</small></button>
+    <button class="btn mode" data-m="parl">🏛 সংসদ<br><small>স্পিকার, সরকার-বিরোধী</small></button>
+    <button class="btn mode" data-m="rp">🏛 রিয়েল পার্লামেন্ট<br><small>সরকারি বনাম বিরোধী বেঞ্চ</small></button>
+    <button class="btn mode wide" data-m="tv">📺 টিভি টক শো<br><small>সঞ্চালক খবর খুঁজে কড়া প্রশ্ন করবে</small></button>
+  </div>
+  <div id="soloNote" style="font-size:13px;color:#ffd34d;margin-top:8px"></div>
   <div id="modeHint" style="font-size:12px;color:#9aa3c4;margin-top:6px"></div>
-  <div class="row" style="margin:10px 0 0"><span style="font-size:13px;color:#9aa3c4;flex:1">🌐 কথার ভাষা (সব মোডে)</span>
-      <select id="inTalkLang" style="width:210px"><option value="mix">বাংলা + English মিক্স (স্মার্ট)</option><option value="bn">স্মার্ট বাংলা (ইংরেজি শব্দসহ, শেখার জন্য)</option><option value="en">English</option></select></div>
   <div id="tvBox" class="cfg hide" style="margin-top:10px"><div style="font-size:14px;font-weight:800;margin-bottom:6px">🗳 টপিক বাছুন (বা ওপরে নিজে লিখুন)</div>
     <div id="topics"></div>
     <button class="btn" style="width:100%;margin-top:8px" id="bHot">🔥 আজকের গরম খবর থেকে বাছুন</button>
     <div id="hotList"></div>
   </div>
-  <div class="cfg" style="margin-top:10px">
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="inResearch"> 🔎 আগে ইন্টারনেট থেকে রিয়েল-টাইম তথ্য নেবে</label>
+
+  <div class="lbl">৩ · কারা তর্ক করবে <small style="font-weight:500">(ট্যাপ করলে ⚙ সেটিংস)</small></div>
+  <div id="aiStrip" class="aiStrip"></div>
+
+  <details class="more">
+    <summary>আরও সেটিংস <small style="font-weight:500;color:#9aa3c4">ভাষা · রাউন্ড · গবেষণা · দৈর্ঘ্য</small></summary>
+    <div class="in">
+      <div class="opt"><span style="flex:1">🌐 কথার ভাষা</span>
+        <select id="inTalkLang"><option value="mix">বাংলা + English মিক্স</option><option value="bn">স্মার্ট বাংলা</option><option value="en">English</option></select></div>
+      <div class="opt"><span style="flex:1">রাউন্ড / টক শো পর্ব</span>
+        <select id="inRounds"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div class="opt"><span style="flex:1">প্রতি বক্তৃতার দৈর্ঘ্য</span>
+        <select id="inLen"><option value="short">ছোট (৩ বাক্য)</option><option value="mid">মাঝারি</option><option value="long">বড়</option></select></div>
+      <label class="opt"><input type="checkbox" id="inResearch"> 🔎 আগে ইন্টারনেট থেকে রিয়েল-টাইম তথ্য নেবে</label>
+      <label class="opt"><input type="checkbox" id="inPart"> 🙋 আমিও বিতর্কে অংশ নেব <small style="color:#9aa3c4">(প্রতি রাউন্ডের পর আপনার পালা)</small></label>
+      <label class="opt"><input type="checkbox" id="inCrowd"> 👏 দর্শকের হাততালি</label>
+    </div>
+  </details>
+
+  <div id="ver" style="margin-top:16px;color:#6a7090;font-size:11px;text-align:center"></div>
+
+  <div class="gobar">
+    <div id="warn" style="margin:0 0 8px;color:#ff9aa2;font-size:13px"></div>
+    <div class="row"><button class="btn" id="bHist" aria-label="পুরনো বিতর্ক ও স্কোরবোর্ড">🗂 ইতিহাস</button>
+      <button class="btn pri" style="flex:1;padding:14px;font-size:16px" id="bGo">🚀 বিতর্ক শুরু</button></div>
   </div>
-  <div class="row"><span style="font-size:13px;color:#9aa3c4">রাউন্ড (ফ্রি মোড) / পর্ব (টক শো)</span>
-    <select id="inRounds" style="width:90px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
-  <div class="cfg" style="margin-top:10px">
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="inPart"> 🙋 আমিও বিতর্কে অংশ নেব <small style="color:#9aa3c4">(প্রতি রাউন্ডের পর আপনার পালা, লিখে বা বলে)</small></label>
-    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:8px"><input type="checkbox" id="inCrowd"> 👏 দর্শকের হাততালি</label>
-    <div class="row" style="margin:0 0 8px"><span style="font-size:13px;color:#9aa3c4;flex:1">প্রতি বক্তৃতার দৈর্ঘ্য</span>
-      <select id="inLen" style="width:150px"><option value="short">ছোট (৩ বাক্য)</option><option value="mid">মাঝারি</option><option value="long">বড়</option></select></div>
-    <button class="btn" style="width:100%" id="bHist">🗂 পুরনো বিতর্ক ও 🏆 স্কোরবোর্ড</button></div>
-  <div class="row"><button class="btn pri" style="flex:1;padding:14px" id="bGo">🚀 বিতর্ক শুরু</button></div>
-  <div id="warn" style="margin-top:12px;color:#ff9aa2;font-size:13px"></div>
-  <div id="ver" style="margin-top:8px;color:#6a7090;font-size:11px;text-align:center"></div>
 </div>
 
 <div class="panel hide" id="set">
@@ -1211,7 +1259,7 @@ $("bSet").onclick=function(){fillCfg();$("set").classList.remove("hide")};
 $("bSetX").onclick=function(){$("set").classList.add("hide");$("cfgList").innerHTML="";cfg=JSON.parse(A.config())};
 $("bSave").onclick=function(){nvSave();readCfg();A.save(JSON.stringify(cfg));$("set").classList.add("hide");build();$("warn").textContent=""};
 $("bGo").onclick=function(){
-  initAudio();
+  dropKeyboard();initAudio();
   try{readCfg();A.save(JSON.stringify(cfg));}catch(err){$("warn").textContent="ত্রুটি: "+err;return}
   var t=$("inTopic").value.trim();
   var ready=cfg.ais.filter(function(a){return a.on}).length;
@@ -1354,6 +1402,27 @@ function renderHist(){var l=[];try{l=JSON.parse(A.history())}catch(e){}
     else if(s2!==null){A.shareText("বিতর্ক",A.historyGet(parseInt(s2)))}
     else if(d2!==null){A.historyDel(parseInt(d2));renderHist()}}})}
 $("bHist").onclick=function(){renderScore();renderHist();$("hist").classList.remove("hide")};
+/* ---------- home page: quick topics, who debates, keyboard ---------- */
+var QUICK=["নতুন ব্যবসা: অনলাইন নাকি দোকান?","AI কি শিক্ষকের জায়গা নিতে পারবে?","শিশুদের হাতে স্মার্টফোন: ভালো না ক্ষতিকর?","গ্রামে থাকা ভালো, নাকি শহরে?","পড়াশোনা শেষে চাকরি, নাকি নিজের উদ্যোগ?"];
+QUICK.forEach(function(t){var b=document.createElement("button");b.className="chip";b.textContent=t;
+  b.onclick=function(){$("inTopic").value=t;$("warn").textContent=""};$("topicChips").appendChild(b)});
+function dropKeyboard(){var a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur()}
+$("inTopic").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();dropKeyboard()}});
+$("start").addEventListener("touchstart",function(e){if(!e.target.closest("textarea,input,select,button,summary,label,details"))dropKeyboard()},{passive:true});
+$("bSet2").onclick=function(){dropKeyboard();$("bSet").onclick()};
+function renderAiStrip(){
+  var box=$("aiStrip");if(!box)return;var list=cfg.ais;
+  try{list=JSON.parse(A.config()).ais}catch(e){}
+  box.textContent="";
+  list.forEach(function(a){
+    var d=document.createElement("button");d.className="aic"+(a.on?(a.ready?"":" wait"):" off");
+    var st=!a.on?"বন্ধ":a.ready?"✓ তৈরি":"লগইন বা লোড…";
+    d.innerHTML='<i style="background:'+(COL[a.id]||"#888")+'"></i>'+esc(a.name)+'<small>'+st+'</small>';
+    d.onclick=function(){$("bSet2").onclick()};box.appendChild(d)});
+}
+renderAiStrip();
+setInterval(function(){if(!$("start").classList.contains("hide")&&$("set").classList.contains("hide"))renderAiStrip()},4000);
+["bSave","bSetX"].forEach(function(i){$(i).addEventListener("click",function(){setTimeout(renderAiStrip,400)})});
 $("bHistX").onclick=function(){$("hist").classList.add("hide")};
 $("bHvX").onclick=function(){$("hview").style.display="none"};
 $("bHvShare").onclick=function(){if(A.shareText)A.shareText("বিতর্ক",hvText)};

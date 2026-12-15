@@ -202,6 +202,7 @@ public class DebateArenaActivity extends Activity {
 
     private void hideSite() {
         pool.closePopup();
+        pool.quietAll();
         shownId = null;
         siteBar.setVisibility(View.GONE);
         webLayer.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
@@ -516,12 +517,18 @@ public class DebateArenaActivity extends Activity {
                 }
             }
             m.start();
+            // from here on the line IS playing: nothing below may make playMp3 return false, or the same line would be spoken again
             try {   // the 3D face moves its mouth from this same audio
                 emit(new JSONObject().put("t", "lip").put("sp", netSpeed)
                         .put("x", android.util.Base64.encodeToString(mp3, android.util.Base64.NO_WRAP)));
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             }
-            final int dur = Math.max(1, (int) (m.getDuration() / Math.max(0.5f, netSpeed)));
+            int d0 = 1;
+            try {
+                d0 = m.getDuration();
+            } catch (Throwable ignored) {
+            }
+            final int dur = Math.max(1, (int) (d0 / Math.max(0.5f, netSpeed)));
             ui.post(new Runnable() {
                 @Override public void run() {
                     if (netPlayer != m || ttsDone) return;
@@ -1841,8 +1848,7 @@ public class DebateArenaActivity extends Activity {
                 }
                 String body = rp.text;
                 if (!early.isEmpty()) {
-                    String nb = norm(body), ne = norm(early);
-                    if (nb.startsWith(ne)) body = nb.substring(ne.length()).trim();   // else the text changed: speak all of it
+                    body = dropSpoken(body, early);
                 }
                 // the next speaker (same round, else the first of the next round) may cut in if already written
                 Pending nx = null;
@@ -2107,6 +2113,44 @@ public class DebateArenaActivity extends Activity {
 
     private static String norm(String t) {
         return t == null ? "" : t.replaceAll("\\s+", " ").trim();
+    }
+
+    /**
+     * The first sentence of an answer is spoken while the rest is still being written. When the whole answer arrives, that sentence
+     * must be cut off its front so it is not said twice. The final text often differs a little from the half-written one (markdown
+     * stars, spacing, punctuation), so the match ignores everything that is not a letter or a digit.
+     */
+    static String dropSpoken(String body, String spoken) {
+        String b = norm(body), e = norm(spoken);
+        if (e.isEmpty() || b.isEmpty()) return b;
+        if (b.startsWith(e)) return b.substring(e.length()).trim();
+        int i = 0, j = 0;
+        boolean ok = true;
+        while (j < e.length() && ok) {
+            char ec = e.charAt(j++);
+            if (!Character.isLetterOrDigit(ec)) continue;
+            while (i < b.length() && !Character.isLetterOrDigit(b.charAt(i))) i++;
+            if (i >= b.length() || Character.toLowerCase(b.charAt(i)) != Character.toLowerCase(ec)) ok = false;
+            else i++;
+        }
+        if (ok) {
+            while (i < b.length() && !Character.isLetterOrDigit(b.charAt(i))) i++;
+            return b.substring(i).trim();
+        }
+        // not a letter-for-letter match: if the answer's own first sentence says almost the same words, drop that sentence
+        String[] sn = b.split("(?<=[।.!?])\\s+", 2);
+        if (sn.length == 2 && sameWords(sn[0], e)) return sn[1].trim();
+        return b;   // really a different text: speak all of it
+    }
+
+    private static boolean sameWords(String x, String y) {
+        java.util.Set<String> a = new java.util.HashSet<>(), c = new java.util.HashSet<>();
+        for (String w : x.toLowerCase().split("[^\\p{L}\\p{N}]+")) if (w.length() > 1) a.add(w);
+        for (String w : y.toLowerCase().split("[^\\p{L}\\p{N}]+")) if (w.length() > 1) c.add(w);
+        if (a.size() < 3 || c.size() < 3) return false;
+        int same = 0;
+        for (String w : a) if (c.contains(w)) same++;
+        return same >= 0.8 * Math.min(a.size(), c.size());
     }
 
     /** A short shout from the benches that reacts to what the speaker just said. */
@@ -2444,8 +2488,7 @@ public class DebateArenaActivity extends Activity {
             }
             String body = rp.text;
             if (!early.isEmpty()) {
-                String nb = norm(body), ne = norm(early);
-                if (nb.startsWith(ne)) body = nb.substring(ne.length()).trim();   // else the text changed: speak all of it
+                body = dropSpoken(body, early);
             }
             String[] sn = body.isEmpty() ? new String[0] : sentences(body);
             // parliament: now and then the other side shouts INTO the speech, and the Speaker has to call for order
@@ -2790,8 +2833,7 @@ public class DebateArenaActivity extends Activity {
             }
             String body = rp.text;
             if (!early.isEmpty()) {
-                String nb = norm(body), ne = norm(early);
-                if (nb.startsWith(ne)) body = nb.substring(ne.length()).trim();   // else the text changed: speak all of it
+                body = dropSpoken(body, early);
             }
             holdEnd = false;
             sayTag = seg > segs ? L("সমাপনী", "Closing") : L("পর্ব ", "Segment ") + seg + " / " + segs;

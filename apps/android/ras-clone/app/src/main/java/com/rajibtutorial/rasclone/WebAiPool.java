@@ -160,7 +160,18 @@ final class WebAiPool {
         Site s = site(id);
         if (s == null) return;
         ensureWeb(s);
+        quietAll();
+        setQuiet(s.web, false);   // the person logs in here: the keyboard must work
         s.web.bringToFront();
+    }
+
+    /** Back to the background: no page may bring up the keyboard any more. */
+    void quietAll() {
+        for (Site x : sites) setQuiet(x.web, true);
+    }
+
+    private static void setQuiet(WebView w, boolean q) {
+        if (w instanceof QuietWebView) ((QuietWebView) w).quiet = q;
     }
 
     void reload(String id) {
@@ -751,8 +762,26 @@ final class WebAiPool {
         };
     }
 
+    /**
+     * The AI pages work hidden behind the arena, and they focus their own chat box (autofocus, and our own e.focus() before typing).
+     * A WebView that says "I am not a text editor" never makes the keyboard appear. Only the page the person opened to log in
+     * (see {@link #show}) is allowed to use the keyboard.
+     */
+    private static final class QuietWebView extends WebView {
+        volatile boolean quiet = true;
+
+        QuietWebView(android.content.Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean onCheckIsTextEditor() {
+            return !quiet && super.onCheckIsTextEditor();
+        }
+    }
+
     private WebView makeWeb() {
-        WebView w = new WebView(act);
+        WebView w = new QuietWebView(act);
         configure(w);
         w.setWebViewClient(makeClient());
         w.setWebChromeClient(new WebChromeClient() {
