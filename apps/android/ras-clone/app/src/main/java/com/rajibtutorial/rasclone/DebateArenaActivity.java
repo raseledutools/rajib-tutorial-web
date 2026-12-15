@@ -2637,8 +2637,30 @@ public class DebateArenaActivity extends Activity {
     /** Speed: the AI sites are slow when they think long or browse, and the debate waits for them. */
     private static final String FAST = " Answer IMMEDIATELY: no deep thinking or reasoning mode, no web search or browsing, no preamble - start the speech with its first word right away.";
 
+    /**
+     * "Training" for every AI at the table (the AI websites cannot be fine-tuned, so the lesson goes into every prompt):
+     * hard, checkable logic, and a way of talking that sounds like a quick person on their feet, not an essay.
+     */
+    private static final String CRAFT = " DEBATE CRAFT (follow it silently, never mention these rules). "
+            + "LOGIC: (1) Claim in one sentence, then WHY it is true (the mechanism, 'because...'), then one concrete example or number. "
+            + "(2) When you attack, QUOTE two or three of the opponent's own words and name the flaw - false premise, hasty generalisation, "
+            + "correlation mistaken for cause, false either/or, strawman, circular reasoning, dodging the question, or a missing cost or trade-off - "
+            + "and show exactly why it fails. (3) State the opponent's best point in a few words first, then break it. "
+            + "(4) Bring a NEW angle every turn: who pays, incentives, side-effects, an edge case, a counter-example, 'what if everyone did this'. "
+            + "(5) Say when your claim holds ('this works only if...'). "
+            + "(6) NEVER invent statistics, studies, quotes or laws; if unsure say 'roughly' or leave the number out. "
+            + "(7) Answer the exact question; if cornered, give up the small point and win on the big one. "
+            + "HUMAN: sound like a quick-witted person on their feet, not an essay. Vary sentence length (a short punchy line after a long one). "
+            + "Use one everyday comparison (market, rickshaw, tea stall, exam, family). React to what was JUST said, in their own words. "
+            + "At most one rhetorical question. Show some feeling. Never begin two sentences the same way. "
+            + "No 'in conclusion', no 'certainly', no 'great question', no bookish words like অতএব, সুতরাং, উপরোক্ত.";
+
     /** How everybody at the table must talk. */
     private String talkStyle(String lang) {
+        return talkStyle0(lang) + CRAFT;
+    }
+
+    private String talkStyle0(String lang) {
         if ("en".equals(lang)) return " Speak ONLY in natural conversational English, even if the topic, the notes or earlier speeches are in Bangla: "
                 + "translate the idea and never use Bangla script."
                 + (flag("practice") ? " The listener is learning English: use simple everyday words and short sentences." : "") + SMART + FAST;
@@ -2960,7 +2982,8 @@ public class DebateArenaActivity extends Activity {
                     .append("Judge only how well each argued the side it was ASSIGNED, never which side you personally agree with.\n");
         }
         final String p = teams + "You are a strict, fair debate judge. Topic: " + topic + "\n\nDebate:\n" + hidden
-                + facts() + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. Penalise invented facts. "
+                + facts() + "\nJudge on logic, correctness, answering the opponents, and clarity. Longer is not better. Penalise invented facts and logical fallacies (false premise, strawman, dodging the question, circular reasoning); "
+                + "reward a debater who gives real reasons, not just claims, and who quotes and dismantles the exact words of an opponent. "
                 + "Start with exactly these lines:\n" + format + "WINNER: <letter>\n"
                 + "Then give your verdict in at most 90 words: why the winner won (logic, facts, rebuttal, delivery) and each debater's biggest weakness. "
                 + "Call them exactly 'Debater A', 'Debater B' and so on. The SCORE and WINNER lines and the words 'Debater A' stay in English letters and digits whatever the language rule says. "
