@@ -273,7 +273,7 @@ public class PhoneLauncherActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
             .setTitle("🏠 Home button lock")
             .setMessage("Home button ke 0 second e lock korte ei app ke Home app hishebe select koro.\n\n"
-                + "Next screen-e \"Rajib Tutorial\" select koro (Always / Set as default).")
+                + "Next screen-e \"Rajib E-Face\" select koro (Always / Set as default).")
             .setCancelable(false)
             .setPositiveButton("Set now", (d, w) -> askHomeNow())
             .setNegativeButton("Later", null)

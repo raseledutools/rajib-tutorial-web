@@ -433,7 +433,7 @@ public class FocusActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
             .setTitle("\"Usage Access\" Permission দরকার")
-            .setMessage("কোন app কতক্ষণ চলছে তা দেখতে Permission দিন।\n\nSettings → Usage Access → Rajib Tutorial → চালু করুন।")
+            .setMessage("কোন app কতক্ষণ চলছে তা দেখতে Permission দিন।\n\nSettings → Usage Access → Rajib E-Face → চালু করুন।")
             .setPositiveButton("Settings খুলুন", (d, w) -> {
                 try {
                     startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,

@@ -43,7 +43,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Rajib Tutorial"
+                    android:text="Rajib E-Face"
                     android:layout_marginStart="8dp"
                     android:textSize="19sp"
                     android:textStyle="bold"
@@ -374,7 +374,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="© Rajib Tutorial • Diploma in EEE"
+                    android:text="© Rajib E-Face • Diploma in EEE"
                     android:textSize="12.5sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF" />
@@ -418,7 +418,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Rajib Tutorial"
+                    android:text="Rajib E-Face"
                     android:textSize="19sp"
                     android:textStyle="bold"
                     android:textColor="#FFFFFF"

@@ -126,7 +126,7 @@ final class InboxScreen extends Screen {
     private View row(final Item it, DateFormat df) {
         LinearLayout c = Ui.card(a);
         c.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
-        c.addView(Ui.tv(a, it.title.isEmpty() ? "Rajib Tutorial" : it.title, 14.5f, Ui.TEXT, true));
+        c.addView(Ui.tv(a, it.title.isEmpty() ? "Rajib E-Face" : it.title, 14.5f, Ui.TEXT, true));
         TextView body = Ui.tv(a, it.body, 13.5f, Ui.TEXT, false);
         body.setLineSpacing(0, 1.15f);
         Links.linkify(body, Ui.ACCENT2);

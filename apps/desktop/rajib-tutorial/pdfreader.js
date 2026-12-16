@@ -35,7 +35,7 @@ const tokens = new Map();   // token -> absolute path of a PDF
 
 function kindOf(p) { const m = /\.([a-z0-9]+)$/i.exec(String(p || '')); return m ? (KINDS[m[1].toLowerCase()] || null) : null; }
 function isDocPath(p) { return !!kindOf(p); }
-// every supported file argument of a command line (Explorer: "Rajib Tutorial.exe" "C:\\x\\file.pdf" "C:\\x\\photo.png")
+// every supported file argument of a command line (Explorer: "Rajib E-Face.exe" "C:\\x\\file.pdf" "C:\\x\\photo.png")
 function filesFromArgv(argv) {
   const out = [];
   for (const a of (argv || []).slice(1)) {
@@ -81,7 +81,7 @@ function init(ctx) {
     const list = r.filePaths.filter(isDocPath).map((f) => ({ url: makeUrl(f), name: path.basename(f), kind: kindOf(f) }));
     return list.length ? list : null;
   });
-  // Windows does not let an app make itself the default: open its "Default apps" page (user picks Rajib Tutorial for .pdf there)
+  // Windows does not let an app make itself the default: open its "Default apps" page (user picks Rajib E-Face for .pdf there)
   ctx.ipcMain.handle('pdf:setDefault', (e) => {
     if (!ctx.trusted(e)) return false;
     ctx.shell.openExternal('ms-settings:defaultapps').catch(() => {});

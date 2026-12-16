@@ -293,7 +293,7 @@ function openChild(url, title, opts) {
     width: 1200, height: 820,
     minWidth: 800, minHeight: 500,
     autoHideMenuBar: true,
-    title: title || 'Rajib Tutorial',
+    title: title || 'Rajib E-Face',
     parent: win || undefined,
     webPreferences: {
       partition: opts.partition || EXT_PARTITION,   // same session as the Safe Browser tabs: logins are kept + Chrome user-agent (incognito: its own temporary session)
@@ -370,7 +370,7 @@ async function freshCacheOnce() {
 function create() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 900, minHeight: 600, show: false,
-    backgroundColor: '#ffffff', title: 'Rajib Tutorial', autoHideMenuBar: true,
+    backgroundColor: '#ffffff', title: 'Rajib E-Face', autoHideMenuBar: true,
     // custom title bar (drawn by preload.js); Windows draws only the min / max / close buttons
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#ffffff', symbolColor: '#1f2937', height: 28 },
@@ -488,7 +488,7 @@ function showMain() {
 function trayMenu() {
   const active = focus.isActive();
   return Menu.buildFromTemplate([
-    { label: 'Open Rajib Tutorial', click: showMain },
+    { label: 'Open Rajib E-Face', click: showMain },
     { label: active ? 'Focus Mode (চলছে)' : 'Focus Mode', click: () => focus.openWindow() },
     { label: 'LaTeX Compiler', click: () => latex.openWindow() },
     { type: 'separator' },
@@ -507,7 +507,7 @@ function initTray() {
     bgIcon = true;
     if (!pref('trayIcon', true)) return; // hidden background mode (like Telegram): no tray icon, process keeps running, notifications keep coming
     tray = new Tray(img.resize({ width: 16, height: 16 }));
-    tray.setToolTip('Rajib Tutorial');
+    tray.setToolTip('Rajib E-Face');
     tray.setContextMenu(trayMenu());
     tray.on('click', showMain);
   } catch (_) { tray = null; }
@@ -595,7 +595,7 @@ function initUpdater() {
     setUpdate({ status: 'available', version: info.version, percent: 0 });
     if (first && Notification.isSupported() && pref('notifications', true)) {
       const n = new Notification({
-        title: 'Rajib Tutorial — নতুন আপডেট',
+        title: 'Rajib E-Face — নতুন আপডেট',
         body: 'Version ' + info.version + ' এসেছে। আপডেট করতে ক্লিক করুন।',
         icon: path.join(__dirname, 'build', 'icon.png'),
       });
@@ -629,7 +629,7 @@ ipcMain.on('update:get', () => sendUpdateState());
 ipcMain.on('notify:show', (_e, title, body) => {
   if (!Notification.isSupported() || !pref('notifications', true)) return;
   const n = new Notification({
-    title: String(title || 'Rajib Tutorial'),
+    title: String(title || 'Rajib E-Face'),
     body: String(body || ''),
     icon: path.join(__dirname, 'build', 'icon.png'),
     silent: !pref('notifySound', true),
@@ -666,7 +666,7 @@ ipcMain.handle('settings:testNotify', (e) => {
   if (!trusted(e) || !Notification.isSupported()) return false;
   const on = !!pref('notifications', true);
   if (!on) return 'off';
-  new Notification({ title: 'Rajib Tutorial', body: 'Test notification — সব ঠিক আছে ✓', icon: path.join(__dirname, 'build', 'icon.png'), silent: !pref('notifySound', true) }).show();
+  new Notification({ title: 'Rajib E-Face', body: 'Test notification — সব ঠিক আছে ✓', icon: path.join(__dirname, 'build', 'icon.png'), silent: !pref('notifySound', true) }).show();
   return true;
 });
 ipcMain.handle('settings:clearCache', async (e) => {

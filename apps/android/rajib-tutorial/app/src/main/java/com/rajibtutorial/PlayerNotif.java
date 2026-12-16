@@ -222,7 +222,7 @@ final class PlayerNotif {
                 .build());
             MediaMetadata.Builder m = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Rajib Tutorial")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Rajib E-Face")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, dur > 0 ? dur : -1);
             if (art != null) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
             s.setMetadata(m.build());
@@ -244,8 +244,8 @@ final class PlayerNotif {
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         b.setContentIntent(PendingIntent.getActivity(app, 0, open, fl))
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title.isEmpty() ? "Rajib Tutorial" : title)
-            .setContentText("Rajib Tutorial")
+            .setContentTitle(title.isEmpty() ? "Rajib E-Face" : title)
+            .setContentText("Rajib E-Face")
             .setOngoing(playing).setShowWhen(false)
             .setDeleteIntent(pi(4, A_CLOSE))
             .setVisibility(Notification.VISIBILITY_PUBLIC);

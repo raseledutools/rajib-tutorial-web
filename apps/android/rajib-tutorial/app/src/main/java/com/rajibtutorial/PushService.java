@@ -289,7 +289,7 @@ public class PushService extends FirebaseMessagingService {
         if ("chat".equals(kind)) { showChat(m); return; }
         if (title == null) title = m.getData().get("title");
         if (body == null) body = m.getData().get("body");
-        if (title == null || title.isEmpty()) title = "Rajib Tutorial";
+        if (title == null || title.isEmpty()) title = "Rajib E-Face";
         if (body == null) body = "";
 
         PushManager.createChannel(this);

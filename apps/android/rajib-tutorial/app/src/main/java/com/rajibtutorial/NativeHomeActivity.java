@@ -109,7 +109,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         bar.setElevation(Ui.dp(this, 4));
                 // No menu button: the sidebar opens with a swipe from the left edge (see dispatchTouchEvent)
         bar.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 10), 0);
-        titleTv = Ui.ellipsized(this, "Rajib Tutorial", 17f, Ui.WHITE, true, 1);
+        titleTv = Ui.ellipsized(this, "Rajib E-Face", 17f, Ui.WHITE, true, 1);
         bar.addView(titleTv, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         // Notification bell (top of the home bar): opens the list of all admin notifications
@@ -389,7 +389,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         curVideo = null;
         pendingVid = null;
         if (homeScreen == null) homeScreen = new HomeScreen(this);
-        show(homeScreen, V_HOME, "Rajib Tutorial");
+        show(homeScreen, V_HOME, "Rajib E-Face");
         closeDrawer();
     }
 
@@ -789,13 +789,15 @@ public class NativeHomeActivity extends AppCompatActivity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 13));
-        TextView logo = Ui.tv(this, "✳", 18, Ui.TEAL2, true);
-        logo.setGravity(Gravity.CENTER);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.ref_logo);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        logo.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7));
         logo.setBackground(Ui.circle(Ui.WHITE));
         top.addView(logo, Ui.lpm(this, Ui.dp(this, 34), Ui.dp(this, 34), 0, 0, 10, 0));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        brand.addView(Ui.tv(this, "Rajib Tutorial", 14, Ui.WHITE, true));
+        brand.addView(Ui.tv(this, "Rajib E-Face", 14, Ui.WHITE, true));
         brand.addView(Ui.tv(this, "Diploma in EEE", 10.5f, 0xBFFFFFFF, false));
         top.addView(brand);
         col.addView(top);

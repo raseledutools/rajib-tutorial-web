@@ -613,7 +613,7 @@ public class SafeBrowserActivity extends AppCompatActivity {
                 Toast.makeText(this, "Adult Block " + (AppSettings.adultBlock(this) ? "চালু" : "বন্ধ"), Toast.LENGTH_SHORT).show();
                 break;
             case 15:
-                Toast.makeText(this, "Rajib Tutorial Safe Browser — Adult Block " + (AppSettings.adultBlock(this) ? "চালু" : "বন্ধ")
+                Toast.makeText(this, "Rajib E-Face Safe Browser — Adult Block " + (AppSettings.adultBlock(this) ? "চালু" : "বন্ধ")
                     + ", SafeSearch সক্রিয়। Private tab-এ history সেভ হয় না।", Toast.LENGTH_LONG).show();
                 break;
             case 16: finish(); break;

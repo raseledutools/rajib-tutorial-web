@@ -26,7 +26,7 @@ import android.widget.TextView;
 
 /**
  * Video player for direct / saved (encrypted) lessons with the same on-screen controls as the lesson player
- * (and the exe): play/pause, time, progress bar, speed, quality label, fullscreen, "Rajib Tutorial" watermark.
+ * (and the exe): play/pause, time, progress bar, speed, quality label, fullscreen, "Rajib E-Face" watermark.
  * Saved lessons are decrypted on the fly (VideoCache.openLocal), nothing plain is written to disk.
  */
 final class LessonPlayerView extends FrameLayout {
@@ -87,7 +87,7 @@ final class LessonPlayerView extends FrameLayout {
         spin.setVisibility(GONE);
 
         GradTextView wm = new GradTextView(c);
-        wm.setText("Rajib Tutorial");
+        wm.setText("Rajib E-Face");
         wm.setTextSize(14);
         wm.setTypeface(Typeface.DEFAULT_BOLD);
         wm.setLetterSpacing(0.05f);

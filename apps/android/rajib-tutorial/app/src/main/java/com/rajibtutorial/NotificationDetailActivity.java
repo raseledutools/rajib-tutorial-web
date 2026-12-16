@@ -73,7 +73,7 @@ public class NotificationDetailActivity extends Activity {
         String title = in.getStringExtra(EXTRA_TITLE);
         String body  = in.getStringExtra(EXTRA_BODY);
         long time    = in.getLongExtra(EXTRA_TIME, System.currentTimeMillis());
-        if (title == null || title.isEmpty()) title = "Rajib Tutorial";
+        if (title == null || title.isEmpty()) title = "Rajib E-Face";
         if (body == null) body = "";
         final float d = getResources().getDisplayMetrics().density;
 

@@ -178,7 +178,7 @@ public class ScreenCaptureService extends Service {
         Notification n = new NotificationCompat.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_stat_push)
             .setContentTitle("Screen sharing / recording")
-            .setContentText("Rajib Tutorial is capturing your screen during the call")
+            .setContentText("Rajib E-Face is capturing your screen during the call")
             .setOngoing(true)
             .build();
         if (Build.VERSION.SDK_INT >= 29) {

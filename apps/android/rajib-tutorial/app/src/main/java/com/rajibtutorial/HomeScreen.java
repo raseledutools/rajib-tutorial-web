@@ -29,7 +29,7 @@ final class HomeScreen extends Screen {
     private static final int[] PALETTE = {0xFFE8365D, 0xFF6D4AF0, 0xFF0E9F8E, 0xFF2563EB};
     private static final String[] ICONS = {"⚡", "🔌", "⚙", "〰"};
     private static final String[][] FAQ = {
-        {"What is Rajib Tutorial and who is it for?", "Rajib Tutorial is built for Diploma in Electrical & Electronic Engineering (EEE) students. It brings video lessons for all 8 semesters, live classes and exams, a question bank and MCQ practice together in one place."},
+        {"What is Rajib E-Face and who is it for?", "Rajib E-Face is built for Diploma in Electrical & Electronic Engineering (EEE) students. It brings video lessons for all 8 semesters, live classes and exams, a question bank and MCQ practice together in one place."},
         {"How do I get started?", "Choose a semester from the course catalog above, open a course and watch the video lessons in order. You can also use the search box to find a course quickly."},
         {"How do I join live classes and exams?", "When a session is live, the Live Class or Live Exam card shows a red LIVE badge. Tap the card to join the class or start the exam. Results and rankings appear at the scheduled time after the exam ends."},
         {"How does MCQ Practice work?", "MCQ Practice has three modes — Practice, Read and Exam. You can also bookmark questions, use night mode and set a timer."},
@@ -120,13 +120,15 @@ final class HomeScreen extends Screen {
         LinearLayout brandRow = new LinearLayout(a);
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView logo = Ui.tv(a, "✳", 24, Ui.TEAL2, true);
-        logo.setGravity(Gravity.CENTER);
+        android.widget.ImageView logo = new android.widget.ImageView(a);
+        logo.setImageResource(R.drawable.ref_logo);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        logo.setPadding(Ui.dp(a, 11), Ui.dp(a, 11), Ui.dp(a, 11), Ui.dp(a, 11));
         logo.setBackground(Ui.circle(Ui.WHITE));
         brandRow.addView(logo, Ui.lpm(a, Ui.dp(a, 52), Ui.dp(a, 52), 0, 0, 12, 0));
         LinearLayout bt = new LinearLayout(a);
         bt.setOrientation(LinearLayout.VERTICAL);
-        bt.addView(Ui.tv(a, "Rajib Tutorial", 17, Ui.WHITE, true));
+        bt.addView(Ui.tv(a, "Rajib E-Face", 17, Ui.WHITE, true));
         bt.addView(Ui.tv(a, "Diploma in EEE", 12, 0xCCFFFFFF, false));
         brandRow.addView(bt);
         box.addView(brandRow);
@@ -249,7 +251,7 @@ final class HomeScreen extends Screen {
 
         // ── Footer ──
         TextView foot = Ui.tv(a, "© " + java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
-            + " Rajib Tutorial. All rights reserved.\nDiploma in Electrical & Electronic Engineering", 11.5f, Ui.SUB, false);
+            + " Rajib E-Face. All rights reserved.\nDiploma in Electrical & Electronic Engineering", 11.5f, Ui.SUB, false);
         foot.setGravity(Gravity.CENTER);
         root.addView(foot, Ui.lpm(a, MATCH, WRAP, 0, 16, 0, 24));
 

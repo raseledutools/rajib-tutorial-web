@@ -2,7 +2,7 @@
   "name": "rajib-tutorial-web-exe",
   "productName": "Rajib Tutorial",
   "version": "1.0.0",
-  "description": "Rajib Tutorial website as a Windows exe (screenshot / screen-record protected)",
+  "description": "Rajib E-Face website as a Windows exe (screenshot / screen-record protected)",
   "main": "main.js",
   "author": "raseledutools",
   "license": "UNLICENSED",
@@ -17,7 +17,7 @@
   "build": {
     "compression": "maximum",
     "appId": "com.rajibtutorial.webexe",
-    "productName": "Rajib Tutorial",
+    "productName": "Rajib E-Face",
     "directories": {
       "output": "dist"
     },
@@ -68,7 +68,7 @@
       "perMachine": false,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "Rajib Tutorial",
+      "shortcutName": "Rajib E-Face",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "artifactName": "RajibTutorial-Setup.exe"

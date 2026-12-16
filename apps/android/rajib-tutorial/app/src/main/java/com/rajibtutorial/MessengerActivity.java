@@ -53,7 +53,7 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * "Telephone": a WhatsApp-style messenger for Rajib Tutorial members.
+ * "Telephone": a WhatsApp-style messenger for Rajib E-Face members.
  * One-to-one chats (text, photos, files, voice notes, read ticks) and voice/video calls.
  * Messages live in the shared Firestore collection under the "_dm_" id prefix (ids sort by time),
  * files go to Cloudinary, calls reuse the WebRTC call page (GroupCallActivity) with a private room.
@@ -226,7 +226,7 @@ public class MessengerActivity extends Activity {
         getWindow().setNavigationBarColor(C_BAR);
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-        // Telephone has its OWN login: just a phone number (no Rajib Tutorial member account involved)
+        // Telephone has its OWN login: just a phone number (no Rajib E-Face member account involved)
         meId = getSharedPreferences("rt_tel", MODE_PRIVATE).getString("num", "");
         meName = meId;
 
@@ -1275,7 +1275,7 @@ public class MessengerActivity extends Activity {
         m.col("4.  Accessibility service" + (acc ? "  ✅" : "  (off)"), Ui.B_GHOST, v -> {
             m.dismiss();
             openSettings(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            toast("Turn on “Rajib Tutorial — Telephone call bridge”");
+            toast("Turn on “Rajib E-Face — Telephone call bridge”");
         });
         m.col("5.  Battery: allow in background", Ui.B_GHOST, v -> {
             m.dismiss();

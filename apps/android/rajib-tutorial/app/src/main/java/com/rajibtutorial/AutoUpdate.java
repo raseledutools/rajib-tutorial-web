@@ -195,7 +195,7 @@ public class AutoUpdate extends Worker {
                 NotificationCompat.Builder nb = new NotificationCompat.Builder(c, UpdateChecker.CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setColor(0xE8365D)
-                    .setContentTitle("Rajib Tutorial 1." + code + " is downloaded")
+                    .setContentTitle("Rajib E-Face 1." + code + " is downloaded")
                     .setContentText("Tap to install")
                     .setPriority(NotificationCompat.PRIORITY_MAX)
                     .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)

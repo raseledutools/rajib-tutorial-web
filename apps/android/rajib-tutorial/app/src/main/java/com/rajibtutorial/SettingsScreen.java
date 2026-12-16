@@ -207,7 +207,7 @@ final class SettingsScreen extends Screen {
     private void askAccessibility() {
         new AlertDialog.Builder(a)
             .setTitle("Accessibility অনুমতি")
-            .setMessage("এই অনুমতি শুধু অন্য ব্রাউজারের ঠিকানা-বার ও সার্চ বক্সে অ্যাডাল্ট শব্দ আছে কিনা দেখে, আর পেলে পাতাটি বন্ধ করে Focus পর্দা দেখায়। কোনো তথ্য সেভ বা ইন্টারনেটে পাঠানো হয় না।\n\nSettings এ গিয়ে \"Rajib Tutorial — Adult Block\" খুঁজে চালু করুন।")
+            .setMessage("এই অনুমতি শুধু অন্য ব্রাউজারের ঠিকানা-বার ও সার্চ বক্সে অ্যাডাল্ট শব্দ আছে কিনা দেখে, আর পেলে পাতাটি বন্ধ করে Focus পর্দা দেখায়। কোনো তথ্য সেভ বা ইন্টারনেটে পাঠানো হয় না।\n\nSettings এ গিয়ে \"Rajib E-Face — Adult Block\" খুঁজে চালু করুন।")
             .setNegativeButton("বাতিল", null)
             .setPositiveButton("Settings খুলুন", (d, w) -> {
                 try { a.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
@@ -260,7 +260,7 @@ final class SettingsScreen extends Screen {
             androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(a, PushManager.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_push)
                 .setColor(0xFFE8365D)
-                .setContentTitle("Rajib Tutorial")
+                .setContentTitle("Rajib E-Face")
                 .setContentText("এটা একটা টেস্ট নোটিফিকেশন ✅")
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true);

@@ -547,7 +547,7 @@ public class MainActivity extends AppCompatActivity {
                 String vName = "1." + version.replace("v", "");
                 new AlertDialog.Builder(MainActivity.this)
                     .setTitle("🎉 Update available")
-                    .setMessage("Rajib Tutorial v" + vName + " is available.\n\nDownload and install now?")
+                    .setMessage("Rajib E-Face v" + vName + " is available.\n\nDownload and install now?")
                     .setPositiveButton("Update now", (d, w) -> {
                         hideUpdateBanner();
                         beginUpdateDownload(apkUrl, version);

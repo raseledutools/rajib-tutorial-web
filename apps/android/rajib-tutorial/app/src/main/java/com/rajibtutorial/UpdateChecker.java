@@ -82,7 +82,7 @@ public class UpdateChecker {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("Notifications about new Rajib Tutorial versions");
+            ch.setDescription("Notifications about new Rajib E-Face versions");
             ch.enableVibration(true);
             ch.setShowBadge(true);
             NotificationManager nm = context.getSystemService(NotificationManager.class);
@@ -274,7 +274,7 @@ public class UpdateChecker {
     private DownloadManager.Request buildRequest(String apkUrl, String version,
                                                  String fileName, boolean hidden) {
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(apkUrl))
-            .setTitle("Rajib Tutorial " + version)
+            .setTitle("Rajib E-Face " + version)
             .setDescription("Downloading update…")
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
             .setMimeType("application/vnd.android.package-archive");
@@ -412,10 +412,10 @@ public class UpdateChecker {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setColor(0xE8365D)
-            .setContentTitle("Rajib Tutorial " + vName + " is available")
+            .setContentTitle("Rajib E-Face " + vName + " is available")
             .setContentText("Tap to download and install the new version")
             .setStyle(new NotificationCompat.BigTextStyle()
-                .setBigContentTitle("🎉 Rajib Tutorial " + vName + " is here!")
+                .setBigContentTitle("🎉 Rajib E-Face " + vName + " is here!")
                 .bigText(cleanBody.isEmpty()
                     ? "This version includes bug fixes and improvements."
                     : cleanBody + "\n\nTap the button below to download and install.")

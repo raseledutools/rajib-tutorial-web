@@ -42,7 +42,7 @@ HIDE.join(',')+'{display:none!important}'+
 '#__rt_ui .rqm{position:absolute;right:10px;bottom:52px;z-index:6;display:none;min-width:84px;max-height:70%;overflow:auto;background:rgba(20,20,30,.95);border-radius:10px;padding:4px;box-shadow:0 6px 20px rgba(0,0,0,.5);color:#fff;font-size:13px;font-weight:600}'+
 '#__rt_ui .rqm div{padding:8px 14px;border-radius:7px;text-align:center}'+
 '#__rt_ui .rqm div.on{background:#e8365d}'+
-/* exe-style "Rajib Tutorial" watermark (top-right, low opacity) */
+/* exe-style "Rajib E-Face" watermark (top-right, low opacity) */
 '#__rt_ui .rw{position:absolute;top:10px;right:12px;z-index:7;pointer-events:none;font:800 clamp(11px,2.5vw,17px)/1.2 system-ui,sans-serif;letter-spacing:.05em;background:linear-gradient(100deg,#ffb347 0%,#ff5c8a 30%,#c4b5fd 55%,#5eead4 75%,#ffb347 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;opacity:.6}';
 /* youtube.com pages enforce Trusted Types: assigning an HTML string to innerHTML THROWS there, which used to stop the
    controls from ever being built (only the bare video was left and a tap just paused it). So the controls are built
@@ -122,7 +122,7 @@ function mount(){
   if(FS)br.appendChild(mk('button','rt_fs'));
   var spn=mk('div','rt_spin','rspin');spn.appendChild(d.createElement('i'));
   ui.appendChild(sh);ui.appendChild(cv);ui.appendChild(br);
-  ui.appendChild(mk('div',null,'rw','Rajib Tutorial'));
+  ui.appendChild(mk('div',null,'rw','Rajib E-Face'));
   ui.appendChild(spn);ui.appendChild(mk('div','rt_qm','rqm'));
   d.body.appendChild(ui);
   cover=$('rt_cv');bar=$('rt_bar');pp=$('rt_pp');sk=$('rt_sk');tt=$('rt_t');dd=$('rt_d');sp=$('rt_sp');qb=$('rt_qb');qm=$('rt_qm');spin=$('rt_spin');
