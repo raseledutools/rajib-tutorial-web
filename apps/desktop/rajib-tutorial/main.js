@@ -268,7 +268,7 @@ function allowScreenShare(ses) {
           const n = document.createElement('div'); n.textContent = s.name; n.style.cssText = 'margin-top:6px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
           b.append(i, n); b.onclick = () => end(s.id); g.appendChild(b);
         });
-        const c = document.createElement('button'); c.textContent = 'Cancel'; c.style.cssText = 'margin-top:18px;border:0;border-radius:18px;background:#f48722;color:#fff;padding:9px 26px;cursor:pointer';
+        const c = document.createElement('button'); c.textContent = 'Cancel'; c.style.cssText = 'margin-top:18px;border:0;border-radius:18px;background:#ff7719;color:#fff;padding:9px 26px;cursor:pointer';
         c.onclick = () => end(''); o.appendChild(c); document.body.appendChild(o);
       })`);
       const chosen = sources.find((s) => s.id === id);
