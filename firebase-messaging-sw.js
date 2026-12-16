@@ -23,7 +23,7 @@ messaging.onBackgroundMessage((p) => {
   if (p.notification) return;
   // Fallback: data-only message (kept for safety / older sends)
   const d = p.data || {};
-  return self.registration.showNotification(d.title || "Rajib Tutorial", {
+  return self.registration.showNotification(d.title || "Rajib E-Face", {
     body: d.body || "",
     tag: d.id || undefined,
     data: { url: "./" }
