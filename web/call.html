@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;background:#0f1115;color:#fff;font-family:-apple-
 #bar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;gap:10px;padding:14px 12px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(#0000,#000c)}
 .btn{width:48px;height:48px;border-radius:50%;border:0;background:#2b2f38;color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center}
 .btn.on{background:#2563eb}
-.btn.off{background:#fff;color:#111}.btn.end{background:#e8365d}
+.btn.off{background:#fff;color:#111}.btn.end{background:#f48722}
 #msg{position:fixed;left:50%;transform:translateX(-50%);bottom:110px;z-index:6;background:#000c;padding:8px 14px;border-radius:14px;font-size:13px;display:none;max-width:90%;text-align:center}
 #wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 40px;opacity:.7;font-size:15px;pointer-events:none}
 #bShare,#bRec{display:none!important}   /* callx.js shows the share button on computers */
@@ -174,7 +174,7 @@ let local=null, peers={}, early={}, micOn=true, camOn=false, facing='user', join
 let sharing=false, recording=false, nativeRec=false, capOn=false, askPending=false, wantShare=false, wantRec=false, shareTrack=null, pump=null, pumping=false;
 let rec=null, recCtx=null, recDest=null, recQ=Promise.resolve(), recTimer=null, recT0=0, recDone=null, mixedIds=new Set(), pend={};
 const grid=document.getElementById('grid');
-const COLORS=['#e8365d','#6d4af0','#0e9f8e','#2563eb','#f59e0b','#9333ea','#16a34a','#db2777'];
+const COLORS=['#f48722','#f48722','#0e9f8e','#2563eb','#f59e0b','#9333ea','#16a34a','#db2777'];
 function colorOf(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]}
 function toast(t){const m=document.getElementById('msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',3500)}
 function layout(){
