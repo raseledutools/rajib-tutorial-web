@@ -2187,6 +2187,74 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
 /* Rajib E-Face logo */
 .sidebar-logo,#viewHome .hm-herologo span{background:#fff!important;border:none!important;overflow:hidden}
 .sidebar-logo img.ref-logo,#viewHome .hm-herologo span img.ref-logo{width:76%;height:auto;max-width:none;display:block;stroke:none}
+
+/* ===== Rajib E-Face light theme (white / cream surfaces, orange only as accent) ===== */
+:root{--ref:#FF7719;--ref-d:#E5640D;--ref-soft:#FFF1E6;--ref-ink:#1F1A17;--ref-mut:#6B625B;--ref-line:#EFE6DE;--ref-bg:#FFFAF5;--rd-bg:#FFFAF5}
+body{background:var(--ref-bg)!important;color:var(--ref-ink)}
+.topbar{background:#fff!important;border-bottom:1px solid var(--ref-line)!important}
+.topbar-title{color:var(--ref-ink)!important;-webkit-text-fill-color:var(--ref-ink)!important}
+.btn-hamburger{color:var(--ref-ink)!important}
+.btn-bell,.btn-feedback{background:var(--ref-soft)!important;color:var(--ref-d)!important;border:1px solid #FFD9BF!important}
+.btn-login{background:#fff!important;border:1.5px solid var(--ref)!important;color:var(--ref-d)!important}
+.btn-login:hover{background:var(--ref-soft)!important}
+.btn-premium{background:var(--ref)!important;background-image:none!important;color:#fff!important;border:none!important;box-shadow:0 4px 12px rgba(255,119,25,.28)!important}
+.sidebar{background:#fff!important;color:var(--ref-ink)!important;border-right:1px solid var(--ref-line)!important;box-shadow:none!important}
+.sidebar.open{box-shadow:10px 0 30px rgba(60,30,10,.18)!important}
+.sidebar-top{border-bottom:1px solid var(--ref-line)!important}
+.sidebar-logo,#viewHome .hm-herologo span{background:var(--ref-soft)!important;border:none!important;overflow:hidden}
+.sidebar-brand{color:var(--ref-ink)!important}.sidebar-brand small{color:var(--ref-mut)!important}
+.nav-label{color:#A2978E!important}
+.nav-item,.course-nav-item{color:#3A322D!important}
+.nav-item svg{color:#8A7F76!important}
+.nav-item:hover,.course-nav-item:hover{background:var(--ref-soft)!important;color:var(--ref-d)!important}
+.nav-item:hover svg{color:var(--ref-d)!important}
+.nav-item.active,.course-nav-item.active{background:var(--ref-soft)!important;color:var(--ref-d)!important;box-shadow:inset 3px 0 0 var(--ref)!important}
+.nav-item.active svg{color:var(--ref)!important}
+.sidebar-bottom,.admin-sidebar{border-color:var(--ref-line)!important}
+/* home: hero */
+#viewHome .hm-hero{background:#fff!important;border:1px solid var(--ref-line)!important;box-shadow:0 2px 14px rgba(60,30,10,.05)!important}
+#viewHome .hm-badge{background:var(--ref-soft)!important;color:var(--ref-d)!important;border:1px solid #FFD9BF!important}
+#viewHome .hm-hero h1{color:var(--ref-ink)!important}
+#viewHome .hm-hero h1 em{color:var(--ref)!important}
+#viewHome .hm-hero p{color:var(--ref-mut)!important}
+#viewHome .hm-btn.pri{background:var(--ref)!important;color:#fff!important;border:none!important}
+#viewHome .hm-btn.dark{background:var(--ref-ink)!important;color:#fff!important;border:none!important}
+#viewHome .hm-btn.gh{background:#fff!important;color:var(--ref-ink)!important;border:1.5px solid var(--ref-line)!important}
+#viewHome .hm-herobox{background:linear-gradient(160deg,#FFF6EE,#FFE8D4)!important;border:1px solid #FFD9BF!important;color:var(--ref-ink)!important;box-shadow:none!important}
+#viewHome .hm-herobox::before,#viewHome .hm-herobox::after{display:none!important}
+#viewHome .hm-herologo b{color:var(--ref-ink)!important}
+#viewHome .hm-herologo small{color:var(--ref-mut)!important;opacity:1!important}
+#viewHome .hm-stats>div{background:#fff!important;border:1px solid #FFD9BF!important;color:var(--ref-mut)!important;box-shadow:none!important}
+#viewHome .hm-stats b{color:var(--ref-d)!important}
+#viewHome .hm-ad-body p{opacity:1!important}
+/* home: popular picks */
+#viewHome .hm-band,.hm-band{background:transparent!important;border:none!important}
+#viewHome .hm-head h2{color:var(--ref-ink)!important}#viewHome .hm-head p{color:var(--ref-mut)!important}
+#viewHome .hm-tile{background:#fff!important;border:1px solid var(--ref-line)!important;box-shadow:0 1px 6px rgba(60,30,10,.04)!important;color:var(--ref-ink)!important}
+#viewHome .hm-tile:hover{border-color:var(--ref)!important;box-shadow:0 6px 18px rgba(255,119,25,.14)!important;transform:translateY(-2px)}
+#viewHome .hm-tile i{background:var(--ref-soft)!important;border-radius:12px}
+#viewHome .hm-tile span{color:var(--ref-ink)!important}#viewHome .hm-tile small{color:var(--ref-mut)!important}
+/* home: live cards */
+#viewHome .hm-sech h2{color:var(--ref-ink)!important}
+#viewHome .hm-lcard{background:#fff!important;border:1px solid var(--ref-line)!important;box-shadow:0 1px 6px rgba(60,30,10,.04)!important}
+#viewHome .hm-lcard .hm-lhead{background:var(--ref-soft)!important;color:var(--ref-d)!important}
+#viewHome .hm-lcard.exam .hm-lhead{background:#F5F0EB!important;color:var(--ref-ink)!important}
+#viewHome .hm-lcard .hm-lbody b{color:var(--ref-ink)!important}#viewHome .hm-lcard .hm-lbody small{color:var(--ref-mut)!important}
+#viewHome .hm-lfoot>span:first-child{color:var(--ref-d)!important}
+/* why */
+.rf-why .hm-head{text-align:center}
+.rf-why-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:6px}
+.rf-why-card{background:#fff;border:1px solid var(--ref-line);border-radius:16px;padding:18px;box-shadow:0 1px 6px rgba(60,30,10,.04)}
+.rf-why-card i{font-style:normal;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--ref-soft);font-size:22px;margin-bottom:12px}
+.rf-why-card b{display:block;font-size:15px;color:var(--ref-ink);margin-bottom:4px}
+.rf-why-card p{margin:0;font-size:13px;line-height:1.55;color:var(--ref-mut)}
+/* bottom cta + footer */
+#viewHome .hm-ctab{background:var(--ref-ink)!important;color:#fff!important;box-shadow:none!important}
+#viewHome .hm-ctab h2{color:#fff!important}#viewHome .hm-ctab p{color:#D9CFC7!important}
+#viewHome .hm-ctab .hm-btn.light{background:var(--ref)!important;color:#fff!important}
+.footer{color:var(--ref-mut)!important}
+.rf-flinks{display:inline-flex;gap:14px;flex-wrap:wrap}
+.rf-flinks a{color:var(--ref-d);font-weight:600;text-decoration:none}.rf-flinks a:hover{text-decoration:underline}
 </style>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2309,6 +2377,26 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
       </div>
     </section>
 
+  </div>
+
+  <!-- POPULAR PICKS -->
+  <section class="hm-band" aria-label="Popular Picks">
+    <div class="hm">
+      <div class="hm-head"><span class="hm-badge">Popular Picks</span><h2>Everything You Need, One Tap Away</h2><p>Question bank, MCQ practice, study tools and more</p></div>
+      <div class="hm-tools">
+        <button class="hm-tile" onclick="openRes('circular')"><i>📢</i><span>Current Circular</span><small>Latest notices and circulars</small></button>
+        <button class="hm-tile" onclick="openRes('qbank')"><i>📚</i><span>Question Bank</span><small>Past questions with solutions</small></button>
+        <button class="hm-tile" onclick="openRes('recent')"><i>🆕</i><span>Recent Questions</span><small>Questions from recent exams</small></button>
+        <button class="hm-tile" onclick="openQB()"><i>📝</i><span>MCQ Practice</span><small>Practice, Read and Exam modes</small></button>
+        <button class="hm-tile" onclick="openStudyTools()"><i>🧰</i><span>Study Tools</span><small>PDF, Office and more in one place</small></button>
+        <button class="hm-tile" onclick="openBrowser()"><i>🌐</i><span>Safe Browser</span><small>Distraction-free, adult-blocked browsing</small></button>
+        <button class="hm-tile" onclick="openDiscussion()"><i>💬</i><span>Discussion</span><small>Ask questions and join discussions</small><em>PRO</em></button>
+        <button class="hm-tile" onclick="openOffline()"><i>📥</i><span>Offline Lessons</span><small>Watch saved lessons offline</small></button>
+      </div>
+    </div>
+  </section>
+
+  <div class="hm">
     <!-- LIVE -->
     <section class="hm-sec">
       <div class="hm-sech"><h2>Live Classes &amp; Exams</h2></div>
@@ -2349,24 +2437,19 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
     </div>
   </div>
 
-  <!-- FREE RESOURCES -->
-  <section class="hm-band" aria-label="Free Resources">
-    <div class="hm">
-      <div class="hm-head"><span class="hm-badge">Free Resources</span><h2>All Your Study Resources in One Place</h2><p>Circulars, question bank, MCQ practice and much more</p></div>
-      <div class="hm-tools">
-        <button class="hm-tile" onclick="openRes('circular')"><i>📢</i><span>Current Circular</span><small>Latest notices and circulars</small></button>
-        <button class="hm-tile" onclick="openRes('qbank')"><i>📚</i><span>Question Bank</span><small>Past questions with solutions</small></button>
-        <button class="hm-tile" onclick="openRes('recent')"><i>🆕</i><span>Recent Questions</span><small>Questions from recent exams</small></button>
-        <button class="hm-tile" onclick="openQB()"><i>📝</i><span>MCQ Practice</span><small>Practice, Read and Exam modes</small></button>
-        <button class="hm-tile" onclick="openDiscussion()"><i>💬</i><span>Discussion</span><small>Ask questions and join discussions</small><em>PRO</em></button>
-        <button class="hm-tile" onclick="openInbox()"><i>🔔</i><span>Notifications</span><small>New updates and announcements</small></button>
-        <button class="hm-tile" onclick="openOffline()"><i>📥</i><span>Offline Lessons</span><small>Watch saved lessons offline</small></button>
-        <button class="hm-tile" id="tilePremium" onclick="openPremiumGate()"><i>⭐</i><span>Go Premium</span><small>Unlock all features</small></button>
-      </div>
-    </div>
-  </section>
 
   <div class="hm">
+    <!-- WHY -->
+    <section class="hm-sec rf-why">
+      <div class="hm-head"><span class="hm-badge">Why Rajib E-Face</span><h2>Built for EEE Students</h2><p>Everything you need to prepare well, in one connected place</p></div>
+      <div class="rf-why-grid">
+        <div class="rf-why-card"><i>🎬</i><b>HD Video Lessons</b><p>Clear recorded lectures for all 8 semesters, available anytime.</p></div>
+        <div class="rf-why-card"><i>🔴</i><b>Live Classes &amp; Exams</b><p>Join live sessions and take scheduled MCQ exams with rankings.</p></div>
+        <div class="rf-why-card"><i>📝</i><b>Question Bank &amp; MCQ</b><p>Past questions with solutions and Practice, Read and Exam modes.</p></div>
+        <div class="rf-why-card"><i>📥</i><b>Study Offline</b><p>Save lessons in the app or on your PC and watch without internet.</p></div>
+      </div>
+    </section>
+
     <!-- FAQ -->
     <section class="hm-sec hm-faq">
       <div class="hm-head"><span class="hm-badge">Common Questions</span><h2>FAQ</h2></div>
@@ -2388,6 +2471,7 @@ html.bt-fs #viewBrowser.active{position:fixed;inset:0;z-index:2147483647;width:1
     <footer class="footer">
       <span>© <span id="yr"></span> Rajib E-Face. All rights reserved.</span>
       <span>Diploma in Electrical &amp; Electronic Engineering</span>
+      <span class="rf-flinks"><a href="https://www.facebook.com/rajibeface" target="_blank" rel="noopener">Facebook</a><a href="https://wa.me/8801568255704" target="_blank" rel="noopener">WhatsApp 01568-255704</a></span>
     </footer>
   </div>
 
@@ -4305,7 +4389,7 @@ window.saveLive=async function(){
 };
 
 // ─── Home ad / offer banner (stored in the _live_settings doc as live.ads; edited in Admin → Ad Offers) ───
-const AD_THEMES=[["Sunset","linear-gradient(120deg,#f26a0f,#ff7719,#f26a0f)"],["Purple","linear-gradient(120deg,#ff7719,#DB2777,#ff7719)"],["Ocean","linear-gradient(120deg,#2563EB,#06B6D4,#2563EB)"],["Green","linear-gradient(120deg,#16A34A,#84CC16,#16A34A)"],["Gold","linear-gradient(120deg,#F59E0B,#EF4444,#F59E0B)"],["Night","linear-gradient(120deg,#111827,#4B5563,#111827)"]];
+const AD_THEMES=[["Sunset","linear-gradient(120deg,#f26a0f,#ff7719,#f26a0f)"],["Purple","linear-gradient(120deg,#7C3AED,#DB2777,#7C3AED)"],["Ocean","linear-gradient(120deg,#2563EB,#06B6D4,#2563EB)"],["Green","linear-gradient(120deg,#16A34A,#84CC16,#16A34A)"],["Gold","linear-gradient(120deg,#F59E0B,#EF4444,#F59E0B)"],["Night","linear-gradient(120deg,#111827,#4B5563,#111827)"]];
 const AD_MAX=6;
 let adCur=[],adIdx=0,adTimer=null,adSig="",adHover=false;
 function adsActive(){return(Array.isArray(live.ads)?live.ads:[]).filter(a=>a&&a.on!==false&&String(a.t||"").trim()).slice(0,AD_MAX)}
