@@ -241,7 +241,7 @@ final class PinkHomeScreen extends Screen {
         ImageView logo = new ImageView(a);
         logo.setImageResource(R.drawable.ref_logo);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        bar.addView(logo, Ui.lpm(a, Ui.dp(a, 34), Ui.dp(a, 34), 4, 0, 8, 0));
+        bar.addView(logo, Ui.lpm(a, Ui.dp(a, 58), Ui.dp(a, 30), 2, 0, 8, 0));
         TextView name = Ui.ellipsized(a, "Rajib E-Face", 16, INK, true, 1);
         bar.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
 

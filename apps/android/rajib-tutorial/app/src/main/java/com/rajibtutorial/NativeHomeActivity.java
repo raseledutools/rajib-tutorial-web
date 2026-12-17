@@ -823,7 +823,13 @@ public class NativeHomeActivity extends AppCompatActivity {
     @Override
     public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
         boolean barShown = topBar != null && topBar.getVisibility() == View.VISIBLE;
-        if (barShown && drawer == null) {
+        if (android.os.Build.VERSION.SDK_INT >= 29 && ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            View dv = getWindow().getDecorView();         // keep the back gesture off part of the left edge
+            int mid = dv.getHeight() / 2, half = Ui.dp(this, 100);
+            dv.setSystemGestureExclusionRects(java.util.Collections.singletonList(
+                new android.graphics.Rect(0, mid - half, Ui.dp(this, 40), mid + half)));
+        }
+        if ((barShown || currentView == V_HOME) && drawer == null) {
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     swX = ev.getRawX(); swY = ev.getRawY();
@@ -917,6 +923,11 @@ public class NativeHomeActivity extends AppCompatActivity {
             if (!Store.adminIn) { closeDrawer(); dialogs.adminLogin(); }
             return true;
         });
+        ImageView sideLogo = new ImageView(this);
+        sideLogo.setImageResource(R.drawable.ref_logo);
+        sideLogo.setBackground(Ui.bg(this, Color.WHITE, 12, 0));
+        sideLogo.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+        top.addView(sideLogo, Ui.lpm(this, Ui.dp(this, 100), Ui.dp(this, 54), 0, 0, 0, 10));
         top.addView(brand);
         Store.Member m = Store.curMember();
         boolean signed = Store.sessionMobile != null && m != null;

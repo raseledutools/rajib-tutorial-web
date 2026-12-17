@@ -77,14 +77,31 @@ public class MainActivity extends AppCompatActivity {
     private FlashBridge   flashBridge;
 
     @SuppressLint("SetJavaScriptEnabled")
+    /** Full logo on a soft background for a moment after launch, then fades away. */
+    private void showSplash() {
+        final android.widget.FrameLayout s = new android.widget.FrameLayout(this);
+        s.setBackgroundResource(R.drawable.splash_bg);
+        s.setClickable(true);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.splash_logo);
+        logo.setAdjustViewBounds(true);
+        s.addView(logo, new android.widget.FrameLayout.LayoutParams(
+            Math.round(getResources().getDisplayMetrics().widthPixels * 0.72f), -2, android.view.Gravity.CENTER));
+        final android.view.ViewGroup root = (android.view.ViewGroup) getWindow().getDecorView();
+        root.addView(s, new android.view.ViewGroup.LayoutParams(-1, -1));
+        s.postDelayed(() -> s.animate().alpha(0f).setDuration(250).withEndAction(() -> root.removeView(s)), 1200);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(R.style.Theme_RajibTutorial);
         super.onCreate(savedInstanceState);
         CrashLog.install(this);
 
         AppSettings.applySecureFlag(this, false);   // follows Settings → Screenshot Protection
 
         setContentView(R.layout.activity_main);
+        if (savedInstanceState == null) showSplash();
 
         // ── View references ──
         homeScreen          = findViewById(R.id.homeScreen);

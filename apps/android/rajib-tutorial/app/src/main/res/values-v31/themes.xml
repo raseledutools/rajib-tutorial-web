@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RajibTutorial.Splash" parent="Theme.RajibTutorial">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+        <item name="android:windowSplashScreenBackground">#FFFFFFFF</item>
+    </style>
+</resources>

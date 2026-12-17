@@ -87,6 +87,7 @@
         <!-- Main activity -->
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.RajibTutorial.Splash"
             android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
