@@ -59,6 +59,23 @@ final class Glass extends Drawable {
         }
     }
 
+    /** System navigation bar follows the phone's theme: black when the system is dark, white when light. */
+    static void navBar(final android.view.Window w) {
+        w.getDecorView().post(() -> {            // runs after the caller has set its own bar flags
+            boolean night = (android.content.res.Resources.getSystem().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            boolean light = !night && android.os.Build.VERSION.SDK_INT >= 26;
+            w.setNavigationBarColor(light ? 0xFFFFFFFF : 0xFF000000);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                int f = w.getDecorView().getSystemUiVisibility();
+                w.getDecorView().setSystemUiVisibility(light
+                        ? f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                        : f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
+        });
+    }
+
     @Override public void setAlpha(int a) { p.setAlpha(a); }
     @Override public void setColorFilter(ColorFilter f) { p.setColorFilter(f); }
     @Override public int getOpacity() { return PixelFormat.OPAQUE; }

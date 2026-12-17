@@ -70,7 +70,7 @@ public class PaymentActivity extends AppCompatActivity {
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_SECURE);   // no screenshots of the payment page
         w.setStatusBarColor(BKASH);
-        w.setNavigationBarColor(Color.WHITE);
+        Glass.navBar(w);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

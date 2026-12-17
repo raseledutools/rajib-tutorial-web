@@ -406,6 +406,7 @@ final class Dialogs {
         d.getWindow().setBackgroundDrawable(new Glass(a, false));
         d.getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
         d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        Glass.navBar(d.getWindow());
         d.show();
     }
 

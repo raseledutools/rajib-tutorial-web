@@ -183,7 +183,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         Window w = getWindow();
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setBackgroundDrawable(new Glass(this, false));
-        w.setNavigationBarColor(Color.WHITE);
+        Glass.navBar(w);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;                                         // white status-bar icons on the teal header
             if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -199,7 +199,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         boolean dk = on && PinkHomeScreen.isDark(this);
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setBackgroundDrawable(new Glass(this, dk));
-        w.setNavigationBarColor(dk ? 0xFF1E1620 : Color.WHITE);
+        Glass.navBar(w);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
             if (Build.VERSION.SDK_INT >= 26 && !dk) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -213,7 +213,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (topLine != null) topLine.setVisibility(on ? View.GONE : View.VISIBLE);
         Window w = getWindow();
         w.setStatusBarColor(on ? 0xFF1F2C34 : Color.TRANSPARENT);
-        w.setNavigationBarColor(on ? 0xFF0B141A : Color.WHITE);
+        if (on) w.setNavigationBarColor(0xFF0B141A); else Glass.navBar(w);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
             if (!on) {
@@ -491,7 +491,7 @@ public class NativeHomeActivity extends AppCompatActivity {
             : (view == V_MORE || view == V_RES || view == V_INFO || view == V_SETTINGS) ? 4 : -1;
         navBar.setBackgroundColor(dk ? 0xB31E1620 : 0xB3FFFFFF);      // frosted
         navBar.setElevation(0);
-        getWindow().setNavigationBarColor(bg);
+        Glass.navBar(getWindow());
         navBar.removeAllViews();
         int[] res = {R.drawable.ic_h_home_f, R.drawable.ic_h_cap, R.drawable.ic_h_exam, R.drawable.ic_h_book, R.drawable.ic_h_apps};
         String[] names = {"Home", "Courses", "Live Exam", "Books", "More"};
