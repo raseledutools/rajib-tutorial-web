@@ -32,7 +32,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -456,6 +456,12 @@ public class NativeHomeActivity extends AppCompatActivity {
         closeDrawer();
     }
 
+    void openAdmin() {
+        closeDrawer();
+        if (!Store.adminIn) { dialogs.adminLogin(); return; }
+        show(new AdminScreen(this), V_ADMIN, "Admin Panel");
+    }
+
     void openManage() {
         if (!Store.adminIn) return;
         show(new ManageScreen(this), V_MANAGE, "Manage Courses");
@@ -696,7 +702,9 @@ public class NativeHomeActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         if (screen != null && screen.onBack()) return;
-        if (currentView != V_HOME) goHome();
+        if (Store.adminIn && (currentView == V_MANAGE || currentView == V_MEMBERS || currentView == V_NOTIFY
+                || currentView == V_FEEDBACK || currentView == V_SERVER)) openAdmin();
+        else if (currentView != V_HOME) goHome();
         else super.onBackPressed();
     }
 
@@ -998,6 +1006,7 @@ public class NativeHomeActivity extends AppCompatActivity {
             // the admin list scrolls inside a bounded area so the course list above it keeps room on small phones
             LinearLayout adm = new LinearLayout(this);
             adm.setOrientation(LinearLayout.VERTICAL);
+            adm.addView(adminBtn("🛠  Admin Panel", false, this::openAdmin));
             adm.addView(adminBtn("📚  Manage Courses", false, this::openManage));
             adm.addView(adminBtn("⭐  Premium Members", false, this::openMembers));
             adm.addView(adminBtn("🔔  Notification Center", false, this::openNotify));

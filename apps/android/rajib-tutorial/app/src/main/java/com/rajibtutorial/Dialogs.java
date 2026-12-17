@@ -78,7 +78,7 @@ final class Dialogs {
 
     // ── Admin login ─────────────────────────────────────────
     void adminLogin() {
-        if (Store.adminIn) { a.openManage(); return; }
+        if (Store.adminIn) { a.openAdmin(); return; }
         final Ui.Modal m = new Ui.Modal(a, "Admin Login", "Enter the admin password to manage courses and live sessions.");
         final Ui.Field pw = Ui.field(a, "Password", "Enter password", Ui.IN_PASS);
         final TextView err = m.errorView();
@@ -89,7 +89,7 @@ final class Dialogs {
                 PushManager.setAdmin(a, true);
                 m.dismiss();
                 a.onAdminChanged();
-                a.openManage();
+                a.openAdmin();
                 a.toast("Welcome to the admin panel");
                 checkPendingPayments();
             } else {
@@ -713,6 +713,62 @@ final class Dialogs {
             }, () -> { Store.live = next; a.refreshAll(); m.dismiss(); a.toast("Live settings saved"); });
         });
         m.show();
+    }
+
+    // ── Home banners (admin) ────────────────────────────────
+    static java.util.List<Map<String, Object>> banners() {
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        if (Store.live.ads instanceof java.util.List)
+            for (Object o : (java.util.List<?>) Store.live.ads) {
+                if (!(o instanceof Map)) continue;
+                Map<String, Object> c = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : ((Map<?, ?>) o).entrySet()) c.put(String.valueOf(e.getKey()), e.getValue());
+                out.add(c);
+            }
+        return out;
+    }
+
+    void banner(final int idx) {
+        final java.util.List<Map<String, Object>> list = banners();
+        if (idx < 0 && list.size() >= 6) { a.toast("Only 6 banners are allowed. Delete one first."); return; }
+        final Map<String, Object> old = idx < 0 ? new LinkedHashMap<String, Object>() : list.get(idx);
+        final Ui.Modal m = new Ui.Modal(a, idx < 0 ? "Add Banner" : "Edit Banner", "Shown on the home page.");
+        final String[] keys = {"t", "d", "b", "u", "i"};
+        final String[] names = {"Headline *", "Details (optional)", "Button text", "Link", "Image link (optional)"};
+        final Ui.Field[] f = new Ui.Field[keys.length];
+        for (int k = 0; k < keys.length; k++) {
+            f[k] = Ui.field(a, names[k], k >= 3 ? "https://…" : "", k >= 3 ? Ui.IN_URL : Ui.IN_TEXT);
+            Object v = old.get(keys[k]);
+            if (v != null) f[k].et.setText(String.valueOf(v));
+            m.add(f[k].root);
+        }
+        final android.widget.CheckBox show = new android.widget.CheckBox(a);
+        show.setText("Show on home page");
+        show.setChecked(!Boolean.FALSE.equals(old.get("on")));
+        m.add(show);
+        if (idx >= 0) m.col("Delete banner", Ui.B_GHOST, v -> { list.remove(idx); saveBanners(list, m); });
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            if (f[0].text().isEmpty()) { a.toast("Enter a headline"); return; }
+            for (int k = 3; k < 5; k++)
+                if (!f[k].text().isEmpty() && Store.safeUrl(f[k].text()).isEmpty()) { a.toast("Links must start with http:// or https://"); return; }
+            for (int k = 0; k < keys.length; k++) old.put(keys[k], f[k].text());
+            old.put("on", show.isChecked());
+            if (idx < 0) { old.put("c", list.size()); list.add(old); }
+            saveBanners(list, m);
+        });
+        m.show();
+    }
+
+    private void saveBanners(final java.util.List<Map<String, Object>> list, final Ui.Modal m) {
+        run(() -> {
+            Map<String, Object> lm = Store.liveMap(Store.live);
+            lm.put("ads", list);
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("live", lm);
+            d.put("isSettings", Boolean.TRUE);
+            Fs.set(Store.LIVE_DOC, d);
+            return Boolean.TRUE;
+        }, () -> { Store.live.ads = list; a.refreshAll(); m.dismiss(); a.toast("Banners saved"); });
     }
 
     // ── Members (admin) ─────────────────────────────────────
