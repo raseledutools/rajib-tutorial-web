@@ -428,6 +428,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         final Store.Course c = Store.findCourse(id);
         if (c == null) return;
         closeDrawer();
+        if (!Store.courseAllowed(c)) { openCourseDetail(c); return; }   // not bought yet: detail page with Preview / Buy now
         new android.app.AlertDialog.Builder(this)
             .setTitle(c.title)
             .setItems(new String[]{
@@ -438,6 +439,14 @@ public class NativeHomeActivity extends AppCompatActivity {
             })
             .setNegativeButton("বাতিল", null)
             .show();
+    }
+
+    /** Course detail page (banner, price, About / Materials / Instructors / Routine, Buy now). */
+    void openCourseDetail(Store.Course c) {
+        curCourse = c;
+        curVideo = null;
+        pendingVid = null;
+        show(new CourseDetailScreen(this, c), V_COURSE, c.title);
     }
 
     /** Opens the course with the mode that is already chosen (also used to refresh after login / logout). */

@@ -1,6 +1,5 @@
 package com.rajibtutorial;
 
-import android.app.AlertDialog;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -131,8 +130,33 @@ final class CoursesScreen extends Screen {
         for (Store.Course c : Store.courses)
             if (cat.equals(c.category) && !c.subject.isEmpty() && !subs.contains(c.subject)) subs.add(c.subject);
         if (subs.isEmpty()) { a.toast("No subjects yet"); return; }
-        new AlertDialog.Builder(a).setTitle("Select subject")
-            .setItems(subs.toArray(new String[0]), (d, i) -> { subject = subs.get(i); render(); })
-            .show();
+        final android.app.Dialog dlg = new android.app.Dialog(a);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout sheet = new LinearLayout(a);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        boolean dk = PinkHomeScreen.isDark(a);
+        float r = Ui.dp(a, 24);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(dk ? 0xFF2A2230 : 0xFFF7EFF3);
+        g.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        sheet.setBackground(g);
+        sheet.setPadding(Ui.dp(a, 20), Ui.dp(a, 14), Ui.dp(a, 20), Ui.dp(a, 24));
+        for (final String sName : subs) {
+            TextView t = Ui.tv(a, sName, 17, ink, sName.equals(subject));
+            t.setPadding(0, Ui.dp(a, 16), 0, Ui.dp(a, 16));
+            Ui.pressFx(t);
+            t.setOnClickListener(v -> { subject = sName; dlg.dismiss(); render(); });
+            sheet.addView(t, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        ScrollView sc = new ScrollView(a);
+        sc.addView(sheet);
+        dlg.setContentView(sc);
+        android.view.Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            w.setLayout(MATCH, WRAP);
+            w.setGravity(Gravity.BOTTOM);
+        }
+        dlg.show();
     }
 }
