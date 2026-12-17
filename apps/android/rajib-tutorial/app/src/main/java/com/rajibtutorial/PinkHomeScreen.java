@@ -1,0 +1,412 @@
+package com.rajibtutorial;
+
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.Locale;
+
+/**
+ * New native Home — layout copied from the reference app screenshots
+ * (header, greeting, 8 round-icon shortcuts, "My Learning" cards, banner, bottom bar),
+ * coloured in a pink / coral (Claude-icon) palette.
+ * All content (courses, live class, resources, FAQ) still comes from the control panel via Store.
+ */
+final class PinkHomeScreen extends Screen {
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    static final int PINK = 0xFFE5486F, CORAL = 0xFFD97757, INK = 0xFF2A1B20, MUTED = 0xFF8A737B, SOFT = 0xFFFFF1F4;
+
+    // label, emoji, gradient start, gradient end
+    private static final Object[][] SHORTCUTS = {
+        {"Job Care",          "💼", 0xFFE5486F, 0xFFF08A7A},
+        {"Question\nBank",    "📖", 0xFFD97757, 0xFFF2A97A},
+        {"Live Exam",         "📝", 0xFFEC4899, 0xFFF9A8D4},
+        {"Job\nCircular",     "📢", 0xFFC2416B, 0xFFE8788F},
+        {"DUET\nAdmission",   "🏫", 0xFFF0617F, 0xFFF7A08C},
+        {"Academic",          "🎓", 0xFFDB2777, 0xFFF472B6},
+        {"Book Store",        "📚", 0xFFCC5B45, 0xFFEE9A73},
+        {"FAQ",               "❓", 0xFFE0567F, 0xFFF3A2B5},
+    };
+    // label, emoji, gradient start, gradient end
+    private static final Object[][] LEARNING = {
+        {"My\nCourse",   "▶",  0xFFE5486F, 0xFFF38DA3},
+        {"My\nBook",     "📘", 0xFFD97757, 0xFFF4B089},
+        {"My\nExam",     "📝", 0xFFEC4899, 0xFFF8B4D9},
+        {"My\nPractice", "🎯", 0xFFC2416B, 0xFFEA8AA2},
+    };
+
+    private final NativeHomeActivity a;
+    private ScrollView sv;
+    private TextView greetTv, liveTitle, liveSub, countTv;
+    private LinearLayout listWrap, chipBar;
+    private View coursesAnchor, faqAnchor;
+    private String filterCat = "";          // "" = all | job | duet | diploma
+
+    PinkHomeScreen(NativeHomeActivity host) { a = host; }
+
+    // ── build ───────────────────────────────────────────────
+    @Override
+    View build() {
+        LinearLayout page = new LinearLayout(a);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Ui.WHITE);
+
+        page.addView(header(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 56)));
+
+        View line = new View(a);                                   // thin gradient line under the header
+        line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{PINK, CORAL}));
+        page.addView(line, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 2)));
+
+        sv = new ScrollView(a);
+        sv.setFillViewport(true);
+        sv.setBackgroundColor(Ui.WHITE);
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(root, new ScrollView.LayoutParams(MATCH, WRAP));
+        page.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        // greeting
+        greetTv = Ui.tv(a, "Hello", 22, PINK, true);
+        root.addView(greetTv, Ui.lpm(a, MATCH, WRAP, 20, 18, 20, 0));
+        root.addView(Ui.tv(a, "Ready to learn something new?", 15, INK, false), Ui.lpm(a, MATCH, WRAP, 20, 2, 20, 14));
+
+        // 2 x 4 round-icon shortcuts
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(a);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < 4; c++) {
+                final int idx = r * 4 + c;
+                row.addView(shortcut(idx), new LinearLayout.LayoutParams(0, WRAP, 1f));
+            }
+            root.addView(row, Ui.lpm(a, MATCH, WRAP, 10, 0, 10, 14));
+        }
+
+        // My Learning
+        LinearLayout lh = new LinearLayout(a);
+        lh.setOrientation(LinearLayout.HORIZONTAL);
+        lh.setGravity(Gravity.CENTER_VERTICAL);
+        TextView lic = Ui.tv(a, "🎒", 16, Ui.WHITE, false);
+        lic.setGravity(Gravity.CENTER);
+        lic.setBackground(Ui.grad(a, PINK, CORAL, 10));
+        lh.addView(lic, Ui.lpm(a, Ui.dp(a, 34), Ui.dp(a, 34), 0, 0, 10, 0));
+        lh.addView(Ui.tv(a, "My Learning", 19, INK, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView all = Ui.tv(a, "See all ›", 14, PINK, true);
+        Ui.pressFx(all);
+        all.setOnClickListener(v -> scrollTo(coursesAnchor));
+        lh.addView(all);
+        root.addView(lh, Ui.lpm(a, MATCH, WRAP, 20, 8, 20, 12));
+
+        LinearLayout lrow = new LinearLayout(a);
+        lrow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < LEARNING.length; i++) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(a, 112), 1f);
+            p.setMargins(Ui.dp(a, i == 0 ? 0 : 5), 0, Ui.dp(a, i == LEARNING.length - 1 ? 0 : 5), 0);
+            lrow.addView(learningCard(i), p);
+        }
+        root.addView(lrow, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 16));
+
+        // banner (live class from the control panel)
+        LinearLayout banner = new LinearLayout(a);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{PINK, CORAL});
+        bg.setCornerRadius(Ui.dp(a, 18));
+        banner.setBackground(bg);
+        banner.setPadding(Ui.dp(a, 18), Ui.dp(a, 16), Ui.dp(a, 18), Ui.dp(a, 16));
+        banner.setElevation(Ui.dp(a, 3));
+        banner.addView(Ui.pill(a, "LIVE", Ui.WHITE, 0x40FFFFFF));
+        liveTitle = Ui.tv(a, "Live Class", 20, Ui.WHITE, true);
+        banner.addView(liveTitle, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+        liveSub = Ui.tv(a, "Join the class", 13, 0xE6FFFFFF, false);
+        banner.addView(liveSub, Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
+        Ui.pressFx(banner);
+        banner.setOnClickListener(v -> a.openLive(false));
+        root.addView(banner, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 18));
+
+        // courses
+        coursesAnchor = Ui.tv(a, "Courses", 19, INK, true);
+        root.addView(coursesAnchor, Ui.lpm(a, MATCH, WRAP, 20, 4, 20, 0));
+        countTv = Ui.tv(a, "", 12.5f, MUTED, false);
+        root.addView(countTv, Ui.lpm(a, MATCH, WRAP, 20, 2, 20, 10));
+        chipBar = new LinearLayout(a);
+        chipBar.setOrientation(LinearLayout.HORIZONTAL);
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(chipBar, new ViewGroup.LayoutParams(WRAP, WRAP));
+        root.addView(hs, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 8));
+        listWrap = new LinearLayout(a);
+        listWrap.setOrientation(LinearLayout.VERTICAL);
+        root.addView(listWrap, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 0));
+
+        // FAQ
+        faqAnchor = Ui.tv(a, "FAQ", 19, INK, true);
+        root.addView(faqAnchor, Ui.lpm(a, MATCH, WRAP, 20, 22, 20, 10));
+        for (String[] f : HomeScreen.FAQ) root.addView(faqItem(f[0], f[1]), Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 8));
+        View sp = new View(a);
+        root.addView(sp, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 24)));
+
+        page.addView(bottomNav(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 62)));
+        refresh();
+        return page;
+    }
+
+    // ── pieces ──────────────────────────────────────────────
+    private View header() {
+        LinearLayout bar = new LinearLayout(a);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Ui.WHITE);
+        bar.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
+
+        TextView menu = iconBtn("☰", 22);
+        menu.setOnClickListener(v -> a.showDrawer());
+        bar.addView(menu, new LinearLayout.LayoutParams(Ui.dp(a, 44), MATCH));
+
+        ImageView logo = new ImageView(a);
+        logo.setImageResource(R.drawable.ref_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        bar.addView(logo, Ui.lpm(a, Ui.dp(a, 34), Ui.dp(a, 34), 4, 0, 8, 0));
+        bar.addView(Ui.tv(a, "Rajib E-Face", 17, INK, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        TextView search = iconBtn("🔍", 18);
+        search.setOnClickListener(v -> scrollTo(coursesAnchor));
+        bar.addView(search, new LinearLayout.LayoutParams(Ui.dp(a, 44), MATCH));
+        TextView bell = iconBtn("🔔", 18);
+        bell.setOnClickListener(v -> a.openInbox());
+        bar.addView(bell, new LinearLayout.LayoutParams(Ui.dp(a, 44), MATCH));
+        return bar;
+    }
+
+    private TextView iconBtn(String s, float sp) {
+        TextView t = Ui.tv(a, s, sp, INK, false);
+        t.setGravity(Gravity.CENTER);
+        Ui.pressFx(t);
+        return t;
+    }
+
+    private View shortcut(final int idx) {
+        Object[] d = SHORTCUTS[idx];
+        LinearLayout cell = new LinearLayout(a);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        FrameLayoutHolder h = new FrameLayoutHolder((String) d[1], (Integer) d[2], (Integer) d[3]);
+        cell.addView(h.root, new LinearLayout.LayoutParams(Ui.dp(a, 66), Ui.dp(a, 66)));
+        TextView lb = Ui.tv(a, (String) d[0], 12.5f, INK, true);
+        lb.setGravity(Gravity.CENTER);
+        lb.setMaxLines(2);
+        cell.addView(lb, Ui.lpm(a, MATCH, WRAP, 2, 6, 2, 0));
+
+        Ui.pressFx(cell);
+        cell.setOnClickListener(v -> onShortcut(idx));
+        return cell;
+    }
+
+    /** Gradient squircle with a white ring and the icon in the middle. */
+    private final class FrameLayoutHolder {
+        final android.widget.FrameLayout root;
+        FrameLayoutHolder(String emoji, int c1, int c2) {
+            root = new android.widget.FrameLayout(a);
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
+            g.setCornerRadius(Ui.dp(a, 24));
+            root.setBackground(g);
+            root.setElevation(Ui.dp(a, 3));
+            TextView ring = Ui.tv(a, emoji, 22, INK, false);
+            ring.setGravity(Gravity.CENTER);
+            ring.setBackground(Ui.circle(Ui.WHITE));
+            root.addView(ring, new android.widget.FrameLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42), Gravity.CENTER));
+        }
+    }
+
+    private View learningCard(final int idx) {
+        Object[] d = LEARNING[idx];
+        LinearLayout c = new LinearLayout(a);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{(Integer) d[2], (Integer) d[3]});
+        g.setCornerRadius(Ui.dp(a, 18));
+        c.setBackground(g);
+        c.setElevation(Ui.dp(a, 3));
+        c.setPadding(Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 8));
+        TextView ic = Ui.tv(a, (String) d[1], 18, Ui.WHITE, false);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(Ui.bg(a, 0x38FFFFFF, 14, 0x55FFFFFF));
+        c.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        TextView t = Ui.tv(a, (String) d[0], 13, Ui.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        c.addView(t, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+        Ui.pressFx(c);
+        c.setOnClickListener(v -> onLearning(idx));
+        return c;
+    }
+
+    private View bottomNav() {
+        LinearLayout nav = new LinearLayout(a);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(Ui.WHITE);
+        nav.setElevation(Ui.dp(a, 8));
+        String[][] items = {{"🏠", "Home"}, {"🎓", "Courses"}, {"📝", "Live Exam"}, {"📚", "Books"}, {"⋯", "More"}};
+        for (int i = 0; i < items.length; i++) {
+            final int k = i;
+            LinearLayout it = new LinearLayout(a);
+            it.setOrientation(LinearLayout.VERTICAL);
+            it.setGravity(Gravity.CENTER);
+            boolean on = i == 0;
+            TextView ic = Ui.tv(a, items[i][0], 20, on ? PINK : MUTED, false);
+            ic.setGravity(Gravity.CENTER);
+            it.addView(ic);
+            it.addView(Ui.tv(a, items[i][1], 11, on ? PINK : MUTED, on));
+            Ui.pressFx(it);
+            it.setOnClickListener(v -> {
+                if (k == 1) scrollTo(coursesAnchor);
+                else if (k == 2) a.openLive(true);
+                else if (k == 3) a.toast("Books will appear here once added from the control panel");
+                else if (k == 4) a.showDrawer();
+            });
+            nav.addView(it, new LinearLayout.LayoutParams(0, MATCH, 1f));
+        }
+        return nav;
+    }
+
+    private View faqItem(String q, String ans) {
+        final LinearLayout c = new LinearLayout(a);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(Ui.bg(a, SOFT, 14, 0x33E5486F));
+        c.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
+        LinearLayout h = new LinearLayout(a);
+        h.setOrientation(LinearLayout.HORIZONTAL);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.addView(Ui.tv(a, q, 14, INK, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        final TextView sign = Ui.tv(a, "＋", 18, PINK, true);
+        h.addView(sign);
+        final TextView body = Ui.tv(a, ans, 13, MUTED, false);
+        body.setLineSpacing(0, 1.2f);
+        body.setVisibility(View.GONE);
+        c.addView(h);
+        c.addView(body, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+        Ui.pressFx(c);
+        c.setOnClickListener(v -> {
+            boolean open = body.getVisibility() == View.VISIBLE;
+            body.setVisibility(open ? View.GONE : View.VISIBLE);
+            sign.setText(open ? "＋" : "－");
+        });
+        return c;
+    }
+
+    // ── actions ─────────────────────────────────────────────
+    private void onShortcut(int idx) {
+        switch (idx) {
+            case 0: setFilter("job"); break;
+            case 1: a.openResources(Store.R_QBANK); break;
+            case 2: a.openLive(true); break;
+            case 3: a.openResources(Store.R_CIRCULAR); break;
+            case 4: setFilter("duet"); break;
+            case 5: setFilter("diploma"); break;
+            case 6: a.toast("Book Store will appear here once added from the control panel"); break;
+            default: scrollTo(faqAnchor);
+        }
+    }
+
+    private void onLearning(int idx) {
+        switch (idx) {
+            case 0: setFilter(""); break;
+            case 1: a.toast("My Book will appear here once added from the control panel"); break;
+            case 2: a.openLive(true); break;
+            default: a.openQb();
+        }
+    }
+
+    private void setFilter(String cat) {
+        filterCat = cat;
+        renderList();
+        scrollTo(coursesAnchor);
+    }
+
+    private void scrollTo(final View v) {
+        if (sv != null && v != null) sv.post(() -> sv.smoothScrollTo(0, Math.max(0, v.getTop() - Ui.dp(a, 8))));
+    }
+
+    // ── data ────────────────────────────────────────────────
+    @Override
+    void refresh() {
+        if (greetTv == null) return;
+        Store.Member m = Store.curMember();
+        String name = m != null && m.name != null ? m.name.trim() : "";
+        greetTv.setText(name.isEmpty() ? "Hello" : "Hello, " + name);
+        String ct = Store.live.classTitle;
+        liveTitle.setText(ct != null && !ct.trim().isEmpty() ? ct : "Live Class");
+        String ctime = Store.live.classTime;
+        liveSub.setText(ctime != null && !ctime.trim().isEmpty() ? ctime : "Tap to join the class");
+        renderList();
+    }
+
+    private void chip(String label, final String cat) {
+        boolean on = filterCat.equals(cat);
+        TextView c = Ui.tv(a, label, 13, on ? Ui.WHITE : PINK, true);
+        c.setGravity(Gravity.CENTER);
+        c.setBackground(on ? Ui.grad(a, PINK, CORAL, 20) : Ui.bg(a, Ui.WHITE, 20, PINK));
+        c.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 8));
+        Ui.pressFx(c);
+        c.setOnClickListener(v -> { filterCat = cat; renderList(); });
+        chipBar.addView(c, Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+    }
+
+    private void renderList() {
+        if (listWrap == null) return;
+        chipBar.removeAllViews();
+        chip("All", "");
+        chip("Job Care", "job");
+        chip("DUET Admission", "duet");
+        chip("Academic", "diploma");
+
+        listWrap.removeAllViews();
+        if (a.loading && Store.courses.isEmpty()) {
+            countTv.setText("Loading…");
+            return;
+        }
+        int n = 0;
+        for (final Store.Course c : Store.courses) {
+            if (!filterCat.isEmpty() && !filterCat.equals(c.category)) continue;
+            n++;
+            listWrap.addView(courseCard(c), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+        }
+        countTv.setText(String.format(Locale.US, "%d course%s", n, n == 1 ? "" : "s"));
+        if (n == 0) {
+            TextView e = Ui.tv(a, "No courses here yet.", 13.5f, MUTED, false);
+            e.setGravity(Gravity.CENTER);
+            listWrap.addView(e, Ui.lpm(a, MATCH, WRAP, 0, 16, 0, 16));
+        }
+    }
+
+    private View courseCard(final Store.Course c) {
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.bg(a, Ui.WHITE, 16, 0x33E5486F));
+        card.setElevation(Ui.dp(a, 2));
+        card.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12));
+        TextView ic = Ui.tv(a, "🎓", 22, Ui.WHITE, false);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(Ui.grad(a, PINK, CORAL, 14));
+        card.addView(ic, Ui.lpm(a, Ui.dp(a, 52), Ui.dp(a, 52), 0, 0, 12, 0));
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        String title = c.courseName != null && !c.courseName.isEmpty() ? c.courseName : c.title;
+        col.addView(Ui.ellipsized(a, title, 15, INK, true, 2));
+        String sub = c.videos.size() + " video" + (c.videos.size() == 1 ? "" : "s");
+        if (c.price > 0) sub += "  •  ৳" + c.price;
+        col.addView(Ui.tv(a, sub, 12, MUTED, false), Ui.lpm(a, WRAP, WRAP, 0, 3, 0, 0));
+        card.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        card.addView(Ui.tv(a, "›", 22, PINK, true));
+        Ui.pressFx(card);
+        card.setOnClickListener(v -> a.openCourse(c.id));
+        return card;
+    }
+}

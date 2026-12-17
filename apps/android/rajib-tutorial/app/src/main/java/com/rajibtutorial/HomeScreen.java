@@ -28,7 +28,7 @@ final class HomeScreen extends Screen {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int[] PALETTE = {0xFFE8365D, 0xFF6D4AF0, 0xFF0E9F8E, 0xFF2563EB};
     private static final String[] ICONS = {"⚡", "🔌", "⚙", "〰"};
-    private static final String[][] FAQ = {
+    static final String[][] FAQ = {
         {"What is Rajib E-Face and who is it for?", "Rajib E-Face is built for Diploma in Electrical & Electronic Engineering (EEE) students. It brings video lessons for all 8 semesters, live classes and exams, a question bank and MCQ practice together in one place."},
         {"How do I get started?", "Choose a semester from the course catalog above, open a course and watch the video lessons in order. You can also use the search box to find a course quickly."},
         {"How do I join live classes and exams?", "When a session is live, the Live Class or Live Exam card shows a red LIVE badge. Tap the card to join the class or start the exam. Results and rankings appear at the scheduled time after the exam ends."},
