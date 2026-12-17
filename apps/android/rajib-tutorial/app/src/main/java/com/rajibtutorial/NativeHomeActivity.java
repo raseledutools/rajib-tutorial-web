@@ -32,7 +32,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -357,7 +357,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         }
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
-        homeChrome(view == V_HOME);
+        homeChrome(view == V_HOME || view == V_COURSES || (view == V_LIVE && liveExam));
         updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();
@@ -452,7 +452,7 @@ public class NativeHomeActivity extends AppCompatActivity {
 
     void openLive(boolean exam) {
         liveExam = exam;
-        show(new LiveScreen(this, exam), V_LIVE, exam ? "Live Exam" : "Live Class");
+        show(exam ? new ExamScreen(this) : new LiveScreen(this, false), V_LIVE, exam ? "Live Exam" : "Live Class");
         closeDrawer();
     }
 
@@ -475,12 +475,12 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (navBar == null) return;
         boolean show = view == V_HOME || view == V_BOOKS || view == V_MORE || view == V_RES || view == V_INFO
             || view == V_SEARCH || view == V_INBOX || view == V_OFFLINE || view == V_SETTINGS || view == V_QB
-            || (view == V_LIVE && liveExam);
+            || view == V_COURSES || (view == V_LIVE && liveExam);
         navBar.setVisibility(show ? View.VISIBLE : View.GONE);
         if (!show) return;
         boolean dk = PinkHomeScreen.isDark(this);
         int bg = dk ? 0xFF1E1620 : Color.WHITE, muted = dk ? 0xFFB9A4AC : 0xFF8A737B, soft = dk ? 0xFF2B1D25 : 0xFFFFF1F4;
-        int sel = view == V_HOME ? 0 : view == V_LIVE ? 2 : view == V_BOOKS ? 3
+        int sel = view == V_HOME ? 0 : view == V_COURSES ? 1 : view == V_LIVE ? 2 : view == V_BOOKS ? 3
             : (view == V_MORE || view == V_RES || view == V_INFO || view == V_SETTINGS) ? 4 : -1;
         navBar.setBackgroundColor(bg);
         navBar.setElevation(Ui.dp(this, 8));
@@ -514,10 +514,11 @@ public class NativeHomeActivity extends AppCompatActivity {
 
     void refreshNav() { updateNav(currentView); }
 
-    /** Courses tab = Home scrolled to the course list. */
-    void openCoursesTab() {
-        goHome();
-        if (homeScreen instanceof PinkHomeScreen) ((PinkHomeScreen) homeScreen).focusCourses();
+    void openCoursesTab() { openCourses("job"); }
+
+    void openCourses(String category) {
+        show(new CoursesScreen(this, category), V_COURSES, "Courses");
+        closeDrawer();
     }
 
     void openBooks(boolean ebook) {
@@ -801,35 +802,6 @@ public class NativeHomeActivity extends AppCompatActivity {
         }
     }
 
-    /** Sidebar row like the website: full-width, white text on teal; the active row is a white bar with teal text. */
-    private View navItem(String text, boolean active, boolean dot, final Runnable onClick) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
-        if (active) row.setBackground(Ui.bg(this, Ui.WHITE, 14, 0));      // rounded pill for the active row
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        rlp.setMargins(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 2));
-        row.setLayoutParams(rlp);
-        TextView t = Ui.tv(this, text, 13.5f, active ? Ui.TEAL2 : Ui.WHITE, active);
-        row.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        if (dot) {
-            View d = new View(this);
-            d.setBackground(Ui.circle(0xFFFF5A5A));
-            row.addView(d, new LinearLayout.LayoutParams(Ui.dp(this, 9), Ui.dp(this, 9)));
-        }
-        Ui.pressFx(row);
-        row.setOnClickListener(v -> onClick.run());
-        return row;
-    }
-
-    private TextView navLabel(String s) {
-        TextView t = Ui.tv(this, s.toUpperCase(), 10, 0x99FFFFFF, true);
-        t.setLetterSpacing(0.09f);
-        t.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), 0, Ui.dp(this, 5));
-        return t;
-    }
-
     /** Admin Panel buttons: translucent white rounded buttons, like .btn-admin-action. */
     private View adminBtn(String text, boolean danger, final Runnable onClick) {
         TextView b = Ui.tv(this, text, 13, danger ? 0xFFFCA5A5 : Ui.WHITE, true);
@@ -883,90 +855,102 @@ public class NativeHomeActivity extends AppCompatActivity {
         return super.dispatchTouchEvent(ev);
     }
 
+    /** One sidebar row: icon, name, chevron. */
+    private View menuRow(String icon, String text, int ink, final Runnable go) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+        row.addView(Ui.tv(this, icon, 18, ink, false), Ui.lpm(this, Ui.dp(this, 36), WRAP, 0, 0, 8, 0));
+        row.addView(Ui.tv(this, text, 14.5f, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        row.addView(Ui.tv(this, "›", 20, ink, false));
+        Ui.pressFx(row);
+        row.setOnClickListener(v -> go.run());
+        return row;
+    }
+
     void showDrawer() {
         closeDrawer();
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         drawer = d;
+        boolean dk = PinkHomeScreen.isDark(this);
+        final int ink = dk ? 0xFFF6EAEE : 0xFF2A1B20;
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        {                                                  // dark-teal gradient sidebar, rounded on the right
-            float r = Ui.dp(this, 26);
-            android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Ui.TEAL2, 0xFF006670});
-            gd.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
-            col.setBackground(gd);
-        }
+        col.setBackgroundColor(dk ? 0xFF17121A : Color.WHITE);
 
         LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 13));
-        android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.ref_logo);
-        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        logo.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7));
-        logo.setBackground(Ui.circle(Ui.WHITE));
-        top.addView(logo, Ui.lpm(this, Ui.dp(this, 34), Ui.dp(this, 34), 0, 0, 10, 0));
-        LinearLayout brand = new LinearLayout(this);
-        brand.setOrientation(LinearLayout.VERTICAL);
-        brand.addView(Ui.tv(this, "Rajib E-Face", 14, Ui.WHITE, true));
-        brand.addView(Ui.tv(this, "Diploma in EEE", 10.5f, 0xBFFFFFFF, false));
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setBackground(Ui.grad(this, PinkHomeScreen.PINK, PinkHomeScreen.CORAL, 0));
+        top.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
+        TextView brand = Ui.tv(this, "Rajib E-Face", 19, Ui.WHITE, true);
+        brand.setOnLongClickListener(v -> {                 // hidden entry for the admin
+            if (!Store.adminIn) { closeDrawer(); dialogs.adminLogin(); }
+            return true;
+        });
         top.addView(brand);
-        col.addView(top);
-        View sep = new View(this);
-        sep.setBackgroundColor(0x24FFFFFF);
-        col.addView(sep, new LinearLayout.LayoutParams(MATCH, 1));
+        Store.Member m = Store.curMember();
+        boolean signed = Store.sessionMobile != null && m != null;
+        String who = signed && !m.name.trim().isEmpty() ? m.name.trim() : signed ? "Member" : "Sign in";
+        TextView sign = Ui.tv(this, "👤  " + who, 14, PinkHomeScreen.PINK, true);
+        sign.setBackground(Ui.bg(this, Color.WHITE, 22, 0));
+        sign.setPadding(Ui.dp(this, 18), Ui.dp(this, 9), Ui.dp(this, 18), Ui.dp(this, 9));
+        Ui.pressFx(sign);
+        sign.setOnClickListener(v -> { if (signed) openMore(); else { closeDrawer(); dialogs.memberLogin(); } });
+        top.addView(sign, Ui.lpm(this, WRAP, WRAP, 0, 12, 0, 0));
+        col.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.VERTICAL);
-        nav.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 8));
+        nav.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 16));
         sv.addView(nav, new ScrollView.LayoutParams(MATCH, WRAP));
         col.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
-        nav.addView(navLabel("Menu"));
-        nav.addView(navItem("🏠  Home", currentView == V_HOME, false, this::goHome));
-        boolean cOn = !Store.safeUrl(Store.live.classUrl).isEmpty();
-        boolean eOn = !Store.safeUrl(Store.live.examUrl).isEmpty();
-        nav.addView(navItem("🎥  Live Class", currentView == V_LIVE && !liveExam, cOn, () -> openLive(false)));
-        nav.addView(navItem("📝  Live Exam", currentView == V_LIVE && liveExam, eOn, () -> openLive(true)));
-        nav.addView(navItem("💬  Discussion", currentView == V_DISCUSS, false, this::openDiscussion));
-        nav.addView(navItem("☎️  Telephone", false, false, () -> { closeDrawer(); startActivity(new Intent(this, MessengerActivity.class)); }));
-        nav.addView(navItem("🔔  Notifications", currentView == V_INBOX, false, this::openInbox));
-        nav.addView(navItem("📥  Offline Lessons", currentView == V_OFFLINE, false, this::openOffline));
-        nav.addView(navItem("📢  Current Circular", currentView == V_RES && Store.R_CIRCULAR.equals(resType), false, () -> openResources(Store.R_CIRCULAR)));
-        nav.addView(navItem("📚  Question Bank", currentView == V_RES && Store.R_QBANK.equals(resType), false, () -> openResources(Store.R_QBANK)));
-        nav.addView(navItem("🆕  Recent Question Bank", currentView == V_RES && Store.R_RECENT.equals(resType), false, () -> openResources(Store.R_RECENT)));
-        nav.addView(navItem("📝  MCQ Practice", currentView == V_QB, false, this::openQb));
-        nav.addView(navItem("🧰  Study Tools", false, false, () -> { closeDrawer(); startActivity(new Intent(this, StudyToolsActivity.class)); }));
-        nav.addView(navItem("🌐  Safe Browser", false, false, () -> { closeDrawer(); startActivity(new Intent(this, SafeBrowserActivity.class)); }));
-        nav.addView(navItem("📖  Office Reader", false, false, () -> { closeDrawer(); startActivity(new Intent(this, OfficeReaderActivity.class)); }));
-        nav.addView(navItem("🐙  GitHub", false, false, () -> { closeDrawer(); startActivity(new Intent(this, GitHubActivity.class)); }));
-        nav.addView(navItem("💬  Feedback", false, false, () -> { closeDrawer(); FeedbackScreen.showSendDialog(this); }));
-        nav.addView(navItem("⚙️  Settings", currentView == V_SETTINGS, false, this::openSettings));
-        nav.addView(navLabel("Courses"));
-        if (loading) {
-            TextView lt = Ui.tv(this, "Loading…", 12, 0xBFFFFFFF, false);
-            lt.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), 0, 0);
-            nav.addView(lt);
-        } else if (Store.courses.isEmpty()) {
-            TextView t = Ui.tv(this, "No courses yet", 12, 0xBFFFFFFF, false);
-            t.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), 0, 0);
-            nav.addView(t);
-        }
-        for (final Store.Course c : Store.courses) {
-            boolean active = currentView == V_COURSE && curCourse != null && curCourse.id.equals(c.id);
-            nav.addView(navItem("•  " + c.title, active, false, () -> openCourse(c.id)));
-        }
+        nav.addView(menuRow("🏠", "Home", ink, this::goHome));
+        nav.addView(menuRow("🎓", "Courses", ink, this::openCoursesTab));
+        nav.addView(menuRow("⏱", "Live Exam", ink, () -> openLive(true)));
+        nav.addView(menuRow("📕", "Book Store", ink, () -> openBooks(false)));
+        nav.addView(menuRow("📱", "E-Book", ink, () -> openBooks(true)));
+        nav.addView(menuRow("💼", "Job Circular", ink, () -> openResources(Store.R_CIRCULAR)));
+        nav.addView(menuRow("📝", "Blogs", ink, () -> openResources(Store.R_BLOG)));
+        nav.addView(menuRow("❓", "FAQ", ink, () -> openInfo("faq")));
+        nav.addView(menuRow("ℹ️", "About Rajib E-Face", ink, () -> openInfo("about")));
+        nav.addView(menuRow("📞", "Contact us", ink, () -> openInfo("contact")));
+        nav.addView(menuRow("🔗", "Important links", ink, () -> openResources(Store.R_LINK)));
+        View sep = new View(this);
+        sep.setBackgroundColor(0x33888888);
+        nav.addView(sep, Ui.lpm(this, MATCH, 2, 16, 8, 16, 8));
+        nav.addView(menuRow("🛡", "Privacy policy", ink, () -> openInfo("privacy")));
+        nav.addView(menuRow("📜", "Terms and conditions", ink, () -> openInfo("terms")));
+        nav.addView(menuRow("🔄", "Refund policy", ink, () -> openInfo("refund")));
 
-        View sep2 = new View(this);
-        sep2.setBackgroundColor(0x24FFFFFF);
-        col.addView(sep2, new LinearLayout.LayoutParams(MATCH, 1));
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 14));
+        nav.addView(Ui.tv(this, "Theme", 15, ink, true), Ui.lpm(this, WRAP, WRAP, 16, 12, 0, 8));
+        LinearLayout themes = new LinearLayout(this);
+        String cur = PinkHomeScreen.themeMode(this);
+        for (final String[] o : new String[][]{{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}}) {
+            boolean on = o[0].equals(cur);
+            TextView c = Ui.tv(this, o[1], 13, on ? Ui.WHITE : ink, true);
+            c.setGravity(Gravity.CENTER);
+            c.setBackground(Ui.bg(this, on ? PinkHomeScreen.PINK : 0x14888888, 10, 0));
+            c.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
+            c.setOnClickListener(v -> {
+                closeDrawer();
+                setThemeMode(o[0]);
+                if (currentView == V_HOME) homeChrome(true);
+                else if (currentView == V_COURSES) openCoursesTab();
+                else if (currentView == V_LIVE && liveExam) openLive(true);
+                else if (currentView == V_MORE) openMore();
+            });
+            themes.addView(c, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        }
+        nav.addView(themes, Ui.lpm(this, MATCH, WRAP, 16, 0, 16, 0));
+
         if (Store.adminIn) {
+            LinearLayout bottom = new LinearLayout(this);
+            bottom.setOrientation(LinearLayout.VERTICAL);
+            bottom.setBackgroundColor(Ui.TEAL2);
+            bottom.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
             TextView al = Ui.tv(this, "ADMIN PANEL", 10, 0xFFFCD34D, true);
             al.setLetterSpacing(0.1f);
             al.setPadding(Ui.dp(this, 6), 0, 0, Ui.dp(this, 8));
@@ -988,16 +972,8 @@ public class NativeHomeActivity extends AppCompatActivity {
             ScrollView asv = new ScrollView(this);
             asv.addView(adm, new ScrollView.LayoutParams(MATCH, WRAP));
             bottom.addView(asv, new LinearLayout.LayoutParams(MATCH, Math.round(getResources().getDisplayMetrics().heightPixels * 0.34f)));
-        } else {
-            TextView lg = Ui.tv(this, "🔒  Admin Login", 12.5f, Ui.WHITE, true);
-            lg.setGravity(Gravity.CENTER);
-            lg.setBackground(Ui.bg(this, 0x1FFFFFFF, 10, 0x4DFFFFFF));
-            lg.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
-            Ui.pressFx(lg);
-            lg.setOnClickListener(v -> { closeDrawer(); dialogs.adminLogin(); });
-            bottom.addView(lg, new LinearLayout.LayoutParams(MATCH, WRAP));
+            col.addView(bottom, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
-        col.addView(bottom, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         d.setContentView(col);
         Window w = d.getWindow();

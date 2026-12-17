@@ -41,21 +41,19 @@ final class MoreScreen extends Screen {
         LinearLayout ex = group();
         ex.addView(row("🎓", 0xFF2563EB, "Courses", a::openCoursesTab));
         ex.addView(row("⏱", 0xFF7C3AED, "Live Exam", () -> a.openLive(true)));
-        ex.addView(row("🎥", 0xFFDB2777, "Live Class", () -> a.openLive(false)));
         ex.addView(row("📕", 0xFFEA7B2C, "Book Store", () -> a.openBooks(false)));
         ex.addView(row("📱", 0xFF0E9F8E, "E-Book", () -> a.openBooks(true)));
         ex.addView(row("💼", 0xFFE5486F, "Job Circular", () -> a.openResources(Store.R_CIRCULAR)));
-        ex.addView(row("📚", 0xFF6D4AF0, "Question Bank", () -> a.openResources(Store.R_QBANK)));
         ex.addView(row("📝", 0xFF17915A, "Blogs", () -> a.openResources(Store.R_BLOG)));
         root.addView(ex);
 
         root.addView(label("HELP & POLICIES"));
         LinearLayout hp = group();
+        hp.addView(row("ℹ️", 0xFF0E7C86, "About Rajib E-Face", () -> a.openInfo("about")));
         hp.addView(row("📞", 0xFFEA7B2C, "Contact us", () -> a.openInfo("contact")));
         hp.addView(row("💬", 0xFF17915A, "WhatsApp support", () -> { if (!Links.open(a, Store.WHATSAPP)) a.toast("Could not open WhatsApp"); }));
         hp.addView(row("❓", 0xFF2563EB, "FAQ", () -> a.openInfo("faq")));
         hp.addView(row("🔗", 0xFF0E9F8E, "Important links", () -> a.openResources(Store.R_LINK)));
-        hp.addView(row("ℹ️", 0xFF0E7C86, "About Rajib E-Face", () -> a.openInfo("about")));
         hp.addView(row("📜", 0xFFDB2777, "Terms and conditions", () -> a.openInfo("terms")));
         hp.addView(row("🛡", 0xFF17915A, "Privacy policy", () -> a.openInfo("privacy")));
         hp.addView(row("🔄", 0xFF7C3AED, "Refund policy", () -> a.openInfo("refund")));
@@ -63,10 +61,7 @@ final class MoreScreen extends Screen {
 
         root.addView(label("SETTINGS"));
         LinearLayout st = group();
-        st.addView(themeRow());
-        st.addView(row("⚙️", 0xFF64748B, "App settings", a::openSettings));
-        st.addView(row("📥", 0xFF0E7C86, "Offline lessons", a::openOffline));
-        st.addView(row("🔔", 0xFFEA7B2C, "Notifications", a::openInbox));
+        st.addView(row("🎨", 0xFF0E7C86, "Appearance & Language", this::appearance));
         root.addView(st);
     }
 
@@ -135,33 +130,14 @@ final class MoreScreen extends Screen {
         return r;
     }
 
-    private View themeRow() {
-        LinearLayout r = new LinearLayout(a);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 10));
-        LinearLayout h = new LinearLayout(a);
-        h.setOrientation(LinearLayout.HORIZONTAL);
-        h.setGravity(Gravity.CENTER_VERTICAL);
-        h.addView(iconBox("🎨", 0xFF0E7C86));
-        h.addView(Ui.tv(a, "Appearance", 14.5f, Ui.TEXT, true));
-        r.addView(h);
-        LinearLayout chips = new LinearLayout(a);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        String cur = PinkHomeScreen.themeMode(a);
-        String[][] opts = {{"system", "System"}, {"light", "Light"}, {"dark", "Dark"}};
-        for (final String[] o : opts) {
-            boolean on = o[0].equals(cur);
-            TextView c = Ui.tv(a, o[1], 13, on ? Ui.WHITE : Ui.TEXT, true);
-            c.setGravity(Gravity.CENTER);
-            c.setBackground(on ? Ui.grad(a, Ui.TEAL2, Ui.TEAL3, 20) : Ui.bg(a, Ui.WHITE, 20, Ui.LINE));
-            c.setPadding(0, Ui.dp(a, 9), 0, Ui.dp(a, 9));
-            Ui.pressFx(c);
-            c.setOnClickListener(v -> { a.setThemeMode(o[0]); render(); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, WRAP, 1f);
-            p.setMargins(0, 0, Ui.dp(a, 8), 0);
-            chips.addView(c, p);
-        }
-        r.addView(chips, Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
-        return r;
+    /** Theme choice plus the app's own settings pages. */
+    private void appearance() {
+        String[] items = {"System theme", "Light theme", "Dark theme", "App settings", "Offline lessons", "Notifications"};
+        new android.app.AlertDialog.Builder(a).setTitle("Appearance & Language").setItems(items, (d, i) -> {
+            if (i < 3) { a.setThemeMode(new String[]{"system", "light", "dark"}[i]); a.openMore(); }
+            else if (i == 3) a.openSettings();
+            else if (i == 4) a.openOffline();
+            else a.openInbox();
+        }).show();
     }
 }
