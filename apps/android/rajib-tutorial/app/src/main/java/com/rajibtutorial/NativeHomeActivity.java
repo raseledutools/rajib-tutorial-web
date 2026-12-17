@@ -856,11 +856,11 @@ public class NativeHomeActivity extends AppCompatActivity {
     }
 
     /** One sidebar row: icon, name, chevron. */
-    private View menuRow(String icon, String text, int ink, final Runnable go) {
+    private View menuRow(int icon, int color, String text, int ink, final Runnable go) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
-        row.addView(Ui.tv(this, icon, 18, ink, false), Ui.lpm(this, Ui.dp(this, 36), WRAP, 0, 0, 8, 0));
+        row.addView(MenuIcon.box(this, icon, color), Ui.lpm(this, Ui.dp(this, 36), Ui.dp(this, 36), 0, 0, 12, 0));
         row.addView(Ui.tv(this, text, 14.5f, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         row.addView(Ui.tv(this, "›", 20, ink, false));
         Ui.pressFx(row);
@@ -907,23 +907,23 @@ public class NativeHomeActivity extends AppCompatActivity {
         sv.addView(nav, new ScrollView.LayoutParams(MATCH, WRAP));
         col.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
-        nav.addView(menuRow("🏠", "Home", ink, this::goHome));
-        nav.addView(menuRow("🎓", "Courses", ink, this::openCoursesTab));
-        nav.addView(menuRow("⏱", "Live Exam", ink, () -> openLive(true)));
-        nav.addView(menuRow("📕", "Book Store", ink, () -> openBooks(false)));
-        nav.addView(menuRow("📱", "E-Book", ink, () -> openBooks(true)));
-        nav.addView(menuRow("💼", "Job Circular", ink, () -> openResources(Store.R_CIRCULAR)));
-        nav.addView(menuRow("📝", "Blogs", ink, () -> openResources(Store.R_BLOG)));
-        nav.addView(menuRow("❓", "FAQ", ink, () -> openInfo("faq")));
-        nav.addView(menuRow("ℹ️", "About Rajib E-Face", ink, () -> openInfo("about")));
-        nav.addView(menuRow("📞", "Contact us", ink, () -> openInfo("contact")));
-        nav.addView(menuRow("🔗", "Important links", ink, () -> openResources(Store.R_LINK)));
+        nav.addView(menuRow(R.drawable.ic_h_home, 0xFF17915A, "Home", ink, this::goHome));
+        nav.addView(menuRow(R.drawable.ic_h_cap, 0xFF2563EB, "Courses", ink, this::openCoursesTab));
+        nav.addView(menuRow(R.drawable.ic_h_exam, 0xFF7C3AED, "Live Exam", ink, () -> openLive(true)));
+        nav.addView(menuRow(R.drawable.ic_h_bookopen, 0xFFEA7B2C, "Book Store", ink, () -> openBooks(false)));
+        nav.addView(menuRow(R.drawable.ic_h_book, 0xFF0E9F8E, "E-Book", ink, () -> openBooks(true)));
+        nav.addView(menuRow(R.drawable.ic_h_job, 0xFFDB2777, "Job Circular", ink, () -> openResources(Store.R_CIRCULAR)));
+        nav.addView(menuRow(R.drawable.ic_m_blog, 0xFF17915A, "Blogs", ink, () -> openResources(Store.R_BLOG)));
+        nav.addView(menuRow(R.drawable.ic_h_faq, 0xFF2563EB, "FAQ", ink, () -> openInfo("faq")));
+        nav.addView(menuRow(R.drawable.ic_m_info, 0xFF7C3AED, "About Rajib E-Face", ink, () -> openInfo("about")));
+        nav.addView(menuRow(R.drawable.ic_m_phone, 0xFFEA7B2C, "Contact us", ink, () -> openInfo("contact")));
+        nav.addView(menuRow(R.drawable.ic_m_link, 0xFF0E9F8E, "Important links", ink, () -> openResources(Store.R_LINK)));
         View sep = new View(this);
         sep.setBackgroundColor(0x33888888);
         nav.addView(sep, Ui.lpm(this, MATCH, 2, 16, 8, 16, 8));
-        nav.addView(menuRow("🛡", "Privacy policy", ink, () -> openInfo("privacy")));
-        nav.addView(menuRow("📜", "Terms and conditions", ink, () -> openInfo("terms")));
-        nav.addView(menuRow("🔄", "Refund policy", ink, () -> openInfo("refund")));
+        nav.addView(menuRow(R.drawable.ic_m_shield, 0xFF7C3AED, "Privacy policy", ink, () -> openInfo("privacy")));
+        nav.addView(menuRow(R.drawable.ic_m_terms, 0xFFDB2777, "Terms and conditions", ink, () -> openInfo("terms")));
+        nav.addView(menuRow(R.drawable.ic_m_refund, 0xFFEA7B2C, "Refund policy", ink, () -> openInfo("refund")));
 
         nav.addView(Ui.tv(this, "Theme", 15, ink, true), Ui.lpm(this, WRAP, WRAP, 16, 12, 0, 8));
         LinearLayout themes = new LinearLayout(this);

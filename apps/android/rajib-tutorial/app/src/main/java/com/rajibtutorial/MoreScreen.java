@@ -39,29 +39,29 @@ final class MoreScreen extends Screen {
 
         root.addView(label("EXPLORE RAJIB E-FACE"));
         LinearLayout ex = group();
-        ex.addView(row("🎓", 0xFF2563EB, "Courses", a::openCoursesTab));
-        ex.addView(row("⏱", 0xFF7C3AED, "Live Exam", () -> a.openLive(true)));
-        ex.addView(row("📕", 0xFFEA7B2C, "Book Store", () -> a.openBooks(false)));
-        ex.addView(row("📱", 0xFF0E9F8E, "E-Book", () -> a.openBooks(true)));
-        ex.addView(row("💼", 0xFFE5486F, "Job Circular", () -> a.openResources(Store.R_CIRCULAR)));
-        ex.addView(row("📝", 0xFF17915A, "Blogs", () -> a.openResources(Store.R_BLOG)));
+        ex.addView(row(R.drawable.ic_h_cap, 0xFF2563EB, "Courses", a::openCoursesTab));
+        ex.addView(row(R.drawable.ic_h_exam, 0xFF7C3AED, "Live Exam", () -> a.openLive(true)));
+        ex.addView(row(R.drawable.ic_h_bookopen, 0xFFEA7B2C, "Book Store", () -> a.openBooks(false)));
+        ex.addView(row(R.drawable.ic_h_book, 0xFF0E9F8E, "E-Book", () -> a.openBooks(true)));
+        ex.addView(row(R.drawable.ic_h_job, 0xFFDB2777, "Job Circular", () -> a.openResources(Store.R_CIRCULAR)));
+        ex.addView(row(R.drawable.ic_m_blog, 0xFF17915A, "Blogs", () -> a.openResources(Store.R_BLOG)));
         root.addView(ex);
 
         root.addView(label("HELP & POLICIES"));
         LinearLayout hp = group();
-        hp.addView(row("ℹ️", 0xFF0E7C86, "About Rajib E-Face", () -> a.openInfo("about")));
-        hp.addView(row("📞", 0xFFEA7B2C, "Contact us", () -> a.openInfo("contact")));
-        hp.addView(row("💬", 0xFF17915A, "WhatsApp support", () -> { if (!Links.open(a, Store.WHATSAPP)) a.toast("Could not open WhatsApp"); }));
-        hp.addView(row("❓", 0xFF2563EB, "FAQ", () -> a.openInfo("faq")));
-        hp.addView(row("🔗", 0xFF0E9F8E, "Important links", () -> a.openResources(Store.R_LINK)));
-        hp.addView(row("📜", 0xFFDB2777, "Terms and conditions", () -> a.openInfo("terms")));
-        hp.addView(row("🛡", 0xFF17915A, "Privacy policy", () -> a.openInfo("privacy")));
-        hp.addView(row("🔄", 0xFF7C3AED, "Refund policy", () -> a.openInfo("refund")));
+        hp.addView(row(R.drawable.ic_m_info, 0xFF7C3AED, "About Rajib E-Face", () -> a.openInfo("about")));
+        hp.addView(row(R.drawable.ic_m_phone, 0xFFEA7B2C, "Contact us", () -> a.openInfo("contact")));
+        hp.addView(row(R.drawable.ic_m_chat, 0xFF17915A, "WhatsApp support", () -> { if (!Links.open(a, Store.WHATSAPP)) a.toast("Could not open WhatsApp"); }));
+        hp.addView(row(R.drawable.ic_h_faq, 0xFF2563EB, "FAQ", () -> a.openInfo("faq")));
+        hp.addView(row(R.drawable.ic_m_link, 0xFF0E9F8E, "Important links", () -> a.openResources(Store.R_LINK)));
+        hp.addView(row(R.drawable.ic_m_terms, 0xFFDB2777, "Terms and conditions", () -> a.openInfo("terms")));
+        hp.addView(row(R.drawable.ic_m_shield, 0xFF7C3AED, "Privacy policy", () -> a.openInfo("privacy")));
+        hp.addView(row(R.drawable.ic_m_refund, 0xFFEA7B2C, "Refund policy", () -> a.openInfo("refund")));
         root.addView(hp);
 
         root.addView(label("SETTINGS"));
         LinearLayout st = group();
-        st.addView(row("🎨", 0xFF0E7C86, "Appearance & Language", this::appearance));
+        st.addView(row(R.drawable.ic_m_palette, 0xFF0E7C86, "Appearance & Language", this::appearance));
         root.addView(st);
     }
 
@@ -109,20 +109,12 @@ final class MoreScreen extends Screen {
         return g;
     }
 
-    private View iconBox(String emoji, int color) {
-        TextView ic = Ui.tv(a, emoji, 17, Ui.WHITE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(Ui.grad(a, color, (color & 0x00FFFFFF) | 0xCC000000, 11));
-        ic.setLayoutParams(Ui.lpm(a, Ui.dp(a, 38), Ui.dp(a, 38), 0, 0, 12, 0));
-        return ic;
-    }
-
-    private View row(String emoji, int color, String text, final Runnable go) {
+    private View row(int icon, int color, String text, final Runnable go) {
         LinearLayout r = new LinearLayout(a);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
-        r.addView(iconBox(emoji, color));
+        r.addView(MenuIcon.box(a, icon, color), Ui.lpm(a, Ui.dp(a, 38), Ui.dp(a, 38), 0, 0, 12, 0));
         r.addView(Ui.tv(a, text, 14.5f, Ui.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         r.addView(Ui.tv(a, "›", 22, Ui.SUB, false));
         Ui.pressFx(r);

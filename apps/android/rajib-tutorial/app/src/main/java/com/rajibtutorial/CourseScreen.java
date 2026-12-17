@@ -53,6 +53,10 @@ final class CourseScreen extends Screen {
     private boolean resumeVideo = false, fsWasPlaying = false;
     private int fsPos = 0;
 
+    private static final String[] TABS = {"About", "Materials", "Instructors", "Routine"};
+    private LinearLayout tabBar;
+    private int tab = -1;
+
     CourseScreen(NativeHomeActivity host) {
         a = host;
         ps = host.playStoreMode;
@@ -88,7 +92,6 @@ final class CourseScreen extends Screen {
         head.addView(cpSub);
         buyBtn = Ui.btn(a, "", Ui.B_PRIMARY, v -> { if (a.curCourse != null) a.dialogs.payCourse(a.curCourse); });
         buyBtn.setVisibility(View.GONE);
-        head.addView(buyBtn, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 2));
         root.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         // player (16:9, rounded dark frame like the exe's player area)
@@ -141,6 +144,10 @@ final class CourseScreen extends Screen {
         div.setBackgroundColor(Ui.BORDER);
         root.addView(div, new LinearLayout.LayoutParams(MATCH, 1));
 
+        tabBar = new LinearLayout(a);
+        tabBar.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), 0);
+        root.addView(tabBar, new LinearLayout.LayoutParams(MATCH, WRAP));
+
         // lessons
         ScrollView sv = new ScrollView(a);
         listWrap = new LinearLayout(a);
@@ -148,10 +155,12 @@ final class CourseScreen extends Screen {
         listWrap.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 16));
         sv.addView(listWrap, new ScrollView.LayoutParams(MATCH, WRAP));
         root.addView(sv, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        root.addView(buyBtn, Ui.lpm(a, MATCH, WRAP, 12, 6, 12, 8));
 
         Store.Course c = a.curCourse;
         cpTitle.setText(c == null ? "Course" : c.title);
         cpSub.setText(c == null ? "" : Store.lessonsLabel(c.videos.size()));
+        if (tab < 0) tab = c != null && Store.courseAllowed(c) ? 1 : 0;
         updateBuy();
         VideoCache.purgeExpired(a);
         showPlaceholder("Select a lesson to start watching");
@@ -177,7 +186,7 @@ final class CourseScreen extends Screen {
         Store.Course c = a.curCourse;
         boolean show = c != null && c.price > 0 && !Store.courseAllowed(c);
         buyBtn.setVisibility(show ? View.VISIBLE : View.GONE);
-        if (show) buyBtn.setText("Buy this course · " + Store.priceLabel(c.price));
+        if (show) buyBtn.setText(Store.priceLabel(c.price) + "   ·   Buy now");
     }
 
     // ── Player ──────────────────────────────────────────────────────────────
@@ -548,7 +557,32 @@ final class CourseScreen extends Screen {
     private void renderList() {
         listWrap.removeAllViews();
         icons.clear();
+        drawTabs();
         Store.Course c = a.curCourse;
+        if (tab == 0) {
+            heading("About");
+            String d = c == null ? "" : c.description.trim();
+            para(d.isEmpty() ? "No description yet." : d);
+            if (c != null) para(Store.lessonsLabel(c.videos.size()));
+            return;
+        }
+        if (tab == 2) {
+            heading("Instructors");
+            boolean any = false;
+            for (Store.Resource r : Store.resources) {
+                if (!Store.R_TEACHER.equals(r.type)) continue;
+                any = true;
+                para(r.note.isEmpty() ? r.title : r.title + "\n" + r.note);
+            }
+            if (!any) para("Instructor information not available.");
+            return;
+        }
+        if (tab == 3) {
+            heading("Routine");
+            para("Routine not available.");
+            return;
+        }
+        heading("Materials");
         if (c == null || c.videos.isEmpty()) {
             TextView t = Ui.tv(a, "No lessons yet", 13.5f, Ui.SUB, false);
             t.setGravity(Gravity.CENTER);
@@ -601,5 +635,29 @@ final class CourseScreen extends Screen {
 
             listWrap.addView(row, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
         }
+    }
+
+    private void drawTabs() {
+        tabBar.removeAllViews();
+        for (int i = 0; i < TABS.length; i++) {
+            final int k = i;
+            boolean on = i == tab;
+            TextView t = Ui.tv(a, TABS[i], 12.5f, on ? Ui.WHITE : Ui.TEXT, true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 10));
+            t.setBackground(Ui.bg(a, on ? Ui.ACCENT : Ui.BG, 12, on ? Ui.ACCENT : 0x1A000000));
+            t.setOnClickListener(v -> { tab = k; renderList(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, WRAP, 1f);
+            lp.setMargins(Ui.dp(a, 2), 0, Ui.dp(a, 2), 0);
+            tabBar.addView(t, lp);
+        }
+    }
+
+    private void heading(String s) {
+        listWrap.addView(Ui.tv(a, s, 16, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+    }
+
+    private void para(String s) {
+        listWrap.addView(Ui.tv(a, s, 13.5f, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
     }
 }
