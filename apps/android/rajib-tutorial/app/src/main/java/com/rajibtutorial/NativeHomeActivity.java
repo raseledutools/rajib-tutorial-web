@@ -962,6 +962,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         nav.addView(menuRow(R.drawable.ic_h_bookopen, 0xFFEA7B2C, "Book Store", ink, () -> openBooks(false)));
         nav.addView(menuRow(R.drawable.ic_h_book, 0xFF0E9F8E, "E-Book", ink, () -> openBooks(true)));
         nav.addView(menuRow(R.drawable.ic_h_job, 0xFFDB2777, "Job Circular", ink, () -> openResources(Store.R_CIRCULAR)));
+        nav.addView(menuRow(R.drawable.ic_h_learn, 0xFF0E8A55, "Study Tools", ink, () -> { closeDrawer(); startActivity(new Intent(this, StudyToolsActivity.class)); }));
         nav.addView(menuRow(R.drawable.ic_m_blog, 0xFF17915A, "Blogs", ink, () -> openResources(Store.R_BLOG)));
         nav.addView(menuRow(R.drawable.ic_h_faq, 0xFF2563EB, "FAQ", ink, () -> openInfo("faq")));
         nav.addView(menuRow(R.drawable.ic_m_info, 0xFF7C3AED, "About Rajib E-Face", ink, () -> openInfo("about")));
