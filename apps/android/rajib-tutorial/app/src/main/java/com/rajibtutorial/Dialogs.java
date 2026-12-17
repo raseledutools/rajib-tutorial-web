@@ -846,26 +846,35 @@ final class Dialogs {
         final java.util.List<Map<String, Object>> list = banners();
         if (idx < 0 && list.size() >= 6) { a.toast("Only 6 banners are allowed. Delete one first."); return; }
         final Map<String, Object> old = idx < 0 ? new LinkedHashMap<String, Object>() : list.get(idx);
-        final Ui.Modal m = new Ui.Modal(a, idx < 0 ? "Add Banner" : "Edit Banner", "Shown on the home page.");
-        final String[] keys = {"t", "d", "b", "u", "i"};
-        final String[] names = {"Headline *", "Details (optional)", "Button text", "Link", "Image link (optional)"};
+        final Ui.Modal m = new Ui.Modal(a, idx < 0 ? "Add Banner" : "Edit Banner",
+            "Shown on the home page. Upload a photo; leave Details and Button text empty to show the photo as a full-size banner.");
+        final String[] keys = {"t", "d", "b", "u"};
+        final String[] names = {"Headline *", "Details (optional)", "Button text", "Link (optional)"};
         final Ui.Field[] f = new Ui.Field[keys.length];
         for (int k = 0; k < keys.length; k++) {
-            f[k] = Ui.field(a, names[k], k >= 3 ? "https://…" : "", k >= 3 ? Ui.IN_URL : Ui.IN_TEXT);
+            f[k] = Ui.field(a, names[k], k == 3 ? "https://…" : "", k == 3 ? Ui.IN_URL : Ui.IN_TEXT);
             Object v = old.get(keys[k]);
             if (v != null) f[k].et.setText(String.valueOf(v));
             m.add(f[k].root);
         }
+        final Ui.Field image = Ui.field(a, "", "", Ui.IN_PLAIN);   // holds the uploaded photo link (not shown)
+        Object iv = old.get("i");
+        if (iv != null) image.et.setText(String.valueOf(iv));
+        final int[] busy = {0};
+        m.add(fileButton("🖼  Upload banner photo", "image/*", image, busy));
+        if (!image.text().isEmpty())
+            m.col("Remove photo", Ui.B_GHOST, v -> { image.et.setText(""); a.toast("Photo removed — tap Save"); });
         final android.widget.CheckBox show = new android.widget.CheckBox(a);
         show.setText("Show on home page");
         show.setChecked(!Boolean.FALSE.equals(old.get("on")));
         m.add(show);
         if (idx >= 0) m.col("Delete banner", Ui.B_GHOST, v -> { list.remove(idx); saveBanners(list, m); });
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            if (busy[0] > 0) { a.toast("Please wait — photo is still uploading"); return; }
             if (f[0].text().isEmpty()) { a.toast("Enter a headline"); return; }
-            for (int k = 3; k < 5; k++)
-                if (!f[k].text().isEmpty() && Store.safeUrl(f[k].text()).isEmpty()) { a.toast("Links must start with http:// or https://"); return; }
+            if (!f[3].text().isEmpty() && Store.safeUrl(f[3].text()).isEmpty()) { a.toast("Link must start with http:// or https://"); return; }
             for (int k = 0; k < keys.length; k++) old.put(keys[k], f[k].text());
+            old.put("i", Store.safeUrl(image.text()));
             old.put("on", show.isChecked());
             if (idx < 0) { old.put("c", list.size()); list.add(old); }
             saveBanners(list, m);

@@ -367,7 +367,14 @@ final class PinkHomeScreen extends Screen {
 
         final TextView dots = Ui.tv(a, "", 14, PINK, true);
         dots.setGravity(Gravity.CENTER);
-        adBox.addView(dots, Ui.lpm(a, MATCH, WRAP, 0, 2, 0, 10));
+        adBox.addView(dots, Ui.lpm(a, MATCH, WRAP, 0, 2, 0, Store.adminIn ? 4 : 10));
+        if (Store.adminIn) {                                  // admin: add / manage banners right from the home page
+            LinearLayout bar = new LinearLayout(a);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.addView(Ui.smallBtn(a, "+ Banner photo", Ui.ACCENT, v -> a.dialogs.banner(-1)));
+            bar.addView(Ui.smallBtn(a, "Manage banners", Ui.ACCENT, v -> a.openAdmin()), Ui.lpm(a, WRAP, WRAP, 8, 0, 0, 0));
+            adBox.addView(bar, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+        }
         if (list.size() < 2) return;
         final Runnable paint = () -> {
             StringBuilder b = new StringBuilder();

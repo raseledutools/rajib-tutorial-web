@@ -1918,6 +1918,9 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 #viewHome .hm-ad-cta{position:relative;overflow:hidden;display:inline-block;margin-top:10px;padding:7px 16px;border-radius:999px;background:#fff;color:#222;font-size:12.5px;font-weight:700;animation:adPulse 2.2s ease-in-out infinite}
 #viewHome .hm-ad-cta::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,170,60,.55),transparent);transform:skewX(-20deg);animation:adShine 2.6s ease-in-out infinite}
 #viewHome .hm-ad-img{position:relative;z-index:1;flex:0 0 auto;width:34%;max-width:130px;max-height:112px;object-fit:contain;border-radius:10px;animation:adFloat 4s ease-in-out infinite}
+#viewHome .hm-ad-slide.full{padding:0;min-height:0;background:#111}
+#viewHome .hm-ad-slide.full::before,#viewHome .hm-ad-slide.full::after{display:none}
+#viewHome .hm-ad-full{display:block;width:100%;height:100%;min-height:140px;max-height:220px;object-fit:cover}
 #viewHome .hm-ad-dots{position:absolute;z-index:3;right:12px;bottom:10px;display:flex;gap:5px}
 #viewHome .hm-ad-dots button{width:7px;height:7px;padding:0;border:0;border-radius:99px;background:rgba(255,255,255,.5);cursor:pointer;transition:all .3s}
 #viewHome .hm-ad-dots button.on{width:18px;background:#fff}
@@ -4666,6 +4669,7 @@ function renderAds(){
   box.classList.remove("hidden");
   box.innerHTML='<div class="hm-ad-track">'+list.map((a,i)=>{
     const th=(AD_THEMES[a.c]||AD_THEMES[0])[1],u=safeUrl(a.u),im=safeUrl(a.i);
+    if(im&&!a.d&&!a.b)return `<div class="hm-ad-slide full ${i===0?"on":""}" style="--adbg:${th}" ${u?`role="link" tabindex="0" onclick="adOpen(${i})" onkeydown="if(event.key==='Enter')adOpen(${i})"`:""}><img class="hm-ad-full" src="${esc(im)}" alt="${esc(a.t)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></div>`;
     return `<div class="hm-ad-slide ${i===0?"on":""}" style="--adbg:${th}" ${u?`role="link" tabindex="0" onclick="adOpen(${i})" onkeydown="if(event.key==='Enter')adOpen(${i})"`:""}>
       <span class="hm-ad-tag">Ad · Offer</span>
       <div class="hm-ad-body"><b>${esc(a.t)}</b>${a.d?`<p>${esc(a.d)}</p>`:""}${u&&a.b?`<span class="hm-ad-cta">${esc(a.b)}</span>`:""}</div>
@@ -4690,15 +4694,44 @@ function adEdRender(){
     <div class="fl"><label>Details (optional)</label><input type="text" maxlength="140" value="${esc(a.d)}" oninput="adSet(${i},'d',this.value)" placeholder="e.g. Get all lessons, live classes and exams"/></div>
     <div class="fl"><label>Button text</label><input type="text" maxlength="24" value="${esc(a.b)}" oninput="adSet(${i},'b',this.value)" placeholder="Claim offer"/></div>
     <div class="fl"><label>Link (button / banner opens this)</label><input type="url" value="${esc(a.u)}" oninput="adSet(${i},'u',this.value)" placeholder="https://…"/></div>
-    <div class="fl"><label>Image link (optional, small picture on the right)</label><input type="url" value="${esc(a.i)}" oninput="adSet(${i},'i',this.value)" placeholder="https://… .png / .jpg"/></div>
+    <div class="fl"><label>Banner photo (optional — leave Details &amp; Button empty to show it as a full banner)</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        ${a.i?`<img src="${esc(a.i)}" alt="" style="width:64px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" onerror="this.remove()"/>`:""}
+        <label class="btn-cancel" id="adUpBtn${i}" style="cursor:pointer;margin:0">🖼 ${a.i?"Change photo":"Upload photo"}<input type="file" accept="image/*" hidden onchange="adUpload(${i},this)"/></label>
+        ${a.i?`<button type="button" class="ad-del" onclick="adSet(${i},'i','');adEdRender()">Remove photo</button>`:""}
+      </div></div>
     <div class="fl"><label>Colour</label><select onchange="adSet(${i},'c',Number(this.value))">${AD_THEMES.map((t,k)=>`<option value="${k}" ${(a.c|0)===k?"selected":""}>${t[0]}</option>`).join("")}</select></div>
   </div>`).join(""):'<div class="modal-sub" style="margin:0 0 12px">No offers yet. Tap “+ Add offer”.</div>';
 }
 window.adSet=function(i,k,v){if(adDraft[i])adDraft[i][k]=v};
+let adUp=0;
+window.adUpload=function(i,inp){
+  const f=inp.files&&inp.files[0];inp.value="";
+  if(!f||!adDraft[i])return;
+  if(!/^image\//.test(f.type)){showToast("Please choose an image");return}
+  if(f.size>CLD_MAX){showToast("File is too large (max 100 MB)");return}
+  const lb=$("adUpBtn"+i),orig=lb?lb.firstChild:null,draft=adDraft[i];
+  adUp++;if(orig)orig.textContent="⏳ Uploading… 0% ";
+  const fd=new FormData();fd.append("file",f,f.name);fd.append("upload_preset",CLD_PRESET);
+  const x=new XMLHttpRequest();x.open("POST",CLD_URL);
+  const done=()=>{adUp=Math.max(0,adUp-1)};
+  x.upload.onprogress=e=>{if(e.lengthComputable&&orig)orig.textContent="⏳ Uploading… "+Math.round(e.loaded*100/e.total)+"% "};
+  x.onload=()=>{
+    done();
+    try{
+      const j=JSON.parse(x.responseText);
+      if(x.status>=200&&x.status<300&&j.secure_url){draft.i=j.secure_url;adEdRender();showToast("Photo uploaded — press Save")}
+      else{showToast("Upload failed: "+((j.error&&j.error.message)||"try again"));adEdRender()}
+    }catch(e){showToast("Upload failed");adEdRender()}
+  };
+  x.onerror=()=>{done();showToast("Upload failed: network error");adEdRender()};
+  x.send(fd);
+};
 window.adAdd=function(){if(adDraft.length>=AD_MAX){showToast("Up to "+AD_MAX+" offers");return}adDraft.push({t:"",d:"",b:"Claim offer",u:"",i:"",c:adDraft.length%AD_THEMES.length,on:true});adEdRender()};
 window.adDel=function(i){adDraft.splice(i,1);adEdRender()};
 window.openAds=function(){adDraft=(Array.isArray(live.ads)?live.ads:[]).map(a=>({t:a.t||"",d:a.d||"",b:a.b||"",u:a.u||"",i:a.i||"",c:a.c|0,on:a.on!==false}));adEdRender();openM("mAds")};
 window.saveAds=async function(){
+  if(adUp>0){showToast("Please wait — photo is still uploading");return}
   const out=[];
   for(const a of adDraft){
     const t=String(a.t||"").trim().slice(0,60);if(!t&&!String(a.d||"").trim())continue;
