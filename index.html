@@ -6800,11 +6800,11 @@ window.saveMember=async function(){
   if(!allC&&!ids.length){showToast("Select at least one course, or choose All courses");return}
   try{
     if(eid){
-      await updateDoc(doc(db,"tutorial_courses",eid),{name,batch,expiry,allCourses:allC,courseIds:ids});showToast("Member updated");
+      await updateDoc(doc(db,"tutorial_courses",eid),{isMember:true,name,batch,expiry,allCourses:allC,courseIds:ids});showToast("Member updated");
     }else{
       const id="_member_"+mobile;
-      if(members.some(m=>m.id===id)){showToast("This mobile number is already a member");return}
-      await setDoc(doc(db,"tutorial_courses",id),{isMember:true,name,mobile,batch,expiry,allCourses:allC,courseIds:ids,created:Date.now()});
+      if(members.some(m=>m.id===id&&m.isMember)){showToast("This mobile number is already a member");return}
+      await setDoc(doc(db,"tutorial_courses",id),{isMember:true,name,mobile,batch,expiry,allCourses:allC,courseIds:ids,created:Date.now()},{merge:true});
       showToast("Member added");
     }
     closeM("mMember");await loadCourses();renderMembers();
