@@ -245,7 +245,7 @@ final class PinkHomeScreen extends Screen {
         TextView name = Ui.ellipsized(a, "Rajib E-Face", 16, INK, true, 1);
         bar.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
-        bar.addView(iconBtn(R.drawable.ic_h_qr, 23, v -> a.startActivity(new Intent(a, StudyToolsActivity.class))),
+        bar.addView(iconBtn(R.drawable.ic_h_qr, 23, v -> a.startActivity(new Intent(a, StudyToolsActivity.class).putExtra("qr", true))),
             new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
         bar.addView(iconBtn(R.drawable.ic_h_search, 23, v -> a.openSearch()), new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
         bar.addView(iconBtn(dark ? R.drawable.ic_h_sun : R.drawable.ic_h_moon, 23, v -> toggleTheme()),
@@ -326,6 +326,16 @@ final class PinkHomeScreen extends Screen {
         return v == null ? "" : v.toString().trim();
     }
 
+    private static Map<?, ?> builtIn(String title, String text, String button, int colour, Runnable go) {
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("t", title);
+        m.put("d", text);
+        m.put("b", button);
+        m.put("c", colour);
+        m.put("go", go);
+        return m;
+    }
+
     private void renderAds() {
         if (adBox == null) return;
         if (adTick != null) adBox.removeCallbacks(adTick);
@@ -337,10 +347,20 @@ final class PinkHomeScreen extends Screen {
                 Map<?, ?> m = (Map<?, ?>) o;
                 if (!Boolean.FALSE.equals(m.get("on")) && !str(m, "t").isEmpty()) list.add(m);
             }
-        if (list.isEmpty()) return;
+        if (list.isEmpty()) {
+            list.add(builtIn("Our Courses", "Job preparation · DUET admission · Academic support", "See courses", 0, a::openCoursesTab));
+            list.add(builtIn("Live Exam", "Practice. Improve. Get ready.", "Take an exam", 1, () -> a.openLive(true)));
+            list.add(builtIn("Book Store", "Books and E-Books for your preparation", "Browse books", 3, () -> a.openBooks(false)));
+        }
 
         final android.widget.ViewFlipper flip = new android.widget.ViewFlipper(a);
         for (Map<?, ?> m : list) flip.addView(adSlide(m));
+        android.view.animation.Animation in = new android.view.animation.TranslateAnimation(1, 1f, 1, 0f, 1, 0f, 1, 0f);
+        android.view.animation.Animation out = new android.view.animation.TranslateAnimation(1, 0f, 1, -1f, 1, 0f, 1, 0f);
+        in.setDuration(350);
+        out.setDuration(350);
+        flip.setInAnimation(in);
+        flip.setOutAnimation(out);
         FrameLayout frame = new FrameLayout(a);
         frame.setBackground(Ui.grad(a, PINK, CORAL, 20));
         frame.setPadding(Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3));
@@ -398,7 +418,8 @@ final class PinkHomeScreen extends Screen {
         col.addView(Ui.ellipsized(a, str(m, "t"), 17, Ui.WHITE, true, 2), Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 0));
         if (!str(m, "d").isEmpty()) col.addView(Ui.ellipsized(a, str(m, "d"), 12.5f, Ui.WHITE, false, 2));
         final String url = Store.safeUrl(str(m, "u"));
-        if (!url.isEmpty() && !str(m, "b").isEmpty())
+        final Object go = m.get("go");
+        if ((go != null || !url.isEmpty()) && !str(m, "b").isEmpty())
             col.addView(Ui.tv(a, str(m, "b") + " →", 13, Ui.WHITE, true), Ui.lpm(a, WRAP, WRAP, 0, 6, 0, 0));
         card.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
@@ -419,7 +440,10 @@ final class PinkHomeScreen extends Screen {
                 } catch (Exception | OutOfMemoryError ignored) { }   // the text banner still shows
             }).start();
         }
-        if (!url.isEmpty()) {
+        if (go instanceof Runnable) {
+            Ui.pressFx(card);
+            card.setOnClickListener(v -> ((Runnable) go).run());
+        } else if (!url.isEmpty()) {
             Ui.pressFx(card);
             card.setOnClickListener(v -> { if (!Links.open(a, url)) a.toast("Could not open the link"); });
         }

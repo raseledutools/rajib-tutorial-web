@@ -174,6 +174,7 @@ public class StudyToolsActivity extends AppCompatActivity {
 
         homeView = buildHome();
         host.addView(homeView);
+        if (b == null && launch != null && launch.getBooleanExtra("qr", false)) openPage(new QrTools.Reader(this));
     }
 
     @Override

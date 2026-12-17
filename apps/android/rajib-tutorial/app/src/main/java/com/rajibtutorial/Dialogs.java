@@ -407,6 +407,14 @@ final class Dialogs {
         final Ui.Field price = Ui.field(a, "Price (৳) — shown to students when buying", "e.g. 500 (leave empty = no price)", Ui.IN_PHONE);
         if (ec != null) { name.et.setText(ec.courseName); title.et.setText(ec.title); desc.et.setText(ec.description); if (ec.price > 0) price.et.setText(String.valueOf(ec.price)); }
         m.add(name.root).add(title.root).add(Ui.labeled(a, "Category", catSp)).add(Ui.labeled(a, "Semester", semSp)).add(Ui.labeled(a, "Subject", subSp)).add(price.root).add(desc.root);
+        final Ui.Field oldPrice = Ui.field(a, "Old price (shown struck through)", "e.g. 3000", Ui.IN_PHONE);
+        final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
+        if (ec != null) {
+            if (ec.oldPrice > 0) oldPrice.et.setText(String.valueOf(ec.oldPrice));
+            image.et.setText(ec.image);
+        }
+        m.add(oldPrice.root).add(image.root);
+        m.add(photoButton(image));
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String n = name.text(), t = title.text();
             if (n.isEmpty() || t.isEmpty()) { a.toast("Please enter Course Name and Title"); return; }
@@ -750,14 +758,6 @@ final class Dialogs {
         if (Store.courses.isEmpty()) ca.addView(Ui.tv(a, "No courses yet.", 12, Ui.SUB, false));
         m.add(Ui.labeled(a, "Course Access", ca));
 
-        final Ui.Field oldPrice = Ui.field(a, "Old price (shown struck through)", "e.g. 3000", Ui.IN_PHONE);
-        final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
-        if (ec != null) {
-            if (ec.oldPrice > 0) oldPrice.et.setText(String.valueOf(ec.oldPrice));
-            image.et.setText(ec.image);
-        }
-        m.add(oldPrice.root).add(image.root);
-        m.add(photoButton(image));
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String n = name.text();
             final String mobile = Store.normMobile(mob.text());

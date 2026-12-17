@@ -357,7 +357,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         }
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
-        homeChrome(view == V_HOME || view == V_COURSES || (view == V_LIVE && liveExam));
+        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || (view == V_LIVE && liveExam));
         updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();

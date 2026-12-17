@@ -47,7 +47,18 @@ final class SearchScreen extends Screen {
             public void onTextChanged(CharSequence s, int i, int b, int c) {}
             public void afterTextChanged(Editable s) { render(); }
         });
-        root.addView(et, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+        LinearLayout bar = new LinearLayout(a);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(et, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView close = Ui.tv(a, "✕", 20, Ui.TEXT, false);
+        close.setGravity(Gravity.CENTER);
+        close.setOnClickListener(v -> {
+            InputMethodManager im = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) im.hideSoftInputFromWindow(et.getWindowToken(), 0);
+            a.goHome();
+        });
+        bar.addView(close, new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
+        root.addView(bar, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
         ScrollView sv = new ScrollView(a);
         list = new LinearLayout(a);
