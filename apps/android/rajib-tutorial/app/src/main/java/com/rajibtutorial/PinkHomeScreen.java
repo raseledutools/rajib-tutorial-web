@@ -17,7 +17,6 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -103,10 +102,9 @@ final class PinkHomeScreen extends Screen {
 
     private final NativeHomeActivity a;
     private ScrollView sv;
-    private TextView greetTv, liveTitle, liveSub, countTv;
-    private LinearLayout listWrap, chipBar, adBox;
-    private View coursesAnchor, faqAnchor;
-    private String filterCat = "";          // "" = all | job | duet | diploma
+    private TextView greetTv, liveTitle, liveSub;
+    private LinearLayout adBox, sections;
+    private View liveBanner;
 
     PinkHomeScreen(NativeHomeActivity host) { a = host; }
 
@@ -219,29 +217,12 @@ final class PinkHomeScreen extends Screen {
         banner.addView(liveSub, Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
         Ui.pressFx(banner);
         banner.setOnClickListener(v -> a.openLive(false));
+        liveBanner = banner;
         root.addView(banner, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 18));
 
-        // courses
-        coursesAnchor = Ui.tv(a, "Courses", 19, INK, true);
-        root.addView(coursesAnchor, Ui.lpm(a, MATCH, WRAP, 20, 4, 20, 0));
-        countTv = Ui.tv(a, "", 12.5f, MUTED, false);
-        root.addView(countTv, Ui.lpm(a, MATCH, WRAP, 20, 2, 20, 10));
-        chipBar = new LinearLayout(a);
-        chipBar.setOrientation(LinearLayout.HORIZONTAL);
-        HorizontalScrollView hs = new HorizontalScrollView(a);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(chipBar, new ViewGroup.LayoutParams(WRAP, WRAP));
-        root.addView(hs, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 8));
-        listWrap = new LinearLayout(a);
-        listWrap.setOrientation(LinearLayout.VERTICAL);
-        root.addView(listWrap, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 0));
-
-        // FAQ
-        faqAnchor = Ui.tv(a, "FAQ", 19, INK, true);
-        root.addView(faqAnchor, Ui.lpm(a, MATCH, WRAP, 20, 22, 20, 10));
-        for (String[] f : HomeScreen.FAQ) root.addView(faqItem(f[0], f[1]), Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 8));
-        View sp = new View(a);
-        root.addView(sp, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 84)));
+        sections = new LinearLayout(a);
+        sections.setOrientation(LinearLayout.VERTICAL);
+        root.addView(sections, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 84));
 
         refresh();
         return page;
@@ -335,31 +316,6 @@ final class PinkHomeScreen extends Screen {
         return c;
     }
 
-    private View faqItem(String q, String ans) {
-        final LinearLayout c = new LinearLayout(a);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Ui.bg(a, SOFT, 14, LINEC));
-        c.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
-        LinearLayout h = new LinearLayout(a);
-        h.setOrientation(LinearLayout.HORIZONTAL);
-        h.setGravity(Gravity.CENTER_VERTICAL);
-        h.addView(Ui.tv(a, q, 14, INK, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
-        final TextView sign = Ui.tv(a, "＋", 18, PINK, true);
-        h.addView(sign);
-        final TextView body = Ui.tv(a, ans, 13, MUTED, false);
-        body.setLineSpacing(0, 1.2f);
-        body.setVisibility(View.GONE);
-        c.addView(h);
-        c.addView(body, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
-        Ui.pressFx(c);
-        c.setOnClickListener(v -> {
-            boolean open = body.getVisibility() == View.VISIBLE;
-            body.setVisibility(open ? View.GONE : View.VISIBLE);
-            sign.setText(open ? "＋" : "－");
-        });
-        return c;
-    }
-
     // ── ad banner ───────────────────────────────────────────
     private static final int[][] AD_THEMES = {{0xFFF26A0F, 0xFFFF7719}, {0xFF7C3AED, 0xFFDB2777}, {0xFF2563EB, 0xFF06B6D4},
         {0xFF16A34A, 0xFF84CC16}, {0xFFF59E0B, 0xFFEF4444}, {0xFF111827, 0xFF4B5563}};
@@ -385,7 +341,11 @@ final class PinkHomeScreen extends Screen {
 
         final android.widget.ViewFlipper flip = new android.widget.ViewFlipper(a);
         for (Map<?, ?> m : list) flip.addView(adSlide(m));
-        adBox.addView(flip, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 150)));
+        FrameLayout frame = new FrameLayout(a);
+        frame.setBackground(Ui.grad(a, PINK, CORAL, 20));
+        frame.setPadding(Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3));
+        frame.addView(flip, new FrameLayout.LayoutParams(MATCH, MATCH));
+        adBox.addView(frame, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 144)));
 
         final TextView dots = Ui.tv(a, "", 14, PINK, true);
         dots.setGravity(Gravity.CENTER);
@@ -397,6 +357,17 @@ final class PinkHomeScreen extends Screen {
             dots.setText(b.toString().trim());
         };
         paint.run();
+        for (final int step : new int[]{-1, 1}) {
+            TextView arrow = Ui.tv(a, step < 0 ? "‹" : "›", 22, PINK, true);
+            arrow.setGravity(Gravity.CENTER);
+            arrow.setBackground(Ui.circle(0xF2FFFFFF));
+            arrow.setOnClickListener(v -> {
+                if (step < 0) flip.showPrevious(); else flip.showNext();
+                paint.run();
+            });
+            frame.addView(arrow, new FrameLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34),
+                Gravity.CENTER_VERTICAL | (step < 0 ? Gravity.START : Gravity.END)));
+        }
         adTick = new Runnable() {
             @Override public void run() {
                 flip.showNext();
@@ -410,6 +381,12 @@ final class PinkHomeScreen extends Screen {
     private View adSlide(Map<?, ?> m) {
         int c = m.get("c") instanceof Number ? ((Number) m.get("c")).intValue() : 0;
         if (c < 0 || c >= AD_THEMES.length) c = 0;
+        if (str(m, "d").isEmpty() && str(m, "b").isEmpty() && !Store.safeUrl(str(m, "i")).isEmpty()) {
+            View full = HomeCards.cover(a, str(m, "t"), str(m, "i"), AD_THEMES[c][0], AD_THEMES[c][1]);
+            final String link = Store.safeUrl(str(m, "u"));
+            if (!link.isEmpty()) full.setOnClickListener(v -> { if (!Links.open(a, link)) a.toast("Could not open the link"); });
+            return full;
+        }
         LinearLayout card = new LinearLayout(a);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBackground(Ui.grad(a, AD_THEMES[c][0], AD_THEMES[c][1], 18));
@@ -472,16 +449,6 @@ final class PinkHomeScreen extends Screen {
         }
     }
 
-    private void setFilter(String cat) {
-        filterCat = cat;
-        renderList();
-        scrollTo(coursesAnchor);
-    }
-
-    private void scrollTo(final View v) {
-        if (sv != null && v != null) sv.post(() -> sv.smoothScrollTo(0, Math.max(0, v.getTop() - Ui.dp(a, 8))));
-    }
-
     // ── data ────────────────────────────────────────────────
     @Override
     void refresh() {
@@ -493,70 +460,107 @@ final class PinkHomeScreen extends Screen {
         liveTitle.setText(ct != null && !ct.trim().isEmpty() ? ct : "Live Class");
         String ctime = Store.live.classTime;
         liveSub.setText(ctime != null && !ctime.trim().isEmpty() ? ctime : "Tap to join the class");
+        liveBanner.setVisibility(Store.safeUrl(Store.live.classUrl).isEmpty() ? View.GONE : View.VISIBLE);
         renderAds();
-        renderList();
+        renderSections();
     }
 
-    private void chip(String label, final String cat) {
-        boolean on = filterCat.equals(cat);
-        TextView c = Ui.tv(a, label, 13, on ? Ui.WHITE : PINK, true);
-        c.setGravity(Gravity.CENTER);
-        c.setBackground(on ? Ui.grad(a, PINK, CORAL, 20) : Ui.bg(a, BG, 20, PINK));
-        c.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 8));
-        Ui.pressFx(c);
-        c.setOnClickListener(v -> { filterCat = cat; renderList(); });
-        chipBar.addView(c, Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+    // ── home sections (same order as the reference app) ─────
+    private void renderSections() {
+        if (sections == null) return;
+        sections.removeAllViews();
+        courseSection("💼", "Job Care", "job", 0xFF7A1F45, 0xFFB93A63, true);
+        courseSection("🏛", "DUET Admission", "duet", SOFT, SOFT, false);
+        courseSection("🎓", "Academic Care", "diploma", 0xFF8E3B2F, 0xFFC05F45, true);
+        bookSection("📕", "Book Store", Store.R_BOOK, dark ? 0xFF2D211C : 0xFFFFEFE6, dark ? 0xFF2D211C : 0xFFFFEFE6, false);
+        bookSection("📱", "E-Book", Store.R_EBOOK, 0xFF4A1D5C, 0xFFB03A6E, true);
+        teacherSection();
     }
 
-    private void renderList() {
-        if (listWrap == null) return;
-        chipBar.removeAllViews();
-        chip("All", "");
-        chip("Job Care", "job");
-        chip("DUET Admission", "duet");
-        chip("Academic", "diploma");
-
-        listWrap.removeAllViews();
-        if (a.loading && Store.courses.isEmpty()) {
-            countTv.setText("Loading…");
-            return;
+    /** Rounded panel with "icon  title  See all ›" and a sideways-scrolling row; returns the row. */
+    private LinearLayout section(String icon, String title, int c1, int c2, boolean onDark, Runnable seeAll) {
+        int fg = onDark ? Ui.WHITE : INK;
+        LinearLayout panel = new LinearLayout(a);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(Ui.grad(a, c1, c2, 22));
+        panel.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 14));
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic = Ui.tv(a, icon, 17, Ui.WHITE, false);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(Ui.grad(a, PINK, CORAL, 10));
+        head.addView(ic, Ui.lpm(a, Ui.dp(a, 36), Ui.dp(a, 36), 0, 0, 10, 0));
+        head.addView(Ui.tv(a, title, 18, fg, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        if (seeAll != null) {
+            TextView all = Ui.tv(a, "See all ›", 14, onDark ? Ui.WHITE : PINK, true);
+            Ui.pressFx(all);
+            all.setOnClickListener(v -> seeAll.run());
+            head.addView(all);
         }
-        int n = 0;
-        for (final Store.Course c : Store.courses) {
-            if (!filterCat.isEmpty() && !filterCat.equals(c.category)) continue;
-            n++;
-            listWrap.addView(courseCard(c), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
-        }
-        countTv.setText(String.format(Locale.US, "%d course%s", n, n == 1 ? "" : "s"));
-        if (n == 0) {
-            TextView e = Ui.tv(a, "No courses here yet.", 13.5f, MUTED, false);
-            e.setGravity(Gravity.CENTER);
-            listWrap.addView(e, Ui.lpm(a, MATCH, WRAP, 0, 16, 0, 16));
-        }
+        panel.addView(head, Ui.lpm(a, MATCH, WRAP, 14, 0, 14, 12));
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(a);
+        row.setPadding(Ui.dp(a, 9), 0, Ui.dp(a, 9), 0);
+        hs.addView(row, new ViewGroup.LayoutParams(WRAP, WRAP));
+        panel.addView(hs);
+        sections.addView(panel, Ui.lpm(a, MATCH, WRAP, 14, 0, 14, 16));
+        return row;
     }
 
-    private View courseCard(final Store.Course c) {
-        LinearLayout card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, LINEC));
-        card.setElevation(Ui.dp(a, 2));
-        card.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12));
-        FrameLayout ic = new FrameLayout(a);
-        ic.setBackground(Ui.grad(a, PINK, CORAL, 14));
-        ic.addView(icon(R.drawable.ic_h_cap, 26, Ui.WHITE), new FrameLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26), Gravity.CENTER));
-        card.addView(ic, Ui.lpm(a, Ui.dp(a, 52), Ui.dp(a, 52), 0, 0, 12, 0));
-        LinearLayout col = new LinearLayout(a);
-        col.setOrientation(LinearLayout.VERTICAL);
-        String title = c.courseName != null && !c.courseName.isEmpty() ? c.courseName : c.title;
-        col.addView(Ui.ellipsized(a, title, 15, INK, true, 2));
-        String sub = c.videos.size() + " video" + (c.videos.size() == 1 ? "" : "s");
-        if (c.price > 0) sub += "  •  ৳" + c.price;
-        col.addView(Ui.tv(a, sub, 12, MUTED, false), Ui.lpm(a, WRAP, WRAP, 0, 3, 0, 0));
-        card.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        card.addView(Ui.tv(a, "›", 22, PINK, true));
-        Ui.pressFx(card);
-        card.setOnClickListener(v -> a.openCourse(c.id));
-        return card;
+    private void addCard(LinearLayout row, View card) {
+        int w = (a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 66)) / 2;
+        row.addView(card, Ui.lpm(a, w, WRAP, 5, 0, 5, 0));
+    }
+
+    private void emptyNote(LinearLayout row, boolean onDark) {
+        row.addView(Ui.tv(a, a.loading ? "Loading…" : "Coming soon.", 13, onDark ? Ui.WHITE : MUTED, false),
+            Ui.lpm(a, WRAP, WRAP, 6, 4, 6, 4));
+    }
+
+    private void courseSection(String icon, String title, String cat, int c1, int c2, boolean onDark) {
+        LinearLayout row = section(icon, title, c1, c2, onDark, () -> a.openCourses(cat));
+        for (Store.Course c : Store.courses)
+            if (cat.equals(c.category)) addCard(row, HomeCards.course(a, c, dark ? 0xFF211822 : Ui.WHITE, INK, MUTED));
+        if (row.getChildCount() == 0) emptyNote(row, onDark);
+    }
+
+    private void bookSection(String icon, String title, String type, int c1, int c2, boolean onDark) {
+        LinearLayout row = section(icon, title, c1, c2, onDark, () -> a.openBooks(Store.R_EBOOK.equals(type)));
+        for (final Store.Resource r : Store.resources) {
+            if (!type.equals(r.type)) continue;
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, 0x22888888));
+            box.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 10));
+            box.addView(HomeCards.cover(a, r.title, r.image, CORAL, PINK), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 170)));
+            box.addView(Ui.ellipsized(a, r.title, 13.5f, INK, true, 2), Ui.lpm(a, MATCH, WRAP, 2, 8, 2, 0));
+            if (!r.note.isEmpty()) box.addView(Ui.ellipsized(a, r.note, 12, MUTED, false, 2), Ui.lpm(a, MATCH, WRAP, 2, 4, 2, 0));
+            Ui.pressFx(box);
+            box.setOnClickListener(v -> { if (!Links.open(a, r.url)) a.toast("Could not open the link"); });
+            addCard(row, box);
+        }
+        if (row.getChildCount() == 0) emptyNote(row, onDark);
+    }
+
+    private void teacherSection() {
+        LinearLayout row = section("👨‍🏫", "Teacher Panel", SOFT, SOFT, false, null);
+        for (final Store.Resource r : Store.resources) {
+            if (!Store.R_TEACHER.equals(r.type)) continue;
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, PINK));
+            box.setPadding(Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 10));
+            box.addView(HomeCards.cover(a, r.title, r.url, PINK, CORAL), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 160)));
+            box.addView(Ui.ellipsized(a, r.title, 14, INK, true, 2), Ui.lpm(a, MATCH, WRAP, 6, 8, 6, 0));
+            if (!r.note.isEmpty()) box.addView(Ui.ellipsized(a, r.note, 12, MUTED, false, 2), Ui.lpm(a, MATCH, WRAP, 6, 2, 6, 0));
+            if (Store.adminIn) {
+                box.setOnLongClickListener(v -> { a.dialogs.confirmDelResource(r.id); return true; });
+                box.setOnClickListener(v -> a.dialogs.resource(Store.R_TEACHER, r.id, ""));
+            }
+            addCard(row, box);
+        }
+        if (Store.adminIn) row.addView(Ui.smallBtn(a, "+ Add teacher", Ui.ACCENT, v -> a.dialogs.resource(Store.R_TEACHER, null, "")));
+        else if (row.getChildCount() == 0) emptyNote(row, false);
     }
 }

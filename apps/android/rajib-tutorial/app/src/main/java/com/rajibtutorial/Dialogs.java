@@ -420,6 +420,8 @@ final class Dialogs {
             data.put("subject", sub);
             data.put("description", desc.text());
             data.put("price", Long.valueOf(Store.parsePrice(price.text())));
+            data.put("oldPrice", Long.valueOf(Store.parsePrice(oldPrice.text())));
+            data.put("image", Store.safeUrl(image.text()));
             if (ec == null) {
                 for (Store.Course c : Store.courses) {
                     if (c.title.trim().equalsIgnoreCase(t) && c.courseName.trim().equalsIgnoreCase(n)) {
@@ -446,8 +448,30 @@ final class Dialogs {
         m.show();
     }
 
+    /** "Upload photo" button that puts the uploaded picture's link into the field. */
+    private TextView photoButton(final Ui.Field target) {
+        final TextView b = Ui.smallBtn(a, "🖼  Upload photo from phone", Ui.ACCENT, null);
+        b.setOnClickListener(v -> a.pickFile("image/*", uri -> {
+            b.setEnabled(false);
+            b.setText("Uploading…");
+            final android.content.Context app = a.getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > Cloud.MAX_BYTES) throw new Exception("File is too large");
+                return Cloud.upload(app, uri, meta, pct -> { });
+            }, (Cloud.Result r, Exception e) -> {
+                b.setEnabled(true);
+                if (e != null || r == null) { b.setText("🖼  Upload photo from phone"); a.toast("Upload failed"); return; }
+                target.et.setText(r.url);
+                b.setText("✓ Photo uploaded");
+            });
+        }));
+        return b;
+    }
+
     static String resTypeName(String type) {
         if (Store.R_BOOK.equals(type)) return "Book";
+        if (Store.R_TEACHER.equals(type)) return "Teacher";
         if (Store.R_EBOOK.equals(type)) return "E-Book";
         if (Store.R_BLOG.equals(type)) return "Blog";
         if (Store.R_LINK.equals(type)) return "Important Links";
@@ -503,6 +527,10 @@ final class Dialogs {
         });
         m.add(upBtn);
         m.add(url.root).add(note.root);
+        final boolean hasImage = Store.R_BOOK.equals(type) || Store.R_EBOOK.equals(type);
+        final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
+        if (er != null) image.et.setText(er.image);
+        if (hasImage) { m.add(image.root); m.add(photoButton(image)); }
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             if (uploading[0]) { a.toast("Please wait — the file is still uploading"); return; }
             final String t = title.text();
@@ -514,6 +542,7 @@ final class Dialogs {
             d.put("title", t);
             d.put("url", u);
             d.put("note", note.text());
+            if (hasImage) d.put("image", Store.safeUrl(image.text()));
             d.put("category", hasCat ? String.valueOf(catSp.getSelectedItem()) : "");
             final boolean isEdit = er != null;
             run(() -> {
@@ -721,6 +750,14 @@ final class Dialogs {
         if (Store.courses.isEmpty()) ca.addView(Ui.tv(a, "No courses yet.", 12, Ui.SUB, false));
         m.add(Ui.labeled(a, "Course Access", ca));
 
+        final Ui.Field oldPrice = Ui.field(a, "Old price (shown struck through)", "e.g. 3000", Ui.IN_PHONE);
+        final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
+        if (ec != null) {
+            if (ec.oldPrice > 0) oldPrice.et.setText(String.valueOf(ec.oldPrice));
+            image.et.setText(ec.image);
+        }
+        m.add(oldPrice.root).add(image.root);
+        m.add(photoButton(image));
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String n = name.text();
             final String mobile = Store.normMobile(mob.text());

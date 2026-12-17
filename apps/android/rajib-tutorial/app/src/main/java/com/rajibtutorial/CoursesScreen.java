@@ -1,13 +1,10 @@
 package com.rajibtutorial;
 
 import android.app.AlertDialog;
-import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -120,7 +117,7 @@ final class CoursesScreen extends Screen {
         for (int i = 0; i < list.size(); i += 2) {
             LinearLayout r = new LinearLayout(a);
             for (int k = 0; k < 2; k++) {
-                View cell = i + k < list.size() ? card(list.get(i + k)) : new View(a);
+                View cell = i + k < list.size() ? HomeCards.course(a, list.get(i + k), bg, ink, muted) : new View(a);
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, WRAP, 1f);
                 p.setMargins(Ui.dp(a, 5), 0, Ui.dp(a, 5), 0);
                 r.addView(cell, p);
@@ -137,42 +134,5 @@ final class CoursesScreen extends Screen {
         new AlertDialog.Builder(a).setTitle("Select subject")
             .setItems(subs.toArray(new String[0]), (d, i) -> { subject = subs.get(i); render(); })
             .show();
-    }
-
-    private View card(final Store.Course c) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        final String title = !c.courseName.isEmpty() ? c.courseName : c.title;
-
-        FrameLayout thumb = new FrameLayout(a);
-        thumb.setBackground(brand(14));
-        TextView tt = centered(title, 15, Ui.WHITE);
-        tt.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
-        tt.setMaxLines(3);
-        thumb.addView(tt, new FrameLayout.LayoutParams(MATCH, MATCH));
-        final SharedPreferences fav = a.getSharedPreferences("rf_fav", Context.MODE_PRIVATE);
-        final TextView heart = centered(fav.getBoolean(c.id, false) ? "♥" : "♡", 18, PinkHomeScreen.PINK);
-        heart.setBackground(Ui.circle(Ui.WHITE));
-        heart.setOnClickListener(v -> {
-            boolean on = !fav.getBoolean(c.id, false);
-            fav.edit().putBoolean(c.id, on).apply();
-            heart.setText(on ? "♥" : "♡");
-        });
-        thumb.addView(heart, new FrameLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 30), Gravity.TOP | Gravity.END));
-        box.addView(thumb, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 104)));
-
-        box.addView(Ui.ellipsized(a, title, 14, ink, true, 2), Ui.lpm(a, MATCH, WRAP, 2, 6, 2, 4));
-        LinearLayout price = new LinearLayout(a);
-        price.setGravity(Gravity.CENTER_VERTICAL);
-        price.addView(Ui.tv(a, c.price > 0 ? "৳" + c.price : "Free", 14, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
-        TextView cart = centered("🛒", 16, ink);
-        if (c.price > 0) cart.setOnClickListener(v -> a.dialogs.payCourse(c));
-        else cart.setVisibility(View.INVISIBLE);
-        price.addView(cart, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 30)));
-        box.addView(price);
-
-        Ui.pressFx(box);
-        box.setOnClickListener(v -> a.openCourse(c.id));
-        return box;
     }
 }

@@ -123,6 +123,10 @@ final class BooksScreen extends Screen {
         ct.setGravity(Gravity.CENTER);
         cover.addView(ct, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM));
         ct.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), Ui.dp(a, 8));
+        android.widget.ImageView photo = new android.widget.ImageView(a);
+        photo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        cover.addView(photo, new FrameLayout.LayoutParams(MATCH, MATCH));
+        HomeCards.load(photo, r.image);
         c.addView(cover, Ui.lpm(a, MATCH, Ui.dp(a, 140), 6, 6, 6, 0));
 
         LinearLayout in = new LinearLayout(a);

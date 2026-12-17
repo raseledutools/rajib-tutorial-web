@@ -68,6 +68,8 @@ final class Store {
         String id = "", courseName = "", title = "", className = "", subject = "", description = "";
         String category = "diploma";        // job | duet | diploma (same as the web `category` field)
         int price = 0;                      // taka, 0 = no price set
+        int oldPrice = 0;                   // struck-through price on the card
+        String image = "";                  // cover picture link
         List<Video> videos = new ArrayList<>();
     }
 
@@ -270,11 +272,11 @@ final class Store {
 
     // ── Circulars & question banks (admin-managed links) ─────
     static final String R_CIRCULAR = "circular", R_QBANK = "qbank", R_RECENT = "recent";
-    static final String R_BOOK = "book", R_EBOOK = "ebook", R_BLOG = "blog", R_LINK = "link";
+    static final String R_BOOK = "book", R_EBOOK = "ebook", R_BLOG = "blog", R_LINK = "link", R_TEACHER = "teacher";
     static final String[] QB_CATS = {"BUET", "PSC", "Other"};
 
     static final class Resource {
-        String id = "", type = "", category = "", title = "", url = "", note = "";
+        String id = "", type = "", category = "", title = "", url = "", note = "", image = "";
         long at = 0;
     }
     static List<Resource> resources = new ArrayList<>();
@@ -292,6 +294,7 @@ final class Store {
         r.title = str(d.data, "title");
         r.url = str(d.data, "url");
         r.note = str(d.data, "note");
+        r.image = str(d.data, "image");
         Object at = d.data.get("at");
         r.at = at instanceof Number ? ((Number) at).longValue() : 0L;
         return r;
@@ -336,6 +339,8 @@ final class Store {
                 String cg = str(d.data, "category");
                 c.category = isCat(cg) ? cg : "diploma";
                 c.price = parsePrice(d.data.get("price"));
+                c.oldPrice = parsePrice(d.data.get("oldPrice"));
+                c.image = str(d.data, "image");
                 Object vo = d.data.get("videos");
                 if (vo instanceof List) {
                     for (Object o : (List<Object>) vo) {
