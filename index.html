@@ -2255,6 +2255,13 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 .footer{color:var(--ref-mut)!important}
 .rf-flinks{display:inline-flex;gap:14px;flex-wrap:wrap}
 .rf-flinks a{color:var(--ref-d);font-weight:600;text-decoration:none}.rf-flinks a:hover{text-decoration:underline}
+
+/* ── Top nav buttons inside sidebar (Academic/Admission/Job/Exam dropdowns etc.) ── */
+.nav-caret{margin-left:auto;font-size:12px;opacity:.85;transition:transform .2s}
+.nav-grp-h.open .nav-caret{transform:rotate(180deg)}
+.nav-sub{display:none;padding:2px 0 4px 14px}
+.nav-sub.open{display:block}
+.nav-subitem{padding-top:9px!important;padding-bottom:9px!important;font-size:13.5px!important;font-weight:500!important}
 </style>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2277,6 +2284,19 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
       <span>Home</span>
     </div>
+    <div class="nav-item nav-grp-h" id="navAcademic" onclick="toggleNavGrp('navAcademic')"><span class="nav-ico">🎓</span><span>Academic</span><span class="nav-caret">▾</span></div>
+    <div class="nav-sub" id="navAcademicSub"><div class="nav-item nav-subitem" onclick="goHome()"><span class="nav-ico">📘</span><span>Courses</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><span class="nav-ico">📚</span><span>Question Bank</span></div><div class="nav-item nav-subitem" onclick="openRes('recent')"><span class="nav-ico">🆕</span><span>Recent Question Bank</span></div><div class="nav-item nav-subitem" onclick="openStudyTools()"><span class="nav-ico">🧰</span><span>Study Tools</span></div></div>
+    <div class="nav-item nav-grp-h" id="navAdmission" onclick="toggleNavGrp('navAdmission')"><span class="nav-ico">🏫</span><span>Admission</span><span class="nav-caret">▾</span></div>
+    <div class="nav-sub" id="navAdmissionSub"><div class="nav-item nav-subitem" onclick="openRes('circular')"><span class="nav-ico">📢</span><span>Admission Circular</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><span class="nav-ico">📚</span><span>Question Bank</span></div><div class="nav-item nav-subitem" onclick="openQB()"><span class="nav-ico">📝</span><span>MCQ Practice</span></div></div>
+    <div class="nav-item nav-grp-h" id="navJob" onclick="toggleNavGrp('navJob')"><span class="nav-ico">💼</span><span>Job</span><span class="nav-caret">▾</span></div>
+    <div class="nav-sub" id="navJobSub"><div class="nav-item nav-subitem" onclick="openRes('circular')"><span class="nav-ico">📢</span><span>Job Circular</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><span class="nav-ico">📚</span><span>Job Question Bank</span></div><div class="nav-item nav-subitem" onclick="openQB()"><span class="nav-ico">📝</span><span>MCQ Practice</span></div></div>
+    <div class="nav-item nav-grp-h" id="navExamGrp" onclick="toggleNavGrp('navExamGrp')"><span class="nav-ico">🧪</span><span>Exam</span><span class="nav-caret">▾</span></div>
+    <div class="nav-sub" id="navExamGrpSub"><div class="nav-item nav-subitem" onclick="openLive('exam');closeSidebar()"><span class="nav-ico">✅</span><span>Live Exam</span></div><div class="nav-item nav-subitem" onclick="openQB()"><span class="nav-ico">📝</span><span>MCQ Practice</span></div><div class="nav-item nav-subitem" onclick="openRes('recent')"><span class="nav-ico">🆕</span><span>Recent Question Bank</span></div></div>
+    <div class="nav-item" id="navCoursesTop" onclick="goHome()"><span class="nav-ico">📘</span><span>Courses</span></div>
+    <div class="nav-item" id="navCombo" onclick="comboCourseClick()"><span class="nav-ico">🎁</span><span>Combo Course</span></div>
+    <div class="nav-item" id="navBooks" onclick="openBooksNav()"><span class="nav-ico">📖</span><span>Books</span></div>
+    <div class="nav-item" id="navHire" onclick="showToast('Hire a Tutor — coming soon');closeSidebar()"><span class="nav-ico">🧑‍🏫</span><span>Hire a Tutor</span></div>
+    <div class="nav-item" id="navAbout" onclick="showToast('Rajib E-Face — Diploma in EEE');closeSidebar()"><span class="nav-ico">ℹ️</span><span>About</span></div>
     <div class="nav-item" onclick="openLive('class');closeSidebar()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>
       <span>Live Class</span><i class="live-dot hidden" id="dotClass"></i>
@@ -4297,6 +4317,15 @@ window.addEventListener("popstate", function(e){
 window.goHome=function(){curCourse=null;curVideo=null;_navStack=[];goView("viewHome");renderCourseGrid();renderSidebarCourses();closeSidebar()};
 window.openSidebar=()=>{$("sidebar").classList.add("open");$("overlay").classList.add("show")};
 window.closeSidebar=()=>{$("sidebar").classList.remove("open");$("overlay").classList.remove("show")};
+window.toggleNavGrp=function(id){
+  const h=$(id),b=$(id+"Sub");if(!h||!b)return;
+  const open=!b.classList.contains("open");
+  document.querySelectorAll(".nav-sub.open").forEach(x=>x.classList.remove("open"));
+  document.querySelectorAll(".nav-grp-h.open").forEach(x=>x.classList.remove("open"));
+  if(open){b.classList.add("open");h.classList.add("open")}
+};
+window.comboCourseClick=function(){goHome();showToast("Combo courses are listed with the courses")};
+window.openBooksNav=function(){if(typeof openStudyTools==="function")openStudyTools();else goHome()};
 
 // ─── Live class / exam ───────────────────────────────────
 function renderLive(){
