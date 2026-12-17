@@ -225,7 +225,7 @@ final class CourseScreen extends Screen {
         Store.Video want = null;
         for (Store.Video v : c.videos) if (v.id.equals(vid)) want = v;
         if (want == null) return;
-        if (!Store.courseAllowed(c)) {
+        if (!Store.courseAllowed(c) && !c.freeIds.contains(vid)) {
             a.pendingVid = vid;
             a.dialogs.premiumGate(Store.isPremium() ? "noaccess" : "login", c);
             return;

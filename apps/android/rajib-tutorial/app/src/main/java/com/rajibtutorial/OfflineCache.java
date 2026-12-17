@@ -129,9 +129,21 @@ final class OfflineCache {
                     vj.put("title", v.title);
                     vj.put("url", v.url);
                     vj.put("durationMinutes", v.durationMinutes);
+                    vj.put("section", v.section);
                     vs.put(vj);
                 }
                 j.put("videos", vs);
+                j.put("oldPrice", x.oldPrice);
+                j.put("image", x.image);
+                JSONArray ms = new JSONArray();
+                for (Store.Video v : x.materials) ms.put(new JSONObject().put("id", v.id).put("title", v.title).put("url", v.url)
+                    .put("section", v.section).put("type", v.type).put("at", v.at));
+                j.put("materials", ms);
+                j.put("freeIds", new JSONArray(x.freeIds));
+                j.put("instructorIds", new JSONArray(x.instructorIds));
+                JSONArray rt = new JSONArray();
+                for (String[] r : x.routine) rt.put(new JSONArray().put(r[0]).put(r[1]));
+                j.put("routine", rt);
                 cs.put(j);
             }
             o.put("courses", cs);
@@ -200,8 +212,28 @@ final class OfflineCache {
                             v.title = vj.optString("title");
                             v.url = vj.optString("url");
                             v.durationMinutes = vj.optInt("durationMinutes", 0);
+                            v.section = vj.optString("section");
                             c.videos.add(v);
                         }
+                    }
+                    c.oldPrice = j.optInt("oldPrice", 0);
+                    c.image = j.optString("image");
+                    JSONArray ms = j.optJSONArray("materials");
+                    for (int k = 0; ms != null && k < ms.length(); k++) {
+                        JSONObject x = ms.getJSONObject(k);
+                        Store.Video v = new Store.Video();
+                        v.id = x.optString("id"); v.title = x.optString("title"); v.url = x.optString("url");
+                        v.section = x.optString("section"); v.type = x.optString("type"); v.at = x.optLong("at");
+                        c.materials.add(v);
+                    }
+                    JSONArray fr = j.optJSONArray("freeIds");
+                    for (int k = 0; fr != null && k < fr.length(); k++) c.freeIds.add(fr.optString(k));
+                    JSONArray in = j.optJSONArray("instructorIds");
+                    for (int k = 0; in != null && k < in.length(); k++) c.instructorIds.add(in.optString(k));
+                    JSONArray rt = j.optJSONArray("routine");
+                    for (int k = 0; rt != null && k < rt.length(); k++) {
+                        JSONArray r = rt.getJSONArray(k);
+                        c.routine.add(new String[]{r.optString(0), r.optString(1)});
                     }
                     courses.add(c);
                 }

@@ -428,7 +428,9 @@ public class NativeHomeActivity extends AppCompatActivity {
         final Store.Course c = Store.findCourse(id);
         if (c == null) return;
         closeDrawer();
-        if (!Store.courseAllowed(c)) { openCourseDetail(c); return; }   // not bought yet: detail page with Preview / Buy now
+        boolean folders = !c.materials.isEmpty();
+        for (Store.Video v : c.videos) if (!v.section.isEmpty()) folders = true;
+        if (folders || !Store.courseAllowed(c)) { openCourseDetail(c); return; }   // not bought yet: detail page with Preview / Buy now
         new android.app.AlertDialog.Builder(this)
             .setTitle(c.title)
             .setItems(new String[]{
@@ -439,6 +441,12 @@ public class NativeHomeActivity extends AppCompatActivity {
             })
             .setNegativeButton("বাতিল", null)
             .show();
+    }
+
+    /** Plays one video lesson picked on the course page. */
+    void openLesson(String courseId, String videoId) {
+        openCourseNow(courseId);
+        if (screen instanceof CourseScreen) ((CourseScreen) screen).play(videoId);
     }
 
     /** Course detail page (banner, price, About / Materials / Instructors / Routine, Buy now). */

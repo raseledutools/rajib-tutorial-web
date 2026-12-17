@@ -81,13 +81,15 @@ final class AdminScreen extends Screen {
             action("✎ Edit title, price, cover, description", () -> a.dialogs.course(c.id));
             action("🗑 Delete course", () -> a.dialogs.confirmDelCourse(c.id));
         } else if (tab == 1) {
-            action("+ Add lesson / section", () -> a.dialogs.video(c.id, null));
-            String last = "";
-            for (final Store.Video v : c.videos) {
-                if (!v.section.isEmpty() && !v.section.equals(last)) head(v.section);
-                last = v.section;
-                row(v.title, v.durationMinutes > 0 ? v.durationMinutes + " min" : "Video",
-                    () -> a.dialogs.video(c.id, v.id), () -> a.dialogs.confirmDelVideo(c.id, v.id));
+            action("+ Add lesson (video / note / quiz / live)", () -> LessonDialog.show(a, c, null, ""));
+            for (final Map.Entry<String, List<Store.Video>> f : CourseDetailScreen.folders(c).entrySet()) {
+                head("📁 " + f.getKey());
+                for (final Store.Video v : f.getValue()) {
+                    String sub = v.type.equals("live") ? "Live · " + CourseDetailScreen.when(v.at) : v.type.substring(0, 1).toUpperCase() + v.type.substring(1);
+                    row(v.title, sub + (c.freeIds.contains(v.id) ? " · Free" : " · Locked"),
+                        () -> LessonDialog.show(a, c, v, v.section), () -> LessonDialog.delete(a, c, v));
+                }
+                action("+ Add to " + f.getKey(), () -> LessonDialog.show(a, c, null, f.getValue().get(0).section));
             }
         } else if (tab == 2) {
             action("+ Add new teacher", () -> a.dialogs.resource(Store.R_TEACHER, null, ""));

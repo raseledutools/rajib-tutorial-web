@@ -63,6 +63,8 @@ final class Store {
         String id = "", title = "", url = "";
         int durationMinutes = 0;
         String section = "";                // folder title inside Materials
+        String type = "video";              // video | note | quiz | live
+        long at = 0;                        // live class start (epoch millis)
     }
 
     static final class Course {
@@ -74,6 +76,8 @@ final class Store {
         List<Video> videos = new ArrayList<>();
         List<String> instructorIds = new ArrayList<>();   // empty = show all teachers
         List<String[]> routine = new ArrayList<>();       // {title, time}
+        List<Video> materials = new ArrayList<>();        // note / quiz / live lessons (videos stay in `videos`)
+        List<String> freeIds = new ArrayList<>();         // lessons open without buying
     }
 
     static final class Member {
@@ -369,6 +373,19 @@ final class Store {
                         c.videos.add(v);
                     }
                 }
+                Object mo = d.data.get("materials");
+                if (mo instanceof List) for (Object o : (List<Object>) mo) {
+                    if (!(o instanceof Map)) continue;
+                    Map<String, Object> mm = (Map<String, Object>) o;
+                    Video v = new Video();
+                    v.id = str(mm, "id"); v.title = str(mm, "title"); v.url = str(mm, "url");
+                    v.section = str(mm, "section"); v.type = str(mm, "type");
+                    Object at = mm.get("at");
+                    v.at = at instanceof Number ? ((Number) at).longValue() : 0L;
+                    c.materials.add(v);
+                }
+                Object fr = d.data.get("freeIds");
+                if (fr instanceof List) for (Object o : (List<Object>) fr) if (o instanceof String) c.freeIds.add((String) o);
                 Object ins = d.data.get("instructorIds");
                 if (ins instanceof List) for (Object o : (List<Object>) ins) if (o instanceof String) c.instructorIds.add((String) o);
                 Object rt = d.data.get("routine");
