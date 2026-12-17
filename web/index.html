@@ -2262,6 +2262,31 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 .nav-sub{display:none;padding:2px 0 4px 14px}
 .nav-sub.open{display:block}
 .nav-subitem{padding-top:9px!important;padding-bottom:9px!important;font-size:13.5px!important;font-weight:500!important}
+
+/* ── Academic: Department → Semester → Courses ── */
+.nav-sub2{display:none;padding:0 0 4px 12px}
+.nav-sub2.open{display:block}
+.nav-dept-h.open .nav-caret{transform:rotate(180deg)}
+.nav-semitem{padding:7px 12px!important;font-size:13px!important;font-weight:500!important}
+.nav-semitem .ac-cnt{margin-left:auto}
+.ac-cnt{font-size:11px;font-weight:700;background:rgba(255,255,255,.25);padding:1px 8px;border-radius:10px}
+.ac-wrap{max-width:900px;margin:0 auto;padding:16px 16px 32px}
+.ac-crumb{font-size:12.5px;color:var(--sub);margin-bottom:6px}
+.ac-crumb a{color:var(--accent2,#e5640d);cursor:pointer;font-weight:600}
+.ac-headrow{display:flex;align-items:center;gap:10px}
+.ac-headrow h2{margin:0;font-size:22px;flex:1}
+.ac-chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 6px;scrollbar-width:none}
+.ac-chips::-webkit-scrollbar{display:none}
+.ac-chip{flex:none;padding:8px 14px;border-radius:18px;border:1px solid var(--border2,#ddd);background:#fff;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;white-space:nowrap}
+.ac-chip.on{background:var(--accent,#ff7719);color:#fff;border-color:transparent}
+.ac-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:10px}
+.ac-tile{background:#fff;border:1px solid var(--border);border-radius:16px;padding:16px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:transform .15s,box-shadow .15s}
+.ac-tile:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.ac-tile i{font-style:normal;font-size:28px}
+.ac-tile b{font-size:15px;color:var(--text)}
+.ac-tile small{color:var(--sub);font-size:12px}
+.ac-tile.soon{opacity:.72}
+.ac-empty{text-align:center;color:var(--sub);padding:36px 12px;font-size:14px}
 </style>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2285,7 +2310,7 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
       <span>Home</span>
     </div>
     <div class="nav-item nav-grp-h" id="navAcademic" onclick="toggleNavGrp('navAcademic')"><span class="nav-ico">🎓</span><span>Academic</span><span class="nav-caret">▾</span></div>
-    <div class="nav-sub" id="navAcademicSub"><div class="nav-item nav-subitem" onclick="goHome()"><span class="nav-ico">📘</span><span>Courses</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><span class="nav-ico">📚</span><span>Question Bank</span></div><div class="nav-item nav-subitem" onclick="openRes('recent')"><span class="nav-ico">🆕</span><span>Recent Question Bank</span></div><div class="nav-item nav-subitem" onclick="openStudyTools()"><span class="nav-ico">🧰</span><span>Study Tools</span></div></div>
+    <div class="nav-sub" id="navAcademicSub"></div>
     <div class="nav-item nav-grp-h" id="navAdmission" onclick="toggleNavGrp('navAdmission')"><span class="nav-ico">🏫</span><span>Admission</span><span class="nav-caret">▾</span></div>
     <div class="nav-sub" id="navAdmissionSub"><div class="nav-item nav-subitem" onclick="openRes('circular')"><span class="nav-ico">📢</span><span>Admission Circular</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><span class="nav-ico">📚</span><span>Question Bank</span></div><div class="nav-item nav-subitem" onclick="openQB()"><span class="nav-ico">📝</span><span>MCQ Practice</span></div></div>
     <div class="nav-item nav-grp-h" id="navJob" onclick="toggleNavGrp('navJob')"><span class="nav-ico">💼</span><span>Job</span><span class="nav-caret">▾</span></div>
@@ -2528,6 +2553,17 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 
   <!-- LIVE CLASS / LIVE EXAM -->
   <div class="view" id="viewLive"></div>
+
+  <!-- ACADEMIC: Department → Semester 1–8 → Courses -->
+  <div class="view" id="viewAcademic">
+    <div class="ac-wrap">
+      <div class="ac-crumb" id="acCrumb"></div>
+      <div class="ac-headrow"><h2 id="acHead"></h2><button class="res-add hidden" id="acAddBtn" onclick="acAddCourse()">+ Add course</button></div>
+      <div class="res-sub" id="acSub"></div>
+      <div class="ac-chips" id="acChips"></div>
+      <div id="acBody"></div>
+    </div>
+  </div>
 
   <div class="view" id="viewRes">
     <div class="res-wrap">
@@ -2864,6 +2900,8 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
     <div class="fl"><label>Course Name *</label><input type="text" id="cName" placeholder="e.g. EEE Foundation Course"/></div>
     <div class="fl"><label>Title *</label><input type="text" id="cTitle" placeholder="e.g. Basic Electricity &amp; Circuit Analysis"/></div>
     <div class="fl"><label>Category *</label><select id="cCat" onchange="cCatChange()"></select></div>
+    <div class="fl"><label>Academic Department</label><select id="cDept"><option value="">— None —</option><option value="electrical">Electrical</option><option value="electronics">Electronics</option><option value="telecom">Telecommunication</option><option value="electromedical">Electromedical</option></select></div>
+    <div class="fl"><label>Academic Semester</label><select id="cSem"><option value="">— None —</option><option value="1">Semester 1</option><option value="2">Semester 2</option><option value="3">Semester 3</option><option value="4">Semester 4</option><option value="5">Semester 5</option><option value="6">Semester 6</option><option value="7">Semester 7</option><option value="8">Semester 8</option></select></div>
     <div class="fl" id="cClassRow">
       <label>Semester (Diploma only)</label>
       <select id="cClass"></select>
@@ -4326,6 +4364,84 @@ window.toggleNavGrp=function(id){
 window.comboCourseClick=function(){goHome();showToast("Combo courses are listed with the courses")};
 window.openBooksNav=function(){if(typeof openStudyTools==="function")openStudyTools();else goHome()};
 
+// ─── Academic: Department → Semester 1–8 → Courses (fields: course.dept, course.sem) ───
+const ACAD_DEPTS=[
+  {id:"electrical",label:"Electrical",ico:"⚡"},
+  {id:"electronics",label:"Electronics",ico:"🔌"},
+  {id:"telecom",label:"Telecommunication",ico:"📡"},
+  {id:"electromedical",label:"Electromedical",ico:"🩺"}
+];
+let acDept="",acSem=0;
+const acList=(d,n)=>courses.filter(c=>c.dept===d&&(!n||c.sem===n));
+function acRenderNav(){
+  const box=$("navAcademicSub");if(!box)return;
+  const openIds=[...box.querySelectorAll(".nav-sub2.open")].map(x=>x.id);
+  box.innerHTML=ACAD_DEPTS.map(d=>{
+    const sems=[1,2,3,4,5,6,7,8].map(n=>{const k=acList(d.id,n).length;return `<div class="nav-item nav-subitem nav-semitem" id="acN_${d.id}_${n}" onclick="openAcademic('${d.id}',${n})"><span>Semester ${n}</span>${k?`<b class="ac-cnt">${k}</b>`:""}</div>`}).join("");
+    return `<div class="nav-item nav-subitem nav-dept-h" id="acH_${d.id}" onclick="toggleAcadDept('${d.id}')"><span class="nav-ico">${d.ico}</span><span>${d.label}</span><span class="nav-caret">▾</span></div>`+
+      `<div class="nav-sub2" id="acS_${d.id}"><div class="nav-item nav-subitem nav-semitem" onclick="openAcademic('${d.id}',0)"><span>All Semesters</span></div>${sems}</div>`;
+  }).join("");
+  openIds.forEach(id=>{$(id)?.classList.add("open");$("acH_"+id.slice(4))?.classList.add("open")});
+}
+window.toggleAcadDept=function(id){
+  const b=$("acS_"+id),h=$("acH_"+id);if(!b)return;
+  const open=!b.classList.contains("open");
+  document.querySelectorAll(".nav-sub2.open").forEach(x=>x.classList.remove("open"));
+  document.querySelectorAll(".nav-dept-h.open").forEach(x=>x.classList.remove("open"));
+  if(open){b.classList.add("open");h.classList.add("open")}
+};
+window.openAcademic=function(d,n){
+  acDept=d||"";acSem=d?(n|0):0;
+  goView("viewAcademic");acRender();
+  const dd=ACAD_DEPTS.find(x=>x.id===acDept);
+  $("topbarTitle").textContent=dd?dd.label:"Academic";
+  if(acDept&&acSem){
+    $("acN_"+acDept+"_"+acSem)?.classList.add("active");
+    $("acS_"+acDept)?.classList.add("open");$("acH_"+acDept)?.classList.add("open");
+  }
+  closeSidebar();
+};
+function acCard(c,i){
+  const n=c.videos.length;
+  return `<article class="cx-card c-diploma" onclick="openCourse('${c.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openCourse('${c.id}')">
+    <div class="cx-thumb"><span class="cx-ico">${thumbIcons[i%thumbIcons.length]}</span><span class="cx-count">${I.video}${lessonsLabel(n)}</span></div>
+    <div class="cx-body">
+      <div class="cx-tags"><span class="cx-tag sem">Semester ${c.sem}</span></div>
+      <h3 class="cx-name">${esc(c.title)}</h3>
+      <div class="cx-meta">${esc([...new Set([c.courseName,c.subject].filter(Boolean))].join(" · "))}</div>
+      ${c.description?`<p class="cx-desc">${esc(c.description)}</p>`:""}
+      <div class="cx-foot"><span class="cx-btn">View Course ${I.arrow}</span></div>
+    </div></article>`;
+}
+function acRender(){
+  const d=ACAD_DEPTS.find(x=>x.id===acDept);
+  $("acAddBtn").classList.toggle("hidden",!(adminIn&&d));
+  const cnt=k=>k?`${k} course${k>1?"s":""}`:"Coming soon";
+  if(!d){
+    $("acCrumb").innerHTML="<b>Academic</b>";
+    $("acHead").textContent="🎓 Academic";$("acSub").textContent="Choose your department";
+    $("acChips").innerHTML="";
+    $("acBody").innerHTML=`<div class="ac-tiles">${ACAD_DEPTS.map(x=>{const k=acList(x.id,0).filter(c=>c.sem).length;return `<div class="ac-tile ${k?"":"soon"}" onclick="openAcademic('${x.id}',0)"><i>${x.ico}</i><b>${x.label}</b><small>8 semesters · ${cnt(k)}</small></div>`}).join("")}</div>`;
+    return;
+  }
+  $("acCrumb").innerHTML=`<a onclick="openAcademic('',0)">Academic</a> › `+(acSem?`<a onclick="openAcademic('${d.id}',0)">${d.label}</a> › <b>Semester ${acSem}</b>`:`<b>${d.label}</b>`);
+  $("acHead").textContent=d.ico+" "+d.label+(acSem?" · Semester "+acSem:"");
+  $("acSub").textContent=acSem?"Courses for this semester":"Choose a semester";
+  $("acChips").innerHTML=acSem
+    ?[1,2,3,4,5,6,7,8].map(n=>`<button class="ac-chip ${n===acSem?"on":""}" onclick="openAcademic('${d.id}',${n})">Sem ${n}</button>`).join("")
+    :ACAD_DEPTS.map(x=>`<button class="ac-chip ${x.id===d.id?"on":""}" onclick="openAcademic('${x.id}',0)">${x.ico} ${x.label}</button>`).join("");
+  if(!acSem){
+    $("acBody").innerHTML=`<div class="ac-tiles">${[1,2,3,4,5,6,7,8].map(n=>{const k=acList(d.id,n).length;return `<div class="ac-tile ${k?"":"soon"}" onclick="openAcademic('${d.id}',${n})"><i>📘</i><b>Semester ${n}</b><small>${cnt(k)}</small></div>`}).join("")}</div>`;
+    return;
+  }
+  const list=acList(d.id,acSem);
+  $("acBody").innerHTML=list.length
+    ?`<div class="course-grid" style="margin-top:8px">${list.map((c,i)=>acCard(c,i)).join("")}</div>`
+    :`<div class="ac-empty">New courses for ${d.label} · Semester ${acSem} are coming soon.</div>`;
+}
+window.acAddCourse=function(){openAddCourse();$("cDept").value=acDept;$("cSem").value=acSem||""};
+acRenderNav();
+
 // ─── Live class / exam ───────────────────────────────────
 function renderLive(){
   try{renderAds()}catch(e){}
@@ -5173,7 +5289,7 @@ async function loadCourses(){
       if(d.id.startsWith("_disc_")||d.id.startsWith("_call_")||d.id.startsWith("_dm_")||d.id.startsWith("_tm_")||d.id.startsWith("_tel_")||d.id.startsWith("_payreq_")||d.id.startsWith("_fb_"))return;
       courses.push({
         id:d.id,courseName:data.courseName||"",title:data.title||d.id,
-        category:CATS.some(k=>k.id===data.category)?data.category:"diploma",className:data.className||"",subject:data.subject||"",description:data.description||"",price:parsePrice(data.price),
+        category:CATS.some(k=>k.id===data.category)?data.category:"diploma",className:data.className||"",subject:data.subject||"",description:data.description||"",price:parsePrice(data.price),dept:data.dept||"",sem:Number(data.sem)||0,
         videos:(data.videos||[]).map(v=>({id:v.id||"",title:v.title||"",url:v.cloudinaryUrl||v.url||"",durationMinutes:v.durationMinutes||0}))
       });
     });
@@ -5185,6 +5301,7 @@ async function loadCourses(){
   resources.sort((x,y)=>y.at-x.at);
   lxLoad().then(()=>{try{renderLive()}catch(e){}});
   buildSemFilter();renderLive();renderCourseGrid();renderSidebarCourses();updateStats();
+  try{acRenderNav();if($("viewAcademic").classList.contains("active"))acRender()}catch(e){}
   if($("viewRes").classList.contains("active"))renderRes();
   validateSession();renderUser();if(curCourse)renderVlist();
   if(adminIn) renderManage();
@@ -5485,13 +5602,13 @@ function fillSemSelect(val){
 window.openAddCourse=function(){
   $("editCId").value="";$("mCourseTitle").textContent="New Course";
   ["cName","cTitle","cDesc","cPrice"].forEach(id=>$(id).value="");
-  fillSemSelect("");fillCatSelect(mgCat||"diploma");cCatChange();$("cSubject").value="";openM("mCourse");
+  fillSemSelect("");fillCatSelect(mgCat||"diploma");cCatChange();$("cSubject").value="";$("cDept").value="";$("cSem").value="";openM("mCourse");
 };
 window.openEditCourse=function(cid){
   const c=courses.find(x=>x.id===cid);if(!c)return;
   $("editCId").value=c.id;$("mCourseTitle").textContent="Edit Course";
   $("cName").value=c.courseName;$("cTitle").value=c.title;$("cDesc").value=c.description;$("cPrice").value=c.price||"";
-  fillSemSelect(c.className);fillCatSelect(c.category);cCatChange();
+  fillSemSelect(c.className);fillCatSelect(c.category);cCatChange();$("cDept").value=c.dept||"";$("cSem").value=c.sem||"";
   if(c.subject&&![...$("cSubject").options].some(o=>o.value===c.subject||o.text===c.subject)){
     const o=document.createElement("option");o.textContent=c.subject;$("cSubject").appendChild(o);
   }
@@ -5501,7 +5618,8 @@ window.saveCourse=async function(){
   const name=$("cName").value.trim(),title=$("cTitle").value.trim();
   if(!name||!title){showToast("Please enter Course Name and Title");return}
   const cat=$("cCat").value;
-  const data={courseName:name,title,category:cat,className:cat==="diploma"?$("cClass").value:"",subject:$("cSubject").value,description:$("cDesc").value.trim(),price:parsePrice($("cPrice").value)};
+  if(!!$("cDept").value!==!!$("cSem").value){showToast("Select both Department and Semester (or leave both empty)");return}
+  const data={courseName:name,title,category:cat,className:cat==="diploma"?$("cClass").value:"",subject:$("cSubject").value,description:$("cDesc").value.trim(),price:parsePrice($("cPrice").value),dept:$("cDept").value,sem:Number($("cSem").value)||0};
   const eid=$("editCId").value;
   if(!eid){
     const dup=courses.find(c=>c.title.trim().toLowerCase()===title.toLowerCase()&&c.courseName.trim().toLowerCase()===name.toLowerCase());
