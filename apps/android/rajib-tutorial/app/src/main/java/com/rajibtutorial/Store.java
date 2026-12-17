@@ -80,7 +80,7 @@ final class Store {
         List<String> courseIds = null;      // null = field not set
         List<String> allowedDevices = new ArrayList<>();
         Map<String, Object> activeDevice = null;
-        String sessionToken = "", sessionDevice = "";
+        String sessionToken = "", sessionDevice = "", passHash = "";
     }
 
     static final class Live {
@@ -252,6 +252,7 @@ final class Store {
         Member m = new Member();
         m.id = d.id;
         m.name = str(d.data, "name");
+        m.passHash = str(d.data, "passHash");
         m.mobile = str(d.data, "mobile");
         m.expiry = str(d.data, "expiry");
         m.batch = str(d.data, "batch").trim();
@@ -457,6 +458,50 @@ final class Store {
     static final class AuthResult {
         String err = null, name = "", otherDevice = "";
         boolean noAccess = false, deviceConflict = false;
+    }
+
+    // ── Phone + password (no OTP) ───────────────────────────
+    private static String b64(byte[] b) { return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP); }
+
+    private static String hashPass(String pass, byte[] salt) throws Exception {
+        javax.crypto.spec.PBEKeySpec k = new javax.crypto.spec.PBEKeySpec(pass.toCharArray(), salt, 60000, 256);
+        return b64(salt) + ":" + b64(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(k).getEncoded());
+    }
+
+    /** cb result: "" = ok, a message = show it, null = network trouble. */
+    static void checkPassword(final String mobile, final String pass, final Cb<String> cb) {
+        async(() -> {
+            Fs.Doc d = Fs.get("_member_" + mobile);
+            String saved = d == null ? "" : parseMember(d).passHash;
+            if (saved.isEmpty()) return "No password is set for this number yet. Tap \"Create an account\".";
+            byte[] salt = android.util.Base64.decode(saved.split(":")[0], android.util.Base64.NO_WRAP);
+            return hashPass(pass, salt).equals(saved) ? "" : "Wrong phone number or password.";
+        }, (String r, Exception e) -> cb.done(e != null ? null : r, null));
+    }
+
+    /** Creates the account, or sets the first password on a member the admin already added. Same cb result. */
+    static void register(final String name, final String mobile, final String pass, final Cb<String> cb) {
+        async(() -> {
+            Fs.Doc d = Fs.get("_member_" + mobile);
+            Member m = d == null ? null : parseMember(d);
+            if (m != null && !m.passHash.isEmpty()) return "This number already has an account. Please sign in.";
+            byte[] salt = new byte[16];
+            new java.security.SecureRandom().nextBytes(salt);
+            Map<String, Object> u = new LinkedHashMap<>();
+            u.put("passHash", hashPass(pass, salt));
+            if (m == null || m.name.isEmpty()) u.put("name", name);
+            if (m == null) {
+                u.put("mobile", mobile);
+                u.put("isMember", Boolean.FALSE);
+                u.put("allCourses", Boolean.FALSE);
+                u.put("courseIds", new java.util.ArrayList<Object>());
+                u.put("created", Long.valueOf(System.currentTimeMillis()));
+                Fs.set("_member_" + mobile, u);
+            } else {
+                Fs.update("_member_" + mobile, u);
+            }
+            return "";
+        }, (String r, Exception e) -> cb.done(e != null ? null : r, null));
     }
 
     static void memberAuth(final String mobile, final boolean force, final Cb<AuthResult> cb) {
