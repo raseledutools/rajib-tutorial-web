@@ -24,6 +24,13 @@ final class MembersScreen extends Screen {
         return sv;
     }
 
+    private int filter = 0;   // 0 = all, 1 = active package, 2 = free or expired
+
+    private static boolean hasPackage(Store.Member m) {
+        return m.isMember && (Store.hasAll(m) || (m.courseIds != null && !m.courseIds.isEmpty()))
+            && (m.expiry.isEmpty() || Store.todayStr().compareTo(m.expiry) <= 0);
+    }
+
     @Override
     void refresh() { if (sv != null) render(); }
 
@@ -37,17 +44,28 @@ final class MembersScreen extends Screen {
         LinearLayout hdr = new LinearLayout(a);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.addView(Ui.tv(a, "Members & Packages", 20, Ui.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        hdr.addView(Ui.tv(a, "Accounts & Packages", 20, Ui.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         hdr.addView(Ui.btn(a, "+ Add Member", Ui.B_PRIMARY, v -> a.dialogs.member(null)));
         root.addView(hdr, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
 
         if (Store.members.isEmpty()) {
-            TextView t = Ui.tv(a, "No Premium members yet. Click “+ Add Member”.", 13.5f, Ui.SUB, false);
+            TextView t = Ui.tv(a, "No accounts yet. Click “+ Add Member”.", 13.5f, Ui.SUB, false);
             t.setGravity(Gravity.CENTER);
             root.addView(t, Ui.lpm(a, MATCH, WRAP, 0, 24, 0, 0));
             return;
         }
+        int paid = 0;
+        for (Store.Member m : Store.members) if (hasPackage(m)) paid++;
+        String[] tabs = {"All " + Store.members.size(), "Package " + paid, "Free / expired " + (Store.members.size() - paid)};
+        LinearLayout bar = new LinearLayout(a);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < tabs.length; i++) {
+            final int t = i;
+            bar.addView(Ui.smallBtn(a, (filter == i ? "● " : "") + tabs[i], Ui.ACCENT, v -> { filter = t; render(); }), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        }
+        root.addView(bar, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
         for (final Store.Member m : Store.members) {
+            if (filter != 0 && hasPackage(m) != (filter == 1)) continue;
             boolean exp = !m.expiry.isEmpty() && Store.todayStr().compareTo(m.expiry) > 0;
             LinearLayout card = Ui.card(a);
             LinearLayout top = new LinearLayout(a);
@@ -68,9 +86,10 @@ final class MembersScreen extends Screen {
 
             LinearLayout acts = new LinearLayout(a);
             acts.setOrientation(LinearLayout.HORIZONTAL);
-            acts.addView(Ui.smallBtn(a, "✎ Edit", Ui.ACCENT, v -> a.dialogs.member(m.id)), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+            acts.addView(Ui.smallBtn(a, hasPackage(m) ? "✎ Edit" : "＋ Package", Ui.ACCENT, v -> a.dialogs.member(m.id)), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
             acts.addView(Ui.smallBtn(a, "📱 Devices", Ui.ACCENT, v -> a.dialogs.deviceSettings(m.id)), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
             acts.addView(Ui.smallBtn(a, "🗑 Remove", Ui.RED, v -> a.dialogs.confirmDelMember(m.id)));
+            if (m.isMember) card.addView(Ui.smallBtn(a, "✖ Remove package", Ui.RED, v -> a.dialogs.confirmRemovePackage(m.id)), Ui.lpm(a, WRAP, WRAP, 0, 8, 0, 0));
             card.addView(acts, Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
             root.addView(card, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
         }

@@ -777,6 +777,11 @@ public class NativeHomeActivity extends AppCompatActivity {
             userArea.addView(chip(m.name.isEmpty() ? "Member" : m.name, sub, true));
             return;
         }
+        Store.Member free = Store.curMember();
+        if (Store.sessionMobile != null && free != null) {
+            userArea.addView(chip(free.name.isEmpty() ? "Member" : free.name, "Free account", true));
+            return;
+        }
         TextView login = Ui.btn(this, "Login", Ui.B_OUTLINE, v -> dialogs.memberLogin());
         login.setMinHeight(Ui.dp(this, 36));
         login.setTextSize(12.5f);

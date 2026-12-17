@@ -149,6 +149,7 @@ final class MoreScreen extends Screen {
             c.addView(Ui.tv(a, name, 18, Ui.TEXT, true), Ui.lpm(a, WRAP, WRAP, 0, 8, 0, 0));
             c.addView(Ui.tv(a, Store.sessionMobile, 13, Ui.SUB, false), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 8));
             if (Store.isPremium()) c.addView(Ui.pill(a, "⭐ PRO", Ui.ACCENT2, Ui.ACCENT_SOFT), Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));
+            else c.addView(Ui.btn(a, "Buy a package", Ui.B_PRIMARY, v -> a.dialogs.pay()), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 0));
         } else {
             c.addView(Ui.tv(a, "🔒", 30, Ui.TEXT, false));
             c.addView(Ui.tv(a, "Sign in to view your account", 17, Ui.TEXT, true), Ui.lpm(a, WRAP, WRAP, 0, 6, 0, 0));
@@ -156,7 +157,7 @@ final class MoreScreen extends Screen {
             sub.setGravity(Gravity.CENTER);
             c.addView(sub, Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 12));
             c.addView(Ui.btn(a, "Sign in", Ui.B_PRIMARY, v -> a.dialogs.memberLogin()), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 0));
-            c.addView(Ui.btn(a, "Create account", Ui.B_GHOST, v -> a.dialogs.contactAdmin()), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+            c.addView(Ui.btn(a, "Create account", Ui.B_GHOST, v -> a.dialogs.memberRegister()), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
         }
         return c;
     }

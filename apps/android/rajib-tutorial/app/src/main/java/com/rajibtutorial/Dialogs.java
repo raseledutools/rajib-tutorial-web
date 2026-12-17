@@ -109,6 +109,8 @@ final class Dialogs {
         final Ui.Modal m = new Ui.Modal(a,
             na ? "Course not included" : "Premium required",
             na ? "Your Premium access does not include this course. Upgrade to unlock all courses, or contact the admin."
+               : Store.sessionMobile != null
+               ? "Your account is free. Buy a course or package to watch this lesson."
                : "Video lessons are available to Premium members only. Become Premium, or log in if your number already has access.");
         String info = Store.live.premiumInfo == null ? "" : Store.live.premiumInfo.trim();
         if (!info.isEmpty()) {
@@ -124,7 +126,7 @@ final class Dialogs {
         } else {
             m.col("See courses & prices", Ui.B_PRIMARY, v -> { m.dismiss(); pay(); });
         }
-        if (!na) m.col("Already a Premium member? Log in", Ui.B_OUTLINE, v -> { m.dismiss(); memberLogin(); });
+        if (!na && Store.sessionMobile == null) m.col("Already a Premium member? Log in", Ui.B_OUTLINE, v -> { m.dismiss(); memberLogin(); });
         m.col("Maybe later", Ui.B_GHOST, v -> m.dismiss());
         m.show();
     }
@@ -323,6 +325,7 @@ final class Dialogs {
 
     /** Full-screen login page. Access is checked by mobile number only. */
     void memberLogin() { authPage(false); }
+    void memberRegister() { authPage(true); }
 
     private void authPage(final boolean reg) {
         final android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Material_Light_NoActionBar);
@@ -905,7 +908,7 @@ final class Dialogs {
     void member(final String editId) {
         final Store.Member em = editId == null ? null : findMember(editId);
         if (editId != null && em == null) return;
-        final Ui.Modal m = new Ui.Modal(a, em == null ? "Add Premium Member" : "Edit Premium Member",
+        final Ui.Modal m = new Ui.Modal(a, em == null ? "Add Premium Member" : em.isMember ? "Edit Premium Member" : "Give Package",
             "This mobile number will be able to log in. Choose which courses the member can watch.");
         final Ui.Field name = Ui.field(a, "Name *", "Student name", Ui.IN_TEXT);
         final Ui.Field mob = Ui.field(a, "Mobile Number *", "01XXXXXXXXX", Ui.IN_PHONE);
@@ -1008,6 +1011,23 @@ final class Dialogs {
             }, () -> { a.toast(isEdit ? "Member updated" : "Member added"); m.dismiss(); a.reload(); });
         });
         m.show();
+    }
+
+    void confirmRemovePackage(final String id) {
+        Store.Member mm = findMember(id);
+        final Ui.Modal c = new Ui.Modal(a, "Remove package?", "“" + (mm == null ? id : mm.name) + "” will keep the account but lose paid access.");
+        c.actions("Cancel", "Remove", Ui.B_RED, () -> { c.dismiss();
+            run(() -> {
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("isMember", Boolean.FALSE);
+                d.put("allCourses", Boolean.FALSE);
+                d.put("courseIds", new ArrayList<Object>());
+                d.put("expiry", "");
+                Fs.update(id, d);
+                return Boolean.TRUE;
+            }, () -> { a.toast("Package removed"); a.reload(); });
+        });
+        c.show();
     }
 
     void confirmDelMember(final String id) {

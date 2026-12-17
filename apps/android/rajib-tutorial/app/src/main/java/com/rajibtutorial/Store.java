@@ -454,7 +454,7 @@ final class Store {
     }
 
     static boolean memberValid(Member m) {
-        return m != null && sessionMobile != null && (m.expiry.isEmpty() || todayStr().compareTo(m.expiry) <= 0);
+        return m != null && sessionMobile != null && m.isMember && (m.expiry.isEmpty() || todayStr().compareTo(m.expiry) <= 0);
     }
 
     static boolean hasAll(Member m) {
@@ -479,12 +479,10 @@ final class Store {
 
     /** Returns a toast message when the session had to be dropped, else null. */
     static String validateSession() {
-        if (sessionMobile != null && !isPremium()) {
-            Member m = curMember();
-            String msg = (m != null && !m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0)
-                ? "Your Premium membership has expired" : null;
-            sessionMobile = null; sessionToken = null; saveSession();
-            return msg;
+        // A free account stays signed in; only a removed account ends the session.
+        if (sessionMobile != null && curMember() == null) {
+            dropSession();
+            return "This account has been removed.";
         }
         return null;
     }
@@ -550,11 +548,7 @@ final class Store {
                 return new Object[]{r, null};
             }
             Member m = d == null ? null : parseMember(d);
-            if (m == null || !m.isMember) { r.noAccess = true; return new Object[]{r, null}; }
-            if (!m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0) {
-                r.err = "This Premium membership has expired. Please renew it to continue.";
-                return new Object[]{r, null};
-            }
+            if (m == null) { r.noAccess = true; return new Object[]{r, null}; }
             if (!m.allowedDevices.isEmpty() && !m.allowedDevices.contains(deviceId)) {
                 r.err = "This device is not allowed to log in. Please contact the admin.";
                 return new Object[]{r, null};
@@ -627,9 +621,6 @@ final class Store {
             }
             if (forPlay && !m.allowedDevices.isEmpty() && !m.allowedDevices.contains(deviceId)) {
                 return "This device is not allowed to watch videos.";
-            }
-            if (!m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0) {
-                return "Your Premium membership has expired.";
             }
             return "";
         }, (String r, Exception e) -> cb.done(e != null ? null : r, null));
