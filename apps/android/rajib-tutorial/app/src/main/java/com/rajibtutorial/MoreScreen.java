@@ -156,6 +156,7 @@ final class MoreScreen extends Screen {
             sub.setGravity(Gravity.CENTER);
             c.addView(sub, Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 12));
             c.addView(Ui.btn(a, "Sign in", Ui.B_PRIMARY, v -> a.dialogs.memberLogin()), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 0));
+            c.addView(Ui.btn(a, "Create account", Ui.B_GHOST, v -> a.dialogs.contactAdmin()), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
         }
         return c;
     }

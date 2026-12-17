@@ -322,30 +322,48 @@ final class Dialogs {
     }
 
     /** Full-screen login page. Access is checked by mobile number only. */
-    void memberLogin() { authPage(); }
+    void memberLogin() { authPage(false); }
 
-    private void authPage() {
+    private void authPage(final boolean reg) {
         final android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Material_Light_NoActionBar);
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         LinearLayout page = new LinearLayout(a);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(Ui.dp(a, 20), Ui.dp(a, 14), Ui.dp(a, 20), Ui.dp(a, 20));
         sv.addView(page);
-        TextView back = Ui.tv(a, "←     Login", 19, Ui.TEXT, true);
+        TextView back = Ui.tv(a, reg ? "←     Register" : "←     Login", 19, Ui.TEXT, true);
         back.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 34));
         back.setOnClickListener(v -> d.dismiss());
         page.addView(back);
-        page.addView(Ui.tv(a, "Welcome", 27, Ui.TEXT, true));
-        page.addView(Ui.tv(a, "Sign in with your name and mobile number.", 14, Ui.SUB, false),
+        page.addView(Ui.tv(a, reg ? "Create account" : "Welcome back", 27, Ui.TEXT, true));
+        page.addView(Ui.tv(a, reg ? "Create your account with your phone number." : "Sign in with your registered phone number.", 14, Ui.SUB, false),
             Ui.lpm(a, -1, -2, 0, 8, 0, 30));
         final Ui.Field name = Ui.field(a, "Your name", "Write your name here", Ui.IN_TEXT);
-        page.addView(name.root);
+        if (reg) page.addView(name.root);
         final Ui.Field mob = Ui.field(a, "Phone number", "01XXXXXXXXX", Ui.IN_PHONE);
         page.addView(mob.root);
+        final Ui.Field pass = Ui.field(a, "Password", reg ? "At least 6 characters" : "Enter password",
+            android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        page.addView(pass.root);
+        final TextView eye = Ui.tv(a, "Show password", 13, Ui.SUB, true);
+        eye.setOnClickListener(v -> {
+            boolean hidden = pass.et.getTransformationMethod() != null;
+            pass.et.setTransformationMethod(hidden ? null : android.text.method.PasswordTransformationMethod.getInstance());
+            pass.et.setSelection(pass.et.length());
+            eye.setText(hidden ? "Hide password" : "Show password");
+        });
+        LinearLayout opts = new LinearLayout(a);
+        opts.addView(eye, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (!reg) {
+            TextView forgot = Ui.tv(a, "Forgot password?", 13.5f, Ui.TEXT, true);
+            forgot.setOnClickListener(v -> contactAdmin());
+            opts.addView(forgot);
+        }
+        page.addView(opts, Ui.lpm(a, -1, -2, 0, 0, 0, 14));
         final TextView err = Ui.tv(a, "", 13, Ui.RED, false);
         err.setVisibility(android.view.View.GONE);
         page.addView(err, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
-        final String label = "Sign in";
+        final String label = reg ? "Create account" : "Sign in";
         final TextView ok = Ui.tv(a, label, 16, Ui.WHITE, true);
         ok.setGravity(android.view.Gravity.CENTER);
         ok.setBackground(Ui.bg(a, 0xFF0B4D33, 30, 0));
@@ -353,12 +371,16 @@ final class Dialogs {
         final Runnable idle = () -> { ok.setEnabled(true); ok.setText(label); };
         ok.setOnClickListener(v -> {
             final String mobile = Store.normMobile(mob.text());
-            if (name.text().trim().isEmpty()) { Ui.setErr(err, "Write your name."); return; }
+            final String pw = pass.et.getText().toString();
+            if (reg && name.text().isEmpty()) { Ui.setErr(err, "Write your name."); return; }
             if (!mobile.matches("^01\\d{9}$")) { Ui.setErr(err, "Enter a valid 11-digit mobile number (01XXXXXXXXX)."); return; }
+            if (pw.length() < (reg ? 6 : 1)) { Ui.setErr(err, reg ? "Password needs at least 6 characters." : "Enter your password."); return; }
             ok.setEnabled(false);
             ok.setText("Please wait…");
             Store.Cb<String> done = (String msg, Exception e) -> {
                 if (msg == null) { idle.run(); Ui.setErr(err, "Network problem. Please try again."); return; }
+                if (!msg.isEmpty()) { idle.run(); Ui.setErr(err, msg); return; }
+                if (reg) a.toast("Account created");
                 Store.memberAuth(mobile, false, (Store.AuthResult r, Exception x) -> {
                     idle.run();
                     if (r == null) return;
@@ -371,9 +393,15 @@ final class Dialogs {
                     a.resumePending();
                 });
             };
-            Store.ensureAccount(name.text().trim(), mobile, done);
+            if (reg) Store.register(name.text(), mobile, pw, done);
+            else Store.checkPassword(mobile, pw, done);
         });
         page.addView(ok, Ui.lpm(a, -1, Ui.dp(a, 52), 0, 8, 0, 0));
+        TextView other = Ui.tv(a, reg ? "Already have an account? Sign in" : "Create an account", 14.5f, Ui.TEXT, true);
+        other.setGravity(android.view.Gravity.CENTER);
+        other.setPadding(0, Ui.dp(a, 22), 0, Ui.dp(a, 10));
+        other.setOnClickListener(v -> { d.dismiss(); authPage(!reg); });
+        page.addView(other, Ui.lpm(a, -1, -2, 0, 0, 0, 0));
         d.setContentView(sv);
         d.getWindow().setBackgroundDrawable(new Glass(a, false));
         d.getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);

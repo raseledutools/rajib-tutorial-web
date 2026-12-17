@@ -461,11 +461,7 @@ final class Store {
         return Boolean.TRUE.equals(m.allCourses) || (m.allCourses == null && m.courseIds == null);
     }
 
-    /** True only while the signed-in number has an active package. */
-    static boolean isPremium() {
-        Member m = curMember();
-        return memberValid(m) && m.isMember && (hasAll(m) || (m.courseIds != null && !m.courseIds.isEmpty()));
-    }
+    static boolean isPremium() { return memberValid(curMember()); }
 
     static boolean courseAllowed(Course c) {
         if (adminIn) return true;
@@ -483,7 +479,14 @@ final class Store {
 
     /** Returns a toast message when the session had to be dropped, else null. */
     static String validateSession() {
-        return null;   // signing in needs no package, so a session is never dropped here
+        if (sessionMobile != null && !isPremium()) {
+            Member m = curMember();
+            String msg = (m != null && !m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0)
+                ? "Your Premium membership has expired" : null;
+            sessionMobile = null; sessionToken = null; saveSession();
+            return msg;
+        }
+        return null;
     }
 
     // ── Member auth / device handling ───────────────────────
@@ -492,22 +495,44 @@ final class Store {
         boolean noAccess = false, deviceConflict = false;
     }
 
-    // ── Name + mobile sign-in (no password) ─────────────────
-    /** Creates the account (without any package) if the number is new. cb: "" = ok, null = network trouble. */
-    static void ensureAccount(final String name, final String mobile, final Cb<String> cb) {
+    // ── Phone + password (no OTP) ───────────────────────────
+    private static String b64(byte[] b) { return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP); }
+
+    private static String hashPass(String pass, byte[] salt) throws Exception {
+        javax.crypto.spec.PBEKeySpec k = new javax.crypto.spec.PBEKeySpec(pass.toCharArray(), salt, 60000, 256);
+        return b64(salt) + ":" + b64(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(k).getEncoded());
+    }
+
+    /** cb result: "" = ok, a message = show it, null = network trouble. */
+    static void checkPassword(final String mobile, final String pass, final Cb<String> cb) {
         async(() -> {
             Fs.Doc d = Fs.get("_member_" + mobile);
+            String saved = d == null ? "" : parseMember(d).passHash;
+            if (saved.isEmpty()) return "No password is set for this number yet. Tap \"Create an account\".";
+            byte[] salt = android.util.Base64.decode(saved.split(":")[0], android.util.Base64.NO_WRAP);
+            return hashPass(pass, salt).equals(saved) ? "" : "Wrong phone number or password.";
+        }, (String r, Exception e) -> cb.done(e != null ? null : r, null));
+    }
+
+    /** Creates the account, or sets the first password on a member the admin already added. Same cb result. */
+    static void register(final String name, final String mobile, final String pass, final Cb<String> cb) {
+        async(() -> {
+            Fs.Doc d = Fs.get("_member_" + mobile);
+            Member m = d == null ? null : parseMember(d);
+            if (m != null && !m.passHash.isEmpty()) return "This number already has an account. Please sign in.";
+            byte[] salt = new byte[16];
+            new java.security.SecureRandom().nextBytes(salt);
             Map<String, Object> u = new LinkedHashMap<>();
-            if (d == null) {
-                u.put("name", name);
+            u.put("passHash", hashPass(pass, salt));
+            if (m == null || m.name.isEmpty()) u.put("name", name);
+            if (m == null) {
                 u.put("mobile", mobile);
                 u.put("isMember", Boolean.FALSE);
                 u.put("allCourses", Boolean.FALSE);
                 u.put("courseIds", new java.util.ArrayList<Object>());
                 u.put("created", Long.valueOf(System.currentTimeMillis()));
                 Fs.set("_member_" + mobile, u);
-            } else if (parseMember(d).name.isEmpty()) {
-                u.put("name", name);
+            } else {
                 Fs.update("_member_" + mobile, u);
             }
             return "";
@@ -525,7 +550,11 @@ final class Store {
                 return new Object[]{r, null};
             }
             Member m = d == null ? null : parseMember(d);
-            if (m == null) { r.noAccess = true; return new Object[]{r, null}; }
+            if (m == null || !m.isMember) { r.noAccess = true; return new Object[]{r, null}; }
+            if (!m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0) {
+                r.err = "This Premium membership has expired. Please renew it to continue.";
+                return new Object[]{r, null};
+            }
             if (!m.allowedDevices.isEmpty() && !m.allowedDevices.contains(deviceId)) {
                 r.err = "This device is not allowed to log in. Please contact the admin.";
                 return new Object[]{r, null};
@@ -599,7 +628,7 @@ final class Store {
             if (forPlay && !m.allowedDevices.isEmpty() && !m.allowedDevices.contains(deviceId)) {
                 return "This device is not allowed to watch videos.";
             }
-            if (forPlay && !m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0) {
+            if (!m.expiry.isEmpty() && todayStr().compareTo(m.expiry) > 0) {
                 return "Your Premium membership has expired.";
             }
             return "";

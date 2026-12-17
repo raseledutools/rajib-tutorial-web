@@ -227,7 +227,7 @@ final class CourseScreen extends Screen {
         if (want == null) return;
         if (!Store.courseAllowed(c) && !c.freeIds.contains(vid)) {
             a.pendingVid = vid;
-            a.dialogs.premiumGate(Store.sessionMobile != null ? "noaccess" : "login", c);
+            a.dialogs.premiumGate(Store.isPremium() ? "noaccess" : "login", c);
             return;
         }
         final Store.Video fw = want;
