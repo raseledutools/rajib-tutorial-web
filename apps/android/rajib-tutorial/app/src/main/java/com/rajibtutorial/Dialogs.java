@@ -607,15 +607,8 @@ final class Dialogs {
             d.put("category", hasCat ? String.valueOf(catSp.getSelectedItem()) : "");
             final boolean isEdit = er != null;
             run(() -> {
-                boolean registered = false;
-                for (Store.Member x : Store.members) if (x.id.equals("_member_" + mobile) && !x.isMember) registered = true;
                 if (isEdit) {
-                    d.put("isMember", Boolean.TRUE);
-                    if (resetPw.isChecked()) d.put("passHash", "");
                     Fs.update(editId, d);
-                } else if (registered) {
-                    d.put("isMember", Boolean.TRUE);
-                    Fs.update("_member_" + mobile, d);
                 } else {
                     d.put("at", Long.valueOf(System.currentTimeMillis()));
                     Fs.set("_res_" + Long.toString(System.currentTimeMillis(), 36), d);
@@ -903,8 +896,15 @@ final class Dialogs {
                 d.put("batch", batchName);
                 d.put("allCourses", Boolean.valueOf(allC));
                 d.put("courseIds", sel);
+                boolean registered = false;
+                for (Store.Member x : Store.members) if (x.id.equals("_member_" + mobile) && !x.isMember) registered = true;
                 if (isEdit) {
+                    d.put("isMember", Boolean.TRUE);
+                    if (resetPw.isChecked()) d.put("passHash", "");
                     Fs.update(editId, d);
+                } else if (registered) {
+                    d.put("isMember", Boolean.TRUE);
+                    Fs.update("_member_" + mobile, d);
                 } else {
                     d.put("isMember", Boolean.TRUE);
                     d.put("mobile", mobile);
