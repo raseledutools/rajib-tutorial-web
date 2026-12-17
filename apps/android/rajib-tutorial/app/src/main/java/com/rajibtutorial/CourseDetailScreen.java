@@ -275,7 +275,7 @@ final class CourseDetailScreen extends Screen {
         row.addView(icon(unlocked ? R.drawable.ic_c_unlock : R.drawable.ic_c_lock, ink), new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
         row.setBackground(ripple(Ui.bg(a, card, 12, 0)));
         row.setOnClickListener(x -> {
-            if (!unlocked) a.dialogs.premiumGate(Store.isPremium() ? "noaccess" : "login", c);
+            if (!unlocked) a.dialogs.premiumGate(Store.sessionMobile != null ? "noaccess" : "login", c);
             else if (v.type.equals("video")) a.openLesson(c.id, v.id);
             else if (v.url.isEmpty()) a.toast(v.type.equals("live") ? "Class link will be added before it starts" : "No link added yet");
             else FileViewer.open(a, v.url, v.title);

@@ -771,7 +771,7 @@ public class NativeHomeActivity extends AppCompatActivity {
             userArea.addView(chip("Admin", "Administrator access", false));
             return;
         }
-        if (Store.isPremium()) {
+        if (Store.sessionMobile != null && Store.curMember() != null) {
             Store.Member m = Store.curMember();
             String sub = "Premium · " + Store.accessLabel(m) + (m.expiry.isEmpty() ? "" : " · until " + m.expiry);
             userArea.addView(chip(m.name.isEmpty() ? "Member" : m.name, sub, true));

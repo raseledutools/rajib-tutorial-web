@@ -37,7 +37,7 @@ final class MembersScreen extends Screen {
         LinearLayout hdr = new LinearLayout(a);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.addView(Ui.tv(a, "Premium Members", 20, Ui.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        hdr.addView(Ui.tv(a, "Members & Packages", 20, Ui.TEXT, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         hdr.addView(Ui.btn(a, "+ Add Member", Ui.B_PRIMARY, v -> a.dialogs.member(null)));
         root.addView(hdr, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
 
@@ -60,7 +60,7 @@ final class MembersScreen extends Screen {
             LinearLayout st = new LinearLayout(a);
             st.setOrientation(LinearLayout.HORIZONTAL);
             st.setGravity(Gravity.CENTER_VERTICAL);
-            st.addView(exp ? Ui.pill(a, "Expired", Ui.RED, 0x26D6483A) : Ui.pill(a, "Active", Ui.GREEN, 0x2617915A));
+            st.addView(!m.isMember || (!Store.hasAll(m) && (m.courseIds == null || m.courseIds.isEmpty())) ? Ui.pill(a, "No package", Ui.SUB, 0x22888888) : exp ? Ui.pill(a, "Expired", Ui.RED, 0x26D6483A) : Ui.pill(a, "Active", Ui.GREEN, 0x2617915A));
             st.addView(Ui.tv(a, "  " + (m.expiry.isEmpty() ? "No expiry" : "until " + m.expiry) + " · " + Store.accessLabel(m), 11.5f, Ui.SUB, false));
             info.addView(st, Ui.lpm(a, WRAP, WRAP, 0, 4, 0, 0));
             top.addView(info, new LinearLayout.LayoutParams(0, WRAP, 1f));

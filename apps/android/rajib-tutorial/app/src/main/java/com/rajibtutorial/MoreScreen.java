@@ -37,6 +37,25 @@ final class MoreScreen extends Screen {
         root.removeAllViews();
         root.addView(account(), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 16));
 
+        if (Store.sessionMobile != null && Store.curMember() != null) {
+            root.addView(label("MY PROFILE"));
+            LinearLayout pr = group();
+            pr.addView(row(R.drawable.ic_m_info, 0xFF2563EB, "Edit Profile", this::editName));
+            root.addView(pr);
+
+            root.addView(label("MY LEARNING"));
+            LinearLayout ml = group();
+            ml.addView(row(R.drawable.ic_h_cap, 0xFF17915A, "My Course", this::myCourses));
+            ml.addView(row(R.drawable.ic_h_book, 0xFF0E9F8E, "My Book", () -> a.openBooks(true)));
+            ml.addView(row(R.drawable.ic_h_bookopen, 0xFF0E7C86, "Offline downloads", a::openOffline));
+            root.addView(ml);
+
+            root.addView(label("PURCHASES & PAYMENTS"));
+            LinearLayout pp = group();
+            pp.addView(row(R.drawable.ic_m_refund, 0xFFEA7B2C, "Payment History", this::payments));
+            root.addView(pp);
+        }
+
         root.addView(label("EXPLORE RAJIB E-FACE"));
         LinearLayout ex = group();
         ex.addView(row(R.drawable.ic_h_cap, 0xFF2563EB, "Courses", a::openCoursesTab));
@@ -62,7 +81,58 @@ final class MoreScreen extends Screen {
         root.addView(label("SETTINGS"));
         LinearLayout st = group();
         st.addView(row(R.drawable.ic_m_palette, 0xFF0E7C86, "Appearance & Language", this::appearance));
+        if (Store.sessionMobile != null)
+            st.addView(row(R.drawable.ic_m_shield, 0xFFDB2777, "Delete account", () -> new android.app.AlertDialog.Builder(a)
+                .setTitle("Delete account").setMessage("Send a deletion request to the admin on WhatsApp?")
+                .setPositiveButton("Open WhatsApp", (d, i) -> Links.open(a, Store.WHATSAPP))
+                .setNegativeButton("Cancel", null).show()));
         root.addView(st);
+        if (Store.sessionMobile != null)
+            root.addView(Ui.btn(a, "Log out", Ui.B_GHOST, v -> a.memberLogout()), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 0));
+    }
+
+    private void myCourses() {
+        java.util.List<String> names = new java.util.ArrayList<>(), ids = new java.util.ArrayList<>();
+        for (Store.Course c : Store.courses) if (Store.courseAllowed(c)) { names.add(c.title); ids.add(c.id); }
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a).setTitle("My Course");
+        if (ids.isEmpty()) b.setMessage("No active package on this number. Please contact the admin.").setPositiveButton("OK", null);
+        else b.setItems(names.toArray(new String[0]), (d, i) -> a.openCourse(ids.get(i)));
+        b.show();
+    }
+
+    private void editName() {
+        final String mobile = Store.sessionMobile;
+        final Store.Member m = Store.curMember();
+        if (mobile == null || m == null) return;
+        final android.widget.EditText et = new android.widget.EditText(a);
+        et.setText(m.name);
+        new android.app.AlertDialog.Builder(a).setTitle("Edit name").setView(et).setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", (d, i) -> {
+                final String name = et.getText().toString().trim();
+                if (name.isEmpty()) return;
+                new Thread(() -> {
+                    try {
+                        java.util.Map<String, Object> u = new java.util.LinkedHashMap<>();
+                        u.put("name", name);
+                        Fs.update("_member_" + mobile, u);
+                        a.runOnUiThread(() -> { m.name = name; render(); });
+                    } catch (Exception e) { a.runOnUiThread(() -> a.toast("Could not save. Please try again.")); }
+                }).start();
+            }).show();
+    }
+
+    private void payments() {
+        final String mobile = Store.sessionMobile;
+        new Thread(() -> {
+            try {
+                StringBuilder sb = new StringBuilder();
+                for (PayRequests.Req r : PayRequests.latest(200))
+                    if (r.mobile.equals(mobile))
+                        sb.append(r.courseTitle).append("\n").append(r.amount).append(" Tk · ").append(r.trx).append(" · ").append(r.status).append("\n\n");
+                final String text = sb.length() == 0 ? "No payment requests found." : sb.toString().trim();
+                a.runOnUiThread(() -> new android.app.AlertDialog.Builder(a).setTitle("Payment History").setMessage(text).setPositiveButton("OK", null).show());
+            } catch (Exception e) { a.runOnUiThread(() -> a.toast("Could not load. Please try again.")); }
+        }).start();
     }
 
     private View account() {
@@ -79,7 +149,6 @@ final class MoreScreen extends Screen {
             c.addView(Ui.tv(a, name, 18, Ui.TEXT, true), Ui.lpm(a, WRAP, WRAP, 0, 8, 0, 0));
             c.addView(Ui.tv(a, Store.sessionMobile, 13, Ui.SUB, false), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 8));
             if (Store.isPremium()) c.addView(Ui.pill(a, "⭐ PRO", Ui.ACCENT2, Ui.ACCENT_SOFT), Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));
-            c.addView(Ui.btn(a, "Logout", Ui.B_GHOST, v -> a.memberLogout()), Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
         } else {
             c.addView(Ui.tv(a, "🔒", 30, Ui.TEXT, false));
             c.addView(Ui.tv(a, "Sign in to view your account", 17, Ui.TEXT, true), Ui.lpm(a, WRAP, WRAP, 0, 6, 0, 0));
@@ -87,7 +156,6 @@ final class MoreScreen extends Screen {
             sub.setGravity(Gravity.CENTER);
             c.addView(sub, Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 12));
             c.addView(Ui.btn(a, "Sign in", Ui.B_PRIMARY, v -> a.dialogs.memberLogin()), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 0));
-            c.addView(Ui.btn(a, "Create account", Ui.B_GHOST, v -> a.dialogs.contactAdmin()), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
         }
         return c;
     }
