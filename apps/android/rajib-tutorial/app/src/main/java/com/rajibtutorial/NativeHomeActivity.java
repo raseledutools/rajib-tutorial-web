@@ -184,16 +184,17 @@ public class NativeHomeActivity extends AppCompatActivity {
     }
 
     /** New home draws its own white header + bottom bar: hide the teal app bar and use a white status bar. */
-    private void homeChrome(boolean on) {
+    void homeChrome(boolean on) {
         if (topBar != null) topBar.setVisibility(on ? View.GONE : View.VISIBLE);
         if (topLine != null) topLine.setVisibility(on ? View.GONE : View.VISIBLE);
         Window w = getWindow();
-        w.setStatusBarColor(on ? Color.WHITE : Ui.TEAL);
-        w.setNavigationBarColor(Color.WHITE);
+        boolean dk = on && PinkHomeScreen.isDark(this);
+        w.setStatusBarColor(on ? (dk ? 0xFF17121A : Color.WHITE) : Ui.TEAL);
+        w.setNavigationBarColor(dk ? 0xFF1E1620 : Color.WHITE);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
-            if (on) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if (on && !dk) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26 && !dk) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             w.getDecorView().setSystemUiVisibility(f);
         }
     }

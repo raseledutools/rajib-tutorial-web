@@ -1,9 +1,14 @@
 package com.rajibtutorial;
 
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -22,7 +27,38 @@ final class PinkHomeScreen extends Screen {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    static final int PINK = 0xFFE5486F, CORAL = 0xFFD97757, INK = 0xFF2A1B20, MUTED = 0xFF8A737B, SOFT = 0xFFFFF1F4;
+    static final int PINK = 0xFFE5486F, CORAL = 0xFFD97757;
+    // theme (light / dark) — resolved in applyTheme()
+    private int BG, INK, MUTED, SOFT, LINEC, NAVBG;
+    private boolean dark;
+    private FrameLayout host;
+
+    static boolean isDark(Context c) {
+        return c.getSharedPreferences("rf_home", Context.MODE_PRIVATE).getBoolean("dark", false);
+    }
+
+    private void applyTheme() {
+        dark = isDark(a);
+        BG    = dark ? 0xFF17121A : 0xFFFFFFFF;
+        INK   = dark ? 0xFFF6EAEE : 0xFF2A1B20;
+        MUTED = dark ? 0xFFB9A4AC : 0xFF8A737B;
+        SOFT  = dark ? 0xFF2B1D25 : 0xFFFFF1F4;
+        LINEC = dark ? 0x33FFFFFF : 0x33E5486F;
+        NAVBG = dark ? 0xFF1E1620 : 0xFFFFFFFF;
+    }
+
+    private static final int[] SC_ICONS = {R.drawable.ic_h_job, R.drawable.ic_h_qbank, R.drawable.ic_h_exam, R.drawable.ic_h_campaign,
+        R.drawable.ic_h_duet, R.drawable.ic_h_cap, R.drawable.ic_h_bookopen, R.drawable.ic_h_faq};
+    private static final int[] LN_ICONS = {R.drawable.ic_h_play, R.drawable.ic_h_book, R.drawable.ic_h_exam, R.drawable.ic_h_target};
+
+    private ImageView icon(int res, float sizeDp, int tint) {
+        ImageView v = new ImageView(a);
+        v.setImageResource(res);
+        v.setColorFilter(tint, PorterDuff.Mode.SRC_IN);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        v.setLayoutParams(new ViewGroup.LayoutParams(Ui.dp(a, sizeDp), Ui.dp(a, sizeDp)));
+        return v;
+    }
 
     // label, emoji, gradient start, gradient end
     private static final Object[][] SHORTCUTS = {
@@ -55,9 +91,23 @@ final class PinkHomeScreen extends Screen {
     // ── build ───────────────────────────────────────────────
     @Override
     View build() {
+        host = new FrameLayout(a);
+        host.addView(buildInner(), new FrameLayout.LayoutParams(MATCH, MATCH));
+        return host;
+    }
+
+    private void toggleTheme() {
+        a.getSharedPreferences("rf_home", Context.MODE_PRIVATE).edit().putBoolean("dark", !isDark(a)).apply();
+        host.removeAllViews();
+        host.addView(buildInner(), new FrameLayout.LayoutParams(MATCH, MATCH));
+        a.homeChrome(true);
+    }
+
+    private View buildInner() {
+        applyTheme();
         LinearLayout page = new LinearLayout(a);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(Ui.WHITE);
+        page.setBackgroundColor(BG);
 
         page.addView(header(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 56)));
 
@@ -67,7 +117,7 @@ final class PinkHomeScreen extends Screen {
 
         sv = new ScrollView(a);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(Ui.WHITE);
+        sv.setBackgroundColor(BG);
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         sv.addView(root, new ScrollView.LayoutParams(MATCH, WRAP));
@@ -93,10 +143,11 @@ final class PinkHomeScreen extends Screen {
         LinearLayout lh = new LinearLayout(a);
         lh.setOrientation(LinearLayout.HORIZONTAL);
         lh.setGravity(Gravity.CENTER_VERTICAL);
-        TextView lic = Ui.tv(a, "🎒", 16, Ui.WHITE, false);
-        lic.setGravity(Gravity.CENTER);
+        FrameLayout lic = new FrameLayout(a);
         lic.setBackground(Ui.grad(a, PINK, CORAL, 10));
-        lh.addView(lic, Ui.lpm(a, Ui.dp(a, 34), Ui.dp(a, 34), 0, 0, 10, 0));
+        ImageView lii = icon(R.drawable.ic_h_learn, 20, Ui.WHITE);
+        lic.addView(lii, new FrameLayout.LayoutParams(Ui.dp(a, 20), Ui.dp(a, 20), Gravity.CENTER));
+        lh.addView(lic, Ui.lpm(a, Ui.dp(a, 36), Ui.dp(a, 36), 0, 0, 10, 0));
         lh.addView(Ui.tv(a, "My Learning", 19, INK, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         TextView all = Ui.tv(a, "See all ›", 14, PINK, true);
         Ui.pressFx(all);
@@ -152,7 +203,7 @@ final class PinkHomeScreen extends Screen {
         View sp = new View(a);
         root.addView(sp, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 24)));
 
-        page.addView(bottomNav(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 62)));
+        page.addView(bottomNav(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 66)));
         refresh();
         return page;
     }
@@ -162,43 +213,57 @@ final class PinkHomeScreen extends Screen {
         LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Ui.WHITE);
+        bar.setBackgroundColor(BG);
         bar.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
 
-        TextView menu = iconBtn("☰", 22);
-        menu.setOnClickListener(v -> a.showDrawer());
-        bar.addView(menu, new LinearLayout.LayoutParams(Ui.dp(a, 44), MATCH));
+        bar.addView(iconBtn(R.drawable.ic_h_menu, 24, v -> a.showDrawer()), new LinearLayout.LayoutParams(Ui.dp(a, 42), MATCH));
 
         ImageView logo = new ImageView(a);
         logo.setImageResource(R.drawable.ref_logo);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         bar.addView(logo, Ui.lpm(a, Ui.dp(a, 34), Ui.dp(a, 34), 4, 0, 8, 0));
-        bar.addView(Ui.tv(a, "Rajib E-Face", 17, INK, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView name = Ui.ellipsized(a, "Rajib E-Face", 16, INK, true, 1);
+        bar.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
-        TextView search = iconBtn("🔍", 18);
-        search.setOnClickListener(v -> scrollTo(coursesAnchor));
-        bar.addView(search, new LinearLayout.LayoutParams(Ui.dp(a, 44), MATCH));
-        TextView bell = iconBtn("🔔", 18);
-        bell.setOnClickListener(v -> a.openInbox());
-        bar.addView(bell, new LinearLayout.LayoutParams(Ui.dp(a, 44), MATCH));
+        bar.addView(iconBtn(R.drawable.ic_h_qr, 23, v -> a.startActivity(new Intent(a, StudyToolsActivity.class))),
+            new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
+        bar.addView(iconBtn(R.drawable.ic_h_search, 23, v -> scrollTo(coursesAnchor)), new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
+        bar.addView(iconBtn(dark ? R.drawable.ic_h_sun : R.drawable.ic_h_moon, 23, v -> toggleTheme()),
+            new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
+        bar.addView(iconBtn(R.drawable.ic_h_bell, 23, v -> a.openInbox()), new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
         return bar;
     }
 
-    private TextView iconBtn(String s, float sp) {
-        TextView t = Ui.tv(a, s, sp, INK, false);
-        t.setGravity(Gravity.CENTER);
-        Ui.pressFx(t);
-        return t;
+    private View iconBtn(int res, float sizeDp, View.OnClickListener l) {
+        FrameLayout f = new FrameLayout(a);
+        f.addView(icon(res, sizeDp, INK), new FrameLayout.LayoutParams(Ui.dp(a, sizeDp), Ui.dp(a, sizeDp), Gravity.CENTER));
+        Ui.pressFx(f);
+        f.setOnClickListener(l);
+        return f;
     }
 
     private View shortcut(final int idx) {
         Object[] d = SHORTCUTS[idx];
+        int c1 = (Integer) d[2], c2 = (Integer) d[3];
         LinearLayout cell = new LinearLayout(a);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        FrameLayoutHolder h = new FrameLayoutHolder((String) d[1], (Integer) d[2], (Integer) d[3]);
-        cell.addView(h.root, new LinearLayout.LayoutParams(Ui.dp(a, 66), Ui.dp(a, 66)));
+        FrameLayout tile = new FrameLayout(a);                     // gradient squircle
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
+        g.setCornerRadius(Ui.dp(a, 24));
+        tile.setBackground(g);
+        tile.setElevation(Ui.dp(a, 3));
+        FrameLayout ring = new FrameLayout(a);                     // white circle with a soft coloured ring
+        GradientDrawable rg = new GradientDrawable();
+        rg.setShape(GradientDrawable.OVAL);
+        rg.setColor(Ui.WHITE);
+        rg.setStroke(Ui.dp(a, 3), (c1 & 0x00FFFFFF) | 0x59000000);
+        ring.setBackground(rg);
+        ring.addView(icon(SC_ICONS[idx], 25, c1), new FrameLayout.LayoutParams(Ui.dp(a, 25), Ui.dp(a, 25), Gravity.CENTER));
+        tile.addView(ring, new FrameLayout.LayoutParams(Ui.dp(a, 46), Ui.dp(a, 46), Gravity.CENTER));
+        cell.addView(tile, new LinearLayout.LayoutParams(Ui.dp(a, 66), Ui.dp(a, 66)));
+
         TextView lb = Ui.tv(a, (String) d[0], 12.5f, INK, true);
         lb.setGravity(Gravity.CENTER);
         lb.setMaxLines(2);
@@ -207,22 +272,6 @@ final class PinkHomeScreen extends Screen {
         Ui.pressFx(cell);
         cell.setOnClickListener(v -> onShortcut(idx));
         return cell;
-    }
-
-    /** Gradient squircle with a white ring and the icon in the middle. */
-    private final class FrameLayoutHolder {
-        final android.widget.FrameLayout root;
-        FrameLayoutHolder(String emoji, int c1, int c2) {
-            root = new android.widget.FrameLayout(a);
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
-            g.setCornerRadius(Ui.dp(a, 24));
-            root.setBackground(g);
-            root.setElevation(Ui.dp(a, 3));
-            TextView ring = Ui.tv(a, emoji, 22, INK, false);
-            ring.setGravity(Gravity.CENTER);
-            ring.setBackground(Ui.circle(Ui.WHITE));
-            root.addView(ring, new android.widget.FrameLayout.LayoutParams(Ui.dp(a, 42), Ui.dp(a, 42), Gravity.CENTER));
-        }
     }
 
     private View learningCard(final int idx) {
@@ -235,13 +284,14 @@ final class PinkHomeScreen extends Screen {
         c.setBackground(g);
         c.setElevation(Ui.dp(a, 3));
         c.setPadding(Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 8));
-        TextView ic = Ui.tv(a, (String) d[1], 18, Ui.WHITE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(Ui.bg(a, 0x38FFFFFF, 14, 0x55FFFFFF));
-        c.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        FrameLayout box = new FrameLayout(a);                      // translucent rounded icon box
+        box.setBackground(Ui.bg(a, 0x38FFFFFF, 14, 0x66FFFFFF));
+        box.addView(icon(LN_ICONS[idx], 22, Ui.WHITE), new FrameLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22), Gravity.CENTER));
+        c.addView(box, new LinearLayout.LayoutParams(Ui.dp(a, 46), Ui.dp(a, 46)));
         TextView t = Ui.tv(a, (String) d[0], 13, Ui.WHITE, true);
         t.setGravity(Gravity.CENTER);
-        c.addView(t, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+        t.setGravity(Gravity.CENTER | Gravity.BOTTOM);
+        c.addView(t, new LinearLayout.LayoutParams(MATCH, 0, 1f));
         Ui.pressFx(c);
         c.setOnClickListener(v -> onLearning(idx));
         return c;
@@ -250,19 +300,21 @@ final class PinkHomeScreen extends Screen {
     private View bottomNav() {
         LinearLayout nav = new LinearLayout(a);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(Ui.WHITE);
+        nav.setBackgroundColor(NAVBG);
         nav.setElevation(Ui.dp(a, 8));
-        String[][] items = {{"🏠", "Home"}, {"🎓", "Courses"}, {"📝", "Live Exam"}, {"📚", "Books"}, {"⋯", "More"}};
-        for (int i = 0; i < items.length; i++) {
+        int[] res = {R.drawable.ic_h_home_f, R.drawable.ic_h_cap, R.drawable.ic_h_exam, R.drawable.ic_h_book, R.drawable.ic_h_apps};
+        String[] names = {"Home", "Courses", "Live Exam", "Books", "More"};
+        for (int i = 0; i < names.length; i++) {
             final int k = i;
+            boolean on = i == 0;
             LinearLayout it = new LinearLayout(a);
             it.setOrientation(LinearLayout.VERTICAL);
             it.setGravity(Gravity.CENTER);
-            boolean on = i == 0;
-            TextView ic = Ui.tv(a, items[i][0], 20, on ? PINK : MUTED, false);
-            ic.setGravity(Gravity.CENTER);
-            it.addView(ic);
-            it.addView(Ui.tv(a, items[i][1], 11, on ? PINK : MUTED, on));
+            FrameLayout pill = new FrameLayout(a);                 // selected tab gets a soft pill behind the icon
+            if (on) pill.setBackground(Ui.bg(a, SOFT, 16, 0));
+            pill.addView(icon(res[i], 22, on ? PINK : MUTED), new FrameLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22), Gravity.CENTER));
+            it.addView(pill, new LinearLayout.LayoutParams(Ui.dp(a, 54), Ui.dp(a, 30)));
+            it.addView(Ui.tv(a, names[i], 11, on ? PINK : MUTED, on), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
             Ui.pressFx(it);
             it.setOnClickListener(v -> {
                 if (k == 1) scrollTo(coursesAnchor);
@@ -278,7 +330,7 @@ final class PinkHomeScreen extends Screen {
     private View faqItem(String q, String ans) {
         final LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(Ui.bg(a, SOFT, 14, 0x33E5486F));
+        c.setBackground(Ui.bg(a, SOFT, 14, LINEC));
         c.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
         LinearLayout h = new LinearLayout(a);
         h.setOrientation(LinearLayout.HORIZONTAL);
@@ -351,7 +403,7 @@ final class PinkHomeScreen extends Screen {
         boolean on = filterCat.equals(cat);
         TextView c = Ui.tv(a, label, 13, on ? Ui.WHITE : PINK, true);
         c.setGravity(Gravity.CENTER);
-        c.setBackground(on ? Ui.grad(a, PINK, CORAL, 20) : Ui.bg(a, Ui.WHITE, 20, PINK));
+        c.setBackground(on ? Ui.grad(a, PINK, CORAL, 20) : Ui.bg(a, BG, 20, PINK));
         c.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 8));
         Ui.pressFx(c);
         c.setOnClickListener(v -> { filterCat = cat; renderList(); });
@@ -389,12 +441,12 @@ final class PinkHomeScreen extends Screen {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.bg(a, Ui.WHITE, 16, 0x33E5486F));
+        card.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, LINEC));
         card.setElevation(Ui.dp(a, 2));
         card.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12));
-        TextView ic = Ui.tv(a, "🎓", 22, Ui.WHITE, false);
-        ic.setGravity(Gravity.CENTER);
+        FrameLayout ic = new FrameLayout(a);
         ic.setBackground(Ui.grad(a, PINK, CORAL, 14));
+        ic.addView(icon(R.drawable.ic_h_cap, 26, Ui.WHITE), new FrameLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26), Gravity.CENTER));
         card.addView(ic, Ui.lpm(a, Ui.dp(a, 52), Ui.dp(a, 52), 0, 0, 12, 0));
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
