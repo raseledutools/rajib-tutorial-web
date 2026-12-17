@@ -321,39 +321,60 @@ final class Dialogs {
         m.show();
     }
 
+    /** Full-screen login page. Access is checked by mobile number only. */
     void memberLogin() {
-        final Ui.Modal m = new Ui.Modal(a, "Premium Login", "Enter the mobile number that has Premium access to log in.");
-        final Ui.Field mob = Ui.field(a, "Mobile Number", "01XXXXXXXXX", Ui.IN_PHONE);
-        final TextView err = m.errorView();
-        m.add(mob.root).add(err);
-        m.actions("Cancel", "Login", Ui.B_PRIMARY, () -> {
+        final android.app.Dialog d = new android.app.Dialog(a, android.R.style.Theme_Material_Light_NoActionBar);
+        android.widget.LinearLayout page = new android.widget.LinearLayout(a);
+        page.setOrientation(android.widget.LinearLayout.VERTICAL);
+        page.setBackgroundColor(Ui.BG);
+        page.setPadding(Ui.dp(a, 20), Ui.dp(a, 14), Ui.dp(a, 20), Ui.dp(a, 20));
+        TextView back = Ui.tv(a, "←   Login", 18, Ui.TEXT, true);
+        back.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 22));
+        back.setOnClickListener(v -> d.dismiss());
+        page.addView(back);
+        page.addView(Ui.tv(a, "Welcome back", 26, Ui.TEXT, true));
+        page.addView(Ui.tv(a, "Sign in with your registered phone number.", 14, Ui.SUB, false),
+            Ui.lpm(a, -1, -2, 0, 6, 0, 22));
+        final Ui.Field mob = Ui.field(a, "Phone number", "01XXXXXXXXX", Ui.IN_PHONE);
+        page.addView(mob.root);
+        final TextView err = Ui.tv(a, "", 13, Ui.RED, false);
+        err.setVisibility(android.view.View.GONE);
+        page.addView(err, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
+        final TextView[] ok = new TextView[1];
+        ok[0] = Ui.btn(a, "Sign in", Ui.B_PRIMARY, v -> {
             final String mobile = Store.normMobile(mob.text());
             if (!mobile.matches("^01\\d{9}$")) {
                 Ui.setErr(err, "Enter a valid 11-digit mobile number (01XXXXXXXXX).");
                 return;
             }
-            final TextView ok = m.lastOk;
-            ok.setEnabled(false);
-            ok.setText("Verifying…");
+            ok[0].setEnabled(false);
+            ok[0].setText("Verifying…");
             Store.memberAuth(mobile, false, (Store.AuthResult r, Exception e) -> {
-                ok.setEnabled(true);
-                ok.setText("Login");
+                ok[0].setEnabled(true);
+                ok[0].setText("Sign in");
                 if (r == null) return;
-                if (r.noAccess) { m.dismiss(); contactAdmin(); return; }
+                if (r.noAccess) { d.dismiss(); contactAdmin(); return; }
                 if (r.deviceConflict) {
                     pendingDeviceMobile = mobile;
-                    m.dismiss();
+                    d.dismiss();
                     deviceConflict(r.otherDevice);
                     return;
                 }
                 if (r.err != null) { Ui.setErr(err, r.err); return; }
-                m.dismiss();
+                d.dismiss();
                 a.onSessionChanged();
                 a.toast("Welcome, " + r.name);
                 a.resumePending();
             });
         });
-        m.show();
+        page.addView(ok[0], Ui.lpm(a, -1, -2, 0, 8, 0, 0));
+        TextView create = Ui.tv(a, "Create an account", 14.5f, Ui.TEXT, true);
+        create.setGravity(android.view.Gravity.CENTER);
+        create.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 10));
+        create.setOnClickListener(v -> contactAdmin());
+        page.addView(create, Ui.lpm(a, -1, -2, 0, 0, 0, 0));
+        d.setContentView(page);
+        d.show();
     }
 
     private void deviceConflict(String other) {

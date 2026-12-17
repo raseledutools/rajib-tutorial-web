@@ -83,21 +83,21 @@ final class PinkHomeScreen extends Screen {
 
     // label, emoji, gradient start, gradient end
     private static final Object[][] SHORTCUTS = {
-        {"Job Care",          "💼", 0xFFE5486F, 0xFFF08A7A},
-        {"Question\nBank (Non)",    "📖", 0xFFD97757, 0xFFF2A97A},
-        {"Live Exam",         "📝", 0xFFEC4899, 0xFFF9A8D4},
-        {"Job\nCircular",     "📢", 0xFFC2416B, 0xFFE8788F},
-        {"DUET\nAdmission",   "🏫", 0xFFF0617F, 0xFFF7A08C},
+        {"Job Care",          "💼", 0xFF17915A, 0xFF22C55E},
+        {"Question\nBank (Non)",    "📖", 0xFF1D6FE0, 0xFF38BDF8},
+        {"Live Exam",         "📝", 0xFFE8622C, 0xFFFB923C},
+        {"Job\nCircular",     "📢", 0xFF7C4DDB, 0xFFA78BFA},
+        {"DUET\nAdmission",   "🏫", 0xFF0E9F8E, 0xFF2DD4BF},
         {"Academic",          "🎓", 0xFFDB2777, 0xFFF472B6},
-        {"Book Store",        "📚", 0xFFCC5B45, 0xFFEE9A73},
-        {"FAQ",               "❓", 0xFFE0567F, 0xFFF3A2B5},
+        {"Book Store",        "📚", 0xFF15803D, 0xFF34A870},
+        {"FAQ",               "❓", 0xFF2563EB, 0xFF4FA3F7},
     };
     // label, emoji, gradient start, gradient end
     private static final Object[][] LEARNING = {
-        {"My\nCourse",   "▶",  0xFFE5486F, 0xFFF38DA3},
-        {"My\nBook",     "📘", 0xFFD97757, 0xFFF4B089},
-        {"My\nExam",     "📝", 0xFFEC4899, 0xFFF8B4D9},
-        {"My\nProgress", "🎯", 0xFFC2416B, 0xFFEA8AA2},
+        {"My\nCourse",   "▶",  0xFF7C4DDB, 0xFFB197FC},
+        {"My\nBook",     "📘", 0xFF15803D, 0xFF34C77B},
+        {"My\nExam",     "📝", 0xFFEA6A1F, 0xFFFDA04A},
+        {"My\nProgress", "🎯", 0xFF1D6FE0, 0xFF4FB3F7},
     };
 
     private final NativeHomeActivity a;
@@ -510,9 +510,13 @@ final class PinkHomeScreen extends Screen {
         panel.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 14));
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ic = Ui.tv(a, icon, 17, Ui.WHITE, false);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(Ui.grad(a, PINK, CORAL, 10));
+        int res = R.drawable.ic_h_cap, col = 0xFF2563EB;
+        if (title.equals("Job Care")) { res = R.drawable.ic_h_job; col = 0xFF17915A; }
+        else if (title.equals("DUET Admission")) { res = R.drawable.ic_h_duet; col = 0xFF0E9F8E; }
+        else if (title.equals("Academic Care")) col = 0xFFDB2777;
+        else if (title.equals("Book Store")) { res = R.drawable.ic_h_bookopen; col = 0xFF15803D; }
+        else if (title.equals("E-Book")) { res = R.drawable.ic_h_book; col = 0xFF7C4DDB; }
+        View ic = MenuIcon.box(a, res, col);
         head.addView(ic, Ui.lpm(a, Ui.dp(a, 36), Ui.dp(a, 36), 0, 0, 10, 0));
         head.addView(Ui.tv(a, title, 18, fg, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         if (seeAll != null) {
