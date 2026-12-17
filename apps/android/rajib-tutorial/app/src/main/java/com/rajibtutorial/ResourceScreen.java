@@ -40,7 +40,8 @@ final class ResourceScreen extends Screen {
         LinearLayout head = new LinearLayout(a);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(Ui.tv(a, (circ ? "📢 " : qb ? "📚 " : "🆕 ") + Dialogs.resTypeName(type), 20, Ui.TEXT, true),
+        String em = circ ? "📢 " : qb ? "📚 " : Store.R_BLOG.equals(type) ? "📝 " : Store.R_LINK.equals(type) ? "🔗 " : "🆕 ";
+        head.addView(Ui.tv(a, em + Dialogs.resTypeName(type), 20, Ui.TEXT, true),
             new LinearLayout.LayoutParams(0, WRAP, 1f));
         if (Store.adminIn) {
             head.addView(Ui.smallBtn(a, "+ Add", Ui.ACCENT, v -> a.dialogs.resource(type, null, cat)));
@@ -48,6 +49,8 @@ final class ResourceScreen extends Screen {
         root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 4));
         root.addView(Ui.tv(a, circ ? "Latest job & admission circulars"
             : qb ? "Previous years' questions: BUET, PSC and others"
+            : Store.R_BLOG.equals(type) ? "Career guides, tips and study help"
+            : Store.R_LINK.equals(type) ? "Useful links for students"
             : "Most recent exam questions", 12.5f, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
         if (qb) {

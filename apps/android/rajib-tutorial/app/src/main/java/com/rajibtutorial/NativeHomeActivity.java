@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -31,7 +32,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -51,6 +52,9 @@ public class NativeHomeActivity extends AppCompatActivity {
     private FrameLayout content;
     private TextView titleTv;
     private LinearLayout topBar;
+    private LinearLayout navBar;
+    private boolean booksE = false;
+    private String infoKind = "";
     private View topLine;
     private LinearLayout userArea;
     private View bellDot;
@@ -143,6 +147,10 @@ public class NativeHomeActivity extends AppCompatActivity {
 
         content = new FrameLayout(this);
         root.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        navBar = new LinearLayout(this);
+        navBar.setOrientation(LinearLayout.HORIZONTAL);
+        navBar.setVisibility(View.GONE);
+        root.addView(navBar, new LinearLayout.LayoutParams(MATCH, Ui.dp(this, 66)));
         setContentView(root);
 
         renderUser();
@@ -350,6 +358,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
         homeChrome(view == V_HOME);
+        updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();
     }
@@ -451,6 +460,93 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (!Store.adminIn) return;
         show(new ManageScreen(this), V_MANAGE, "Manage Courses");
         closeDrawer();
+    }
+
+    // ── Bottom navigation (Home · Courses · Live Exam · Books · More) ──
+    private ImageView navIcon(int res, float sizeDp, int tint) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(res);
+        v.setColorFilter(tint, android.graphics.PorterDuff.Mode.SRC_IN);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        return v;
+    }
+
+    private void updateNav(int view) {
+        if (navBar == null) return;
+        boolean show = view == V_HOME || view == V_BOOKS || view == V_MORE || view == V_RES || view == V_INFO
+            || view == V_SEARCH || view == V_INBOX || view == V_OFFLINE || view == V_SETTINGS || view == V_QB
+            || (view == V_LIVE && liveExam);
+        navBar.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        boolean dk = PinkHomeScreen.isDark(this);
+        int bg = dk ? 0xFF1E1620 : Color.WHITE, muted = dk ? 0xFFB9A4AC : 0xFF8A737B, soft = dk ? 0xFF2B1D25 : 0xFFFFF1F4;
+        int sel = view == V_HOME ? 0 : view == V_LIVE ? 2 : view == V_BOOKS ? 3
+            : (view == V_MORE || view == V_RES || view == V_INFO || view == V_SETTINGS) ? 4 : -1;
+        navBar.setBackgroundColor(bg);
+        navBar.setElevation(Ui.dp(this, 8));
+        getWindow().setNavigationBarColor(bg);
+        navBar.removeAllViews();
+        int[] res = {R.drawable.ic_h_home_f, R.drawable.ic_h_cap, R.drawable.ic_h_exam, R.drawable.ic_h_book, R.drawable.ic_h_apps};
+        String[] names = {"Home", "Courses", "Live Exam", "Books", "More"};
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            boolean on = i == sel;
+            LinearLayout it = new LinearLayout(this);
+            it.setOrientation(LinearLayout.VERTICAL);
+            it.setGravity(Gravity.CENTER);
+            FrameLayout pill = new FrameLayout(this);
+            if (on) pill.setBackground(Ui.bg(this, soft, 16, 0));
+            pill.addView(navIcon(res[i], 22, on ? PinkHomeScreen.PINK : muted),
+                new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
+            it.addView(pill, new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 30)));
+            it.addView(Ui.tv(this, names[i], 11, on ? PinkHomeScreen.PINK : muted, on), Ui.lpm(this, WRAP, WRAP, 0, 2, 0, 0));
+            Ui.pressFx(it);
+            it.setOnClickListener(v -> {
+                if (k == 0) goHome();
+                else if (k == 1) openCoursesTab();
+                else if (k == 2) openLive(true);
+                else if (k == 3) openBooks(false);
+                else openMore();
+            });
+            navBar.addView(it, new LinearLayout.LayoutParams(0, MATCH, 1f));
+        }
+    }
+
+    void refreshNav() { updateNav(currentView); }
+
+    /** Courses tab = Home scrolled to the course list. */
+    void openCoursesTab() {
+        goHome();
+        if (homeScreen instanceof PinkHomeScreen) ((PinkHomeScreen) homeScreen).focusCourses();
+    }
+
+    void openBooks(boolean ebook) {
+        booksE = ebook;
+        show(new BooksScreen(this, ebook), V_BOOKS, ebook ? "E-Books" : "Book Store");
+        closeDrawer();
+    }
+
+    void openMore() {
+        show(new MoreScreen(this), V_MORE, "More");
+        closeDrawer();
+    }
+
+    void openInfo(String kind) {
+        infoKind = kind;
+        show(new InfoScreen(this, kind), V_INFO, InfoScreen.title(kind));
+        closeDrawer();
+    }
+
+    void openSearch() {
+        show(new SearchScreen(this), V_SEARCH, "Search");
+        closeDrawer();
+    }
+
+    /** More → Appearance: "system" | "light" | "dark". */
+    void setThemeMode(String mode) {
+        getSharedPreferences("rf_home", MODE_PRIVATE).edit().putString("mode", mode).putBoolean("dark", "dark".equals(mode)).apply();
+        if (homeScreen instanceof PinkHomeScreen) ((PinkHomeScreen) homeScreen).rebuild();
+        updateNav(currentView);
     }
 
     void openResources(String type) {

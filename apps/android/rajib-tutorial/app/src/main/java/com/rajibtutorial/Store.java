@@ -270,6 +270,7 @@ final class Store {
 
     // ── Circulars & question banks (admin-managed links) ─────
     static final String R_CIRCULAR = "circular", R_QBANK = "qbank", R_RECENT = "recent";
+    static final String R_BOOK = "book", R_EBOOK = "ebook", R_BLOG = "blog", R_LINK = "link";
     static final String[] QB_CATS = {"BUET", "PSC", "Other"};
 
     static final class Resource {

@@ -33,9 +33,29 @@ final class PinkHomeScreen extends Screen {
     private boolean dark;
     private FrameLayout host;
 
-    static boolean isDark(Context c) {
-        return c.getSharedPreferences("rf_home", Context.MODE_PRIVATE).getBoolean("dark", false);
+    /** "system" | "light" | "dark" (older installs only stored a dark on/off flag). */
+    static String themeMode(Context c) {
+        SharedPreferences sp = c.getSharedPreferences("rf_home", Context.MODE_PRIVATE);
+        return sp.getString("mode", sp.getBoolean("dark", false) ? "dark" : "light");
     }
+
+    static boolean isDark(Context c) {
+        String m = themeMode(c);
+        if ("system".equals(m)) {
+            return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        }
+        return "dark".equals(m);
+    }
+
+    /** Re-draws the home in the current theme (used by More → Appearance). */
+    void rebuild() {
+        if (host == null) return;
+        host.removeAllViews();
+        host.addView(buildInner(), new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    void focusCourses() { scrollTo(coursesAnchor); }
 
     private void applyTheme() {
         dark = isDark(a);
@@ -97,10 +117,12 @@ final class PinkHomeScreen extends Screen {
     }
 
     private void toggleTheme() {
-        a.getSharedPreferences("rf_home", Context.MODE_PRIVATE).edit().putBoolean("dark", !isDark(a)).apply();
+        String nm = isDark(a) ? "light" : "dark";
+        a.getSharedPreferences("rf_home", Context.MODE_PRIVATE).edit().putString("mode", nm).putBoolean("dark", "dark".equals(nm)).apply();
         host.removeAllViews();
         host.addView(buildInner(), new FrameLayout.LayoutParams(MATCH, MATCH));
         a.homeChrome(true);
+        a.refreshNav();
     }
 
     private View buildInner() {
@@ -203,7 +225,6 @@ final class PinkHomeScreen extends Screen {
         View sp = new View(a);
         root.addView(sp, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 24)));
 
-        page.addView(bottomNav(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 66)));
         refresh();
         return page;
     }
@@ -227,7 +248,7 @@ final class PinkHomeScreen extends Screen {
 
         bar.addView(iconBtn(R.drawable.ic_h_qr, 23, v -> a.startActivity(new Intent(a, StudyToolsActivity.class))),
             new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
-        bar.addView(iconBtn(R.drawable.ic_h_search, 23, v -> scrollTo(coursesAnchor)), new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
+        bar.addView(iconBtn(R.drawable.ic_h_search, 23, v -> a.openSearch()), new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
         bar.addView(iconBtn(dark ? R.drawable.ic_h_sun : R.drawable.ic_h_moon, 23, v -> toggleTheme()),
             new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
         bar.addView(iconBtn(R.drawable.ic_h_bell, 23, v -> a.openInbox()), new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));
@@ -297,36 +318,6 @@ final class PinkHomeScreen extends Screen {
         return c;
     }
 
-    private View bottomNav() {
-        LinearLayout nav = new LinearLayout(a);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(NAVBG);
-        nav.setElevation(Ui.dp(a, 8));
-        int[] res = {R.drawable.ic_h_home_f, R.drawable.ic_h_cap, R.drawable.ic_h_exam, R.drawable.ic_h_book, R.drawable.ic_h_apps};
-        String[] names = {"Home", "Courses", "Live Exam", "Books", "More"};
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            boolean on = i == 0;
-            LinearLayout it = new LinearLayout(a);
-            it.setOrientation(LinearLayout.VERTICAL);
-            it.setGravity(Gravity.CENTER);
-            FrameLayout pill = new FrameLayout(a);                 // selected tab gets a soft pill behind the icon
-            if (on) pill.setBackground(Ui.bg(a, SOFT, 16, 0));
-            pill.addView(icon(res[i], 22, on ? PINK : MUTED), new FrameLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22), Gravity.CENTER));
-            it.addView(pill, new LinearLayout.LayoutParams(Ui.dp(a, 54), Ui.dp(a, 30)));
-            it.addView(Ui.tv(a, names[i], 11, on ? PINK : MUTED, on), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
-            Ui.pressFx(it);
-            it.setOnClickListener(v -> {
-                if (k == 1) scrollTo(coursesAnchor);
-                else if (k == 2) a.openLive(true);
-                else if (k == 3) a.toast("Books will appear here once added from the control panel");
-                else if (k == 4) a.showDrawer();
-            });
-            nav.addView(it, new LinearLayout.LayoutParams(0, MATCH, 1f));
-        }
-        return nav;
-    }
-
     private View faqItem(String q, String ans) {
         final LinearLayout c = new LinearLayout(a);
         c.setOrientation(LinearLayout.VERTICAL);
@@ -361,7 +352,7 @@ final class PinkHomeScreen extends Screen {
             case 3: a.openResources(Store.R_CIRCULAR); break;
             case 4: setFilter("duet"); break;
             case 5: setFilter("diploma"); break;
-            case 6: a.toast("Book Store will appear here once added from the control panel"); break;
+            case 6: a.openBooks(false); break;
             default: scrollTo(faqAnchor);
         }
     }
@@ -369,7 +360,7 @@ final class PinkHomeScreen extends Screen {
     private void onLearning(int idx) {
         switch (idx) {
             case 0: setFilter(""); break;
-            case 1: a.toast("My Book will appear here once added from the control panel"); break;
+            case 1: a.openBooks(false); break;
             case 2: a.openLive(true); break;
             default: a.openQb();
         }

@@ -447,6 +447,10 @@ final class Dialogs {
     }
 
     static String resTypeName(String type) {
+        if (Store.R_BOOK.equals(type)) return "Book";
+        if (Store.R_EBOOK.equals(type)) return "E-Book";
+        if (Store.R_BLOG.equals(type)) return "Blog";
+        if (Store.R_LINK.equals(type)) return "Important Links";
         return Store.R_CIRCULAR.equals(type) ? "Circular" : Store.R_RECENT.equals(type) ? "Recent Question Bank" : "Question Bank";
     }
 
@@ -456,9 +460,9 @@ final class Dialogs {
         final boolean hasCat = Store.R_QBANK.equals(type);
         final Ui.Modal m = new Ui.Modal(a, (er == null ? "Add " : "Edit ") + resTypeName(type),
             "Upload a PDF or image from your phone, or paste a link (Google Drive / web page).");
-        final Ui.Field title = Ui.field(a, "Title *", Store.R_CIRCULAR.equals(type) ? "e.g. Bangladesh Railway Sub-Assistant Engineer circular" : "e.g. BUET Diploma Admission Test 2025", Ui.IN_TEXT);
+        final Ui.Field title = Ui.field(a, "Title *", Store.R_CIRCULAR.equals(type) ? "e.g. Bangladesh Railway Sub-Assistant Engineer circular" : (Store.R_BOOK.equals(type) || Store.R_EBOOK.equals(type)) ? "e.g. EEE MCQ Guide" : Store.R_BLOG.equals(type) ? "e.g. How to prepare for SAE jobs" : "e.g. BUET Diploma Admission Test 2025", Ui.IN_TEXT);
         final Ui.Field url = Ui.field(a, "File link (filled automatically after upload) *", "https://…", Ui.IN_PLAIN);
-        final Ui.Field note = Ui.field(a, "Note (optional)", "e.g. Last date 30 Nov · 25 posts", Ui.IN_TEXT);
+        final Ui.Field note = Ui.field(a, "Note (optional)", (Store.R_BOOK.equals(type) || Store.R_EBOOK.equals(type)) ? "e.g. ৳750 · Author name" : "e.g. Last date 30 Nov · 25 posts", Ui.IN_TEXT);
         final List<String> cats = new ArrayList<>();
         for (String c : Store.QB_CATS) cats.add(c);
         String sel = er != null && !er.category.isEmpty() ? er.category : (presetCat != null && !presetCat.isEmpty() ? presetCat : Store.QB_CATS[0]);
