@@ -2296,6 +2296,23 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 .ac-chip svg{width:15px;height:15px;vertical-align:-3px;margin-right:5px}
 .ac-tile i{width:46px;height:46px;border-radius:14px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:0}
 .ac-tile i svg{width:24px;height:24px}
+
+/* ── DUET Admission ── */
+.ad-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}
+.ad-type{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--border);border-radius:18px;padding:18px 16px;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.ad-type:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.09)}
+.ad-type>i{flex:none;width:52px;height:52px;border-radius:15px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:0}
+.ad-type>i svg{width:27px;height:27px}
+.ad-type>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ad-type b{font-size:16px;color:var(--text)}
+.ad-type small{font-size:12.5px;color:var(--sub);line-height:1.4}
+.ad-type em{font-style:normal;font-size:12px;font-weight:700;color:var(--accent2)}
+.ad-go{flex:none;color:var(--sub)}
+.ad-go svg{width:20px;height:20px}
+.ad-sec{margin-top:18px}
+.ad-sech{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.ad-sech h3{margin:0;font-size:15px;flex:1;color:var(--text)}
+.ad-sech b{font-size:12px;background:var(--accent-soft);color:var(--accent2);padding:2px 10px;border-radius:12px}
 </style>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2320,8 +2337,8 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
     </div>
     <div class="nav-item nav-grp-h" id="navAcademic" onclick="toggleNavGrp('navAcademic')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/><path d="M22 10v6"/></svg><span>Academic</span><span class="nav-caret">▾</span></div>
     <div class="nav-sub" id="navAcademicSub"></div>
-    <div class="nav-item nav-grp-h" id="navAdmission" onclick="toggleNavGrp('navAdmission')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/><path d="M12 10h.01"/></svg><span>Admission</span><span class="nav-caret">▾</span></div>
-    <div class="nav-sub" id="navAdmissionSub"><div class="nav-item nav-subitem" onclick="openRes('circular')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Admission Circular</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg><span>Question Bank</span></div><div class="nav-item nav-subitem" onclick="openQB()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>MCQ Practice</span></div></div>
+    <div class="nav-item nav-grp-h" id="navAdmission" onclick="toggleNavGrp('navAdmission')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/><path d="M12 10h.01"/></svg><span>DUET Admission</span><span class="nav-caret">▾</span></div>
+    <div class="nav-sub" id="navAdmissionSub"></div>
     <div class="nav-item nav-grp-h" id="navJob" onclick="toggleNavGrp('navJob')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg><span>Job</span><span class="nav-caret">▾</span></div>
     <div class="nav-sub" id="navJobSub"><div class="nav-item nav-subitem" onclick="openRes('circular')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg><span>Job Circular</span></div><div class="nav-item nav-subitem" onclick="openRes('qbank')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg><span>Job Question Bank</span></div><div class="nav-item nav-subitem" onclick="openQB()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>MCQ Practice</span></div></div>
     <div class="nav-item nav-grp-h" id="navExamGrp" onclick="toggleNavGrp('navExamGrp')"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><span>Exam</span><span class="nav-caret">▾</span></div>
@@ -2571,6 +2588,17 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
       <div class="res-sub" id="acSub"></div>
       <div class="ac-chips" id="acChips"></div>
       <div id="acBody"></div>
+    </div>
+  </div>
+
+  <!-- DUET ADMISSION: EEE → Department Course / Non-Department Course -->
+  <div class="view" id="viewAdm">
+    <div class="ac-wrap">
+      <div class="ac-crumb" id="adCrumb"></div>
+      <div class="ac-headrow"><h2 id="adHead"></h2><button class="res-add hidden" id="adAddBtn" onclick="admAddCourse()">+ Add course</button></div>
+      <div class="res-sub" id="adSub"></div>
+      <div class="ac-chips" id="adChips"></div>
+      <div id="adBody"></div>
     </div>
   </div>
 
@@ -2911,6 +2939,8 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
     <div class="fl"><label>Category *</label><select id="cCat" onchange="cCatChange()"></select></div>
     <div class="fl"><label>Academic Department</label><select id="cDept"><option value="">— None —</option><option value="electrical">Electrical</option><option value="electronics">Electronics</option><option value="telecom">Telecommunication</option><option value="electromedical">Electromedical</option></select></div>
     <div class="fl"><label>Academic Semester</label><select id="cSem"><option value="">— None —</option><option value="1">Semester 1</option><option value="2">Semester 2</option><option value="3">Semester 3</option><option value="4">Semester 4</option><option value="5">Semester 5</option><option value="6">Semester 6</option><option value="7">Semester 7</option><option value="8">Semester 8</option></select></div>
+    <div class="fl"><label>DUET Admission Department</label><select id="cAdmProg"><option value="">— None —</option><option value="eee">EEE</option></select></div>
+    <div class="fl"><label>DUET Course Type</label><select id="cAdmType"><option value="">— None —</option><option value="dept">Department Course</option><option value="nondept">Non-Department Course</option></select></div>
     <div class="fl" id="cClassRow">
       <label>Semester (Diploma only)</label>
       <select id="cClass"></select>
@@ -4453,6 +4483,83 @@ function acRender(){
 window.acAddCourse=function(){openAddCourse();$("cDept").value=acDept;$("cSem").value=acSem||""};
 acRenderNav();
 
+// ─── DUET Admission: EEE → Department Course / Non-Department Course (fields: course.admProg, course.admType) ───
+const ADI={school:SVG_("<path d=\"M3 21h18\"/><path d=\"M5 21V9l7-5 7 5v12\"/><path d=\"M9 21v-6h6v6\"/><path d=\"M12 10h.01\"/>"),flask:SVG_("<path d=\"M9 3h6\"/><path d=\"M10 3v6L4 19a2 2 0 0 0 1.8 3h12.4A2 2 0 0 0 20 19l-6-10V3\"/><path d=\"M7.5 15h9\"/>"),arrow:SVG_("<path d=\"M5 12h14\"/><path d=\"m13 6 6 6-6 6\"/>")};
+const ADM_PROGS=[{id:"eee",label:"EEE",full:"Electrical & Electronic Engineering",ico:ACI.electrical}];
+const ADM_TYPES=[
+  {id:"dept",label:"Department Course",desc:"EEE subject-based preparation: circuits, machines, electronics and more",ico:ACI.electronics},
+  {id:"nondept",label:"Non-Department Course",desc:"Mathematics, Physics, Chemistry and English for the admission test",ico:ADI.flask}
+];
+let adProg="",adType="";
+const admList=(p,t)=>courses.filter(c=>c.admProg===p&&(!t||c.admType===t));
+function admRenderNav(){
+  const box=$("navAdmissionSub");if(!box)return;
+  const openIds=[...box.querySelectorAll(".nav-sub2.open")].map(x=>x.id);
+  box.innerHTML=ADM_PROGS.map(g=>{
+    const items=ADM_TYPES.map(t=>{const k=admList(g.id,t.id).length;return `<div class="nav-item nav-subitem nav-semitem" id="adN_${g.id}_${t.id}" onclick="openAdm('${g.id}','${t.id}')"><span>${t.label}</span>${k?`<b class="ac-cnt">${k}</b>`:""}</div>`}).join("");
+    return `<div class="nav-item nav-subitem nav-dept-h" id="adH_${g.id}" onclick="toggleAdmProg('${g.id}')">${g.ico}<span>${g.label}</span><span class="nav-caret">▾</span></div>`+
+      `<div class="nav-sub2" id="adS_${g.id}"><div class="nav-item nav-subitem nav-semitem" onclick="openAdm('${g.id}','')"><span>All ${g.label} Courses</span></div>${items}</div>`;
+  }).join("");
+  openIds.forEach(id=>{$(id)?.classList.add("open");$("adH_"+id.slice(4))?.classList.add("open")});
+}
+window.toggleAdmProg=function(id){
+  const box=$("navAdmissionSub"),b=$("adS_"+id),h=$("adH_"+id);if(!b)return;
+  const open=!b.classList.contains("open");
+  box.querySelectorAll(".nav-sub2.open").forEach(x=>x.classList.remove("open"));
+  box.querySelectorAll(".nav-dept-h.open").forEach(x=>x.classList.remove("open"));
+  if(open){b.classList.add("open");h.classList.add("open")}
+};
+window.openAdm=function(g,t){
+  adProg=g||"";adType=g?(t||""):"";
+  goView("viewAdm");admRender();
+  $("topbarTitle").textContent="DUET Admission";
+  if(adProg){
+    $("adS_"+adProg)?.classList.add("open");$("adH_"+adProg)?.classList.add("open");
+    if(adType)$("adN_"+adProg+"_"+adType)?.classList.add("active");
+  }
+  closeSidebar();
+};
+function admCard(c,i){
+  const n=c.videos.length,t=ADM_TYPES.find(x=>x.id===c.admType);
+  return `<article class="cx-card c-duet" onclick="openCourse('${c.id}')" tabindex="0" onkeydown="if(event.key==='Enter')openCourse('${c.id}')">
+    <div class="cx-thumb"><span class="cx-ico">${thumbIcons[i%thumbIcons.length]}</span><span class="cx-count">${I.video}${lessonsLabel(n)}</span></div>
+    <div class="cx-body">
+      <div class="cx-tags"><span class="cx-tag sem">DUET · ${esc((ADM_PROGS.find(x=>x.id===c.admProg)||{}).label||"")}</span>${t?`<span class="cx-tag">${esc(t.label)}</span>`:""}</div>
+      <h3 class="cx-name">${esc(c.title)}</h3>
+      <div class="cx-meta">${esc([...new Set([c.courseName,c.subject].filter(Boolean))].join(" · "))}</div>
+      ${c.description?`<p class="cx-desc">${esc(c.description)}</p>`:""}
+      <div class="cx-foot"><span class="cx-btn">View Course ${I.arrow}</span></div>
+    </div></article>`;
+}
+function admRender(){
+  const g=ADM_PROGS.find(x=>x.id===adProg),t=ADM_TYPES.find(x=>x.id===adType);
+  $("adAddBtn").classList.toggle("hidden",!(adminIn&&g));
+  const cnt=k=>k?`${k} course${k>1?"s":""}`:"Coming soon";
+  if(!g){
+    $("adCrumb").innerHTML="<b>DUET Admission</b>";
+    $("adHead").innerHTML=ADI.school+" DUET Admission";$("adSub").textContent="Choose your department";$("adChips").innerHTML="";
+    $("adBody").innerHTML=`<div class="ad-types">${ADM_PROGS.map(x=>{const k=admList(x.id,"").length;return `<div class="ad-type" onclick="openAdm('${x.id}','')"><i>${x.ico}</i><div><b>${x.label}</b><small>${x.full}</small><em>${cnt(k)}</em></div><span class="ad-go">${ADI.arrow}</span></div>`}).join("")}</div>`;
+    return;
+  }
+  $("adCrumb").innerHTML=`<a onclick="openAdm('','')">DUET Admission</a> › `+(t?`<a onclick="openAdm('${g.id}','')">${g.label}</a> › <b>${t.label}</b>`:`<b>${g.label}</b>`);
+  $("adHead").innerHTML=g.ico+" DUET Admission · "+g.label+(t?" · "+t.label:"");
+  if(!t){
+    $("adSub").textContent="Choose a course type";$("adChips").innerHTML="";
+    $("adBody").innerHTML=`<div class="ad-types">${ADM_TYPES.map(x=>{const k=admList(g.id,x.id).length;return `<div class="ad-type" onclick="openAdm('${g.id}','${x.id}')"><i>${x.ico}</i><div><b>${x.label}</b><small>${x.desc}</small><em>${cnt(k)}</em></div><span class="ad-go">${ADI.arrow}</span></div>`}).join("")}</div>`;
+    return;
+  }
+  $("adSub").textContent=t.desc;
+  $("adChips").innerHTML=ADM_TYPES.map(x=>`<button class="ac-chip ${x.id===t.id?"on":""}" onclick="openAdm('${g.id}','${x.id}')">${x.ico}${x.label}</button>`).join("");
+  const list=admList(g.id,t.id);
+  if(!list.length){$("adBody").innerHTML=`<div class="ac-empty">New ${t.label.toLowerCase()}s for DUET ${g.label} are coming soon.</div>`;return}
+  const by={};list.forEach(c=>{(by[c.subject||"General"]=by[c.subject||"General"]||[]).push(c)});
+  const keys=Object.keys(by).sort((x,y)=>x==="General"?1:y==="General"?-1:x.localeCompare(y));
+  let idx=0;
+  $("adBody").innerHTML=keys.map(k=>`<section class="ad-sec"><div class="ad-sech"><h3>${esc(k)}</h3><b>${by[k].length}</b></div><div class="course-grid">${by[k].map(c=>admCard(c,idx++)).join("")}</div></section>`).join("");
+}
+window.admAddCourse=function(){openAddCourse();$("cAdmProg").value=adProg;$("cAdmType").value=adType};
+admRenderNav();
+
 // ─── Live class / exam ───────────────────────────────────
 function renderLive(){
   try{renderAds()}catch(e){}
@@ -5300,7 +5407,7 @@ async function loadCourses(){
       if(d.id.startsWith("_disc_")||d.id.startsWith("_call_")||d.id.startsWith("_dm_")||d.id.startsWith("_tm_")||d.id.startsWith("_tel_")||d.id.startsWith("_payreq_")||d.id.startsWith("_fb_"))return;
       courses.push({
         id:d.id,courseName:data.courseName||"",title:data.title||d.id,
-        category:CATS.some(k=>k.id===data.category)?data.category:"diploma",className:data.className||"",subject:data.subject||"",description:data.description||"",price:parsePrice(data.price),dept:data.dept||"",sem:Number(data.sem)||0,
+        category:CATS.some(k=>k.id===data.category)?data.category:"diploma",className:data.className||"",subject:data.subject||"",description:data.description||"",price:parsePrice(data.price),dept:data.dept||"",sem:Number(data.sem)||0,admProg:data.admProg||"",admType:data.admType||"",
         videos:(data.videos||[]).map(v=>({id:v.id||"",title:v.title||"",url:v.cloudinaryUrl||v.url||"",durationMinutes:v.durationMinutes||0}))
       });
     });
@@ -5313,6 +5420,7 @@ async function loadCourses(){
   lxLoad().then(()=>{try{renderLive()}catch(e){}});
   buildSemFilter();renderLive();renderCourseGrid();renderSidebarCourses();updateStats();
   try{acRenderNav();if($("viewAcademic").classList.contains("active"))acRender()}catch(e){}
+  try{admRenderNav();if($("viewAdm").classList.contains("active"))admRender()}catch(e){}
   if($("viewRes").classList.contains("active"))renderRes();
   validateSession();renderUser();if(curCourse)renderVlist();
   if(adminIn) renderManage();
@@ -5613,13 +5721,13 @@ function fillSemSelect(val){
 window.openAddCourse=function(){
   $("editCId").value="";$("mCourseTitle").textContent="New Course";
   ["cName","cTitle","cDesc","cPrice"].forEach(id=>$(id).value="");
-  fillSemSelect("");fillCatSelect(mgCat||"diploma");cCatChange();$("cSubject").value="";$("cDept").value="";$("cSem").value="";openM("mCourse");
+  fillSemSelect("");fillCatSelect(mgCat||"diploma");cCatChange();$("cSubject").value="";$("cDept").value="";$("cSem").value="";$("cAdmProg").value="";$("cAdmType").value="";openM("mCourse");
 };
 window.openEditCourse=function(cid){
   const c=courses.find(x=>x.id===cid);if(!c)return;
   $("editCId").value=c.id;$("mCourseTitle").textContent="Edit Course";
   $("cName").value=c.courseName;$("cTitle").value=c.title;$("cDesc").value=c.description;$("cPrice").value=c.price||"";
-  fillSemSelect(c.className);fillCatSelect(c.category);cCatChange();$("cDept").value=c.dept||"";$("cSem").value=c.sem||"";
+  fillSemSelect(c.className);fillCatSelect(c.category);cCatChange();$("cDept").value=c.dept||"";$("cSem").value=c.sem||"";$("cAdmProg").value=c.admProg||"";$("cAdmType").value=c.admType||"";
   if(c.subject&&![...$("cSubject").options].some(o=>o.value===c.subject||o.text===c.subject)){
     const o=document.createElement("option");o.textContent=c.subject;$("cSubject").appendChild(o);
   }
@@ -5630,7 +5738,8 @@ window.saveCourse=async function(){
   if(!name||!title){showToast("Please enter Course Name and Title");return}
   const cat=$("cCat").value;
   if(!!$("cDept").value!==!!$("cSem").value){showToast("Select both Department and Semester (or leave both empty)");return}
-  const data={courseName:name,title,category:cat,className:cat==="diploma"?$("cClass").value:"",subject:$("cSubject").value,description:$("cDesc").value.trim(),price:parsePrice($("cPrice").value),dept:$("cDept").value,sem:Number($("cSem").value)||0};
+  if(!!$("cAdmProg").value!==!!$("cAdmType").value){showToast("Select both DUET Department and Course Type (or leave both empty)");return}
+  const data={courseName:name,title,category:cat,className:cat==="diploma"?$("cClass").value:"",subject:$("cSubject").value,description:$("cDesc").value.trim(),price:parsePrice($("cPrice").value),dept:$("cDept").value,sem:Number($("cSem").value)||0,admProg:$("cAdmProg").value,admType:$("cAdmType").value};
   const eid=$("editCId").value;
   if(!eid){
     const dup=courses.find(c=>c.title.trim().toLowerCase()===title.toLowerCase()&&c.courseName.trim().toLowerCase()===name.toLowerCase());
