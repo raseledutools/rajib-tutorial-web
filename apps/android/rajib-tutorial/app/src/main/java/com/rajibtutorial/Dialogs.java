@@ -543,6 +543,7 @@ final class Dialogs {
     /** Admin: add / edit a circular or a question-bank link. */
     void resource(final String type, final String editId, String presetCat) {
         final Store.Resource er = editId == null ? null : Store.findResource(editId);
+        if (Store.R_BOOK.equals(type) || Store.R_EBOOK.equals(type) || Store.R_TEACHER.equals(type)) { cardForm(type, er); return; }
         final boolean hasCat = Store.R_QBANK.equals(type);
         final Ui.Modal m = new Ui.Modal(a, (er == null ? "Add " : "Edit ") + resTypeName(type),
             "Upload a PDF or image from your phone, or paste a link (Google Drive / web page).");
@@ -617,6 +618,86 @@ final class Dialogs {
                 return Boolean.TRUE;
             }, () -> {
                 a.toast(isEdit ? "Updated" : "Added");
+                m.dismiss();
+                a.reload();
+            });
+        });
+        m.show();
+    }
+
+    /** Upload button for one kind of file; the link goes into the (hidden) target field, never the file name. */
+    private TextView fileButton(final String label, final String mime, final Ui.Field target, final int[] busy) {
+        final TextView b = Ui.smallBtn(a, target.text().isEmpty() ? label : "✓ Uploaded — tap to change", Ui.ACCENT, null);
+        final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        b.setOnClickListener(v -> a.pickFile(mime, uri -> {
+            b.setEnabled(false);
+            b.setText("Uploading… 0%");
+            busy[0]++;
+            final android.content.Context app = a.getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > Cloud.MAX_BYTES) throw new Exception("File is too large");
+                return Cloud.upload(app, uri, meta, pct -> ui.post(() -> b.setText("Uploading… " + pct + "%")));
+            }, (Cloud.Result r, Exception e) -> {
+                busy[0]--;
+                b.setEnabled(true);
+                if (e != null || r == null) { b.setText(label); a.toast("Upload failed"); return; }
+                target.et.setText(r.url);
+                b.setText("✓ Uploaded — tap to change");
+            });
+        }));
+        return b;
+    }
+
+    /** Admin form for the home cards: Book Store, E-Book and Teacher Panel. */
+    private void cardForm(final String type, final Store.Resource er) {
+        final boolean teacher = Store.R_TEACHER.equals(type), ebook = Store.R_EBOOK.equals(type);
+        final Ui.Modal m = new Ui.Modal(a, (er == null ? "Add " : "Edit ") + resTypeName(type),
+            teacher ? "Photo, name and designation shown on the home page." : "Cover, PDF, book name, author and price.");
+        final Ui.Field title = Ui.field(a, teacher ? "Teacher name *" : "Book name *", teacher ? "e.g. Monowar Hossain" : "e.g. EEE MCQ Guide", Ui.IN_TEXT);
+        final Ui.Field note = Ui.field(a, "Designation", "e.g. EEE-DUET, Subject Teacher", Ui.IN_TEXT);
+        final Ui.Field author = Ui.field(a, "Author name", "e.g. Monowar Hossain", Ui.IN_TEXT);
+        final Ui.Field price = Ui.field(a, "Price (৳)", "e.g. 750", Ui.IN_NUM);
+        final Ui.Field image = Ui.field(a, "", "", Ui.IN_PLAIN);   // holders for uploaded links
+        final Ui.Field url = Ui.field(a, "", "", Ui.IN_PLAIN);
+        if (er != null) {
+            title.et.setText(er.title); note.et.setText(er.note); author.et.setText(er.author);
+            price.et.setText(er.price); image.et.setText(er.image); url.et.setText(er.url);
+        }
+        final int[] busy = {0};
+        m.add(title.root);
+        if (teacher) {
+            m.add(note.root);
+            m.add(fileButton("🖼  Upload teacher photo *", "image/*", url, busy));
+        } else {
+            m.add(author.root).add(price.root);
+            m.add(fileButton("🖼  Upload cover photo", "image/*", image, busy));
+            m.add(fileButton(ebook ? "📎  Upload PDF *" : "📎  Upload PDF (optional)", "application/pdf", url, busy));
+        }
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            if (busy[0] > 0) { a.toast("Please wait — still uploading"); return; }
+            if (title.text().isEmpty()) { a.toast(teacher ? "Enter the teacher name" : "Enter the book name"); return; }
+            final String u = Store.safeUrl(url.text());
+            if (u.isEmpty() && (teacher || ebook)) { a.toast(teacher ? "Upload the photo" : "Upload the PDF"); return; }
+            final Map<String, Object> d = new LinkedHashMap<>();
+            d.put("type", type);
+            d.put("title", title.text());
+            d.put("url", u);
+            d.put("note", teacher || er == null ? (teacher ? note.text() : "") : er.note);
+            d.put("image", Store.safeUrl(image.text()));
+            d.put("author", teacher ? "" : author.text());
+            d.put("price", teacher ? "" : price.text());
+            d.put("category", "");
+            run(() -> {
+                if (er != null) {
+                    Fs.update(er.id, d);
+                } else {
+                    d.put("at", Long.valueOf(System.currentTimeMillis()));
+                    Fs.set("_res_" + Long.toString(System.currentTimeMillis(), 36), d);
+                }
+                return Boolean.TRUE;
+            }, () -> {
+                a.toast(er != null ? "Updated" : "Added");
                 m.dismiss();
                 a.reload();
             });

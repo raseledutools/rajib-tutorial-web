@@ -148,7 +148,7 @@ final class OfflineCache {
             for (Store.Resource r : new ArrayList<>(Store.resources)) {
                 JSONObject rj = new JSONObject();
                 rj.put("id", r.id); rj.put("type", r.type); rj.put("category", r.category);
-                rj.put("title", r.title); rj.put("url", r.url); rj.put("note", r.note); rj.put("at", r.at);
+                rj.put("title", r.title); rj.put("url", r.url); rj.put("note", r.note); rj.put("image", r.image); rj.put("author", r.author); rj.put("price", r.price); rj.put("at", r.at);
                 rs.put(rj);
             }
             o.put("resources", rs);
@@ -221,7 +221,7 @@ final class OfflineCache {
                     JSONObject rj = rs.getJSONObject(i);
                     Store.Resource r = new Store.Resource();
                     r.id = rj.optString("id"); r.type = rj.optString("type"); r.category = rj.optString("category");
-                    r.title = rj.optString("title"); r.url = rj.optString("url"); r.note = rj.optString("note");
+                    r.title = rj.optString("title"); r.url = rj.optString("url"); r.note = rj.optString("note"); r.image = rj.optString("image"); r.author = rj.optString("author"); r.price = rj.optString("price");
                     r.at = rj.optLong("at", 0L);
                     res.add(r);
                 }

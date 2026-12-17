@@ -495,7 +495,7 @@ final class PinkHomeScreen extends Screen {
         courseSection("🏛", "DUET Admission", "duet", SOFT, SOFT, false);
         courseSection("🎓", "Academic Care", "diploma", 0xFF8E3B2F, 0xFFC05F45, true);
         bookSection("📕", "Book Store", Store.R_BOOK, dark ? 0xFF2D211C : 0xFFFFEFE6, dark ? 0xFF2D211C : 0xFFFFEFE6, false);
-        bookSection("📱", "E-Book", Store.R_EBOOK, 0xFF4A1D5C, 0xFFB03A6E, true);
+        bookSection("📱", "E-Book", Store.R_EBOOK, 0xFF151B54, 0xFF137C8C, true);
         teacherSection();
     }
 
@@ -551,42 +551,84 @@ final class PinkHomeScreen extends Screen {
         if (row.getChildCount() == 0) emptyNote(row, onDark);
     }
 
-    private void bookSection(String icon, String title, String type, int c1, int c2, boolean onDark) {
+    private void bookSection(String icon, String title, final String type, int c1, int c2, boolean onDark) {
         LinearLayout row = section(icon, title, c1, c2, onDark, () -> a.openBooks(Store.R_EBOOK.equals(type)));
+        if (Store.R_EBOOK.equals(type))                       // navy → purple → teal panel
+            ((View) row.getParent().getParent()).setBackground(glow(22, 0xFF151B54, 0xFF5B3A9E, 0xFF137C8C));
+        int w = (a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 66)) / 2;
         for (final Store.Resource r : Store.resources) {
             if (!type.equals(r.type)) continue;
+            android.widget.FrameLayout card = new android.widget.FrameLayout(a);
+            View back = new View(a);                          // white card that the cover sticks out of
+            back.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, 0));
+            android.widget.FrameLayout.LayoutParams bp = new android.widget.FrameLayout.LayoutParams(MATCH, MATCH);
+            bp.topMargin = Ui.dp(a, 52);
+            card.addView(back, bp);
             LinearLayout box = new LinearLayout(a);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, 0x22888888));
-            box.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 10));
-            box.addView(HomeCards.cover(a, r.title, r.image, CORAL, PINK), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 170)));
-            box.addView(Ui.ellipsized(a, r.title, 13.5f, INK, true, 2), Ui.lpm(a, MATCH, WRAP, 2, 8, 2, 0));
-            if (!r.note.isEmpty()) box.addView(Ui.ellipsized(a, r.note, 12, MUTED, false, 2), Ui.lpm(a, MATCH, WRAP, 2, 4, 2, 0));
-            Ui.pressFx(box);
-            box.setOnClickListener(v -> { if (!Links.open(a, r.url)) a.toast("Could not open the link"); });
-            addCard(row, box);
+            box.setPadding(Ui.dp(a, 10), 0, Ui.dp(a, 10), Ui.dp(a, 12));
+            int cw = (int) (w * .74f);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(cw, (int) (cw * 1.42f));
+            cp.gravity = Gravity.CENTER_HORIZONTAL;
+            box.addView(HomeCards.cover(a, r.title, r.image, CORAL, PINK), cp);
+            TextView name = Ui.ellipsized(a, r.title, 14, INK, true, 2);
+            name.setMinLines(2);
+            box.addView(name, Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
+            String by = r.author.isEmpty() ? r.note : r.author;
+            box.addView(Ui.ellipsized(a, by, 12.5f, MUTED, false, 1), Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
+            box.addView(Ui.tv(a, r.price.isEmpty() ? "" : "৳" + r.price, 15, dark ? 0xFF6EE7B7 : 0xFF0B6B45, true),
+                Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 0));
+            card.addView(box);
+            Ui.pressFx(card);
+            if (Store.adminIn) {
+                card.setOnLongClickListener(v -> { a.dialogs.confirmDelResource(r.id); return true; });
+                card.setOnClickListener(v -> a.dialogs.resource(type, r.id, ""));
+            } else {
+                card.setOnClickListener(v -> {
+                    if (r.url.isEmpty()) a.dialogs.contactAdmin();          // printed book: order it
+                    else if (!Links.open(a, r.url)) a.toast("Could not open the file");
+                });
+            }
+            addCard(row, card);
         }
-        if (row.getChildCount() == 0) emptyNote(row, onDark);
+        if (Store.adminIn) row.addView(Ui.smallBtn(a, "+ Add book", Ui.ACCENT, v -> a.dialogs.resource(type, null, "")));
+        else if (row.getChildCount() == 0) emptyNote(row, onDark);
+    }
+
+    private android.graphics.drawable.GradientDrawable glow(float radius, int... colors) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors);
+        g.setCornerRadius(Ui.dp(a, (int) radius));
+        return g;
     }
 
     private void teacherSection() {
-        LinearLayout row = section("👨‍🏫", "Teacher Panel", SOFT, SOFT, false, null);
+        int panel = dark ? 0xFF201A2A : 0xFFF1EEF8;
+        LinearLayout row = section("👨‍🏫", "Teacher Panel", panel, panel, dark, null);
+        int w = (a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 66)) / 2;
         for (final Store.Resource r : Store.resources) {
             if (!Store.R_TEACHER.equals(r.type)) continue;
-            LinearLayout box = new LinearLayout(a);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(Ui.bg(a, dark ? 0xFF211822 : Ui.WHITE, 16, PINK));
-            box.setPadding(Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 4), Ui.dp(a, 10));
-            box.addView(HomeCards.cover(a, r.title, r.url, PINK, CORAL), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 160)));
-            box.addView(Ui.ellipsized(a, r.title, 14, INK, true, 2), Ui.lpm(a, MATCH, WRAP, 6, 8, 6, 0));
-            if (!r.note.isEmpty()) box.addView(Ui.ellipsized(a, r.note, 12, MUTED, false, 2), Ui.lpm(a, MATCH, WRAP, 6, 2, 6, 0));
+            android.widget.FrameLayout card = new android.widget.FrameLayout(a);
+            card.setBackground(glow(18, 0xFF12A866, 0xFF2F80ED, 0xFFF5A623));      // gradient border
+            card.setPadding(Ui.dp(a, 2), Ui.dp(a, 2), Ui.dp(a, 2), Ui.dp(a, 2));
+            android.widget.FrameLayout photo = HomeCards.cover(a, "", r.url, 0xFF334155, 0xFF1E293B);
+            LinearLayout text = new LinearLayout(a);                               // floats over the photo
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xE6000000}));
+            text.setPadding(Ui.dp(a, 10), Ui.dp(a, 36), Ui.dp(a, 10), Ui.dp(a, 12));
+            text.addView(Ui.ellipsized(a, r.title, 15, Ui.WHITE, true, 1));
+            text.addView(Ui.ellipsized(a, r.note, 12, 0xFFE5E7EB, false, 1));
+            photo.addView(text, new android.widget.FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM));
+            card.addView(photo, new android.widget.FrameLayout.LayoutParams(MATCH, (int) (w * 1.45f)));
             if (Store.adminIn) {
-                box.setOnLongClickListener(v -> { a.dialogs.confirmDelResource(r.id); return true; });
-                box.setOnClickListener(v -> a.dialogs.resource(Store.R_TEACHER, r.id, ""));
+                Ui.pressFx(card);
+                card.setOnLongClickListener(v -> { a.dialogs.confirmDelResource(r.id); return true; });
+                card.setOnClickListener(v -> a.dialogs.resource(Store.R_TEACHER, r.id, ""));
             }
-            addCard(row, box);
+            addCard(row, card);
         }
         if (Store.adminIn) row.addView(Ui.smallBtn(a, "+ Add teacher", Ui.ACCENT, v -> a.dialogs.resource(Store.R_TEACHER, null, "")));
-        else if (row.getChildCount() == 0) emptyNote(row, false);
+        else if (row.getChildCount() == 0) emptyNote(row, dark);
     }
 }

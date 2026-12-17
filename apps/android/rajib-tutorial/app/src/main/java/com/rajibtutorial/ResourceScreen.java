@@ -108,7 +108,7 @@ final class ResourceScreen extends Screen {
         LinearLayout c = Ui.card(a);
         c.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
         c.addView(Ui.tv(a, r.title.isEmpty() ? "Untitled" : r.title, 14.5f, Ui.TEXT, true));
-        if (!r.note.isEmpty()) c.addView(Ui.tv(a, r.note, 12.5f, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
+        if (!r.info().isEmpty()) c.addView(Ui.tv(a, r.info(), 12.5f, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
 
         LinearLayout meta = new LinearLayout(a);
         meta.setOrientation(LinearLayout.HORIZONTAL);

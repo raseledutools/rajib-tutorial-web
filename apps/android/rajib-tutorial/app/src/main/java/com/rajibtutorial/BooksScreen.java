@@ -133,7 +133,7 @@ final class BooksScreen extends Screen {
         in.setOrientation(LinearLayout.VERTICAL);
         in.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), 0);
         in.addView(Ui.ellipsized(a, r.title.isEmpty() ? "Untitled" : r.title, 13.5f, Ui.TEXT, true, 2));
-        if (!r.note.isEmpty()) in.addView(Ui.ellipsized(a, r.note, 12.5f, Ui.ACCENT2, true, 2), Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
+        if (!r.info().isEmpty()) in.addView(Ui.ellipsized(a, r.info(), 12.5f, Ui.ACCENT2, true, 2), Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
         if (Store.adminIn) {
             LinearLayout acts = new LinearLayout(a);
             acts.setOrientation(LinearLayout.HORIZONTAL);

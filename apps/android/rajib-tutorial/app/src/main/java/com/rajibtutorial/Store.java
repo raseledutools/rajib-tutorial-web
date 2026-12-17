@@ -277,7 +277,13 @@ final class Store {
     static final String[] QB_CATS = {"BUET", "PSC", "Other"};
 
     static final class Resource {
-        String id = "", type = "", category = "", title = "", url = "", note = "", image = "";
+        String id = "", type = "", category = "", title = "", url = "", note = "", image = "", author = "", price = "";
+        /** "Author · ৳750" for list screens; old items only have a note. */
+        String info() {
+            String s = author;
+            if (!price.isEmpty()) s += (s.isEmpty() ? "" : " · ") + "৳" + price;
+            return s.isEmpty() ? note : s;
+        }
         long at = 0;
     }
     static List<Resource> resources = new ArrayList<>();
@@ -296,6 +302,8 @@ final class Store {
         r.url = str(d.data, "url");
         r.note = str(d.data, "note");
         r.image = str(d.data, "image");
+        r.author = str(d.data, "author");
+        r.price = str(d.data, "price");
         Object at = d.data.get("at");
         r.at = at instanceof Number ? ((Number) at).longValue() : 0L;
         return r;
