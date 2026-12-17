@@ -104,13 +104,12 @@ public class NativeHomeActivity extends AppCompatActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.PAGE);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Ui.TEAL);                      // teal header like the website
-        bar.setElevation(Ui.dp(this, 4));
+        bar.setBackground(Glass.bar());                         // same green-blue as the status bar
+        bar.setElevation(0);
                 // No menu button: the sidebar opens with a swipe from the left edge (see dispatchTouchEvent)
         bar.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 10), 0);
         titleTv = Ui.ellipsized(this, "Rajib E-Face", 17f, Ui.WHITE, true, 1);
@@ -141,7 +140,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         root.addView(bar, new LinearLayout.LayoutParams(MATCH, Ui.dp(this, 52)));
 
         View line = new View(this);
-        line.setBackgroundColor(Ui.TEAL);
+        line.setBackground(Glass.bar());
         topLine = line;
         root.addView(line, new LinearLayout.LayoutParams(MATCH, 1));
 
@@ -182,7 +181,8 @@ public class NativeHomeActivity extends AppCompatActivity {
 
     private void styleSystemBars() {
         Window w = getWindow();
-        w.setStatusBarColor(Ui.TEAL);
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setBackgroundDrawable(new Glass(this, false));
         w.setNavigationBarColor(Color.WHITE);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;                                         // white status-bar icons on the teal header
@@ -197,11 +197,11 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (topLine != null) topLine.setVisibility(on ? View.GONE : View.VISIBLE);
         Window w = getWindow();
         boolean dk = on && PinkHomeScreen.isDark(this);
-        w.setStatusBarColor(on ? (dk ? 0xFF17121A : Color.WHITE) : Ui.TEAL);
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setBackgroundDrawable(new Glass(this, dk));
         w.setNavigationBarColor(dk ? 0xFF1E1620 : Color.WHITE);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
-            if (on && !dk) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (Build.VERSION.SDK_INT >= 26 && !dk) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             w.getDecorView().setSystemUiVisibility(f);
         }
@@ -212,7 +212,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (topBar != null) topBar.setVisibility(on ? View.GONE : View.VISIBLE);
         if (topLine != null) topLine.setVisibility(on ? View.GONE : View.VISIBLE);
         Window w = getWindow();
-        w.setStatusBarColor(on ? 0xFF1F2C34 : Ui.TEAL);
+        w.setStatusBarColor(on ? 0xFF1F2C34 : Color.TRANSPARENT);
         w.setNavigationBarColor(on ? 0xFF0B141A : Color.WHITE);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
@@ -355,6 +355,7 @@ public class NativeHomeActivity extends AppCompatActivity {
             v = s.build();
             if (s == homeScreen) homeView = v;
         }
+        if (view != V_DISCUSS) Glass.clear(v, 3);
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
         homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || (view == V_LIVE && liveExam));
@@ -488,8 +489,8 @@ public class NativeHomeActivity extends AppCompatActivity {
         int bg = dk ? 0xFF1E1620 : Color.WHITE, muted = dk ? 0xFFB9A4AC : 0xFF8A737B, soft = dk ? 0xFF2B1D25 : 0xFFFFF1F4;
         int sel = view == V_HOME ? 0 : view == V_COURSES ? 1 : view == V_LIVE ? 2 : view == V_BOOKS ? 3
             : (view == V_MORE || view == V_RES || view == V_INFO || view == V_SETTINGS) ? 4 : -1;
-        navBar.setBackgroundColor(bg);
-        navBar.setElevation(Ui.dp(this, 8));
+        navBar.setBackgroundColor(dk ? 0xB31E1620 : 0xB3FFFFFF);      // frosted
+        navBar.setElevation(0);
         getWindow().setNavigationBarColor(bg);
         navBar.removeAllViews();
         int[] res = {R.drawable.ic_h_home_f, R.drawable.ic_h_cap, R.drawable.ic_h_exam, R.drawable.ic_h_book, R.drawable.ic_h_apps};

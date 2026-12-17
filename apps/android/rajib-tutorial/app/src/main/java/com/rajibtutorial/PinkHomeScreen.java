@@ -140,17 +140,15 @@ final class PinkHomeScreen extends Screen {
         applyTheme();
         LinearLayout page = new LinearLayout(a);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(BG);
 
         page.addView(header(), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 56)));
 
         View line = new View(a);                                   // thin gradient line under the header
-        line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{PINK, CORAL}));
+        line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Glass.GREEN, Glass.BLUE, Glass.ORANGE}));
         page.addView(line, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 2)));
 
         sv = new ScrollView(a);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(BG);
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         sv.addView(root, new ScrollView.LayoutParams(MATCH, WRAP));
@@ -233,7 +231,7 @@ final class PinkHomeScreen extends Screen {
         LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(BG);
+        bar.setBackgroundColor(dark ? 0x40FFFFFF : 0x99FFFFFF);          // frosted glass header
         bar.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
 
         bar.addView(iconBtn(R.drawable.ic_h_menu, 24, v -> a.showDrawer()), new LinearLayout.LayoutParams(Ui.dp(a, 42), MATCH));
