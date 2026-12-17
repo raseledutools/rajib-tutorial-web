@@ -827,7 +827,9 @@ public class NativeHomeActivity extends AppCompatActivity {
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     swX = ev.getRawX(); swY = ev.getRawY();
-                    swTracking = swX <= Ui.dp(this, 48);          // must start at the left edge
+                    // left half of the screen: the very edge belongs to the system back gesture
+                    swTracking = swX <= getResources().getDisplayMetrics().widthPixels * 0.5f
+                        && !ownsSwipe(getWindow().getDecorView(), Math.round(swX), Math.round(swY));
                     swDone = false;
                     break;
                 case android.view.MotionEvent.ACTION_MOVE:
@@ -855,6 +857,22 @@ public class NativeHomeActivity extends AppCompatActivity {
         return super.dispatchTouchEvent(ev);
     }
 
+    /** True if the view under the finger needs a right swipe itself (sideways list or banner). */
+    private boolean ownsSwipe(View v, int x, int y) {
+        android.graphics.Rect r = new android.graphics.Rect();
+        if (v.getVisibility() != View.VISIBLE || !v.getGlobalVisibleRect(r)) return false;
+        int[] at = new int[2];
+        getWindow().getDecorView().getLocationOnScreen(at);
+        r.offset(at[0], at[1]);
+        if (!r.contains(x, y)) return false;
+        if (v instanceof android.widget.ViewFlipper || v.canScrollHorizontally(-1)) return true;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (ownsSwipe(g.getChildAt(i), x, y)) return true;
+        }
+        return false;
+    }
+
     /** One sidebar row: icon, name, chevron. */
     private View menuRow(int icon, int color, String text, int ink, final Runnable go) {
         LinearLayout row = new LinearLayout(this);
@@ -870,7 +888,18 @@ public class NativeHomeActivity extends AppCompatActivity {
 
     void showDrawer() {
         closeDrawer();
-        final Dialog d = new Dialog(this);
+        final Dialog d = new Dialog(this) {
+            private float x0, y0;
+            // watch the swipe before rows and the scroll view take the touch
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getRawX(); y0 = e.getRawY(); }
+                else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = e.getRawX() - x0, dy = Math.abs(e.getRawY() - y0);
+                    if (dx < -Ui.dp(getContext(), 50) && -dx > dy * 1.5f) { dismiss(); return true; }
+                }
+                return super.dispatchTouchEvent(e);
+            }
+        };
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         drawer = d;
         boolean dk = PinkHomeScreen.isDark(this);
@@ -986,15 +1015,6 @@ public class NativeHomeActivity extends AppCompatActivity {
             w.setDimAmount(0.45f);
         }
         if (w != null) w.setWindowAnimations(R.style.DrawerAnim);
-        final float[] dn = new float[2];
-        col.setOnTouchListener((v, e) -> {                       // swipe left on the sidebar closes it
-            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) { dn[0] = e.getRawX(); dn[1] = e.getRawY(); }
-            else if (e.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
-                float dx = e.getRawX() - dn[0], dy = Math.abs(e.getRawY() - dn[1]);
-                if (dx < -Ui.dp(this, 60) && -dx > dy * 1.5f) { closeDrawer(); return true; }
-            }
-            return false;
-        });
         d.setCanceledOnTouchOutside(true);
         d.setOnDismissListener(x -> { if (drawer == d) drawer = null; });
         d.show();
