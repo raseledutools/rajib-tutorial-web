@@ -164,7 +164,7 @@ final class CourseDetailScreen extends Screen {
         if (tab == 0) about();
         else if (tab == 1) materials();
         else if (tab == 2) instructors();
-        else empty("📅", "Routine not available.");
+        else routine();
     }
 
     private LinearLayout box() {
@@ -198,7 +198,11 @@ final class CourseDetailScreen extends Screen {
         head.setOnClickListener(v -> { folderOpen = !folderOpen; render(); });
         b.addView(head);
         if (folderOpen) {
+            String last = "";
             for (final Store.Video v : c.videos) {
+                if (!v.section.isEmpty() && !v.section.equals(last))
+                    b.addView(Ui.tv(a, v.section, 14, PinkHomeScreen.PINK, true), Ui.lpm(a, MATCH, WRAP, 0, 14, 0, 0));
+                last = v.section;
                 LinearLayout row = new LinearLayout(a);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(0, Ui.dp(a, 12), 0, 0);
@@ -222,7 +226,7 @@ final class CourseDetailScreen extends Screen {
     private void instructors() {
         boolean any = false;
         for (Store.Resource r : Store.resources) {
-            if (!Store.R_TEACHER.equals(r.type)) continue;
+            if (!Store.R_TEACHER.equals(r.type) || (!c.instructorIds.isEmpty() && !c.instructorIds.contains(r.id))) continue;
             any = true;
             LinearLayout row = box();
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -249,6 +253,16 @@ final class CourseDetailScreen extends Screen {
             body.addView(row, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
         }
         if (!any) empty("👤", "Instructor information not available.");
+    }
+
+    private void routine() {
+        if (c.routine.isEmpty()) { empty("📅", "Routine not available."); return; }
+        for (String[] r : c.routine) {
+            LinearLayout b = box();
+            b.addView(Ui.tv(a, r[0], 15, ink, true));
+            b.addView(Ui.tv(a, r[1], 13, muted, false));
+            body.addView(b, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+        }
     }
 
     private void empty(String icon, String msg) {

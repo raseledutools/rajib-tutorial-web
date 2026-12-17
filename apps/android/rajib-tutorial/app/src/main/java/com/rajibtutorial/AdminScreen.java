@@ -11,6 +11,9 @@ import java.util.Map;
 final class AdminScreen extends Screen {
     private final NativeHomeActivity a;
     private LinearLayout root;
+    static String editId = null;            // course open in the editor, null = course list
+    private static String cat = "job";
+    private static int tab = 0;
 
     AdminScreen(NativeHomeActivity host) { a = host; }
 
@@ -27,13 +30,128 @@ final class AdminScreen extends Screen {
     }
 
     @Override
+    boolean onBack() {
+        if (editId == null) return false;
+        editId = null;
+        refresh();
+        return true;
+    }
+
+    @Override
     void refresh() {
         if (root == null) return;
         root.removeAllViews();
-        head("Courses");
-        item(R.drawable.ic_h_cap, 0xFF2563EB, "Courses & videos", Store.courses.size(), "+ Course", () -> a.dialogs.course(null), a::openManage);
+        Store.Course c = editId == null ? null : Store.findCourse(editId);
+        if (c == null) list(); else editor(c);
+    }
 
-        head("Upload resources");
+    /** Course list, laid out like the student catalogue: category tabs, then course cards. */
+    private void list() {
+        LinearLayout tabs = new LinearLayout(a);
+        for (final String[] k : Store.CATS) tabs.addView(chip(k[1], k[0].equals(cat), () -> { cat = k[0]; refresh(); }), weight());
+        root.addView(tabs);
+        root.addView(Ui.btn(a, "+ New course", Ui.B_PRIMARY, v -> a.dialogs.course(null)), Ui.lpm(a, -1, -2, 0, 10, 0, 12));
+        for (final Store.Course c : Store.courses) {
+            if (!cat.equals(c.category)) continue;
+            LinearLayout card = Ui.card(a);
+            card.addView(Ui.tv(a, c.courseName.isEmpty() ? c.title : c.courseName, 16, Ui.TEXT, true));
+            card.addView(Ui.tv(a, (c.subject.isEmpty() ? "" : c.subject + " · ") + Store.lessonsLabel(c.videos.size())
+                + " · " + (c.price > 0 ? Store.priceLabel(c.price) : "Free"), 12, Ui.SUB, false));
+            Ui.pressFx(card);
+            card.setOnClickListener(v -> { editId = c.id; tab = 0; refresh(); });
+            root.addView(card, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
+        }
+        other();
+    }
+
+    /** Editor mirrors the course page: cover, title, price, then About / Materials / Instructors / Routine. */
+    private void editor(final Store.Course c) {
+        root.addView(Ui.btn(a, "‹ All courses", Ui.B_GHOST, v -> { editId = null; refresh(); }));
+        android.widget.FrameLayout cover = new android.widget.FrameLayout(a);
+        cover.addView(HomeCards.cover(a, c.title, c.image, PinkHomeScreen.PINK, PinkHomeScreen.CORAL), new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.addView(cover, Ui.lpm(a, -1, (a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 24)) * 9 / 16, 0, 8, 0, 8));
+        root.addView(Ui.tv(a, c.courseName.isEmpty() ? c.title : c.courseName, 20, Ui.TEXT, true));
+        root.addView(Ui.tv(a, c.price > 0 ? Store.priceLabel(c.price) : "Free", 15, Ui.ACCENT2, true));
+        LinearLayout tabs = new LinearLayout(a);
+        String[] names = {"About", "Materials", "Instructors", "Routine"};
+        for (int i = 0; i < 4; i++) { final int k = i; tabs.addView(chip(names[i], i == tab, () -> { tab = k; refresh(); }), weight()); }
+        root.addView(tabs, Ui.lpm(a, -1, -2, 0, 12, 0, 12));
+        if (tab == 0) {
+            root.addView(Ui.tv(a, c.description.isEmpty() ? "No description yet." : c.description, 14, Ui.TEXT, false));
+            action("✎ Edit title, price, cover, description", () -> a.dialogs.course(c.id));
+            action("🗑 Delete course", () -> a.dialogs.confirmDelCourse(c.id));
+        } else if (tab == 1) {
+            action("+ Add lesson / section", () -> a.dialogs.video(c.id, null));
+            String last = "";
+            for (final Store.Video v : c.videos) {
+                if (!v.section.isEmpty() && !v.section.equals(last)) head(v.section);
+                last = v.section;
+                row(v.title, v.durationMinutes > 0 ? v.durationMinutes + " min" : "Video",
+                    () -> a.dialogs.video(c.id, v.id), () -> a.dialogs.confirmDelVideo(c.id, v.id));
+            }
+        } else if (tab == 2) {
+            action("+ Add new teacher", () -> a.dialogs.resource(Store.R_TEACHER, null, ""));
+            root.addView(Ui.tv(a, "Tap to select teachers for this course. None selected = all are shown.", 12, Ui.SUB, false));
+            for (final Store.Resource r : Store.resources) {
+                if (!Store.R_TEACHER.equals(r.type)) continue;
+                action((c.instructorIds.contains(r.id) ? "☑ " : "☐ ") + r.title, () -> {
+                    List<String> ids = new java.util.ArrayList<>(c.instructorIds);
+                    if (!ids.remove(r.id)) ids.add(r.id);
+                    save(c.id, "instructorIds", ids);
+                });
+            }
+        } else {
+            action("+ Add routine entry", () -> routineForm(c, -1));
+            for (int i = 0; i < c.routine.size(); i++) {
+                final int k = i;
+                row(c.routine.get(i)[0], c.routine.get(i)[1], () -> routineForm(c, k), () -> {
+                    List<String[]> l = new java.util.ArrayList<>(c.routine);
+                    l.remove(k);
+                    saveRoutine(c.id, l);
+                });
+            }
+        }
+    }
+
+    private void routineForm(final Store.Course c, final int at) {
+        final Ui.Modal m = new Ui.Modal(a, at < 0 ? "Add routine" : "Edit routine", "Class or exam schedule.");
+        final Ui.Field t = Ui.field(a, "Title *", "e.g. Class 1: Ohm's Law", Ui.IN_TEXT);
+        final Ui.Field w = Ui.field(a, "Date / time *", "e.g. Saturday 8:00 PM", Ui.IN_TEXT);
+        if (at >= 0) { t.et.setText(c.routine.get(at)[0]); w.et.setText(c.routine.get(at)[1]); }
+        m.add(t.root).add(w.root);
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            if (t.text().isEmpty() || w.text().isEmpty()) { a.toast("Please fill both fields"); return; }
+            List<String[]> l = new java.util.ArrayList<>(c.routine);
+            String[] e = {t.text(), w.text()};
+            if (at < 0) l.add(e); else l.set(at, e);
+            m.dismiss();
+            saveRoutine(c.id, l);
+        });
+        m.show();
+    }
+
+    private void saveRoutine(String id, List<String[]> l) {
+        List<Object> out = new java.util.ArrayList<>();
+        for (String[] r : l) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("title", r[0]);
+            m.put("time", r[1]);
+            out.add(m);
+        }
+        save(id, "routine", out);
+    }
+
+    private void save(final String id, String key, Object value) {
+        final Map<String, Object> d = new java.util.LinkedHashMap<>();
+        d.put(key, value);
+        Store.async(() -> { Fs.update(id, d); return Boolean.TRUE; }, (Boolean ok, Exception e) -> {
+            if (e != null) a.toast("Save failed"); else a.reload();
+        });
+    }
+
+    /** Everything that is not a course. */
+    private void other() {
+        head("Other uploads");
         res(R.drawable.ic_h_bookopen, 0xFFEA7B2C, "Book Store", Store.R_BOOK, () -> a.openBooks(false));
         res(R.drawable.ic_h_book, 0xFF0E9F8E, "E-Book", Store.R_EBOOK, () -> a.openBooks(true));
         res(R.drawable.ic_h_qbank, 0xFF1D6FE0, "Question Bank", Store.R_QBANK, () -> a.openResources(Store.R_QBANK));
@@ -41,8 +159,6 @@ final class AdminScreen extends Screen {
         res(R.drawable.ic_h_job, 0xFFDB2777, "Job Circular", Store.R_CIRCULAR, () -> a.openResources(Store.R_CIRCULAR));
         res(R.drawable.ic_m_blog, 0xFF17915A, "Blogs", Store.R_BLOG, () -> a.openResources(Store.R_BLOG));
         res(R.drawable.ic_m_link, 0xFF0E9F8E, "Important links", Store.R_LINK, () -> a.openResources(Store.R_LINK));
-        res(R.drawable.ic_h_duet, 0xFF15803D, "Teacher Panel", Store.R_TEACHER, a::goHome);
-
         head("Home banners");
         List<Map<String, Object>> ads = Dialogs.banners();
         item(R.drawable.ic_h_campaign, 0xFFE8622C, "Ads & offers", ads.size(), "+ Banner", () -> a.dialogs.banner(-1), null);
@@ -60,6 +176,39 @@ final class AdminScreen extends Screen {
         item(R.drawable.ic_m_chat, 0xFF17915A, "Feedback inbox", -1, null, null, a::openFeedbackInbox);
         item(R.drawable.ic_h_play, 0xFFDB2777, "Live class, exam & payment", -1, null, null, () -> a.dialogs.liveSettings());
         item(R.drawable.ic_m_shield, 0xFF0E7C86, "Server A / B control", -1, null, null, a::openServer);
+    }
+
+    private TextView chip(String s, boolean on, Runnable r) {
+        TextView t = Ui.tv(a, s, 12.5f, on ? Ui.WHITE : Ui.TEXT, true);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 10));
+        t.setBackground(on ? Ui.grad(a, PinkHomeScreen.PINK, PinkHomeScreen.CORAL, 14) : Ui.bg(a, Ui.BG, 14, 0x1A000000));
+        t.setOnClickListener(v -> r.run());
+        return t;
+    }
+
+    private LinearLayout.LayoutParams weight() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
+        p.setMargins(Ui.dp(a, 2), 0, Ui.dp(a, 2), 0);
+        return p;
+    }
+
+    private void action(String s, Runnable r) {
+        root.addView(Ui.btn(a, s, Ui.B_OUTLINE, v -> r.run()), Ui.lpm(a, -1, -2, 0, 8, 0, 0));
+    }
+
+    private void row(String title, String sub, Runnable edit, Runnable del) {
+        LinearLayout r = Ui.card(a);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout t = new LinearLayout(a);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(Ui.tv(a, title, 14, Ui.TEXT, true));
+        t.addView(Ui.tv(a, sub, 12, Ui.SUB, false));
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        r.addView(Ui.smallBtn(a, "✎", Ui.ACCENT, v -> edit.run()));
+        r.addView(Ui.smallBtn(a, "🗑", Ui.RED, v -> del.run()), Ui.lpm(a, -2, -2, 6, 0, 0, 0));
+        root.addView(r, Ui.lpm(a, -1, -2, 0, 8, 0, 0));
     }
 
     private void head(String s) {

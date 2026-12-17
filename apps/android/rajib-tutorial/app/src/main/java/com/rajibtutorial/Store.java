@@ -62,6 +62,7 @@ final class Store {
     static final class Video {
         String id = "", title = "", url = "";
         int durationMinutes = 0;
+        String section = "";                // folder title inside Materials
     }
 
     static final class Course {
@@ -71,6 +72,8 @@ final class Store {
         int oldPrice = 0;                   // struck-through price on the card
         String image = "";                  // cover picture link
         List<Video> videos = new ArrayList<>();
+        List<String> instructorIds = new ArrayList<>();   // empty = show all teachers
+        List<String[]> routine = new ArrayList<>();       // {title, time}
     }
 
     static final class Member {
@@ -210,6 +213,7 @@ final class Store {
         m.put("cloudinaryUrl", v.url);
         m.put("url", v.url);
         m.put("durationMinutes", Integer.valueOf(v.durationMinutes));
+        m.put("section", v.section);
         return m;
     }
 
@@ -361,9 +365,15 @@ final class Store {
                         v.url = !str(vm, "cloudinaryUrl").isEmpty() ? str(vm, "cloudinaryUrl") : str(vm, "url");
                         Object du = vm.get("durationMinutes");
                         v.durationMinutes = du instanceof Number ? ((Number) du).intValue() : 0;
+                        v.section = str(vm, "section");
                         c.videos.add(v);
                     }
                 }
+                Object ins = d.data.get("instructorIds");
+                if (ins instanceof List) for (Object o : (List<Object>) ins) if (o instanceof String) c.instructorIds.add((String) o);
+                Object rt = d.data.get("routine");
+                if (rt instanceof List) for (Object o : (List<Object>) rt)
+                    if (o instanceof Map) c.routine.add(new String[]{str((Map<String, Object>) o, "title"), str((Map<String, Object>) o, "time")});
                 r.courses.add(c);
             }
             return r;

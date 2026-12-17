@@ -472,11 +472,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         show(new AdminScreen(this), V_ADMIN, "Admin Panel");
     }
 
-    void openManage() {
-        if (!Store.adminIn) return;
-        show(new ManageScreen(this), V_MANAGE, "Manage Courses");
-        closeDrawer();
-    }
+    void openManage() { openAdmin(); }
 
     // ── Bottom navigation (Home · Courses · Live Exam · Books · More) ──
     private ImageView navIcon(int res, float sizeDp, int tint) {
@@ -1017,8 +1013,7 @@ public class NativeHomeActivity extends AppCompatActivity {
             LinearLayout adm = new LinearLayout(this);
             adm.setOrientation(LinearLayout.VERTICAL);
             adm.addView(adminBtn("🛠  Admin Panel", false, this::openAdmin));
-            adm.addView(adminBtn("📚  Manage Courses", false, this::openManage));
-            adm.addView(adminBtn("⭐  Premium Members", false, this::openMembers));
+                adm.addView(adminBtn("⭐  Premium Members", false, this::openMembers));
             adm.addView(adminBtn("🔔  Notification Center", false, this::openNotify));
             adm.addView(adminBtn("💬  Feedback Inbox", false, this::openFeedbackInbox));
             adm.addView(adminBtn("🌐  Safe Browser", false, () -> { closeDrawer(); startActivity(new Intent(this, SafeBrowserActivity.class)); }));

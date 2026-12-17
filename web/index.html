@@ -5441,7 +5441,7 @@ async function loadCourses(){
       courses.push({
         id:d.id,courseName:data.courseName||"",title:data.title||d.id,
         category:CATS.some(k=>k.id===data.category)?data.category:"diploma",className:data.className||"",subject:data.subject||"",description:data.description||"",price:parsePrice(data.price),dept:data.dept||"",sem:Number(data.sem)||0,admProg:data.admProg||"",admType:data.admType||"",
-        videos:(data.videos||[]).map(v=>({id:v.id||"",title:v.title||"",url:v.cloudinaryUrl||v.url||"",durationMinutes:v.durationMinutes||0}))
+        videos:(data.videos||[]).map(v=>({id:v.id||"",title:v.title||"",url:v.cloudinaryUrl||v.url||"",durationMinutes:v.durationMinutes||0,section:v.section||""}))
       });
     });
   }catch(e){

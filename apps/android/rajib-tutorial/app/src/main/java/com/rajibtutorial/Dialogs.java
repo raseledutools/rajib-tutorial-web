@@ -732,7 +732,9 @@ final class Dialogs {
             url.et.setText(editing.url);
             if (editing.durationMinutes > 0) dur.et.setText(String.valueOf(editing.durationMinutes));
         }
-        m.add(title.root).add(url.root).add(dur.root);
+        final Ui.Field sec = Ui.field(a, "Section title (folder)", "e.g. Chapter 1: DC Circuit", Ui.IN_TEXT);
+        if (editing != null) sec.et.setText(editing.section);
+        m.add(sec.root).add(title.root).add(url.root).add(dur.root);
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String t = title.text(), u = url.text();
             if (t.isEmpty() || u.isEmpty()) { a.toast("Please enter a title and a video link"); return; }
@@ -744,14 +746,14 @@ final class Dialogs {
                 for (int i = 0; i < vids.size(); i++) {
                     if (vids.get(i).id.equals(editing.id)) {
                         Store.Video nv = new Store.Video();
-                        nv.id = editing.id; nv.title = t; nv.url = u; nv.durationMinutes = fd;
+                        nv.id = editing.id; nv.section = sec.text(); nv.title = t; nv.url = u; nv.durationMinutes = fd;
                         vids.set(i, nv);
                     }
                 }
             } else {
                 Store.Video nv = new Store.Video();
                 nv.id = "vid_" + Long.toString(System.currentTimeMillis(), 36);
-                nv.title = t; nv.url = u; nv.durationMinutes = fd;
+                nv.section = sec.text(); nv.title = t; nv.url = u; nv.durationMinutes = fd;
                 vids.add(nv);
             }
             final boolean isEdit = editing != null;
