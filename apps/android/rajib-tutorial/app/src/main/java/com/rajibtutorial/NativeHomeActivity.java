@@ -46,7 +46,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private int currentView = V_HOME;
     private boolean liveExam = false;
     private Screen screen;
-    private HomeScreen homeScreen;
+    private Screen homeScreen;
     private View homeView;
     private FrameLayout content;
     private TextView titleTv;
@@ -178,6 +178,21 @@ public class NativeHomeActivity extends AppCompatActivity {
         w.setNavigationBarColor(Color.WHITE);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;                                         // white status-bar icons on the teal header
+            if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            w.getDecorView().setSystemUiVisibility(f);
+        }
+    }
+
+    /** New home draws its own white header + bottom bar: hide the teal app bar and use a white status bar. */
+    private void homeChrome(boolean on) {
+        if (topBar != null) topBar.setVisibility(on ? View.GONE : View.VISIBLE);
+        if (topLine != null) topLine.setVisibility(on ? View.GONE : View.VISIBLE);
+        Window w = getWindow();
+        w.setStatusBarColor(on ? Color.WHITE : Ui.TEAL);
+        w.setNavigationBarColor(Color.WHITE);
+        if (Build.VERSION.SDK_INT >= 23) {
+            int f = 0;
+            if (on) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             w.getDecorView().setSystemUiVisibility(f);
         }
@@ -333,6 +348,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         }
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
+        homeChrome(view == V_HOME);
         refreshSecureFlag(view);
         applySplitGuard();
     }
@@ -388,7 +404,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         curCourse = null;
         curVideo = null;
         pendingVid = null;
-        if (homeScreen == null) homeScreen = new HomeScreen(this);
+        if (homeScreen == null) homeScreen = new PinkHomeScreen(this);
         show(homeScreen, V_HOME, "Rajib E-Face");
         closeDrawer();
     }
