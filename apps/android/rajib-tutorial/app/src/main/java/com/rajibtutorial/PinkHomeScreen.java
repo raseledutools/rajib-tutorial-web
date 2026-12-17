@@ -236,12 +236,12 @@ final class PinkHomeScreen extends Screen {
 
         bar.addView(iconBtn(R.drawable.ic_h_menu, 24, v -> a.showDrawer()), new LinearLayout.LayoutParams(Ui.dp(a, 42), MATCH));
 
-        ImageView logo = new ImageView(a);
-        logo.setImageResource(R.drawable.ref_logo);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        bar.addView(logo, Ui.lpm(a, Ui.dp(a, 58), Ui.dp(a, 30), 2, 0, 8, 0));
-        TextView name = Ui.ellipsized(a, "Rajib E-Face", 16, INK, true, 1);
-        bar.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        ImageView logo = new ImageView(a);                 // emblem + "RAJIB E-FACE" wordmark
+        logo.setImageResource(dark ? R.drawable.logo_word_dark : R.drawable.logo_word);
+        logo.setScaleType(ImageView.ScaleType.FIT_START);
+        logo.setContentDescription("Rajib E-Face");
+        bar.addView(logo, Ui.lpm(a, 0, Ui.dp(a, 38), 4, 0, 4, 0));
+        ((LinearLayout.LayoutParams) logo.getLayoutParams()).weight = 1f;
 
         bar.addView(iconBtn(R.drawable.ic_h_qr, 23, v -> a.startActivity(new Intent(a, StudyToolsActivity.class).putExtra("qr", true))),
             new LinearLayout.LayoutParams(Ui.dp(a, 38), MATCH));

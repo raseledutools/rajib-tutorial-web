@@ -927,17 +927,16 @@ public class NativeHomeActivity extends AppCompatActivity {
         top.setOrientation(LinearLayout.VERTICAL);
         top.setBackground(Ui.grad(this, PinkHomeScreen.PINK, PinkHomeScreen.CORAL, 0));
         top.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
-        TextView brand = Ui.tv(this, "Rajib E-Face", 19, Ui.WHITE, true);
-        brand.setOnLongClickListener(v -> {                 // hidden entry for the admin
+        ImageView sideLogo = new ImageView(this);
+        sideLogo.setOnLongClickListener(v -> {                 // hidden entry for the admin
             if (!Store.adminIn) { closeDrawer(); dialogs.adminLogin(); }
             return true;
         });
-        ImageView sideLogo = new ImageView(this);
-        sideLogo.setImageResource(R.drawable.ref_logo);
+        sideLogo.setImageResource(R.drawable.logo_word);
+        sideLogo.setContentDescription("Rajib E-Face");
         sideLogo.setBackground(Ui.bg(this, Color.WHITE, 12, 0));
         sideLogo.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
-        top.addView(sideLogo, Ui.lpm(this, Ui.dp(this, 100), Ui.dp(this, 54), 0, 0, 0, 10));
-        top.addView(brand);
+        top.addView(sideLogo, Ui.lpm(this, Ui.dp(this, 170), Ui.dp(this, 70), 0, 0, 0, 0));
         Store.Member m = Store.curMember();
         boolean signed = Store.sessionMobile != null && m != null;
         String who = signed && !m.name.trim().isEmpty() ? m.name.trim() : signed ? "Member" : "Sign in";
