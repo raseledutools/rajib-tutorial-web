@@ -140,10 +140,10 @@ public class StudyToolsActivity extends AppCompatActivity {
         PDFBoxResourceLoader.init(getApplicationContext());
 
         getWindow().setStatusBarColor(W.SURFACE);
-        getWindow().setNavigationBarColor(W.SURFACE);
+        getWindow().setNavigationBarColor(0xFF000000);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if (Build.VERSION.SDK_INT >= 26) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             getWindow().getDecorView().setSystemUiVisibility(f);
         }
 

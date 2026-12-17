@@ -59,19 +59,13 @@ final class Glass extends Drawable {
         }
     }
 
-    /** System navigation bar follows the phone's theme: black when the system is dark, white when light. */
+    /** The system navigation bar (back / home / recent) is always black with white buttons. */
     static void navBar(final android.view.Window w) {
         w.getDecorView().post(() -> {            // runs after the caller has set its own bar flags
-            boolean night = (android.content.res.Resources.getSystem().getConfiguration().uiMode
-                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            boolean light = !night && android.os.Build.VERSION.SDK_INT >= 26;
-            w.setNavigationBarColor(light ? 0xFFFFFFFF : 0xFF000000);
+            w.setNavigationBarColor(0xFF000000);
             if (android.os.Build.VERSION.SDK_INT >= 26) {
                 int f = w.getDecorView().getSystemUiVisibility();
-                w.getDecorView().setSystemUiVisibility(light
-                        ? f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                        : f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                w.getDecorView().setSystemUiVisibility(f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
             }
         });
     }

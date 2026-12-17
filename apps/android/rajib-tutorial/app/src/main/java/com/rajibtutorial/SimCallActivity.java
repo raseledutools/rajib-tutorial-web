@@ -86,7 +86,7 @@ public class SimCallActivity extends Activity {
             | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(0xFF0F1B21);
-        getWindow().setNavigationBarColor(0xFF0F1B21);
+        getWindow().setNavigationBarColor(0xFF000000);
         show(getIntent());
     }
 

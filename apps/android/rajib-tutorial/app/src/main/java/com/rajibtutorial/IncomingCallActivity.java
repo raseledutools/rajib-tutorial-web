@@ -70,7 +70,7 @@ public class IncomingCallActivity extends Activity {
             | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // no DISMISS_KEYGUARD: calls work without unlocking
         getWindow().setStatusBarColor(0xFF0F1B21);
-        getWindow().setNavigationBarColor(0xFF0F1B21);
+        getWindow().setNavigationBarColor(0xFF000000);
 
         Intent i = getIntent();
         doc = nz(i.getStringExtra(EXTRA_DOC));

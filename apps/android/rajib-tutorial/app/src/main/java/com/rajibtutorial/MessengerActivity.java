@@ -223,7 +223,7 @@ public class MessengerActivity extends Activity {
         super.onCreate(b);
         Store.init(this);
         getWindow().setStatusBarColor(C_BAR);
-        getWindow().setNavigationBarColor(C_BAR);
+        getWindow().setNavigationBarColor(0xFF000000);
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         // Telephone has its OWN login: just a phone number (no Rajib E-Face member account involved)
@@ -1063,7 +1063,7 @@ public class MessengerActivity extends Activity {
         lastSig = "";
         CUR_PEER = screen == S_CHAT ? curPeer : "";
         getWindow().setStatusBarColor(screen == S_CHAT ? C_BAR : C_BG);
-        getWindow().setNavigationBarColor(C_BG);
+        getWindow().setNavigationBarColor(0xFF000000);
         navBar = null;
         if (screen == S_CHAT) body.addView(buildChat(), new FrameLayout.LayoutParams(MATCH, MATCH));
         else if (screen == S_PICK) body.addView(buildPicker(), new FrameLayout.LayoutParams(MATCH, MATCH));

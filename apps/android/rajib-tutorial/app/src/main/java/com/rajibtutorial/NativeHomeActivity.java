@@ -186,7 +186,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         Glass.navBar(w);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;                                         // white status-bar icons on the teal header
-            if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if (Build.VERSION.SDK_INT >= 26) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             w.getDecorView().setSystemUiVisibility(f);
         }
     }
@@ -202,7 +202,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         Glass.navBar(w);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
-            if (Build.VERSION.SDK_INT >= 26 && !dk) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            if (Build.VERSION.SDK_INT >= 26 && !dk) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             w.getDecorView().setSystemUiVisibility(f);
         }
     }
@@ -213,11 +213,11 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (topLine != null) topLine.setVisibility(on ? View.GONE : View.VISIBLE);
         Window w = getWindow();
         w.setStatusBarColor(on ? 0xFF1F2C34 : Color.TRANSPARENT);
-        if (on) w.setNavigationBarColor(0xFF0B141A); else Glass.navBar(w);
+        if (on) w.setNavigationBarColor(0xFF000000); else Glass.navBar(w);
         if (Build.VERSION.SDK_INT >= 23) {
             int f = 0;
             if (!on) {
-                if (Build.VERSION.SDK_INT >= 26) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                if (Build.VERSION.SDK_INT >= 26) f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
             w.getDecorView().setSystemUiVisibility(f);
         }
