@@ -226,7 +226,12 @@ final class ExamScreen extends Screen {
         if (e.status == ExamData.LIVE) chips.addView(chip("●  LIVE", 0xFFE11D48, dk ? 0x33E11D48 : 0xFFFFE4E8), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
         else if (e.status == ExamData.UPCOMING) chips.addView(chip("UPCOMING", 0xFFB45309, dk ? 0x33F59E0B : 0xFFFEF3C7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
         else chips.addView(chip("ENDED", muted, dk ? 0x33FFFFFF : 0xFFF1F1F4), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        if (!e.pkgId.isEmpty()) {
+            String kind = "mcq".equals(e.type) ? "MCQ" : "written".equals(e.type) ? "Written" : "Link";
+            chips.addView(chip(kind, 0xFF7C3AED, dk ? 0x33A855F7 : 0xFFF3E8FF), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        }
         if (e.free) chips.addView(chip("Free", 0xFF15803D, dk ? 0x3322C55E : 0xFFDCFCE7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        else chips.addView(chip("🔒 Paid", 0xFFB45309, dk ? 0x33F59E0B : 0xFFFEF3C7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
         if (!e.category.isEmpty()) chips.addView(chip(e.category, 0xFF1D4ED8, dk ? 0x333B82F6 : 0xFFE0E7FF), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
         left.addView(chips);
         left.addView(Ui.tv(a, e.title, 19, ink, true), Ui.lpm(a, MATCH, WRAP, 0, 12, 0, 0));
@@ -240,7 +245,7 @@ final class ExamScreen extends Screen {
 
         ImageView go = icon(R.drawable.ic_h_exam, Ui.WHITE);
         go.setPadding(Ui.dp(a, 15), Ui.dp(a, 15), Ui.dp(a, 15), Ui.dp(a, 15));
-        go.setBackground(grad(0xFF22C55E, 0xFF15803D, 18));
+        go.setBackground(e.status == ExamData.LIVE ? grad(0xFF22C55E, 0xFF15803D, 18) : e.status == ExamData.UPCOMING ? grad(0xFF38BDF8, 0xFF2563EB, 18) : grad(0xFF9CA3AF, 0xFF6B7280, 18));
         card.addView(go, Ui.lpm(a, 56, 56, 12, 0, 0, 0));
 
         card.setOnClickListener(v -> {

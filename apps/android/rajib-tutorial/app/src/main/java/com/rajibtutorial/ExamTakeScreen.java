@@ -163,7 +163,7 @@ final class ExamTakeScreen extends Screen {
                 @Override public void run() {
                     if (!quiz) return;
                     left--;
-                    if (timerTv != null) timerTv.setText(clock(left));
+                    if (timerTv != null) timerTv.setText("⏱  " + hms(left));
                     if (left <= 0) { a.toast("Time is up — submitting"); submit(); return; }
                     ui.postDelayed(this, 1000);
                 }
@@ -177,39 +177,70 @@ final class ExamTakeScreen extends Screen {
         final Mcq.Q q = qs.get(cur);
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(Ui.tv(a, "Question " + (cur + 1) + " / " + qs.size(), 14, Ui.SUB, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
-        timerTv = Ui.tv(a, ex.minutes > 0 ? clock(left) : "", 15, left > 0 && left <= 60 ? Ui.RED : Ui.ACCENT2, true);
-        top.addView(timerTv);
-        root.addView(top, Ui.lpm(a, MATCH, WRAP, 2, 0, 2, 8));
+        timerTv = Ui.tv(a, ex.minutes > 0 ? "⏱  " + hms(left) : "Question " + (cur + 1), 24, left > 0 && left <= 60 ? Ui.RED : 0xFF1F2430, false);
+        top.addView(timerTv, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView badge = Ui.tv(a, ex.st() == 0 ? "Live" : "Practice", 16, 0xFF4B5563, false);
+        badge.setPadding(Ui.dp(a, 18), Ui.dp(a, 8), Ui.dp(a, 18), Ui.dp(a, 8));
+        badge.setBackground(Ui.bg(a, 0xFFECE8EE, 20, 0));
+        top.addView(badge);
+        root.addView(top, Ui.lpm(a, MATCH, WRAP, 4, 4, 4, 10));
 
-        LinearLayout qc = Ui.card(a);
-        TextView qt = Ui.tv(a, q.q, 17, Ui.TEXT, true);
-        qt.setLineSpacing(0, 1.2f);
+        // progress
+        root.addView(Ui.tv(a, "Question " + (cur + 1) + " of " + qs.size(), 13.5f, Ui.SUB, true), Ui.lpm(a, MATCH, WRAP, 4, 0, 0, 6));
+        LinearLayout bar = new LinearLayout(a);
+        bar.setBackground(Ui.bg(a, 0xFFE5E1E8, 6, 0));
+        View fill = new View(a);
+        fill.setBackground(Ui.bg(a, 0xFF14532D, 6, 0));
+        bar.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(a, 6), cur + 1));
+        bar.addView(new View(a), new LinearLayout.LayoutParams(0, Ui.dp(a, 6), qs.size() - cur - 1));
+        root.addView(bar, Ui.lpm(a, MATCH, Ui.dp(a, 6), 4, 0, 4, 14));
+
+        LinearLayout qc = new LinearLayout(a);
+        qc.setOrientation(LinearLayout.VERTICAL);
+        qc.setBackground(Ui.bg(a, 0xFFF6F2F7, 22, 0xFFEDE9EE));
+        qc.setPadding(Ui.dp(a, 18), Ui.dp(a, 18), Ui.dp(a, 18), Ui.dp(a, 18));
+        TextView qt = Ui.tv(a, q.q, 18, 0xFF1F2430, true);
+        qt.setLineSpacing(0, 1.25f);
         qc.addView(qt);
-        root.addView(qc, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+        root.addView(qc, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
         for (int i = 0; i < q.opts.size(); i++) {
             final int k = i;
             boolean on = ans[cur] == i;
-            TextView o = Ui.tv(a, Mcq.letter(i) + ".  " + q.opts.get(i), 15, on ? Ui.WHITE : Ui.TEXT, on);
-            o.setPadding(Ui.dp(a, 14), Ui.dp(a, 13), Ui.dp(a, 14), Ui.dp(a, 13));
-            o.setBackground(on ? Ui.grad(a, PinkHomeScreen.PINK, PinkHomeScreen.CORAL, 14) : Ui.bg(a, Ui.BG, 14, Ui.BORDER));
+            LinearLayout o = new LinearLayout(a);
+            o.setGravity(Gravity.CENTER_VERTICAL);
+            o.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
+            o.setBackground(Ui.bg(a, on ? 0xFFE6F2EE : Ui.WHITE, 18, on ? 0xFF14532D : 0xFFE5E1E8));
+            TextView lt = Ui.tv(a, Mcq.letter(i), 15, on ? Ui.WHITE : 0xFF1F2430, true);
+            lt.setGravity(Gravity.CENTER);
+            lt.setBackground(Ui.circle(on ? 0xFF14532D : 0xFFECE8EE));
+            o.addView(lt, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
+            TextView ot = Ui.tv(a, q.opts.get(i), 16, 0xFF1F2430, on);
+            o.addView(ot, Ui.lpm(a, 0, WRAP, 12, 0, 0, 0));
+            ((LinearLayout.LayoutParams) ot.getLayoutParams()).weight = 1f;
+            Ui.pressFx(o);
             o.setOnClickListener(v -> { ans[cur] = ans[cur] == k ? -1 : k; render(); });
-            root.addView(o, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+            root.addView(o, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
         }
 
         LinearLayout nav = new LinearLayout(a);
         if (cur > 0) nav.addView(Ui.btn(a, "‹ Previous", Ui.B_OUTLINE, v -> { cur--; render(); }), weight(0, 6));
         if (cur < qs.size() - 1) nav.addView(Ui.btn(a, "Next ›", Ui.B_PRIMARY, v -> { cur++; render(); }), weight(cur > 0 ? 6 : 0, 0));
-        root.addView(nav, Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 10));
+        root.addView(nav, Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 12));
 
         int answered = 0;
         for (int x : ans) if (x >= 0) answered++;
         final int unanswered = qs.size() - answered;
-        root.addView(Ui.btn(a, "Submit exam  (" + answered + "/" + qs.size() + " answered)", Ui.B_GREEN, v -> {
+        TextView submit = Ui.tv(a, "Submit exam  (" + answered + "/" + qs.size() + " answered)", 17, Ui.WHITE, true);
+        submit.setGravity(Gravity.CENTER);
+        submit.setBackground(Ui.bg(a, PackageDetailScreen.DARK_GREEN, 40, 0));
+        submit.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));
+        Ui.pressFx(submit);
+        submit.setOnClickListener(v -> {
             if (unanswered > 0) a.dialogs.confirm("Submit now?", unanswered + " question" + (unanswered == 1 ? " is" : "s are") + " still unanswered.", this::submit);
             else submit();
-        }));
+        });
+        root.addView(submit);
     }
 
     private LinearLayout.LayoutParams weight(int l, int r) {
@@ -278,7 +309,14 @@ final class ExamTakeScreen extends Screen {
             n.setGravity(Gravity.CENTER);
             card.addView(n, Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
         }
+        if (ex.pass > 0) {
+            boolean passed = sc[0] >= ex.pass;
+            TextView pf = Ui.tv(a, passed ? "🎉  Passed (pass mark " + ex.pass + ")" : "Not passed — pass mark is " + ex.pass, 15, passed ? Ui.GREEN : Ui.RED, true);
+            pf.setGravity(Gravity.CENTER);
+            card.addView(pf, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+        }
         root.addView(card, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
+        if (!preview()) root.addView(Ui.btn(a, "🏆  View leaderboard", Ui.B_OUTLINE, v -> a.openLeaderboard(pkgId, examId)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
         root.addView(Ui.tv(a, "Review", 16, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 2, 0, 0, 8));
         for (int i = 0; i < total; i++) {
             Mcq.Q q = qs.get(i);

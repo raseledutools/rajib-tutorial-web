@@ -1050,6 +1050,24 @@ final class Dialogs {
         return b;
     }
 
+    /** Copies an exam inside its package (same questions & settings, "(copy)" title, start/end time cleared). */
+    void duplicateExam(final String pkgId, final int idx) {
+        final Store.Resource p = Store.findResource(pkgId);
+        if (p == null || idx < 0 || idx >= p.exams.size()) return;
+        Store.XExam o = p.exams.get(idx);
+        Store.XExam x = new Store.XExam();
+        x.id = "x" + Long.toString(System.currentTimeMillis(), 36);
+        x.title = o.title + " (copy)"; x.subtitle = o.subtitle; x.time = o.time; x.url = o.url;
+        x.minutes = o.minutes; x.questions = o.questions; x.status = 1; x.free = o.free;
+        x.type = o.type; x.mcq = o.mcq; x.imgs = o.imgs; x.neg = o.neg;
+        x.total = o.total; x.pass = o.pass; x.notice = o.notice; x.wq = o.wq;
+        List<Store.XExam> l = new ArrayList<>(p.exams);
+        l.add(idx + 1, x);
+        final Map<String, Object> d = new LinkedHashMap<>();
+        d.put("exams", Store.examMaps(l));
+        run(() -> { Fs.update(pkgId, d); return Boolean.TRUE; }, () -> { a.toast("Copied — edit it to set the new title and time"); a.reload(); });
+    }
+
     void confirmDelExam(final String pkgId, final int idx) {
         final Store.Resource p = Store.findResource(pkgId);
         if (p == null || idx < 0 || idx >= p.exams.size()) return;
