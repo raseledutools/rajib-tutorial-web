@@ -86,7 +86,7 @@ final class AdminScreen extends Screen {
                 head("📁 " + f.getKey());
                 for (final Store.Video v : f.getValue()) {
                     String sub = v.type.equals("live") ? "Live · " + CourseDetailScreen.when(v.at) : v.type.substring(0, 1).toUpperCase() + v.type.substring(1);
-                    row(v.title, sub + (c.freeIds.contains(v.id) ? " · Free" : " · Locked"),
+                    row(v.title, sub + (c.freeIds.contains(v.id) ? " · Free" : v.previewMin > 0 ? " · Preview " + v.previewMin + " min" : " · Locked"),
                         () -> LessonDialog.show(a, c, v, v.section), () -> LessonDialog.delete(a, c, v));
                 }
                 action("+ Add to " + f.getKey(), () -> LessonDialog.show(a, c, null, f.getValue().get(0).section));

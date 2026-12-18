@@ -26,6 +26,8 @@ final class LessonDialog {
         final Ui.Field url = Ui.field(a, "Link", "YouTube / PDF / Drive / Form / Meet link", Ui.IN_URL);
         final TextView date = Ui.btn(a, "", Ui.B_OUTLINE, null);
         final TextView lock = Ui.btn(a, "", Ui.B_GHOST, null);
+        final Ui.Field prev = Ui.field(a, "Free preview minutes (video only)", "0 = locked · e.g. 5 = anyone can watch 5 min", Ui.IN_NUM);
+        if (old != null && old.previewMin > 0) prev.et.setText(String.valueOf(old.previewMin));
         sec.et.setText(folder);
         if (old != null) { title.et.setText(old.title); url.et.setText(old.url); }
 
@@ -37,6 +39,7 @@ final class LessonDialog {
                 types.addView(Ui.btn(a, LABELS[i], k.equals(type[0]) ? Ui.B_PRIMARY : Ui.B_GHOST, v -> { type[0] = k; draw[0].run(); }),
                     new LinearLayout.LayoutParams(0, -2, 1f));
             }
+            prev.root.setVisibility(type[0].equals("video") ? android.view.View.VISIBLE : android.view.View.GONE);
             date.setVisibility(type[0].equals("live") ? android.view.View.VISIBLE : android.view.View.GONE);
             date.setText("📅 " + (at[0] > 0 ? CourseDetailScreen.when(at[0]) : "Set class date & time *"));
             lock.setText(free[0] ? "🔓 Free for everyone" : "🔒 Only for buyers");
@@ -58,7 +61,7 @@ final class LessonDialog {
         m.add(types).add(sec.root);
         for (final String f : CourseDetailScreen.folders(c).keySet())   // tap to reuse a folder
             m.add(Ui.btn(a, "📁 " + f, Ui.B_GHOST, v -> sec.et.setText(f.equals("Lessons") ? "" : f)));
-        m.add(title.root).add(url.root).add(date).add(lock);
+        m.add(title.root).add(url.root).add(date).add(lock).add(prev.root);
 
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             Store.Video n = new Store.Video();
@@ -69,6 +72,7 @@ final class LessonDialog {
             n.section = sec.text();
             n.at = n.type.equals("live") ? at[0] : 0;
             n.durationMinutes = old != null && n.type.equals("video") ? old.durationMinutes : 0;
+            try { n.previewMin = n.type.equals("video") ? Math.max(0, Integer.parseInt(prev.text())) : 0; } catch (Exception ignored) { n.previewMin = 0; }
             if (n.title.isEmpty()) { a.toast("Please enter a title"); return; }
             if (n.type.equals("video") && n.url.isEmpty()) { a.toast("Please add the video link"); return; }
             if (n.type.equals("live") && n.at <= 0) { a.toast("Please set the class date & time"); return; }

@@ -62,6 +62,7 @@ final class Store {
     static final class Video {
         String id = "", title = "", url = "";
         int durationMinutes = 0;
+        int previewMin = 0;                 // free preview for people who have not bought the course (0 = locked)
         String section = "";                // folder title inside Materials
         String type = "video";              // video | note | quiz | live
         long at = 0;                        // live class start (epoch millis)
@@ -218,6 +219,7 @@ final class Store {
         m.put("url", v.url);
         m.put("durationMinutes", Integer.valueOf(v.durationMinutes));
         m.put("section", v.section);
+        m.put("previewMin", Integer.valueOf(v.previewMin));
         return m;
     }
 
@@ -370,6 +372,8 @@ final class Store {
                         Object du = vm.get("durationMinutes");
                         v.durationMinutes = du instanceof Number ? ((Number) du).intValue() : 0;
                         v.section = str(vm, "section");
+                        Object pm = vm.get("previewMin");
+                        v.previewMin = pm instanceof Number ? ((Number) pm).intValue() : 0;
                         c.videos.add(v);
                     }
                 }

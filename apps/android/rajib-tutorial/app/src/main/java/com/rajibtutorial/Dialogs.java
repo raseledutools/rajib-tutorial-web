@@ -749,7 +749,7 @@ final class Dialogs {
                 for (int i = 0; i < vids.size(); i++) {
                     if (vids.get(i).id.equals(editing.id)) {
                         Store.Video nv = new Store.Video();
-                        nv.id = editing.id; nv.section = sec.text(); nv.title = t; nv.url = u; nv.durationMinutes = fd;
+                        nv.id = editing.id; nv.section = sec.text(); nv.title = t; nv.url = u; nv.durationMinutes = fd; nv.previewMin = editing.previewMin;
                         vids.set(i, nv);
                     }
                 }

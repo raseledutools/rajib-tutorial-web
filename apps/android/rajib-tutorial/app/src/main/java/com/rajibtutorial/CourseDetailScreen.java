@@ -286,10 +286,12 @@ final class CourseDetailScreen extends Screen {
     }
 
     private View lesson(final Store.Video v) {
-        final boolean unlocked = Store.courseAllowed(c) || c.freeIds.contains(v.id);
+        final boolean preview = !Store.courseAllowed(c) && !c.freeIds.contains(v.id) && v.type.equals("video") && v.previewMin > 0;
+        final boolean unlocked = Store.courseAllowed(c) || c.freeIds.contains(v.id) || preview;
         int color = 0xFF2563EB, ic = R.drawable.ic_c_play;
         String sub = "Video" + (v.durationMinutes > 0 ? "  ·  " + v.durationMinutes + " min" : "")
             + (Store.courseAllowed(c) && savable(v) && VideoCache.isDownloaded(a, v.id) ? "  ·  Offline · " + VideoCache.daysLeft(a, v.id) + "d left" : "");
+        if (preview) sub = "Video  ·  Free preview " + v.previewMin + " min";
         final boolean playing = a.curVideo != null && a.curVideo.id.equals(v.id);
         if (v.type.equals("note")) { color = 0xFF0E8A5F; ic = R.drawable.ic_c_doc; sub = "Note"; }
         else if (v.type.equals("quiz")) { color = 0xFFC2740A; ic = R.drawable.ic_c_quiz; sub = "Quiz"; }
@@ -487,7 +489,7 @@ final class CourseDetailScreen extends Screen {
         Store.Video want = null;
         for (Store.Video v : c.videos) if (v.id.equals(vid)) want = v;
         if (want == null) return;
-        if (!Store.courseAllowed(c) && !c.freeIds.contains(vid)) {
+        if (!Store.courseAllowed(c) && !c.freeIds.contains(vid) && want.previewMin <= 0) {
             a.pendingVid = vid;
             a.dialogs.premiumGate(Store.isPremium() ? "noaccess" : "login", c);
             return;
@@ -526,6 +528,11 @@ final class CourseDetailScreen extends Screen {
         resumeVideo = false;
         render();
         clearPlayer();
+        handler.removeCallbacks(previewTick);
+        playerTitle.setText(v.title);
+        playerMeta.setText(v.durationMinutes > 0 ? v.durationMinutes + " min" : "");
+        playerInfo.setVisibility(View.VISIBLE);
+        if (isLimited(v) && usedSec(v) >= limitSec(v)) { showPreviewEnded(); updateOffNote(); return; }   // preview time already used up
         final boolean haveLocal = !locked && VideoCache.getLocalPath(a, v.id) != null;
         String embed = Store.ytEmbed(v.url, autoplay);
         if (embed != null && haveLocal) embed = null;   // saved YouTube lesson: play the local file
@@ -557,6 +564,7 @@ final class CourseDetailScreen extends Screen {
         playerMeta.setText(v.durationMinutes > 0 ? v.durationMinutes + " min" : "");
         playerInfo.setVisibility(View.VISIBLE);
         updateOffNote();
+        if (isLimited(v) && (video != null || web != null)) handler.postDelayed(previewTick, 1000);
     }
 
     private void openFullscreen() {
@@ -682,6 +690,7 @@ final class CourseDetailScreen extends Screen {
 
     @Override
     void onResume() {
+        paused = false;
         if (inlineSuspended && a.curVideo != null && !released) {
             inlineSuspended = false;
             startPlay(a.curVideo, false);
@@ -690,6 +699,7 @@ final class CourseDetailScreen extends Screen {
 
     @Override
     void onPause() {
+        paused = true;
         if (web != null) web.onPause();
         if (video != null && video.isPlaying()) video.pause();
     }
@@ -697,9 +707,60 @@ final class CourseDetailScreen extends Screen {
     @Override
     void release() {
         released = true;
+        handler.removeCallbacks(previewTick);
         for (Store.Video rv : c.videos) if (VideoCache.isDownloading(rv.id)) VideoCache.setListener(rv.id, null);
         if (fsLayer != null) closeFullscreen();
         if (playerFrame != null) clearPlayer();
+    }
+
+    // ── Free preview: admin sets minutes per video; buyers are never limited ──
+
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean paused = false;
+    private final Runnable previewTick = new Runnable() {
+        @Override public void run() {
+            Store.Video v = a.curVideo;
+            if (released || v == null || !isLimited(v)) return;
+            boolean counting = !paused && (video != null ? video.isPlaying() : web != null);
+            if (counting) addUsed(v);
+            if (usedSec(v) >= limitSec(v)) { previewEnded(); return; }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    /** True when this person watches the lesson only as a timed preview (not bought, not a fully free lesson). */
+    private boolean isLimited(Store.Video v) {
+        return v != null && v.previewMin > 0 && !Store.courseAllowed(c) && !c.freeIds.contains(v.id);
+    }
+
+    private int limitSec(Store.Video v) { return v.previewMin * 60; }
+
+    private android.content.SharedPreferences usedPrefs() { return a.getSharedPreferences("preview_used", 0); }
+
+    private int usedSec(Store.Video v) { return usedPrefs().getInt(c.id + ":" + v.id, 0); }
+
+    private void addUsed(Store.Video v) { usedPrefs().edit().putInt(c.id + ":" + v.id, usedSec(v) + 1).apply(); }
+
+    private void previewEnded() {
+        if (fsLayer != null) closeFullscreen();
+        showPreviewEnded();
+    }
+
+    /** Replaces the player with "preview finished" + a Buy now button. */
+    private void showPreviewEnded() {
+        clearPlayer();
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(0xFF0F0C1A);
+        box.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 8));
+        TextView t = Ui.tv(a, "⏰  Free preview finished\nBuy the course to keep watching", 14, 0xFFEDE7F3, true);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t, new LinearLayout.LayoutParams(WRAP, WRAP));
+        String price = c.price > 0 ? "   ·   " + Store.priceLabel(c.price) : "";
+        TextView buy = Ui.btn(a, "🛒  Buy now" + price, Ui.B_PRIMARY, v -> a.dialogs.payCourse(c));
+        box.addView(buy, Ui.lpm(a, WRAP, WRAP, 0, 12, 0, 0));
+        playerFrame.addView(box, new FrameLayout.LayoutParams(MATCH, MATCH));
     }
 
     // ── Offline save: ☁ button on each video lesson ─────────────────────────
