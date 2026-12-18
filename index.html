@@ -2320,6 +2320,75 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style id="lxdCss">
+/* Live Exam — banner · packages strip · counters · exam cards (same design as the Android app) */
+#viewLive[data-type="exam"]{background:#fff}
+.lxd{max-width:760px;margin:0 auto;padding:14px 16px 40px;color:#1F2430}
+.lxd *{box-sizing:border-box}
+.lxd button{font-family:inherit;cursor:pointer;border:0}
+.lxd-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.lxd-top h1{margin:0;font-size:22px;font-weight:800;color:#1F2430}
+.lxd-sw{background:#F4F4F7;color:#4B5563;font-weight:700;font-size:12.5px;border-radius:20px;padding:7px 14px}
+.lxd-hero{position:relative;overflow:hidden;border-radius:24px;min-height:180px;padding:18px 130px 18px 20px;color:#fff;background:linear-gradient(135deg,#0B4F4A,#1D4ED8);margin-bottom:12px}
+.lxd-hero::before{content:"";position:absolute;right:-50px;bottom:-60px;width:190px;height:190px;border-radius:50%;background:rgba(255,255,255,.1)}
+.lxd-hero::after{content:"";position:absolute;right:30px;top:0;width:90px;height:90px;border-radius:50%;background:rgba(255,255,255,.08)}
+.lxd-art{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-size:64px;opacity:.9;z-index:1}
+.lxd-hero>*:not(.lxd-art){position:relative;z-index:1}
+.lxd-chip{display:inline-block;font-size:11.5px;font-weight:800;padding:5px 11px;border-radius:20px;white-space:nowrap}
+.lxd-live{background:#E53E3E;color:#fff}
+.lxd-hero h2{margin:10px 0 0;font-size:25px;line-height:1.15;font-weight:800;color:#fff}
+.lxd-hero .y{margin:4px 0 0;font-size:14px;font-weight:700;color:#FBBF24}
+.lxd-hero hr{width:36px;height:3px;border:0;border-radius:2px;background:rgba(255,255,255,.8);margin:10px 0}
+.lxd-hero .w{margin:0;font-size:13.5px;color:rgba(255,255,255,.9)}
+.lxd-pk{display:flex;align-items:center;gap:12px;border-radius:22px;padding:14px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#F59E0B,#EA580C)}
+.lxd-medal{flex:0 0 58px;height:58px;border-radius:16px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:26px}
+.lxd-pk b{flex:1;font-size:15px;font-weight:800;line-height:1.25}
+.lxd-see{background:#fff;color:#1F2430;font-weight:800;font-size:13.5px;border-radius:24px;padding:11px 14px;white-space:nowrap}
+.lxd-login{display:flex;align-items:center;gap:10px;border-radius:18px;padding:12px 16px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#D97757,#F2A97A)}
+.lxd-login b{flex:1;font-size:13.5px}
+.lxd-login button{background:#fff;color:#ff7719;font-weight:800;font-size:13px;border-radius:20px;padding:8px 14px}
+.lxd-cnt{display:flex;gap:6px;margin-bottom:6px}
+.lxd-cnt div{flex:1;height:80px;border-radius:18px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+.lxd-cnt b{font-size:26px;font-weight:800;line-height:1.1}
+.lxd-cnt small{font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:94%}
+.lxd-adm{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.lxd-adm a,.lxd-adm button{background:#F4F4F7;color:#1F2430;font-weight:800;font-size:13px;border-radius:14px;padding:10px 16px;text-decoration:none}
+.lxd-sh{display:flex;align-items:center;gap:12px;margin:22px 0 10px}
+.lxd-sh i{flex:0 0 44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:20px;color:#fff}
+.lxd-sh h3{flex:1;margin:0;font-size:21px;font-weight:800;color:#2250C8}
+.lxd-sh button{background:none;color:#1F2430;font-weight:800;font-size:14px;padding:6px 0}
+.lxd-none{font-size:13.5px;color:#6B7280;margin:0 0 4px}
+.lxd-card{background:#fff;border:1px solid #EDE9EE;border-radius:22px;padding:16px;margin-bottom:12px;box-shadow:0 2px 8px rgba(20,18,26,.06)}
+.lxd-main{display:flex;align-items:center;gap:12px}
+.lxd-main.tap{cursor:pointer}
+.lxd-left{flex:1;min-width:0}
+.lxd-chips{display:flex;flex-wrap:wrap;gap:6px}
+.lxd-card .lxd-chip{font-size:11.5px}
+.c-live{background:#FFE4E8;color:#E11D48}.c-up{background:#FEF3C7;color:#B45309}.c-end{background:#F1F1F4;color:#6B7280}
+.c-free{background:#DCFCE7;color:#15803D}.c-cat{background:#E0E7FF;color:#1D4ED8}
+.lxd-t{margin:12px 0 0;font-size:19px;font-weight:800;line-height:1.25;color:#1F2430;overflow-wrap:anywhere}
+.lxd-s{margin:2px 0 0;font-size:14px;color:#6B7280}
+.lxd-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.lxd-meta span{background:#F4F4F7;color:#6B7280;font-size:12px;font-weight:700;border-radius:20px;padding:5px 11px}
+.lxd-go{flex:0 0 56px;height:56px;border-radius:18px;background:linear-gradient(135deg,#22C55E,#15803D);color:#fff;display:flex;align-items:center;justify-content:center}
+.lxd-go svg{width:26px;height:26px}
+.lxd-go.off{background:#E5E7EB;color:#9CA3AF}
+.lxd-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid #F0EDF1}
+.lxd-acts button{background:#F4F4F7;color:#1F2430;font-weight:700;font-size:12.5px;border-radius:12px;padding:8px 13px}
+.lxd-acts button.del{color:#E11D48}
+.lxd-me{font-size:12.5px;font-weight:800;color:#15803D}
+.lxd-pkh{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.lxd-back{flex:0 0 46px;height:46px;border-radius:50%;background:#E6F2EE;color:#1F2430;font-size:28px;font-weight:800;line-height:1}
+.lxd-pkh h1{margin:0;font-size:26px;font-weight:800}
+.lxd-pc{position:relative;overflow:hidden;display:flex;align-items:center;gap:16px;border-radius:26px;padding:18px;margin-bottom:14px;color:#fff;cursor:pointer;border:1px solid var(--pb)}
+.lxd-pc::after{content:"";position:absolute;right:-50px;top:50%;width:170px;height:170px;margin-top:-85px;border-radius:50%;background:var(--pt)}
+.lxd-pic{flex:0 0 66px;height:66px;border-radius:18px;background:var(--pa);color:#14211C;display:flex;align-items:center;justify-content:center;font-size:30px;z-index:1}
+.lxd-pm{flex:1;min-width:0;z-index:1}
+.lxd-pm b{display:block;font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lxd-pm strong{display:block;margin-top:2px;font-size:30px;font-weight:800;color:var(--pa)}
+.lxd-pg{flex:0 0 46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;z-index:1}
+@media(max-width:420px){.lxd-hero{padding-right:104px}.lxd-art{font-size:52px}.lxd-hero h2{font-size:22px}}
+</style>
 </head>
 <body>
 
@@ -4578,7 +4647,7 @@ function renderLive(){
   $("liveInfo").innerHTML=parts.join("");
   if($("viewLive").classList.contains("active"))renderLivePage();
 }
-window.openLive=function(type){liveType=type==="exam"?"exam":"class";qbLive=null;if(qbExam&&qbExam.live&&!qbExam.done){/* keep ticking; answers are saved */}renderLivePage();goView("viewLive");closeSidebar();
+window.openLive=function(type){liveType=type==="exam"?"exam":"class";qbLive=null;lxPkgs=false;if(qbExam&&qbExam.live&&!qbExam.done){/* keep ticking; answers are saved */}renderLivePage();goView("viewLive");closeSidebar();
   if(liveType==="exam")lxLoad(true).then(()=>{if($("viewLive").classList.contains("active")&&liveType==="exam"){renderLive();renderLivePage()}})};
 function platformOf(u){try{const h=new URL(u).hostname.replace(/^www\./,"");
   if(/youtu/.test(h))return"YouTube Live";if(/meet\.google/.test(h))return"Google Meet";if(/zoom/.test(h))return"Zoom";
@@ -5238,37 +5307,90 @@ function lxCard(x,st,now){
     ${st==="live"?`<div class="lx-sub" style="margin-bottom:8px">Closes in ${lxIn(x.end-now)} — you can start any time before then.</div>`:""}
     <div class="lx-acts">${act}${me}${adm}</div></div>`;
 }
+let lxPkgs=false,lxdExp={};
+// Packages (admin panel for packages comes later: return the list from there, the page below needs no change)
+function lxPackages(){return[]}
+const LXD_PK=[["#14532D","#166534","#2DD4BF","rgba(34,197,94,.2)"],["#1E3A8A","#2563EB","#BAE6FD","rgba(59,130,246,.2)"],["#3B2A12","#5A3D14","#FACC15","rgba(245,158,11,.2)"],["#2E1065","#4C1D95","#E9D5FF","rgba(168,85,247,.2)"],["#064E3B","#065F46","#34D399","rgba(16,185,129,.2)"]];
+const LXD_PI=["📄","🗂","🎓","📝","📄"];
+window.lxPkgOpen=function(){lxPkgs=true;lxRenderPage();window.scrollTo(0,0)};
+window.lxPkgClose=function(){lxPkgs=false;lxRenderPage();window.scrollTo(0,0)};
+window.lxdTog=function(k){lxdExp[k]=!lxdExp[k];lxRenderPage()};
+window.lxdUpNote=function(id){const x=lxAll.find(e=>e.id===id);if(x)showToast("Starts in "+lxIn(x.start-Date.now()))};
+const LXD_ARROW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1.2 1.2L7 5M4 12l1.2 1.2L7 11M4 18l1.2 1.2L7 17"/></svg>';
+function lxdCard(x,st,now){
+  const rec=lxRec.get()[x.id]||{};
+  const chip=st==="live"?'<span class="lxd-chip c-live">●&nbsp; LIVE</span>':st==="upcoming"?'<span class="lxd-chip c-up">UPCOMING</span>':'<span class="lxd-chip c-end">ENDED</span>';
+  const tap=st==="live"?`lxStart('${x.id}')`:st==="upcoming"?`lxdUpNote('${x.id}')`:`lxOpenReview('${x.id}')`;
+  const sec=[];
+  if(st==="archive"){
+    if(now>=x.rt)sec.push(`<button onclick="lxOpenResults('${x.id}')">🏆 View results</button>`);
+    else sec.push(`<span class="lxd-me" style="color:#6B7280">Results on ${esc(lxFmt(x.rt))}</span>`);
+    sec.push(`<button onclick="lxOpenReview('${x.id}')">Review questions</button>`);
+  }
+  if(st==="live"&&rec.done)sec.push(`<button onclick="lxStart('${x.id}')">View my result</button>`);
+  if(rec.done)sec.push(`<span class="lxd-me">✓ You scored ${rec.score} / ${rec.total} (${rec.pct}%)</span>`);
+  else if(st==="archive")sec.push(`<span class="lxd-me" style="color:#6B7280;font-weight:600">You did not take this exam</span>`);
+  if(adminIn){
+    if(st!=="archive")sec.push(`<button onclick="lxOpenReview('${x.id}')">Preview</button>`);
+    sec.push(`<button onclick="lxOpenForm('${x.id}')">Edit</button><button class="del" onclick="lxDel('${x.id}')">Delete</button>`);
+  }
+  const label=st==="live"?(rec.done?"View my result":rec.started?"Resume exam":"Start exam"):"";
+  return `<div class="lxd-card">
+    <div class="lxd-main tap" onclick="${tap}" ${label?`title="${label}"`:""}>
+      <div class="lxd-left">
+        <div class="lxd-chips">${chip}<span class="lxd-chip c-free">Free</span></div>
+        <div class="lxd-t">${esc(x.title)}</div>${x.sub?`<div class="lxd-s">${esc(x.sub)}</div>`:""}
+        <div class="lxd-meta"><span>🕒 ${esc(lxFmt(x.start))}</span><span>⏱ ${x.dur} min</span><span>❓ ${x.qs.length} Q</span>${x.neg?`<span>− 0.25 negative</span>`:""}</div>
+        ${st==="live"?`<div class="lxd-s" style="margin-top:8px;font-size:12.5px">Closes in ${lxIn(x.end-now)} — start any time before then.</div>`:""}
+      </div>
+      <div class="lxd-go ${st==="upcoming"?"off":""}">${LXD_ARROW}</div>
+    </div>
+    ${sec.length?`<div class="lxd-acts">${sec.join("")}</div>`:""}
+  </div>`;
+}
+function lxdSection(k,name,glyph,g,list,empty,st,now){
+  const more=list.length>3,open=!!lxdExp[k],shown=more&&!open?list.slice(0,3):list;
+  return `<div class="lxd-sh"><i style="background:linear-gradient(135deg,${g[0]},${g[1]})">${glyph}</i><h3>${name}</h3>${more?`<button onclick="lxdTog(${k})">${open?"Show less ‹":"See all ›"}</button>`:""}</div>`
+    +(list.length?shown.map(x=>lxdCard(x,st,now)).join(""):`<p class="lxd-none">${empty}</p>`);
+}
+function lxdPackagesPage(){
+  const pk=lxPackages();
+  return `<div class="lxd"><div class="lxd-pkh"><button class="lxd-back" onclick="lxPkgClose()" aria-label="Back">‹</button><h1>Packages</h1></div>`
+    +(pk.length?pk.map((p,i)=>{const t=LXD_PK[i%LXD_PK.length],u=safeUrl(p.url);
+      return `<div class="lxd-pc" style="background:linear-gradient(135deg,${t[0]},${t[1]});--pb:${t[2]}55;--pt:${t[3]};--pa:${t[2]}" ${u?`onclick="window.open('${esc(u)}','_blank','noopener')"`:`onclick="showToast('Package details coming soon')"`}>
+        <div class="lxd-pic">${LXD_PI[i%LXD_PI.length]}</div><div class="lxd-pm"><b>${esc(p.title)}</b><strong>৳${esc(p.price)}</strong></div><div class="lxd-pg">→</div></div>`}).join("")
+    :`<p class="lxd-none" style="margin:20px 4px">No packages available yet.</p>`)+`</div>`;
+}
 function lxRenderPage(){
   const v=$("viewLive");v.dataset.type="exam";
+  const tt=$("topbarTitle");if(tt&&v.classList.contains("active"))tt.textContent=lxPkgs?"Packages":"Live Exam";
+  if(lxPkgs){v.innerHTML=lxdPackagesPage();return}
   const now=Date.now(),url=safeUrl(live.examUrl);
   const L=lxAll.filter(x=>lxState(x,now)==="live"),U=lxAll.filter(x=>lxState(x,now)==="upcoming").sort((a,b)=>a.start-b.start),
     A=lxAll.filter(x=>lxState(x,now)==="archive").sort((a,b)=>b.end-a.end);
-  const cal='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
-  const sec=(h,list,empty)=>`<div class="lx-h">${h}<small>${list.length}</small></div>${list.length?"":`<div class="lx-none">${empty}</div>`}`;
   let body;
   if(!lxLoaded&&!lxErr)body=`<div class="loader"><div class="spin"></div>Loading exams…</div>`;
-  else if(lxErr&&!lxAll.length)body=`<div class="lx-none">Could not load exams.<br>${esc(lxErr)}</div>`;
-  else body=sec("Live now",L,"No exam is running right now.")+L.map(x=>lxCard(x,"live",now)).join("")
-    +sec("Upcoming",U,"No exam scheduled yet.")+U.map(x=>lxCard(x,"upcoming",now)).join("")
-    +sec("🏆 Results",A,"Results appear here after an exam ends.")+A.slice(0,lxArcN).map(x=>{const ok=now>=x.rt;
-      return `<div class="lx-card"><div class="lx-top"><div><div class="lx-t">${esc(x.title)}</div><div class="lx-sub">${esc(lxFmt(x.end))} · ${x.qs.length} questions</div></div>${ok?`<button class="lx-go" onclick="lxOpenResults('${x.id}')">View results</button>`:`<span class="lx-go off">Results on ${esc(lxFmt(x.rt))}</span>`}${adminIn&&!ok?`<button class="rc-btn" onclick="lxOpenResults('${x.id}')">Preview</button>`:""}</div></div>`}).join("")
-    +sec("Archive",A,"Finished exams will appear here automatically.")+A.slice(0,lxArcN).map(x=>lxCard(x,"archive",now)).join("")
-    +(A.length>lxArcN?`<button class="lx-more" onclick="lxMore()">Show older exams (${A.length-lxArcN})</button>`:"");
-  v.innerHTML=`
-  <section class="lv-hero">
-    <div class="lv-tabs">
-      <button onclick="openLive('class')">${I.video} Live Class</button>
-      <button class="on" onclick="openLive('exam')">${cal} Live Exam</button>
-    </div>
-    <div class="lv-status ${L.length?"on":""}"><i></i>${L.length?"LIVE NOW":U.length?"UPCOMING":"NOT SCHEDULED"}</div>
-    <h1>Live Exam</h1>
-    <p class="lv-lead">Test your preparation under real exam conditions. Every exam opens and closes at a fixed time, then moves to the archive with full answers and explanations.</p>
-    <div class="lv-actions">
-      ${adminIn?`<button class="lv-join" onclick="lxOpenForm()">+ New live exam</button>`:""}
-      ${url?`<a class="lv-join" style="background:#fff;color:var(--accent);border:1.5px solid var(--accent)" href="${esc(url)}" target="_blank" rel="noopener">Join external exam link</a>`:""}
-    </div>
-  </section>
-  <div class="lx-wrap">${body}</div>`;
+  else if(lxErr&&!lxAll.length)body=`<p class="lxd-none" style="margin-top:18px">Could not load exams.<br>${esc(lxErr)}</p>`;
+  else{
+    const tc=[["#F472B6","#E11D74"],["#38BDF8","#2563EB"],["#A78BFA","#6D5BD0"],["#34D399","#059669"]],
+      nums=[L.length,U.length,A.length,lxAll.length],names=["Live","Upcoming","Previous","Free (open)"];
+    body=`<div class="lxd-cnt">${tc.map((c,i)=>`<div style="background:linear-gradient(135deg,${c[0]},${c[1]})"><b>${nums[i]}</b><small>${names[i]}</small></div>`).join("")}</div>`
+      +lxdSection(0,"Live exams","📡",tc[0],L,"No exams right now.","live",now)
+      +lxdSection(1,"Upcoming exams","🗓",tc[1],U,"No upcoming exams.","upcoming",now)
+      +lxdSection(2,"Previous exams","🕘",tc[2],A,"No previous exams.","archive",now);
+  }
+  const loggedIn=!!(session&&session.mobile)||adminIn;
+  v.innerHTML=`<div class="lxd">
+    <div class="lxd-top"><h1>Live Exam</h1><button class="lxd-sw" onclick="openLive('class')">Live Class</button></div>
+    <section class="lxd-hero"><span class="lxd-art">📚</span>
+      <span class="lxd-chip lxd-live">●&nbsp; LIVE</span>
+      <h2>Rajib E-Face Live Exam</h2><p class="y">Practice. Improve. Get ready.</p><hr><p class="w">Regular practice is the key to success</p>
+    </section>
+    <div class="lxd-pk"><div class="lxd-medal">🏅</div><b>Get a package to unlock more exams</b><button class="lxd-see" onclick="lxPkgOpen()">See packages →</button></div>
+    ${loggedIn?"":`<div class="lxd-login"><b>🔒&nbsp; Log in to take part in exams.</b><button onclick="openMemberLogin()">Log in →</button></div>`}
+    ${adminIn||url?`<div class="lxd-adm">${adminIn?`<button onclick="lxOpenForm()">+ New live exam</button>`:""}${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Join external exam link</a>`:""}</div>`:""}
+    ${body}
+  </div>`;
 }
 
 const LXR_COL="live_exam_results";
