@@ -104,7 +104,11 @@ final class AdminScreen extends Screen {
             final int k = i;
             Store.XExam x = p.exams.get(i);
             String st = x.status == 0 ? "Live" : x.status == 1 ? "Upcoming" : "Previous";
-            row(x.title, st + (x.time.isEmpty() ? "" : " · " + x.time) + (x.free ? " · Free" : " · Paid"),
+            String kind = "mcq".equals(x.type) ? "MCQ" : "written".equals(x.type) ? "Written" : "Link";
+            final String xid = x.id;
+            Runnable viewSubs = "link".equals(x.type) ? null : () -> a.openSubmissions(p.id, xid);
+            row(x.title, kind + " · " + st + (x.time.isEmpty() ? "" : " · " + x.time) + (x.free ? " · Free" : " · Paid"),
+                viewSubs,
                 () -> a.dialogs.exam(p.id, k), () -> a.dialogs.confirmDelExam(p.id, k));
         }
     }
@@ -244,7 +248,10 @@ final class AdminScreen extends Screen {
         root.addView(Ui.btn(a, s, Ui.B_OUTLINE, v -> r.run()), Ui.lpm(a, -1, -2, 0, 8, 0, 0));
     }
 
-    private void row(String title, String sub, Runnable edit, Runnable del) {
+    private void row(String title, String sub, Runnable edit, Runnable del) { row(title, sub, null, edit, del); }
+
+    /** {@code view} (optional): adds a 📥 button that opens the submissions. */
+    private void row(String title, String sub, Runnable view, Runnable edit, Runnable del) {
         LinearLayout r = Ui.card(a);
         r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -253,6 +260,7 @@ final class AdminScreen extends Screen {
         t.addView(Ui.tv(a, title, 14, Ui.TEXT, true));
         t.addView(Ui.tv(a, sub, 12, Ui.SUB, false));
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (view != null) r.addView(Ui.smallBtn(a, "📥", Ui.GREEN, v -> view.run()), Ui.lpm(a, -2, -2, 0, 0, 6, 0));
         r.addView(Ui.smallBtn(a, "✎", Ui.ACCENT, v -> edit.run()));
         r.addView(Ui.smallBtn(a, "🗑", Ui.RED, v -> del.run()), Ui.lpm(a, -2, -2, 6, 0, 0, 0));
         root.addView(r, Ui.lpm(a, -1, -2, 0, 8, 0, 0));

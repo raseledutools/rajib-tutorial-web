@@ -12,7 +12,7 @@ final class ExamData {
     static final int LIVE = 0, UPCOMING = 1, PREVIOUS = 2;
 
     static final class Exam {
-        String id = "", title = "", subtitle = "", category = "", time = "", url = "";
+        String id = "", title = "", subtitle = "", category = "", time = "", url = "", pkgId = "", type = "link";
         boolean free = true;
         int status = LIVE;
         int minutes = 0, questions = 0;
@@ -39,7 +39,9 @@ final class ExamData {
                 Exam e = new Exam();
                 e.id = x.id;
                 e.title = x.title;
-                e.subtitle = x.subtitle;
+                e.subtitle = !x.subtitle.isEmpty() ? x.subtitle : "mcq".equals(x.type) ? "MCQ exam · take it in the app" : "written".equals(x.type) ? "Written exam · upload your answer photos" : "";
+                e.pkgId = p.id;
+                e.type = x.type;
                 e.category = p.title;
                 e.time = x.time;
                 e.url = Store.safeUrl(x.url);

@@ -34,7 +34,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20, V_EXAM = 21, V_SUBS = 22;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -483,6 +483,18 @@ public class NativeHomeActivity extends AppCompatActivity {
     void openLive(boolean exam) {
         liveExam = exam;
         show(exam ? new ExamScreen(this) : new LiveScreen(this, false), V_LIVE, exam ? "Live Exam" : "Live Class", () -> openLive(exam));
+        closeDrawer();
+    }
+
+    /** In-app exam (MCQ or written) from an exam package. */
+    void openExam(final String pkgId, final String examId) {
+        show(new ExamTakeScreen(this, pkgId, examId), V_EXAM, "Exam", () -> openExam(pkgId, examId));
+        closeDrawer();
+    }
+
+    /** Admin: submissions of one exam. */
+    void openSubmissions(final String pkgId, final String examId) {
+        show(new SubmissionsScreen(this, pkgId, examId), V_SUBS, "Submissions", () -> openSubmissions(pkgId, examId));
         closeDrawer();
     }
 

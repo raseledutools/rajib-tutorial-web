@@ -305,6 +305,15 @@ final class Store {
         String id = "", title = "", subtitle = "", time = "", url = "";
         int minutes = 0, questions = 0, status = 0;
         boolean free = true;
+        String type = "link";               // link | mcq | written
+        String mcq = "";                    // MCQ questions in the admin text format (see Mcq)
+        String imgs = "";                   // written exam: question photo links, one per line
+        double neg = 0;                     // MCQ negative marking per wrong answer
+        List<String> imgList() {
+            List<String> l = new ArrayList<>();
+            for (String s : imgs.split("\n")) if (!s.trim().isEmpty()) l.add(s.trim());
+            return l;
+        }
     }
 
     static Map<String, Object> examMap(XExam x) {
@@ -312,6 +321,7 @@ final class Store {
         m.put("id", x.id); m.put("title", x.title); m.put("subtitle", x.subtitle); m.put("time", x.time); m.put("url", x.url);
         m.put("minutes", Long.valueOf(x.minutes)); m.put("questions", Long.valueOf(x.questions));
         m.put("status", Long.valueOf(x.status)); m.put("free", Boolean.valueOf(x.free));
+        m.put("type", x.type); m.put("mcq", x.mcq); m.put("imgs", x.imgs); m.put("neg", Double.valueOf(x.neg));
         return m;
     }
 
@@ -358,6 +368,10 @@ final class Store {
             x.minutes = parsePrice(em.get("minutes")); x.questions = parsePrice(em.get("questions"));
             x.status = Math.min(2, parsePrice(em.get("status")));
             x.free = !Boolean.FALSE.equals(em.get("free"));
+            String ty = str(em, "type");
+            x.type = ty.equals("mcq") || ty.equals("written") ? ty : "link";
+            x.mcq = str(em, "mcq"); x.imgs = str(em, "imgs");
+            x.neg = em.get("neg") instanceof Number ? ((Number) em.get("neg")).doubleValue() : 0;
             r.exams.add(x);
         }
         return r;
@@ -390,6 +404,7 @@ final class Store {
                     continue;
                 }
                 if (d.id.startsWith("_member_")) { r.members.add(parseMember(d)); continue; }
+                if (d.id.startsWith("_res_xsub_")) continue;      // exam submissions: loaded on demand, never with the main list
                 if (d.id.startsWith("_res_")) { r.resources.add(parseResource(d)); continue; }
                 if (d.id.startsWith("_disc_") || d.id.startsWith("_call_") || d.id.startsWith("_dm_") || d.id.startsWith("_tm_") || d.id.startsWith("_tel_") || d.id.startsWith("_payreq_")) continue;   // Discussion chat / call signalling — not courses
                 Course c = new Course();

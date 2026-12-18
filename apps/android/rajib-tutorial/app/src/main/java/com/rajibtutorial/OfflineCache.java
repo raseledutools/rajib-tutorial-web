@@ -167,6 +167,7 @@ final class OfflineCache {
                         JSONObject xj = new JSONObject();
                         xj.put("id", x.id); xj.put("title", x.title); xj.put("subtitle", x.subtitle); xj.put("time", x.time); xj.put("url", x.url);
                         xj.put("minutes", x.minutes); xj.put("questions", x.questions); xj.put("status", x.status); xj.put("free", x.free);
+                        xj.put("type", x.type); xj.put("mcq", x.mcq); xj.put("imgs", x.imgs); xj.put("neg", x.neg);
                         ea.put(xj);
                     }
                     rj.put("exams", ea);
@@ -273,6 +274,7 @@ final class OfflineCache {
                         x.time = xj.optString("time"); x.url = xj.optString("url");
                         x.minutes = xj.optInt("minutes"); x.questions = xj.optInt("questions"); x.status = xj.optInt("status");
                         x.free = xj.optBoolean("free", true);
+                        x.type = xj.optString("type", "link"); x.mcq = xj.optString("mcq"); x.imgs = xj.optString("imgs"); x.neg = xj.optDouble("neg", 0);
                         r.exams.add(x);
                     }
                     res.add(r);

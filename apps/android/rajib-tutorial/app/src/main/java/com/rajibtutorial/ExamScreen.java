@@ -244,6 +244,7 @@ final class ExamScreen extends Screen {
         card.addView(go, Ui.lpm(a, 56, 56, 12, 0, 0, 0));
 
         card.setOnClickListener(v -> {
+            if (!"link".equals(e.type) && !e.pkgId.isEmpty()) { a.openExam(e.pkgId, e.id); return; }
             if (e.url.isEmpty()) { a.toast("Exam link not set yet"); return; }
             try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(e.url))); }
             catch (Exception ex) { a.toast("Could not open the link"); }

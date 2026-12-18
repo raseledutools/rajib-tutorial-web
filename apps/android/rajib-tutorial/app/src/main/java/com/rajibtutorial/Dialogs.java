@@ -768,42 +768,137 @@ final class Dialogs {
         m.show();
     }
 
-    /** Add (idx &lt; 0) or edit one exam inside a package. */
+    /** Add (idx &lt; 0) or edit one exam inside a package: MCQ (typed in the app), written (photos) or an external link. */
     void exam(final String pkgId, final int idx) {
         final Store.Resource p = Store.findResource(pkgId);
         if (p == null) return;
         final Store.XExam ex = idx >= 0 && idx < p.exams.size() ? p.exams.get(idx) : null;
-        final Ui.Modal m = new Ui.Modal(a, ex == null ? "Add Exam" : "Edit Exam", "Students open the exam link when they tap the exam.");
+        final Ui.Modal m = new Ui.Modal(a, ex == null ? "Add Exam" : "Edit Exam", "Choose how students take this exam.");
         final Ui.Field title = Ui.field(a, "Exam Title *", "e.g. Weekly Model Test 05", Ui.IN_TEXT);
         final Ui.Field sub = Ui.field(a, "Subtitle (optional)", "e.g. Chapter 1–3", Ui.IN_TEXT);
         final Ui.Field time = Ui.field(a, "Schedule", "e.g. Saturday, 9:00 PM", Ui.IN_TEXT);
-        final Ui.Field url = Ui.field(a, "Exam Link *", "https://…", Ui.IN_URL);
-        final Ui.Field mins = Ui.field(a, "Duration (minutes)", "e.g. 30", Ui.IN_NUM);
-        final Ui.Field qs = Ui.field(a, "Number of questions", "e.g. 40", Ui.IN_NUM);
+        final Ui.Field mins = Ui.field(a, "Duration (minutes) — MCQ auto-submits when time ends", "e.g. 30", Ui.IN_NUM);
         final List<String> st = new ArrayList<>();
         st.add("Live"); st.add("Upcoming"); st.add("Previous");
         final Spinner stSp = Ui.spinner(a, st, st.get(ex == null ? 0 : ex.status));
+        final List<String> types = new ArrayList<>();
+        types.add("MCQ — students answer in the app");
+        types.add("Written — question photos, students upload answer photos");
+        types.add("External link (Google Form etc.)");
+        int ti = ex == null ? 0 : "written".equals(ex.type) ? 1 : "link".equals(ex.type) ? 2 : 0;
+        final Spinner tySp = Ui.spinner(a, types, types.get(ti));
         final CheckBox free = new CheckBox(a);
         free.setText("Free exam (open without buying the package)");
         free.setTextColor(Ui.TEXT);
         free.setChecked(ex == null || ex.free);
+
+        // MCQ part
+        final LinearLayout boxMcq = new LinearLayout(a);
+        boxMcq.setOrientation(LinearLayout.VERTICAL);
+        final Ui.Field mcq = Ui.field(a, "Questions *", "Paste questions in the format shown below", Ui.IN_MULTI);
+        mcq.et.setMinLines(8);
+        mcq.et.setGravity(android.view.Gravity.TOP);
+        final Ui.Field neg = Ui.field(a, "Negative marking per wrong answer (optional)", "e.g. 0.25", Ui.IN_PLAIN);
+        TextView fmtNote = Ui.tv(a, "Format (blank line between questions; options A–D; answer line required):\n\n" + Mcq.SAMPLE, 12, Ui.SUB, false);
+        fmtNote.setTypeface(android.graphics.Typeface.MONOSPACE);
+        fmtNote.setBackground(Ui.bg(a, Ui.CARD2, 10, 0));
+        fmtNote.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
+        TextView check = Ui.smallBtn(a, "✓  Check questions", Ui.ACCENT, null);
+        check.setOnClickListener(v -> {
+            Mcq.Result r = Mcq.parse(mcq.text());
+            if (!r.problems.isEmpty()) a.toast(r.problems.get(0) + (r.problems.size() > 1 ? "  (+" + (r.problems.size() - 1) + " more)" : ""));
+            else if (r.ok.isEmpty()) a.toast("No questions found yet");
+            else a.toast(r.ok.size() + " questions are OK");
+        });
+        boxMcq.addView(mcq.root);
+        boxMcq.addView(check, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));
+        boxMcq.addView(neg.root);
+        boxMcq.addView(fmtNote, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 6));
+
+        // written part
+        final LinearLayout boxWr = new LinearLayout(a);
+        boxWr.setOrientation(LinearLayout.VERTICAL);
+        final List<String> imgs = new ArrayList<>(ex == null ? new ArrayList<String>() : ex.imgList());
+        final TextView imgLabel = Ui.tv(a, "", 13.5f, Ui.TEXT, true);
+        final Runnable upd = () -> imgLabel.setText(imgs.size() + " question photo" + (imgs.size() == 1 ? "" : "s") + " added");
+        upd.run();
+        final TextView addImg = Ui.smallBtn(a, "📷  Add question photo", Ui.ACCENT, null);
+        addImg.setOnClickListener(v -> a.pickFile("image/*", uri -> {
+            addImg.setEnabled(false);
+            addImg.setText("Uploading…");
+            final android.content.Context app = a.getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > Cloud.MAX_BYTES) throw new Exception("File is too large");
+                return Cloud.upload(app, uri, meta, pct -> { });
+            }, (Cloud.Result r, Exception e) -> {
+                addImg.setEnabled(true);
+                addImg.setText("📷  Add question photo");
+                if (e != null || r == null) { a.toast("Upload failed"); return; }
+                imgs.add(r.url);
+                upd.run();
+            });
+        }));
+        TextView rmImg = Ui.smallBtn(a, "Remove last photo", Ui.RED, v -> { if (!imgs.isEmpty()) { imgs.remove(imgs.size() - 1); upd.run(); } });
+        boxWr.addView(imgLabel, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+        boxWr.addView(addImg, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 8));
+        boxWr.addView(rmImg, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));
+        boxWr.addView(Ui.tv(a, "Students see these photos in order, then upload photos of their written answer. You check them from the 📥 button on the exam.", 12, Ui.SUB, false));
+
+        // link part
+        final LinearLayout boxLink = new LinearLayout(a);
+        boxLink.setOrientation(LinearLayout.VERTICAL);
+        final Ui.Field url = Ui.field(a, "Exam Link *", "https://…", Ui.IN_URL);
+        final Ui.Field qs = Ui.field(a, "Number of questions (optional)", "e.g. 40", Ui.IN_NUM);
+        boxLink.addView(url.root);
+        boxLink.addView(qs.root);
+
         if (ex != null) {
-            title.et.setText(ex.title); sub.et.setText(ex.subtitle); time.et.setText(ex.time); url.et.setText(ex.url);
+            title.et.setText(ex.title); sub.et.setText(ex.subtitle); time.et.setText(ex.time);
             if (ex.minutes > 0) mins.et.setText(String.valueOf(ex.minutes));
+            url.et.setText(ex.url);
             if (ex.questions > 0) qs.et.setText(String.valueOf(ex.questions));
+            mcq.et.setText(ex.mcq);
+            if (ex.neg > 0) neg.et.setText(String.valueOf(ex.neg));
         }
-        m.add(title.root).add(sub.root).add(Ui.labeled(a, "Status", stSp)).add(time.root).add(url.root).add(mins.root).add(qs.root).add(free);
+        final Runnable showType = () -> {
+            int t = tySp.getSelectedItemPosition();
+            boxMcq.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
+            boxWr.setVisibility(t == 1 ? View.VISIBLE : View.GONE);
+            boxLink.setVisibility(t == 2 ? View.VISIBLE : View.GONE);
+        };
+        tySp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) { showType.run(); }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        showType.run();
+
+        m.add(title.root).add(sub.root).add(Ui.labeled(a, "Exam type", tySp)).add(Ui.labeled(a, "Status", stSp)).add(time.root).add(mins.root);
+        m.add(boxMcq).add(boxWr).add(boxLink).add(free);
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             String t = title.text();
-            String u = Store.safeUrl(url.text());
             if (t.isEmpty()) { a.toast("Please enter the exam title"); return; }
-            if (u.isEmpty()) { a.toast("Link must start with http:// or https://"); return; }
             Store.XExam x = new Store.XExam();
             x.id = ex != null ? ex.id : "x" + Long.toString(System.currentTimeMillis(), 36);
-            x.title = t; x.subtitle = sub.text(); x.time = time.text(); x.url = u;
-            x.minutes = Store.parsePrice(mins.text()); x.questions = Store.parsePrice(qs.text());
+            x.title = t; x.subtitle = sub.text(); x.time = time.text();
+            x.minutes = Store.parsePrice(mins.text());
             x.status = Math.max(0, stSp.getSelectedItemPosition());
             x.free = free.isChecked();
+            int ty = tySp.getSelectedItemPosition();
+            if (ty == 0) {
+                Mcq.Result r = Mcq.parse(mcq.text());
+                if (!r.problems.isEmpty()) { a.toast(r.problems.get(0)); return; }
+                if (r.ok.isEmpty()) { a.toast("Add at least one question"); return; }
+                x.type = "mcq"; x.mcq = mcq.text(); x.questions = r.ok.size();
+                try { x.neg = neg.text().isEmpty() ? 0 : Math.max(0, Double.parseDouble(neg.text())); } catch (Exception e) { a.toast("Negative marking must be a number, e.g. 0.25"); return; }
+            } else if (ty == 1) {
+                if (imgs.isEmpty()) { a.toast("Add at least one question photo"); return; }
+                x.type = "written"; x.imgs = ExamTakeScreen.join(imgs);
+            } else {
+                String u = Store.safeUrl(url.text());
+                if (u.isEmpty()) { a.toast("Link must start with http:// or https://"); return; }
+                x.type = "link"; x.url = u; x.questions = Store.parsePrice(qs.text());
+            }
             List<Store.XExam> l = new ArrayList<>(p.exams);
             if (ex == null) l.add(x); else l.set(idx, x);
             final Map<String, Object> d = new LinkedHashMap<>();
@@ -852,6 +947,7 @@ final class Dialogs {
             row.addView(Ui.tv(a, x.title, 15, Ui.TEXT, true));
             row.addView(Ui.tv(a, meta, 12, Ui.SUB, false));
             row.setOnClickListener(v -> {
+                if (!"link".equals(x.type)) { m.dismiss(); a.openExam(p.id, x.id); return; }
                 if (x.url.isEmpty()) { a.toast("Exam link not set yet"); return; }
                 openUrl(x.url);
             });
