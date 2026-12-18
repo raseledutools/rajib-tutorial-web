@@ -54,7 +54,7 @@ final class YtResolver {
      */
     static Res resolve(String watchUrl) throws Exception {
         init();
-        StreamInfo info = StreamInfo.getInfo(watchUrl);
+        StreamInfo info = StreamInfo.getInfo(canonical(watchUrl));
         VideoStream muxed = bestMuxed(info.getVideoStreams());
         VideoStream vo = bestVideoOnly(info.getVideoOnlyStreams());
         AudioStream au = bestAudio(info.getAudioStreams());
@@ -62,6 +62,14 @@ final class YtResolver {
         if (muxed != null) return new Res(muxed.getContent(), null);
         throw new IOException("No downloadable stream for this video (ready " + size(info.getVideoStreams())
             + ", video-only " + size(info.getVideoOnlyStreams()) + ", audio " + size(info.getAudioStreams()) + ")");
+    }
+
+    /** NewPipe rejects odd-looking links ("URL not accepted"): rebuild a clean watch URL from the 11-character video id. */
+    static String canonical(String u) {
+        if (u == null) return "";
+        u = u.trim();
+        Matcher m = Pattern.compile("(?:youtu\\.be/|youtube(?:-nocookie)?\\.com/(?:embed/|shorts/|live/|v/)|[?&]v=)([A-Za-z0-9_-]{11})").matcher(u);
+        return m.find() ? "https://www.youtube.com/watch?v=" + m.group(1) : u;
     }
 
     private static int size(List<?> l) { return l == null ? 0 : l.size(); }

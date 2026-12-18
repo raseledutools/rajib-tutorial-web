@@ -178,7 +178,7 @@ final class Store {
     static String ytEmbed(String url, boolean autoplay) {
         if (url == null) return null;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-            "(?:youtube\\.com/(?:watch\\?v=|embed/|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})").matcher(url);
+            "(?:youtube\\.com/(?:embed/|shorts/|live/)|youtu\\.be/|youtube\\.com/watch\\?(?:[^#\\s]*&)?v=)([A-Za-z0-9_-]{11})").matcher(url);
         if (!m.find()) return null;
         return "https://www.youtube.com/embed/" + m.group(1) + "?autoplay=" + (autoplay ? "1" : "0")
             + "&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&color=white&enablejsapi=0&fs=0";
