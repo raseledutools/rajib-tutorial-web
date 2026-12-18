@@ -45,7 +45,82 @@ final class Mcq {
 
     static String letter(int i) { return String.valueOf((char) ('A' + i)); }
 
+    /** Sample of the .txt file the admin uploads (one question per line, answer = option number starting from 0). */
+    static final String SAMPLE_FILE = "BWDB MCQ Questions\n১. প্রশ্ন এখানে|অপশন ১|অপশন ২|অপশন ৩|অপশন ৪|1\n২. পরের প্রশ্ন|অপশন ১|অপশন ২|অপশন ৩|অপশন ৪|0\n\nশেষের সংখ্যা = সঠিক উত্তর (0 = প্রথম অপশন, 1 = দ্বিতীয় …)";
+
+    private static final Pattern DIGITS = Pattern.compile("^[0-9০-৯]+$");
+
+    private static int num(String s) {
+        int v = 0;
+        for (char c : s.toCharArray()) v = v * 10 + (c >= '০' && c <= '৯' ? c - '০' : c - '0');
+        return v;
+    }
+
+    /** True when the text is in the one-line "question|opt|opt|opt|opt|answer" file format. */
+    static boolean isPipe(String text) {
+        if (text == null) return false;
+        for (String raw : text.replace("\r", "").split("\n")) {
+            String[] p = raw.split("\\|", -1);
+            if (p.length >= 4 && DIGITS.matcher(p[p.length - 1].trim()).matches()) return true;
+        }
+        return false;
+    }
+
+    /** question|option|option|option|option|answerIndex — header lines without “|” are ignored. */
+    private static Result parsePipe(String text) {
+        Result r = new Result();
+        List<Q> all = new ArrayList<>();
+        int maxOpts = 0, minAns = Integer.MAX_VALUE, n = 0, bad = 0;
+        final List<Integer> optCounts = new ArrayList<>();
+        String t = text.replace("\uFEFF", "").replace("\r", "");
+        for (String raw : t.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.indexOf('|') < 0) continue;
+            String[] p = line.split("\\|", -1);
+            n++;
+            if (p.length < 4 || !DIGITS.matcher(p[p.length - 1].trim()).matches()) {
+                r.problems.add("Line " + n + ": use  question|option|option|…|answer-number");
+                all.add(null); optCounts.add(0);
+                continue;
+            }
+            Q q = new Q();
+            Matcher nm = NUM.matcher(p[0].trim());
+            q.q = nm.matches() ? nm.group(1).trim() : p[0].trim();
+            for (int i = 1; i < p.length - 1; i++) if (!p[i].trim().isEmpty()) q.opts.add(p[i].trim());
+            q.ans = num(p[p.length - 1].trim());
+            all.add(q); optCounts.add(q.opts.size());
+            maxOpts = Math.max(maxOpts, q.opts.size());
+            minAns = Math.min(minAns, q.ans);
+        }
+        // answers numbered from 1 instead of 0? (no 0 anywhere and one equals the option count)
+        boolean oneBased = false;
+        if (minAns >= 1) for (Q q : all) if (q != null && q.ans == q.opts.size()) { oneBased = true; break; }
+        int idx = 0;
+        for (Q q : all) {
+            idx++;
+            if (q == null) continue;
+            if (oneBased) q.ans -= 1;
+            if (q.q.isEmpty()) r.problems.add("Question " + idx + ": the question text is empty");
+            else if (q.opts.size() < 2) r.problems.add("Question " + idx + ": needs at least 2 options");
+            else if (q.ans < 0 || q.ans >= q.opts.size()) r.problems.add("Question " + idx + ": answer number must be between 0 and " + (q.opts.size() - 1));
+            else r.ok.add(q);
+        }
+        return r;
+    }
+
+    /** First non-empty line of a file without “|” (e.g. “BWDB MCQ Questions”) — used as a title suggestion. */
+    static String header(String text) {
+        if (text == null) return "";
+        for (String raw : text.replace("\uFEFF", "").replace("\r", "").split("\n")) {
+            String l = raw.trim();
+            if (l.isEmpty()) continue;
+            return l.indexOf('|') < 0 ? l : "";
+        }
+        return "";
+    }
+
     static Result parse(String text) {
+        if (isPipe(text)) return parsePipe(text);
         Result r = new Result();
         Q cur = null;
         int n = 0;

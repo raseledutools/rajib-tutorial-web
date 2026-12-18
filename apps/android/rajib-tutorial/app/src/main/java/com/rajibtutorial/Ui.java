@@ -213,9 +213,26 @@ final class Ui {
     static final int IN_MULTI = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
     static final int IN_PASS = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
 
-    static Spinner spinner(Context c, List<String> items, String selected) {
+    static Spinner spinner(final Context c, List<String> items, String selected) {
         Spinner sp = new Spinner(c);
-        ArrayAdapter<String> ad = new ArrayAdapter<>(c, android.R.layout.simple_spinner_item, items);
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(c, android.R.layout.simple_spinner_item, items) {
+            @Override public View getView(int pos, View cv, ViewGroup parent) {
+                TextView t = (TextView) super.getView(pos, cv, parent);
+                t.setTextColor(TEXT);
+                t.setTextSize(14.5f);
+                t.setSingleLine(false);
+                t.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
+                return t;
+            }
+            @Override public View getDropDownView(int pos, View cv, ViewGroup parent) {
+                TextView t = (TextView) super.getDropDownView(pos, cv, parent);
+                t.setTextColor(TEXT);
+                t.setBackgroundColor(BG);
+                t.setTextSize(14.5f);
+                t.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+                return t;
+            }
+        };
         ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         sp.setAdapter(ad);
         sp.setBackground(bg(c, BG, 10, 0x33000000));

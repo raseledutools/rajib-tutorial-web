@@ -843,7 +843,7 @@ final class Dialogs {
         m.show();
     }
 
-    /** Add (idx &lt; 0) or edit one exam inside a package: MCQ (typed in the app), written (photos) or an external link. */
+    /** Add (idx &lt; 0) or edit one exam inside a package: MCQ (.txt file), written (photos) or an external link. */
     void exam(final String pkgId, final int idx) {
         final Store.Resource p = Store.findResource(pkgId);
         if (p == null) return;
@@ -864,7 +864,7 @@ final class Dialogs {
         st.add("Live"); st.add("Upcoming"); st.add("Previous");
         final Spinner stSp = Ui.spinner(a, st, st.get(ex == null ? 0 : ex.status));
         final List<String> types = new ArrayList<>();
-        types.add("MCQ — students answer in the app");
+        types.add("MCQ — upload a .txt question file");
         types.add("Written — question photos, students upload answer photos");
         types.add("External link (Google Form etc.)");
         int ti = ex == null ? 0 : "written".equals(ex.type) ? 1 : "link".equals(ex.type) ? 2 : 0;
@@ -877,23 +877,87 @@ final class Dialogs {
         // MCQ part
         final LinearLayout boxMcq = new LinearLayout(a);
         boxMcq.setOrientation(LinearLayout.VERTICAL);
-        final Ui.Field mcq = Ui.field(a, "Questions *", "Paste questions in the format shown below", Ui.IN_MULTI);
-        mcq.et.setMinLines(8);
-        mcq.et.setGravity(android.view.Gravity.TOP);
+        final String[] mcqText = {ex == null ? "" : ex.mcq};
+        final String[] mcqName = {ex == null || ex.mcq.isEmpty() ? "" : "Saved questions"};
         final Ui.Field neg = Ui.field(a, "Negative marking per wrong answer (optional)", "e.g. 0.25", Ui.IN_PLAIN);
-        TextView fmtNote = Ui.tv(a, "Format (blank line between questions; options A–D; answer line required):\n\n" + Mcq.SAMPLE, 12, Ui.SUB, false);
+
+        final LinearLayout fileCard = new LinearLayout(a);
+        fileCard.setOrientation(LinearLayout.VERTICAL);
+        fileCard.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14));
+        final TextView upBtn = Ui.smallBtn(a, "📄  Upload questions (.txt)", Ui.ACCENT, null);
+        final TextView rmBtn = Ui.smallBtn(a, "Remove file", Ui.RED, null);
+        final Runnable showFile = () -> {
+            fileCard.removeAllViews();
+            Mcq.Result r = Mcq.parse(mcqText[0]);
+            boolean has = !mcqText[0].trim().isEmpty();
+            fileCard.setBackground(Ui.bg(a, has ? (r.problems.isEmpty() && !r.ok.isEmpty() ? 0xFFEAF7F0 : 0xFFFDECEA) : Ui.CARD2, 14, has ? (r.problems.isEmpty() && !r.ok.isEmpty() ? 0xFFBFE3CF : 0xFFF3C4BE) : 0x22000000));
+            if (!has) {
+                fileCard.addView(Ui.tv(a, "No question file yet", 14.5f, Ui.TEXT, true));
+                fileCard.addView(Ui.tv(a, "Upload a .txt file — one question per line:\nquestion|option|option|option|option|answer-number", 12, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 10));
+            } else {
+                String nm = mcqName[0].isEmpty() ? "Questions" : mcqName[0];
+                fileCard.addView(Ui.tv(a, "📄  " + nm, 14.5f, Ui.TEXT, true));
+                boolean okAll = r.problems.isEmpty() && !r.ok.isEmpty();
+                fileCard.addView(Ui.tv(a, okAll ? "✓  " + r.ok.size() + " questions ready" : r.ok.size() + " ready · " + r.problems.size() + " problem" + (r.problems.size() == 1 ? "" : "s"), 13, okAll ? Ui.GREEN : Ui.RED, true), Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
+                if (!r.problems.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < Math.min(3, r.problems.size()); i++) sb.append("• ").append(r.problems.get(i)).append("\n");
+                    if (r.problems.size() > 3) sb.append("• +").append(r.problems.size() - 3).append(" more");
+                    fileCard.addView(Ui.tv(a, sb.toString().trim(), 12, Ui.RED, false), Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
+                }
+                if (!r.ok.isEmpty()) {
+                    Mcq.Q q0 = r.ok.get(0);
+                    StringBuilder pv = new StringBuilder("Preview — Q1: " + q0.q);
+                    for (int i = 0; i < q0.opts.size(); i++) pv.append("\n   ").append(Mcq.letter(i)).append(")  ").append(q0.opts.get(i)).append(i == q0.ans ? "   ✓" : "");
+                    TextView pt = Ui.tv(a, pv.toString(), 12.5f, Ui.SUB, false);
+                    pt.setBackground(Ui.bg(a, Ui.WHITE, 10, 0x14000000));
+                    pt.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+                    fileCard.addView(pt, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+                }
+            }
+            upBtn.setText(has ? "🔄  Replace file" : "📄  Upload questions (.txt)");
+            if (upBtn.getParent() != null) ((ViewGroup) upBtn.getParent()).removeView(upBtn);
+            if (rmBtn.getParent() != null) ((ViewGroup) rmBtn.getParent()).removeView(rmBtn);
+            LinearLayout row = new LinearLayout(a);
+            row.addView(upBtn);
+            if (has) row.addView(rmBtn, Ui.lpm(a, WRAP, WRAP, 10, 0, 0, 0));
+            fileCard.addView(row);
+        };
+        upBtn.setOnClickListener(v -> a.pickFile("text/*", uri -> {
+            upBtn.setEnabled(false);
+            upBtn.setText("Reading…");
+            final android.content.Context app = a.getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > 2_000_000) throw new Exception("File is too large");
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = app.getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new Exception("Cannot open the file");
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                }
+                return new String[]{new String(bo.toByteArray(), "UTF-8").replace("\uFEFF", ""), meta.name};
+            }, (String[] res, Exception e) -> {
+                upBtn.setEnabled(true);
+                if (e != null || res == null) { a.toast("Could not read the file"); showFile.run(); return; }
+                mcqText[0] = res[0]; mcqName[0] = res[1];
+                Mcq.Result r = Mcq.parse(res[0]);
+                if (r.ok.isEmpty() && r.problems.isEmpty()) a.toast("No questions found in this file");
+                String h = Mcq.header(res[0]);
+                if (title.text().isEmpty() && !h.isEmpty()) title.et.setText(h);
+                showFile.run();
+            });
+        }));
+        rmBtn.setOnClickListener(v -> { mcqText[0] = ""; mcqName[0] = ""; showFile.run(); });
+        showFile.run();
+
+        TextView fmtNote = Ui.tv(a, "File format (.txt, UTF-8) — one question per line, parts separated by “|”. The last number is the correct option, counting from 0:\n\n" + Mcq.SAMPLE_FILE, 12, Ui.SUB, false);
         fmtNote.setTypeface(android.graphics.Typeface.MONOSPACE);
         fmtNote.setBackground(Ui.bg(a, Ui.CARD2, 10, 0));
         fmtNote.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
-        TextView check = Ui.smallBtn(a, "✓  Check questions", Ui.ACCENT, null);
-        check.setOnClickListener(v -> {
-            Mcq.Result r = Mcq.parse(mcq.text());
-            if (!r.problems.isEmpty()) a.toast(r.problems.get(0) + (r.problems.size() > 1 ? "  (+" + (r.problems.size() - 1) + " more)" : ""));
-            else if (r.ok.isEmpty()) a.toast("No questions found yet");
-            else a.toast(r.ok.size() + " questions are OK");
-        });
-        boxMcq.addView(mcq.root);
-        boxMcq.addView(check, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));
+        boxMcq.addView(Ui.tv(a, "Questions file *", 12.5f, Ui.SUB, true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 5));
+        boxMcq.addView(fileCard, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
         boxMcq.addView(neg.root);
         boxMcq.addView(fmtNote, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 6));
 
@@ -962,7 +1026,6 @@ final class Dialogs {
             if (ex.minutes > 0) mins.et.setText(String.valueOf(ex.minutes));
             url.et.setText(ex.url);
             if (ex.questions > 0) qs.et.setText(String.valueOf(ex.questions));
-            mcq.et.setText(ex.mcq);
             if (ex.neg > 0) neg.et.setText(String.valueOf(ex.neg));
             if (ex.total > 0) total.et.setText(String.valueOf(ex.total));
             if (ex.pass > 0) pass.et.setText(String.valueOf(ex.pass));
@@ -1001,10 +1064,10 @@ final class Dialogs {
             x.notice = notice.text();
             int ty = tySp.getSelectedItemPosition();
             if (ty == 0) {
-                Mcq.Result r = Mcq.parse(mcq.text());
+                Mcq.Result r = Mcq.parse(mcqText[0]);
                 if (!r.problems.isEmpty()) { a.toast(r.problems.get(0)); return; }
-                if (r.ok.isEmpty()) { a.toast("Add at least one question"); return; }
-                x.type = "mcq"; x.mcq = mcq.text(); x.questions = r.ok.size();
+                if (r.ok.isEmpty()) { a.toast("Upload a .txt file with at least one question"); return; }
+                x.type = "mcq"; x.mcq = mcqText[0]; x.questions = r.ok.size();
                 try { x.neg = neg.text().isEmpty() ? 0 : Math.max(0, Double.parseDouble(neg.text())); } catch (Exception e) { a.toast("Negative marking must be a number, e.g. 0.25"); return; }
             } else if (ty == 1) {
                 if (imgs.isEmpty() && wq.text().isEmpty()) { a.toast("Type the questions or add at least one question photo"); return; }
