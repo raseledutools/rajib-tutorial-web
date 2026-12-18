@@ -137,7 +137,7 @@ final class CourseScreen extends Screen {
         btns.addView(offBtn, l1);
         btns.addView(fsBtn, l2);
         if (ps) offBtn.setVisibility(View.GONE);                 // Play Store mode: no save button at all
-        info.addView(btns, Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
+        // Save offline / Fullscreen button row removed from the page (btns kept detached so other code stays safe)
         root.addView(info, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         View div = new View(a);

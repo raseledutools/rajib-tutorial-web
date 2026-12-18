@@ -452,16 +452,8 @@ public class NativeHomeActivity extends AppCompatActivity {
         boolean folders = !c.materials.isEmpty();
         for (Store.Video v : c.videos) if (!v.section.isEmpty()) folders = true;
         if (folders || !Store.courseAllowed(c)) { openCourseDetail(c); return; }   // not bought yet: detail page with Preview / Buy now
-        new android.app.AlertDialog.Builder(this)
-            .setTitle(c.title)
-            .setItems(new String[]{
-                "🛡️  Play with Play Store\nঅফিসিয়াল YouTube player · কোনো Save/Download নেই",
-                "▶️  Play with Normal\nপুরো ফিচার · Save offline সহ"}, (d, which) -> {
-                playStoreMode = (which == 0);
-                openCourseNow(id);
-            })
-            .setNegativeButton("বাতিল", null)
-            .show();
+        playStoreMode = false;          // no mode popup: always the normal player
+        openCourseNow(id);
     }
 
     /** Plays one video lesson picked on the course page. */
