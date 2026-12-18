@@ -22,6 +22,8 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.util.ArrayDeque;
+
 /**
  * Native (Java) version of the web app: same Firestore data, same rules,
  * same screens — home, course player, live class / exam, premium login and
@@ -341,7 +343,25 @@ public class NativeHomeActivity extends AppCompatActivity {
     }
 
     // ── Navigation ──────────────────────────────────────────
-    private void show(Screen s, int view, String title) {
+    // ── Back stack: physical Back returns to the previous page (e.g. course list), not straight to Home ──
+    private final ArrayDeque<Runnable> backStack = new ArrayDeque<>();
+    private Runnable curReopen = null;      // re-opens the page that is on screen now
+    private boolean navigatingBack = false;
+
+    private static boolean isTopLevel(int v) {
+        return v == V_HOME || v == V_COURSES || v == V_BOOKS || v == V_MORE || v == V_SEARCH || v == V_ADMIN;
+    }
+
+    private void show(Screen s, int view, String title) { show(s, view, title, null); }
+
+    private void show(Screen s, int view, String title, Runnable reopen) {
+        if (!navigatingBack && screen != null && curReopen != null && screen != homeScreen
+                && (currentView != view || screen.getClass() != s.getClass())) {
+            backStack.push(curReopen);
+            while (backStack.size() > 20) backStack.removeLast();
+        }
+        if (isTopLevel(view)) backStack.clear();
+        curReopen = reopen;
         if (screen != null && screen != homeScreen) screen.release();
         screen = s;
         currentView = view;
@@ -416,6 +436,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         curVideo = null;
         pendingVid = null;
         if (homeScreen == null) homeScreen = new PinkHomeScreen(this);
+        backStack.clear();
         show(homeScreen, V_HOME, "Rajib E-Face");
         closeDrawer();
     }
@@ -454,7 +475,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         curCourse = c;
         curVideo = null;
         pendingVid = null;
-        show(new CourseDetailScreen(this, c), V_COURSE, c.title);
+        show(new CourseDetailScreen(this, c), V_COURSE, c.title, () -> openCourseDetail(c));
     }
 
     /** Opens the course with the mode that is already chosen (also used to refresh after login / logout). */
@@ -464,13 +485,14 @@ public class NativeHomeActivity extends AppCompatActivity {
         curCourse = c;
         curVideo = null;
         pendingVid = null;
-        show(new CourseScreen(this), V_COURSE, c.title);
+        final String cid = c.id;
+        show(new CourseScreen(this), V_COURSE, c.title, () -> openCourseNow(cid));
         closeDrawer();
     }
 
     void openLive(boolean exam) {
         liveExam = exam;
-        show(exam ? new ExamScreen(this) : new LiveScreen(this, false), V_LIVE, exam ? "Live Exam" : "Live Class");
+        show(exam ? new ExamScreen(this) : new LiveScreen(this, false), V_LIVE, exam ? "Live Exam" : "Live Class", () -> openLive(exam));
         closeDrawer();
     }
 
@@ -537,29 +559,29 @@ public class NativeHomeActivity extends AppCompatActivity {
     void openCoursesTab() { openCourses("job"); }
 
     void openCourses(String category) {
-        show(new CoursesScreen(this, category), V_COURSES, "Courses");
+        show(new CoursesScreen(this, category), V_COURSES, "Courses", () -> openCourses(category));
         closeDrawer();
     }
 
     void openBooks(boolean ebook) {
         booksE = ebook;
-        show(new BooksScreen(this, ebook), V_BOOKS, ebook ? "E-Books" : "Book Store");
+        show(new BooksScreen(this, ebook), V_BOOKS, ebook ? "E-Books" : "Book Store", () -> openBooks(ebook));
         closeDrawer();
     }
 
     void openMore() {
-        show(new MoreScreen(this), V_MORE, "More");
+        show(new MoreScreen(this), V_MORE, "More", () -> openMore());
         closeDrawer();
     }
 
     void openInfo(String kind) {
         infoKind = kind;
-        show(new InfoScreen(this, kind), V_INFO, InfoScreen.title(kind));
+        show(new InfoScreen(this, kind), V_INFO, InfoScreen.title(kind), () -> openInfo(kind));
         closeDrawer();
     }
 
     void openSearch() {
-        show(new SearchScreen(this), V_SEARCH, "Search");
+        show(new SearchScreen(this), V_SEARCH, "Search", () -> openSearch());
         closeDrawer();
     }
 
@@ -572,12 +594,12 @@ public class NativeHomeActivity extends AppCompatActivity {
 
     void openResources(String type) {
         resType = type;
-        show(new ResourceScreen(this, type), V_RES, Dialogs.resTypeName(type));
+        show(new ResourceScreen(this, type), V_RES, Dialogs.resTypeName(type), () -> openResources(type));
         closeDrawer();
     }
 
     void openDiscussion() {
-        show(new DiscussionScreen(this), V_DISCUSS, "Discussion");
+        show(new DiscussionScreen(this), V_DISCUSS, "Discussion", () -> openDiscussion());
         closeDrawer();
     }
 
@@ -646,12 +668,12 @@ public class NativeHomeActivity extends AppCompatActivity {
     }
 
     void openQb() {
-        show(new QbScreen(this), V_QB, "MCQ Practice");
+        show(new QbScreen(this), V_QB, "MCQ Practice", () -> openQb());
         closeDrawer();
     }
 
     void openOffline() {
-        show(new OfflineScreen(this), V_OFFLINE, "Offline Lessons");
+        show(new OfflineScreen(this), V_OFFLINE, "Offline Lessons", () -> openOffline());
         closeDrawer();
     }
 
@@ -662,7 +684,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     }
 
     void openSettings() {
-        show(new SettingsScreen(this), V_SETTINGS, "Settings");
+        show(new SettingsScreen(this), V_SETTINGS, "Settings", () -> openSettings());
         closeDrawer();
     }
 
@@ -716,6 +738,12 @@ public class NativeHomeActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         if (screen != null && screen.onBack()) return;
+        if (!backStack.isEmpty() && currentView != V_HOME) {
+            Runnable r = backStack.pop();
+            navigatingBack = true;
+            try { r.run(); } finally { navigatingBack = false; }
+            return;
+        }
         if (Store.adminIn && (currentView == V_MANAGE || currentView == V_MEMBERS || currentView == V_NOTIFY
                 || currentView == V_FEEDBACK || currentView == V_SERVER)) openAdmin();
         else if (currentView != V_HOME) goHome();
