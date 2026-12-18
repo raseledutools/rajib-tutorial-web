@@ -5480,7 +5480,7 @@ function lxCard(x,st,now){
 // ═══ Exam packages · written exams · routine/notice · leaderboard · admin ═══
 // Firestore collections: exam_packages · exam_notices · exam_orders · exam_wsubs (written exams live in live_exams with type:"written")
 const X_PK="exam_packages",X_NT="exam_notices",X_OR="exam_orders",X_WS="exam_wsubs";
-let xp={page:"home"},xStack=[],xLoaded=false,xLoading=false,xPk=[],xNt=[],xMine=new Set(),xMyOrd=[],xOrders=[],xAdm="packages",xAdmEx="",xt=null,xw=null,lxdExp={};
+let xErr="",xp={page:"home"},xStack=[],xLoaded=false,xLoading=false,xPk=[],xNt=[],xMine=new Set(),xMyOrd=[],xOrders=[],xAdm="packages",xAdmEx="",xt=null,xw=null,lxdExp={};
 const LXD_PK=[["#14532D","#166534","#2DD4BF","rgba(34,197,94,.2)"],["#1E3A8A","#2563EB","#BAE6FD","rgba(59,130,246,.2)"],["#3B2A12","#5A3D14","#FACC15","rgba(245,158,11,.2)"],["#2E1065","#4C1D95","#E9D5FF","rgba(168,85,247,.2)"],["#064E3B","#065F46","#34D399","rgba(16,185,129,.2)"]];
 const LXD_PI=["📄","🗂","🎓","📝","📄"];
 const LXD_ARROW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1.2 1.2L7 5M4 12l1.2 1.2L7 11M4 18l1.2 1.2L7 17"/></svg>';
@@ -5508,13 +5508,14 @@ async function xLoadMine(){
 }
 async function xLoadAll(force,quiet){
   if(xLoading||(xLoaded&&!force))return;xLoading=true;
+  xErr="";
   try{
     const [a,b]=await Promise.all([getDocs(query(collection(db,X_PK),limit(300))),getDocs(query(collection(db,X_NT),limit(500)))]);
     xPk=[];a.forEach(d=>{const x=d.data();xPk.push({id:d.id,title:x.title||"Package",price:Number(x.price)||0,old:Number(x.old)||0,th:Number.isInteger(x.th)?x.th:-1,icon:x.icon||"",wa:x.wa||"",desc:x.desc||"",ex:Array.isArray(x.ex)?x.ex:[],on:x.on!==false,ord:Number(x.ord)||0,at:Number(x.at)||0})});
     xPk.sort((p,q)=>p.ord-q.ord||p.at-q.at);
     xNt=[];b.forEach(d=>{const x=d.data();xNt.push({id:d.id,title:x.title||"",body:x.body||"",pkg:x.pkg||"",at:Number(x.at)||0})});
     xNt.sort((p,q)=>q.at-p.at);
-  }catch(e){}
+  }catch(e){xErr=e&&e.message?e.message:"Could not load"}
   await xLoadMine();
   xLoaded=true;xLoading=false;
   if(!quiet&&$("viewLive").classList.contains("active")&&liveType==="exam")lxRenderPage();
@@ -5563,8 +5564,9 @@ function xPkgCard(p,i){
 function xPkgsPage(){
   const list=xPk.filter(p=>p.on||adminIn);
   return `<div class="lxd">${xHead("Packages","xBack()")}
-    ${adminIn?`<div class="lxd-adm" style="margin:-4px 0 14px"><button onclick="xPkgForm()">+ New package</button><button onclick="xGo('adm')">⚙ Exam admin</button></div>`:""}
-    ${!xLoaded?xLoader:list.length?list.map(xPkgCard).join(""):`<p class="lxd-none" style="margin:20px 4px">No packages available yet.</p>`}</div>`;
+    ${adminIn?`<div class="lxd-adm" style="margin:-4px 0 14px"><button onclick="xPkgForm()">+ New package</button>${xPk.length?"":`<button onclick="xDemoPk()">✨ Add demo packages</button>`}<button onclick="xGo('adm')">⚙ Exam admin</button></div>`:""}
+    ${xErr?`<div class="xt-note" style="background:#FEE2E2;color:#991B1B">Could not load packages: ${esc(xErr)}${adminIn?"<br>Check that your Firestore rules allow the collection <b>exam_packages</b>.":""}</div>`:""}
+    ${!xLoaded?xLoader:list.length?list.map(xPkgCard).join(""):`<p class="lxd-none" style="margin:20px 4px">${adminIn?"No packages yet — tap “Add demo packages” or “+ New package”.":"No packages available yet."}</p>`}</div>`;
 }
 function xPkgPage(){
   const p=xPk.find(q=>q.id===xp.id);
@@ -5811,6 +5813,18 @@ window.xPkgSave=async function(){
     closeM("mXM");showToast(id?"Package updated":"Package created");await xLoadAll(true);
   }catch(e){b.disabled=false;b.textContent="Save";showToast("Error: "+e.message)}
 };
+window.xDemoPk=async function(){
+  const D=[["DPDC MODEL TEST",500,1000,0,"📄"],["PDB MODEL TEST",500,0,1,"🗂"],["DUET Admission 2027",100,0,2,"🎓"],["REB EXAM Preparation",600,0,3,"📝"],["Petrobangla Preparation",500,0,4,"📄"]];
+  let n=0;
+  try{
+    for(let i=0;i<D.length;i++){
+      const id="demo"+(i+1);if(xPk.some(p=>p.id===id))continue;
+      await setDoc(doc(db,X_PK,id),{title:D[i][0],price:D[i][1],old:D[i][2],th:D[i][3],icon:D[i][4],desc:"Demo package — edit it (add your exams, price, colour) or delete it.",wa:"",ord:i,on:true,ex:[],at:Date.now()+i});n++;
+    }
+    showToast(n?n+" demo package(s) added — open one and tap Edit to add exams":"Demo packages are already there");
+  }catch(e){showToast("Error: "+e.message+" — check Firestore rules for exam_packages")}
+  await xLoadAll(true);
+};
 window.xDelPkg=function(id){
   const p=xPk.find(q=>q.id===id);
   $("confTitle").textContent="Delete this package?";$("confMsg").textContent=`“${p?p.title:id}” will be removed. The exams inside it are not deleted; students who bought it keep their order record.`;
@@ -5917,7 +5931,7 @@ async function xLoadOrders(){
 }
 function xaBody(){
   const b=$("xaBody");if(!b||xp.page!=="adm")return;
-  if(xAdm==="packages")b.innerHTML=`<div class="lxd-adm" style="margin:0 0 12px"><button onclick="xPkgForm()">+ New package</button></div>`
+  if(xAdm==="packages")b.innerHTML=`<div class="lxd-adm" style="margin:0 0 12px"><button onclick="xPkgForm()">+ New package</button>${xPk.length?"":`<button onclick="xDemoPk()">✨ Add demo packages</button>`}</div>${xErr?`<div class="xt-note" style="background:#FEE2E2;color:#991B1B">Could not load packages: ${esc(xErr)}<br>Check that your Firestore rules allow <b>exam_packages</b>.</div>`:""}`
     +(xPk.length?xPk.map(p=>`<div class="xa-row"><div><b>${esc(p.title)}</b><small>${p.price>0?"৳"+p.price:"Free"} · ${p.ex.length} exam(s)${p.on?"":" · hidden"}</small></div><div class="xa-b"><button onclick="xGo('pkg',{id:'${p.id}'})">Open</button><button onclick="xPkgForm('${p.id}')">Edit</button><button class="del" onclick="xDelPkg('${p.id}')">Delete</button></div></div>`).join(""):`<p class="lxd-none">No packages yet.</p>`);
   else if(xAdm==="exams")b.innerHTML=`<div class="lxd-adm" style="margin:0 0 12px"><button onclick="xWForm()">+ Written exam</button><button onclick="lxOpenForm()">+ MCQ exam</button></div>`
     +(lxAll.length?lxAll.map(x=>{const st=lxState(x),pk=xPkgsOf(x.id).map(p=>p.title).join(", ");
