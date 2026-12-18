@@ -53,7 +53,7 @@ final class PackagesScreen extends Screen {
         back.setBackground(Ui.circle(dk ? 0xFF1E3A32 : 0xFFE6F2EE));
         back.setOnClickListener(v -> a.onBackPressed());
         head.addView(back, new LinearLayout.LayoutParams(Ui.dp(a, 46), Ui.dp(a, 46)));
-        head.addView(Ui.tv(a, Store.SEC_DEPT.equals(section) ? "Departmental Section" : Store.SEC_NONDEPT.equals(section) ? "Non Departmental Section" : "Packages", 24, ink, true), Ui.lpm(a, WRAP, WRAP, 14, 0, 0, 0));
+        head.addView(Ui.tv(a, Store.SEC_DEPT.equals(section) ? "Departmental Section" : Store.SEC_NONDEPT.equals(section) ? "Non Departmental Section" : Store.SEC_DAILY.equals(section) ? "Free Daily Model" : "Packages", 24, ink, true), Ui.lpm(a, WRAP, WRAP, 14, 0, 0, 0));
         root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 16));
 
         List<ExamData.Pkg> pkgs = ExamData.packages(section);
@@ -99,7 +99,7 @@ final class PackagesScreen extends Screen {
         if (!section.isEmpty()) {
             String info = (p.dept.isEmpty() ? "" : p.dept + " · ");
             if (Store.SEC_NONDEPT.equals(section)) info += p.mcqCount + " MCQ";
-            else info += p.mcqCount + " MCQ · " + p.writtenCount + " Written";
+            else info += p.mcqCount + " MCQ · " + p.writtenCount + " Written" + (Store.SEC_DAILY.equals(section) ? " · Free" : "");
             mid.addView(Ui.tv(a, info, 12.5f, 0xCCFFFFFF, true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
         }
         mid.addView(Ui.tv(a, p.price > 0 ? Store.priceLabel(p.price) : "Free", 30, t[2], true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));

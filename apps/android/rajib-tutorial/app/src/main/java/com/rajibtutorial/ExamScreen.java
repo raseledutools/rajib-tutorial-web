@@ -170,6 +170,8 @@ final class ExamScreen extends Screen {
         secs.addView(sectionBtn("🏛", "Departmental", "Section", 0xFF6D5BD0, 0xFF2563EB, Store.SEC_DEPT), sectionLp(0, 6));
         secs.addView(sectionBtn("📘", "Non Departmental", "Section", 0xFF059669, 0xFF0B4F4A, Store.SEC_NONDEPT), sectionLp(6, 0));
         root.addView(secs, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        View daily = sectionBtn("🆓", "Free Daily Model", "Practice a free model test every day", 0xFFF59E0B, 0xFFE11D74, Store.SEC_DAILY);
+        root.addView(daily, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
         if (Store.sessionMobile == null && !Store.adminIn) {
             LinearLayout login = new LinearLayout(a);

@@ -800,7 +800,8 @@ final class Dialogs {
         secs.add("Normal package (Packages page)");
         secs.add("Departmental Section — MCQ + Written exams");
         secs.add("Non Departmental Section — MCQ exams only");
-        final Spinner secSp = Ui.spinner(a, secs, secs.get(ep == null ? 0 : Store.SEC_DEPT.equals(ep.section) ? 1 : Store.SEC_NONDEPT.equals(ep.section) ? 2 : 0));
+        secs.add("Free Daily Model — free daily model tests (MCQ + Written)");
+        final Spinner secSp = Ui.spinner(a, secs, secs.get(ep == null ? 0 : Store.SEC_DEPT.equals(ep.section) ? 1 : Store.SEC_NONDEPT.equals(ep.section) ? 2 : Store.SEC_DAILY.equals(ep.section) ? 3 : 0));
         final Ui.Field dept = Ui.field(a, "Department name (Departmental Section only)", "e.g. EEE, CSE, Pharmacy", Ui.IN_TEXT);
         if (ep != null) {
             dept.et.setText(ep.dept);
@@ -816,15 +817,16 @@ final class Dialogs {
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String t = title.text();
             if (t.isEmpty()) { a.toast("Please enter the package name"); return; }
+            final int sp0 = secSp.getSelectedItemPosition();   // 3 = Free Daily Model -> always free
             final Map<String, Object> d = new LinkedHashMap<>();
             d.put("type", Store.R_XPKG);
             d.put("title", t);
-            d.put("price", String.valueOf(Store.parsePrice(price.text())));
-            d.put("orig", String.valueOf(Store.parsePrice(orig.text())));
+            d.put("price", sp0 == 3 ? "0" : String.valueOf(Store.parsePrice(price.text())));
+            d.put("orig", sp0 == 3 ? "0" : String.valueOf(Store.parsePrice(orig.text())));
             d.put("note", desc.text());
             d.put("image", Store.safeUrl(image.text()));
             int sp = secSp.getSelectedItemPosition();
-            d.put("section", sp == 1 ? Store.SEC_DEPT : sp == 2 ? Store.SEC_NONDEPT : "");
+            d.put("section", sp == 1 ? Store.SEC_DEPT : sp == 2 ? Store.SEC_NONDEPT : sp == 3 ? Store.SEC_DAILY : "");
             d.put("dept", sp == 1 ? dept.text() : "");
             final boolean isEdit = ep != null;
             if (!isEdit) {
@@ -885,6 +887,7 @@ final class Dialogs {
         free.setText("Free exam (open without buying the package)");
         free.setTextColor(Ui.TEXT);
         free.setChecked(ex == null || ex.free);
+        if (Store.SEC_DAILY.equals(p.section)) { free.setChecked(true); free.setEnabled(false); free.setText("Free exam (Free Daily Model exams are always free)"); }
 
         // MCQ part
         final LinearLayout boxMcq = new LinearLayout(a);
