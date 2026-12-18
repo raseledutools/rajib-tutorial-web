@@ -311,6 +311,8 @@ final class Store {
             return s.isEmpty() ? note : s;
         }
         long at = 0;
+        String section = "";                        // only for R_XPKG: "" = normal package | "dept" = Departmental Section | "nondept" = Non Departmental Section
+        String dept = "";                           // only for "dept" packages: department name (e.g. EEE)
         List<XExam> exams = new ArrayList<>();      // only for type R_XPKG
     }
 
@@ -381,6 +383,9 @@ final class Store {
         return out;
     }
 
+    /** Exam package sections on the Live Exam home. */
+    static final String SEC_DEPT = "dept", SEC_NONDEPT = "nondept";
+
     static List<Resource> xpkgs() {
         List<Resource> out = new ArrayList<>();
         for (Resource r : resources) if (R_XPKG.equals(r.type)) out.add(r);
@@ -407,6 +412,9 @@ final class Store {
         r.author = str(d.data, "author");
         r.price = str(d.data, "price");
         r.orig = str(d.data, "orig");
+        String sec = str(d.data, "section");
+        r.section = SEC_DEPT.equals(sec) || SEC_NONDEPT.equals(sec) ? sec : "";
+        r.dept = str(d.data, "dept");
         Object at = d.data.get("at");
         r.at = at instanceof Number ? ((Number) at).longValue() : 0L;
         Object eo = d.data.get("exams");

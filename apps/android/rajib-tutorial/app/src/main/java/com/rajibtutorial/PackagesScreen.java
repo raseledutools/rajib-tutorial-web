@@ -30,8 +30,10 @@ final class PackagesScreen extends Screen {
     private static final int[] ICONS = {R.drawable.ic_c_doc, R.drawable.ic_h_qbank, R.drawable.ic_h_cap, R.drawable.ic_h_exam, R.drawable.ic_c_doc};
 
     private final NativeHomeActivity a;
+    private final String section;     // "" = normal packages | Store.SEC_DEPT | Store.SEC_NONDEPT
 
-    PackagesScreen(NativeHomeActivity host) { a = host; }
+    PackagesScreen(NativeHomeActivity host) { this(host, ""); }
+    PackagesScreen(NativeHomeActivity host, String section) { a = host; this.section = section == null ? "" : section; }
 
     @Override
     View build() {
@@ -51,12 +53,12 @@ final class PackagesScreen extends Screen {
         back.setBackground(Ui.circle(dk ? 0xFF1E3A32 : 0xFFE6F2EE));
         back.setOnClickListener(v -> a.onBackPressed());
         head.addView(back, new LinearLayout.LayoutParams(Ui.dp(a, 46), Ui.dp(a, 46)));
-        head.addView(Ui.tv(a, "Packages", 26, ink, true), Ui.lpm(a, WRAP, WRAP, 14, 0, 0, 0));
+        head.addView(Ui.tv(a, Store.SEC_DEPT.equals(section) ? "Departmental Section" : Store.SEC_NONDEPT.equals(section) ? "Non Departmental Section" : "Packages", 24, ink, true), Ui.lpm(a, WRAP, WRAP, 14, 0, 0, 0));
         root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 16));
 
-        List<ExamData.Pkg> pkgs = ExamData.packages();
+        List<ExamData.Pkg> pkgs = ExamData.packages(section);
         if (pkgs.isEmpty()) {
-            root.addView(Ui.tv(a, "No packages available yet.", 14, muted, false), Ui.lpm(a, MATCH, WRAP, 4, 20, 0, 0));
+            root.addView(Ui.tv(a, section.isEmpty() ? "No packages available yet." : "No exam courses in this section yet.", 14, muted, false), Ui.lpm(a, MATCH, WRAP, 4, 20, 0, 0));
             return sv;
         }
         for (int i = 0; i < pkgs.size(); i++) root.addView(card(pkgs.get(i), i), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
@@ -94,6 +96,12 @@ final class PackagesScreen extends Screen {
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mid.addView(title);
+        if (!section.isEmpty()) {
+            String info = (p.dept.isEmpty() ? "" : p.dept + " · ");
+            if (Store.SEC_NONDEPT.equals(section)) info += p.mcqCount + " MCQ";
+            else info += p.mcqCount + " MCQ · " + p.writtenCount + " Written";
+            mid.addView(Ui.tv(a, info, 12.5f, 0xCCFFFFFF, true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
+        }
         mid.addView(Ui.tv(a, p.price > 0 ? Store.priceLabel(p.price) : "Free", 30, t[2], true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
         row.addView(mid, Ui.lpm(a, 0, WRAP, 16, 0, 8, 0));
         ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;

@@ -19,8 +19,8 @@ final class ExamData {
     }
 
     static final class Pkg {
-        String id = "", title = "", url = "";
-        int price = 0, examCount = 0;
+        String id = "", title = "", url = "", section = "", dept = "";
+        int price = 0, examCount = 0, mcqCount = 0, writtenCount = 0;
     }
 
     static List<Exam> exams() {
@@ -55,10 +55,18 @@ final class ExamData {
         return out;
     }
 
-    static List<Pkg> packages() {
+    /** Normal packages (no section). */
+    static List<Pkg> packages() { return packages(""); }
+
+    /** Packages of one section: "" = normal, Store.SEC_DEPT, Store.SEC_NONDEPT. */
+    static List<Pkg> packages(String section) {
         List<Pkg> out = new ArrayList<>();
         for (Store.Resource r : Store.xpkgs()) {
+            if (!section.equals(r.section)) continue;
             Pkg p = new Pkg();
+            p.section = r.section;
+            p.dept = r.dept;
+            for (Store.XExam x : r.exams) { if ("mcq".equals(x.type)) p.mcqCount++; else if ("written".equals(x.type)) p.writtenCount++; }
             p.id = r.id;
             p.title = r.title;
             p.price = Store.parsePrice(r.price);

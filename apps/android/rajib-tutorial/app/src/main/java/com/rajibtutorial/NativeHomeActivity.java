@@ -475,9 +475,12 @@ public class NativeHomeActivity extends AppCompatActivity {
         closeDrawer();
     }
 
-    void openPackages() {
+    void openPackages() { openSection(""); }
+
+    /** Packages list. section: "" = normal packages | "dept" = Departmental Section | "nondept" = Non Departmental Section. */
+    void openSection(final String section) {
         closeDrawer();
-        show(new PackagesScreen(this), V_PACKAGES, "Packages", () -> openPackages());
+        show(new PackagesScreen(this, section), V_PACKAGES, Store.SEC_DEPT.equals(section) ? "Departmental Section" : Store.SEC_NONDEPT.equals(section) ? "Non Departmental Section" : "Packages", () -> openSection(section));
     }
 
     void openLive(boolean exam) {

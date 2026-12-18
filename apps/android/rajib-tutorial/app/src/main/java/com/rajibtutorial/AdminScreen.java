@@ -82,7 +82,8 @@ final class AdminScreen extends Screen {
             LinearLayout card = Ui.card(a);
             card.addView(Ui.tv(a, p.title, 16, Ui.TEXT, true));
             int price = Store.parsePrice(p.price);
-            card.addView(Ui.tv(a, p.exams.size() + " exam" + (p.exams.size() == 1 ? "" : "s") + " · " + (price > 0 ? Store.priceLabel(price) : "Free"), 12, Ui.SUB, false));
+            card.addView(Ui.tv(a, p.exams.size() + " exam" + (p.exams.size() == 1 ? "" : "s") + " · " + (price > 0 ? Store.priceLabel(price) : "Free")
+                + (Store.SEC_DEPT.equals(p.section) ? " · 🏛 Departmental" + (p.dept.isEmpty() ? "" : " (" + p.dept + ")") : Store.SEC_NONDEPT.equals(p.section) ? " · 📘 Non Departmental (MCQ only)" : ""), 12, Ui.SUB, false));
             Ui.pressFx(card);
             card.setOnClickListener(v -> { pkgId = p.id; refresh(); });
             root.addView(card, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
@@ -94,6 +95,7 @@ final class AdminScreen extends Screen {
         root.addView(Ui.tv(a, p.title, 20, Ui.TEXT, true), Ui.lpm(a, -1, -2, 0, 8, 0, 0));
         int price = Store.parsePrice(p.price);
         root.addView(Ui.tv(a, price > 0 ? Store.priceLabel(price) : "Free", 15, Ui.ACCENT2, true));
+        if (!p.section.isEmpty()) root.addView(Ui.tv(a, Store.SEC_DEPT.equals(p.section) ? "🏛 Departmental Section" + (p.dept.isEmpty() ? "" : " · " + p.dept) + " — MCQ + Written exams" : "📘 Non Departmental Section — MCQ exams only", 13, Ui.SUB, true), Ui.lpm(a, -1, -2, 0, 4, 0, 0));
         root.addView(Ui.tv(a, p.note.isEmpty() ? "No description yet." : p.note, 14, Ui.TEXT, false), Ui.lpm(a, -1, -2, 0, 8, 0, 0));
         action("✎ Edit name, price, cover, description", () -> a.dialogs.examPackage(p.id));
         action("🗑 Delete package", () -> a.dialogs.confirmDelPackage(p.id));

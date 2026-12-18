@@ -796,13 +796,21 @@ final class Dialogs {
         final Ui.Field orig = Ui.field(a, "Original price (৳) — shown struck through", "e.g. 1000 (optional)", Ui.IN_PHONE);
         final Ui.Field desc = Ui.field(a, "Description", "Short description of the package…", Ui.IN_MULTI);
         final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
+        final List<String> secs = new ArrayList<>();
+        secs.add("Normal package (Packages page)");
+        secs.add("Departmental Section — MCQ + Written exams");
+        secs.add("Non Departmental Section — MCQ exams only");
+        final Spinner secSp = Ui.spinner(a, secs, secs.get(ep == null ? 0 : Store.SEC_DEPT.equals(ep.section) ? 1 : Store.SEC_NONDEPT.equals(ep.section) ? 2 : 0));
+        final Ui.Field dept = Ui.field(a, "Department name (Departmental Section only)", "e.g. EEE, CSE, Pharmacy", Ui.IN_TEXT);
         if (ep != null) {
+            dept.et.setText(ep.dept);
             if (Store.parsePrice(ep.orig) > 0) orig.et.setText(String.valueOf(Store.parsePrice(ep.orig)));
             title.et.setText(ep.title);
             if (Store.parsePrice(ep.price) > 0) price.et.setText(String.valueOf(Store.parsePrice(ep.price)));
             desc.et.setText(ep.note);
             image.et.setText(ep.image);
         }
+        m.add(Ui.labeled(a, "Where to show this package", secSp)).add(dept.root);
         m.add(title.root).add(price.root).add(orig.root).add(desc.root).add(image.root);
         m.add(photoButton(image));
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
@@ -815,6 +823,9 @@ final class Dialogs {
             d.put("orig", String.valueOf(Store.parsePrice(orig.text())));
             d.put("note", desc.text());
             d.put("image", Store.safeUrl(image.text()));
+            int sp = secSp.getSelectedItemPosition();
+            d.put("section", sp == 1 ? Store.SEC_DEPT : sp == 2 ? Store.SEC_NONDEPT : "");
+            d.put("dept", sp == 1 ? dept.text() : "");
             final boolean isEdit = ep != null;
             if (!isEdit) {
                 for (Store.Resource r : Store.xpkgs()) {
@@ -865,9 +876,10 @@ final class Dialogs {
         final Spinner stSp = Ui.spinner(a, st, st.get(ex == null ? 0 : ex.status));
         final List<String> types = new ArrayList<>();
         types.add("MCQ — upload a .txt question file");
-        types.add("Written — question photos, students upload answer photos");
-        types.add("External link (Google Form etc.)");
+        if (!Store.SEC_NONDEPT.equals(p.section)) types.add("Written — question photos, students upload answer photos");   // Non Departmental = MCQ only
+        if (p.section.isEmpty()) types.add("External link (Google Form etc.)");                                        // Departmental = MCQ + Written only
         int ti = ex == null ? 0 : "written".equals(ex.type) ? 1 : "link".equals(ex.type) ? 2 : 0;
+        ti = Math.min(ti, types.size() - 1);
         final Spinner tySp = Ui.spinner(a, types, types.get(ti));
         final CheckBox free = new CheckBox(a);
         free.setText("Free exam (open without buying the package)");

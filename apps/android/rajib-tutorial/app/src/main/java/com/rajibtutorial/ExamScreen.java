@@ -71,6 +71,26 @@ final class ExamScreen extends Screen {
         return t;
     }
 
+    private LinearLayout.LayoutParams sectionLp(int l, int r) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        p.setMargins(Ui.dp(a, l), 0, Ui.dp(a, r), 0);
+        return p;
+    }
+
+    private View sectionBtn(String glyph, String line1, String line2, int c1, int c2, final String section) {
+        LinearLayout b = new LinearLayout(a);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackground(grad(c1, c2, 20));
+        b.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14));
+        b.addView(Ui.tv(a, glyph, 26, Ui.WHITE, false));
+        b.addView(Ui.tv(a, line1, 15, Ui.WHITE, true), Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 0));
+        b.addView(Ui.tv(a, line2, 12.5f, 0xCCFFFFFF, true));
+        Ui.pressFx(b);
+        b.setOnClickListener(v -> a.openSection(section));
+        return b;
+    }
+
     private View circle(int sizeDp, int color, int gravity, int mEnd, int mBottom) {
         View v = new View(a);
         v.setBackground(Ui.circle(color));
@@ -144,6 +164,12 @@ final class ExamScreen extends Screen {
         see.setOnClickListener(v -> a.openPackages());
         pk.addView(see, new LinearLayout.LayoutParams(WRAP, WRAP));
         root.addView(pk, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+
+        // exam sections: Departmental (MCQ + Written courses) and Non Departmental (MCQ only)
+        LinearLayout secs = new LinearLayout(a);
+        secs.addView(sectionBtn("🏛", "Departmental", "Section", 0xFF6D5BD0, 0xFF2563EB, Store.SEC_DEPT), sectionLp(0, 6));
+        secs.addView(sectionBtn("📘", "Non Departmental", "Section", 0xFF059669, 0xFF0B4F4A, Store.SEC_NONDEPT), sectionLp(6, 0));
+        root.addView(secs, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
         if (Store.sessionMobile == null && !Store.adminIn) {
             LinearLayout login = new LinearLayout(a);
