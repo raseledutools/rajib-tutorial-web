@@ -1666,7 +1666,7 @@ body.chat-on .topbar{display:none}
 <style id="nativeHome">
 /* Home = same look as the APK native home (pink / coral palette) */
 #viewHome .nh{--pk:#E5486F;--co:#D97757;--ink:#2A1B20;max-width:880px;padding-top:6px}
-#viewHome .nh button{font-family:inherit;cursor:pointer;border:0;background:none;padding:0}
+#viewHome .nh :where(button){font-family:inherit;cursor:pointer;border:0;background:none;padding:0}
 #viewHome .nh-greet h1{font-size:24px;font-weight:800;color:var(--pk);margin:16px 0 0}
 #viewHome .nh-greet p{font-size:15px;color:var(--ink);margin:2px 0 16px}
 #viewHome .nh-sc{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 6px;margin-bottom:18px}
@@ -1689,10 +1689,64 @@ body.chat-on .topbar{display:none}
 #viewHome .nh-live{display:block;width:100%;text-align:left;margin:12px 0 18px;padding:16px 18px;border-radius:18px;border:0;color:#fff;background:linear-gradient(90deg,var(--pk),var(--co));box-shadow:0 4px 12px rgba(229,72,111,.28)}
 #viewHome .nh-live b{display:block;font-size:20px;font-weight:800;margin-top:8px}
 #viewHome .nh-live small{display:block;font-size:13px;color:rgba(255,255,255,.92);margin-top:3px}
+#viewHome .nh-live .nh-pill{display:none}#viewHome .nh-live.is-live .nh-pill{display:inline-block}
 #viewHome .nh-pill{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.08em;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.25);color:#fff}
-#viewHome .nh-live.hm-lcard{background:linear-gradient(90deg,var(--pk),var(--co));border:0}
-#viewHome .nh-live.hm-lcard:hover{box-shadow:0 8px 20px rgba(229,72,111,.35)}
+#viewHome .nh-live:hover{box-shadow:0 8px 20px rgba(229,72,111,.35)}
 @media(max-width:480px){#viewHome .nh-tile{width:58px;height:58px;border-radius:20px}#viewHome .nh-tile i{width:40px;height:40px;font-size:20px}#viewHome .nh-s b{font-size:11.5px}#viewHome .nh-l{height:100px}}
+</style>
+<style id="nativeHome2">
+/* header · bottom nav · whatsapp · dark mode · section panels (APK native look) */
+.topbar{background:rgba(255,255,255,.92)!important;color:#2A1B20!important;border-bottom:none!important;box-shadow:none!important;position:sticky}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,#17915A,#1D6FE0,#E8622C)}
+.nh-logo{display:none;height:36px;max-width:150px;object-fit:contain;margin-left:2px}
+body:has(#viewHome.active) .nh-logo{display:block}
+body:has(#viewHome.active) .topbar-title{display:none}
+.nh-ib{width:38px;height:38px;border-radius:50%;border:0!important;background:transparent!important;color:#2A1B20!important;font-size:19px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.nh-ib:hover{background:rgba(229,72,111,.1)!important}
+.nh-bnav{position:fixed;left:0;right:0;bottom:0;z-index:150;display:flex;background:#fff;box-shadow:0 -2px 12px rgba(0,0,0,.08);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+.nh-bnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;cursor:pointer;color:#8A737B;font-family:inherit;padding:2px 0}
+.nh-bnav button span{font-size:20px;line-height:1;width:54px;padding:3px 0;border-radius:14px;text-align:center;filter:grayscale(1) opacity(.7)}
+.nh-bnav button b{font-size:11px;font-weight:600}
+.nh-bnav button.on{color:#E5486F}.nh-bnav button.on b{font-weight:800}
+.nh-bnav button.on span{background:#FFF1F4;filter:none}
+@media(min-width:901px){.nh-bnav{left:var(--rd-sidebar-w,220px)}}
+body:has(.nh-bnav){padding-bottom:70px}
+.nh-wa{position:fixed;right:14px;bottom:84px;z-index:160;width:54px;height:54px;border-radius:50%;background:#25D366;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.25);text-decoration:none}
+body:has(#viewPdf.active) .nh-bnav,body:has(#viewPdf.active) .nh-wa,body.chat-on .nh-bnav,body.chat-on .nh-wa,html.bt-fs .nh-bnav,html.bt-fs .nh-wa{display:none}
+/* section panels */
+#viewHome .nh-sec{border-radius:22px;padding:14px 0;margin:0 0 16px;background:linear-gradient(135deg,var(--s1),var(--s2));color:var(--sf,#2A1B20)}
+#viewHome .nh-sec.on-dark{--sf:#fff}
+#viewHome .nh-sh{display:flex;align-items:center;gap:10px;padding:0 14px 12px}
+#viewHome .nh-sh i{width:36px;height:36px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:18px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+#viewHome .nh-sh h3{flex:1;margin:0;font-size:18px;font-weight:800;color:var(--sf)}
+#viewHome .nh-sh a{font-size:14px;font-weight:700;color:var(--pk);cursor:pointer}
+#viewHome .nh-sec.on-dark .nh-sh a{color:#fff}
+#viewHome .nh-row{display:flex;gap:10px;overflow-x:auto;padding:0 14px 2px;scrollbar-width:none}
+#viewHome .nh-row::-webkit-scrollbar{display:none}
+#viewHome .nh-c{flex:0 0 calc(50% - 8px);min-width:170px;max-width:240px;background:#fff;border-radius:16px;overflow:hidden;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);color:#2A1B20;text-align:left;transition:transform .12s}
+#viewHome .nh-c:hover{transform:translateY(-2px)}
+#viewHome .nh-cth{height:84px;display:flex;align-items:center;justify-content:center;font-size:30px;background:linear-gradient(135deg,var(--c1,#E5486F),var(--c2,#D97757));color:#fff;background-size:cover;background-position:center}
+#viewHome .nh-cb{padding:10px 12px 12px}
+#viewHome .nh-cb b{display:block;font-size:14px;font-weight:800;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#viewHome .nh-cb small{display:block;margin-top:3px;font-size:12px;color:#8A737B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewHome .nh-soon{padding:6px 18px;font-size:13px;color:var(--sf)}
+/* DARK */
+html[data-nh=dark] body:has(#viewHome.active){background:#17121A!important}
+html[data-nh=dark] body:has(#viewHome.active) .topbar{background:rgba(30,22,32,.94)!important;color:#F6EAEE!important}
+html[data-nh=dark] body:has(#viewHome.active) .nh-ib,html[data-nh=dark] body:has(#viewHome.active) .btn-bell,html[data-nh=dark] body:has(#viewHome.active) .btn-hamburger{color:#F6EAEE!important}
+html[data-nh=dark] .nh-bnav{background:#1E1620;box-shadow:0 -2px 12px rgba(0,0,0,.5)}
+html[data-nh=dark] .nh-bnav button{color:#B9A4AC}html[data-nh=dark] .nh-bnav button.on{color:#FF7A9B}html[data-nh=dark] .nh-bnav button.on span{background:#2B1D25}
+html[data-nh=dark] #viewHome{background:#17121A!important;--text:#F6EAEE;--sub:#B9A4AC;--border:rgba(255,255,255,.16)}
+html[data-nh=dark] #viewHome .nh{--ink:#F6EAEE}
+html[data-nh=dark] #viewHome .nh-adwrap .hm-ad{background:linear-gradient(#211822,#211822) padding-box,linear-gradient(90deg,#E5486F,#D97757) border-box}
+html[data-nh=dark] #viewHome .nh-sec.soft{background:#201A2A!important;--sf:#F6EAEE}
+html[data-nh=dark] #viewHome .courses-section,html[data-nh=dark] #viewHome .hm-courses,html[data-nh=dark] #viewHome #courseGridWrap{background:transparent!important;border-color:rgba(255,255,255,.14)!important;box-shadow:none!important;color:#F6EAEE}
+html[data-nh=dark] #viewHome .loader{color:#B9A4AC}
+html[data-nh=dark] #viewHome .cx-card,html[data-nh=dark] #viewHome .cx-sems,html[data-nh=dark] #viewHome .cx-chip:not(.on),html[data-nh=dark] #viewHome .hm-faq details,html[data-nh=dark] #viewHome .hm-courses .search-box input,html[data-nh=dark] #viewHome .hm-courses .filters select{background:#211822!important;border-color:rgba(255,255,255,.14)!important;color:#F6EAEE!important}
+html[data-nh=dark] #viewHome .cx-name,html[data-nh=dark] #viewHome .cx-sech h3,html[data-nh=dark] #viewHome .sec-title,html[data-nh=dark] #viewHome .hm-faq summary,html[data-nh=dark] #viewHome .hm-faq h2,html[data-nh=dark] #viewHome .hm-sech h2,html[data-nh=dark] #viewHome .cx-chip:not(.on){color:#F6EAEE!important}
+html[data-nh=dark] #viewHome .cx-meta,html[data-nh=dark] #viewHome .cx-desc,html[data-nh=dark] #viewHome .cx-sech small,html[data-nh=dark] #viewHome .sec-sub,html[data-nh=dark] #viewHome .hm-faq details p,html[data-nh=dark] #viewHome .cx-lbl{color:#B9A4AC!important}
+html[data-nh=dark] #viewHome .footer,html[data-nh=dark] #viewHome .footer *{color:#B9A4AC}
+html[data-nh=dark] #viewHome .hm-ctab,html[data-nh=dark] #viewHome .rf-why{display:none}
 </style>
 <style id="catUI">
 /* Category chips, semester bar, new course cards, admin grouping */
@@ -2511,6 +2565,16 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
   </div>
 </aside>
 <div class="sidebar-overlay" id="overlay" onclick="closeSidebar()"></div>
+<nav class="nh-bnav" id="nhBnav" aria-label="Main">
+  <button data-k="home" onclick="nhNav('home')"><span>🏠</span><b>Home</b></button>
+  <button data-k="courses" onclick="nhNav('courses')"><span>🎓</span><b>Courses</b></button>
+  <button data-k="exam" onclick="nhNav('exam')"><span>📝</span><b>Live Exam</b></button>
+  <button data-k="books" onclick="nhNav('books')"><span>📚</span><b>Books</b></button>
+  <button data-k="more" onclick="nhNav('more')"><span>☰</span><b>More</b></button>
+</nav>
+<script>(function(){var a=document.querySelector(".sidebar-logo img"),b=document.getElementById("nhLogo");if(a&&b)b.src=a.src})()</script>
+<a class="nh-wa" href="https://wa.me/8801568255704" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
+
 
 <!-- MAIN -->
 <main class="main">
@@ -2519,9 +2583,9 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
       <button class="btn-hamburger" onclick="openSidebar()" aria-label="Open menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
       </button>
-      <span class="topbar-title" id="topbarTitle">Rajib E-Face</span>
+      <img class="nh-logo" id="nhLogo" alt="Rajib E-Face"/><span class="topbar-title" id="topbarTitle">Rajib E-Face</span>
     </div>
-    <div class="tb-right"><button class="btn-bell" onclick="openInbox()" aria-label="Notifications" title="Notifications">🔔<span class="bell-dot hidden" id="bellDot"></span></button><button class="btn-feedback" id="btnFeedback" onclick="openFeedback()" aria-label="Feedback" title="Feedback দিন">💬<span>Feedback</span></button><div id="userArea"></div></div>
+    <div class="tb-right"><button class="nh-ib" onclick="openStudyTools()" aria-label="QR / Study tools" title="QR / Study tools">▦</button><button class="nh-ib" onclick="nhSearch()" aria-label="Search" title="Search">🔍</button><button class="nh-ib" id="nhTheme" onclick="nhToggleTheme()" aria-label="Theme" title="Light / Dark">🌙</button><button class="btn-bell" onclick="openInbox()" aria-label="Notifications" title="Notifications">🔔<span class="bell-dot hidden" id="bellDot"></span></button><button class="btn-feedback" id="btnFeedback" onclick="openFeedback()" aria-label="Feedback" title="Feedback দিন">💬<span>Feedback</span></button><div id="userArea"></div></div>
   </header>
 
   <!-- HOME -->
@@ -2547,11 +2611,12 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
       <button class="nh-l" style="--c1:#1D6FE0;--c2:#4FB3F7" onclick="openQB()"><span class="nh-lbox">🎯</span><b>My<br>Progress</b></button>
     </div>
     <div class="nh-adwrap"><div class="hm-ad hidden" id="hmAd"></div></div>
-    <button class="nh-live hm-lcard cls" id="btnLiveClass" onclick="openLive('class')">
+    <button class="nh-live" id="btnLiveClass" onclick="openLive('class')">
       <span class="nh-pill">LIVE</span><b>Live Class</b><small>Tap to join the class</small>
     </button>
     <button class="hidden" id="btnLiveExam" onclick="openLive('exam')" aria-hidden="true" tabindex="-1" style="display:none"></button>
     <div class="live-info" id="liveInfo"></div>
+    <div id="nhSections"></div>
     <span class="hidden" style="display:none"><b id="statC">–</b><b id="statV">–</b><span id="hmLogo"></span></span>
 
     <!-- CATALOGUE -->
@@ -8940,6 +9005,87 @@ async function toggleFlashlight() {
     }
   }
 }
+
+/* ── Native-style home: sections, nav, theme, search, greeting ── */
+(function(){
+  const $$=id=>document.getElementById(id);
+  const root=document.documentElement;
+  const CATS_NH=[
+    {t:"Job Care",ico:"💼",cat:"job",s1:"#7A1F45",s2:"#B93A63",dk:true,c:["#17915A","#22C55E"]},
+    {t:"DUET Admission",ico:"🏛",cat:"duet",s1:"#FFF1F4",s2:"#FFF1F4",dk:false,soft:1,c:["#0E9F8E","#2DD4BF"]},
+    {t:"Academic Care",ico:"🎓",cat:"diploma",s1:"#8E3B2F",s2:"#C05F45",dk:true,c:["#DB2777","#F472B6"]}
+  ];
+  const RES_NH=[
+    {t:"Book Store",ico:"📕",type:"book",s1:"#FFEFE6",s2:"#FFEFE6",dk:false,soft:"#2D211C",c:["#15803D","#34A870"]},
+    {t:"E-Book",ico:"📱",type:"ebook",s1:"#151B54",s2:"#137C8C",dk:true,c:["#7C4DDB","#A78BFA"]},
+    {t:"Teacher Panel",ico:"👨‍🏫",type:"teacher",s1:"#F1EEF8",s2:"#F1EEF8",dk:false,soft:1,c:["#334155","#1E293B"]}
+  ];
+  const E=x=>String(x==null?"":x).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+  function panel(o,cards,seeAll){
+    return `<section class="nh-sec ${o.dk?"on-dark":""} ${o.soft?"soft":""}" style="--s1:${o.s1};--s2:${o.s2}"><div class="nh-sh"><i>${o.ico}</i><h3>${E(o.t)}</h3>${seeAll?`<a onclick="${seeAll}">See all ›</a>`:""}</div><div class="nh-row">${cards||'<div class="nh-soon">Coming soon.</div>'}</div></section>`;
+  }
+  let nhSig="";
+  window.nhRender=function(){
+    const box=$$("nhSections");if(!box)return;
+    const sig=JSON.stringify([(typeof courses!=="undefined"?courses:[]).map(c=>[c.id,c.title,c.category,c.className]),(typeof resources!=="undefined"?resources:[]).map(r=>[r.id,r.title,r.type])])+(typeof lxName==="function"?lxName():"");
+    if(sig===nhSig)return;nhSig=sig;
+    let h="";
+    const cs=(typeof courses!=="undefined"&&courses)||[];
+    CATS_NH.forEach((o,k)=>{
+      const cards=cs.filter(c=>c.category===o.cat).map(c=>`<article class="nh-c" style="--c1:${o.c[0]};--c2:${o.c[1]}" onclick="openCourse('${E(c.id)}')"><div class="nh-cth">${o.ico}</div><div class="nh-cb"><b>${E(c.title)}</b><small>${E([c.courseName,c.className].filter(Boolean).join(" · ")||"Diploma in EEE")}</small></div></article>`).join("");
+      h+=panel(o,cards,`nhGo('${o.cat}')`);
+    });
+    const rs=(typeof resources!=="undefined"&&resources)||[];
+    RES_NH.forEach(o=>{
+      const cards=rs.filter(r=>r.type===o.type).map(r=>{
+        const im=(typeof safeUrl==="function"?safeUrl(r.img||r.cover||(o.type==="teacher"?r.url:"")):"");
+        const u=(typeof safeUrl==="function"?safeUrl(r.url):"");
+        return `<article class="nh-c" style="--c1:${o.c[0]};--c2:${o.c[1]}" ${u?`onclick="window.open('${E(u)}','_blank','noopener')"`:""}><div class="nh-cth" ${im?`style="background-image:url('${E(im)}')"`:""}>${im?"":o.ico}</div><div class="nh-cb"><b>${E(r.title)}</b><small>${E(r.note||r.category||"")}</small></div></article>`}).join("");
+      h+=panel(o,cards,o.type==="teacher"?"":"openBooksNav()");
+    });
+    box.innerHTML=h;
+    // greeting
+    try{const nm=(typeof lxName==="function"?lxName():"").trim();const g=document.querySelector("#viewHome .nh-greet h1");if(g)g.textContent=nm?"Hello, "+nm:"Hello"}catch(e){}
+  };
+  // theme
+  function applyTheme(m){
+    const dk=m==="dark";
+    if(dk)root.setAttribute("data-nh","dark");else root.removeAttribute("data-nh");
+    const b=$$("nhTheme");if(b)b.textContent=dk?"☀️":"🌙";
+  }
+  window.nhToggleTheme=function(){
+    const nm=root.getAttribute("data-nh")==="dark"?"light":"dark";
+    try{localStorage.setItem("nhTheme",nm)}catch(e){}
+    applyTheme(nm);
+  };
+  window.nhSearch=function(){
+    if(typeof goHome==="function")goHome();
+    setTimeout(()=>{const el=$$("searchIn");if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.focus()}},60);
+  };
+  window.nhNav=function(k){
+    if(k==="home"){goHome();window.scrollTo(0,0)}
+    else if(k==="courses"){goHome();setTimeout(()=>nhGo(""),60)}
+    else if(k==="exam")openLive("exam");
+    else if(k==="books")openBooksNav();
+    else if(k==="more")openSidebar();
+    nhMark(k);
+  };
+  function nhMark(k){document.querySelectorAll("#nhBnav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k))}
+  const _gv=window.goView;
+  window.goView=function(id,f){
+    const r=_gv.apply(this,arguments);
+    try{nhMark(id==="viewHome"?"home":id==="viewLive"?"exam":id==="viewStudy"?"books":"")}catch(e){}
+    return r;
+  };
+  // init
+  let saved="light";try{saved=localStorage.getItem("nhTheme")||"light"}catch(e){}
+  applyTheme(saved);
+  const sl=document.querySelector(".sidebar-logo img");const nl=$$("nhLogo");
+  if(sl&&nl)nl.src=sl.src;
+  nhMark("home");
+  nhRender();
+  setInterval(()=>{try{nhRender()}catch(e){}},4000);
+})();
 </script>
 <script>
 /* Desktop exe only: sidebar Settings button + panel (notifications, screenshot protection, startup, tray, update, cache). */
