@@ -1,30 +1,42 @@
 package com.rajibtutorial;
 
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Live Exam tab: banner, login card, four counters, Live / Upcoming / Previous sections. */
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Live Exam tab: banner, packages strip, four counters, Live / Upcoming / Previous exam cards. */
 final class ExamScreen extends Screen {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final NativeHomeActivity a;
     private LinearLayout root;
-    private int ink, muted;
+    private boolean dk;
+    private int ink, muted, cardBg, cardLine, heading;
+    private final Set<Integer> expanded = new HashSet<>();
 
     ExamScreen(NativeHomeActivity host) { a = host; }
 
     @Override
     View build() {
-        boolean dk = PinkHomeScreen.isDark(a);
-        ink = dk ? 0xFFF6EAEE : 0xFF2A1B20;
-        muted = dk ? 0xFFB9A4AC : 0xFF8A737B;
+        dk = PinkHomeScreen.isDark(a);
+        ink = dk ? 0xFFF6EAEE : 0xFF1F2430;
+        muted = dk ? 0xFFB9A4AC : 0xFF6B7280;
+        cardBg = dk ? 0xFF211A26 : 0xFFFFFFFF;
+        cardLine = dk ? 0xFF33283A : 0xFFEDE9EE;
+        heading = dk ? 0xFF8AB4FF : 0xFF2250C8;
         ScrollView sv = new ScrollView(a);
         sv.setBackgroundColor(dk ? 0xFF17121A : 0xFFFFFFFF);
         root = new LinearLayout(a);
@@ -38,29 +50,106 @@ final class ExamScreen extends Screen {
     @Override
     void refresh() { if (root != null) render(); }
 
-    private LinearLayout panel(int c1, int c2) {
-        LinearLayout p = new LinearLayout(a);
-        p.setOrientation(LinearLayout.VERTICAL);
-        p.setBackground(Ui.grad(a, c1, c2, 18));
-        p.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 14));
-        return p;
+    // ── helpers ──
+    private GradientDrawable grad(int c1, int c2, float radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
+        g.setCornerRadius(Ui.dp(a, radiusDp));
+        return g;
     }
 
+    private ImageView icon(int res, int tint) {
+        ImageView i = new ImageView(a);
+        i.setImageResource(res);
+        i.setColorFilter(tint);
+        return i;
+    }
+
+    private TextView chip(String text, int fg, int bgc) {
+        TextView t = Ui.tv(a, text, 11.5f, fg, true);
+        t.setPadding(Ui.dp(a, 11), Ui.dp(a, 5), Ui.dp(a, 11), Ui.dp(a, 5));
+        t.setBackground(Ui.bg(a, bgc, 20, 0));
+        return t;
+    }
+
+    private View circle(int sizeDp, int color, int gravity, int mEnd, int mBottom) {
+        View v = new View(a);
+        v.setBackground(Ui.circle(color));
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(Ui.dp(a, sizeDp), Ui.dp(a, sizeDp), gravity);
+        p.setMargins(0, 0, Ui.dp(a, mEnd), Ui.dp(a, mBottom));
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    // ── screen ──
     private void render() {
         root.removeAllViews();
-        root.addView(Ui.tv(a, "Live Exam", 22, ink, true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        List<ExamData.Exam> all = ExamData.exams();
 
-        LinearLayout banner = panel(PinkHomeScreen.PINK, PinkHomeScreen.CORAL);
-        banner.addView(Ui.pill(a, "● LIVE", Ui.WHITE, 0x40FFFFFF));
-        banner.addView(Ui.tv(a, "Rajib E-Face Live Exam", 22, Ui.WHITE, true), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
-        banner.addView(Ui.tv(a, "Practice. Improve. Get ready.", 13, Ui.WHITE, true));
-        banner.addView(Ui.tv(a, "Regular practice is the key to success", 13, 0xE6FFFFFF, false));
+        // title row
+        LinearLayout top = new LinearLayout(a);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(Ui.tv(a, "Live Exam", 22, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        String[] glyphs = {"⚙", "📢", "🏆"};
+        for (final String g : glyphs) {
+            TextView t = Ui.tv(a, g, 20, muted, false);
+            t.setAlpha(0.45f);
+            t.setGravity(Gravity.CENTER);
+            t.setOnClickListener(v -> a.toast("Coming soon"));
+            top.addView(t, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        }
+        root.addView(top, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+
+        // hero banner
+        FrameLayout banner = new FrameLayout(a);
+        banner.setBackground(grad(0xFF0B4F4A, 0xFF1D4ED8, 24));
+        banner.setClipToOutline(true);
+        banner.addView(circle(190, 0x1AFFFFFF, Gravity.END | Gravity.BOTTOM, -50, -60));
+        banner.addView(circle(90, 0x14FFFFFF, Gravity.END | Gravity.TOP, 30, 0));
+        TextView art = Ui.tv(a, "📚", 64, Ui.WHITE, false);
+        art.setAlpha(0.9f);
+        FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END | Gravity.CENTER_VERTICAL);
+        ap.setMargins(0, 0, Ui.dp(a, 18), 0);
+        banner.addView(art, ap);
+        LinearLayout bt = new LinearLayout(a);
+        bt.setOrientation(LinearLayout.VERTICAL);
+        bt.setPadding(Ui.dp(a, 20), Ui.dp(a, 18), Ui.dp(a, 120), Ui.dp(a, 18));
+        TextView live = chip("●  LIVE", Ui.WHITE, 0xFFE53E3E);
+        bt.addView(live, new LinearLayout.LayoutParams(WRAP, WRAP));
+        bt.addView(Ui.tv(a, "Rajib E-Face Live Exam", 25, Ui.WHITE, true), Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
+        bt.addView(Ui.tv(a, "Practice. Improve. Get ready.", 14, 0xFFFBBF24, true), Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
+        View line = new View(a);
+        line.setBackgroundColor(0xCCFFFFFF);
+        bt.addView(line, Ui.lpm(a, Ui.dp(a, 36), Ui.dp(a, 3), 0, 10, 0, 10));
+        bt.addView(Ui.tv(a, "Regular practice is the key to success", 13.5f, 0xE6FFFFFF, false));
+        banner.addView(bt, new FrameLayout.LayoutParams(MATCH, WRAP));
+        banner.setMinimumHeight(Ui.dp(a, 180));
         root.addView(banner, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
+        // packages strip
+        LinearLayout pk = new LinearLayout(a);
+        pk.setGravity(Gravity.CENTER_VERTICAL);
+        pk.setBackground(grad(0xFFF59E0B, 0xFFEA580C, 22));
+        pk.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14));
+        TextView medal = Ui.tv(a, "🏅", 26, Ui.WHITE, false);
+        medal.setGravity(Gravity.CENTER);
+        medal.setBackground(Ui.bg(a, 0x33FFFFFF, 16, 0));
+        pk.addView(medal, new LinearLayout.LayoutParams(Ui.dp(a, 58), Ui.dp(a, 58)));
+        TextView pt = Ui.tv(a, "Get a package to unlock more exams", 15, Ui.WHITE, true);
+        pt.setMaxLines(2);
+        pk.addView(pt, Ui.lpm(a, 0, WRAP, 12, 0, 10, 0));
+        ((LinearLayout.LayoutParams) pt.getLayoutParams()).weight = 1f;
+        TextView see = Ui.tv(a, "See packages  →", 13.5f, 0xFF1F2430, true);
+        see.setBackground(Ui.bg(a, Ui.WHITE, 24, 0));
+        see.setPadding(Ui.dp(a, 14), Ui.dp(a, 11), Ui.dp(a, 14), Ui.dp(a, 11));
+        see.setOnClickListener(v -> a.openPackages());
+        pk.addView(see, new LinearLayout.LayoutParams(WRAP, WRAP));
+        root.addView(pk, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+
         if (Store.sessionMobile == null && !Store.adminIn) {
-            LinearLayout login = panel(0xFFD97757, 0xFFF2A97A);
-            login.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout login = new LinearLayout(a);
             login.setGravity(Gravity.CENTER_VERTICAL);
+            login.setBackground(grad(0xFFD97757, 0xFFF2A97A, 18));
+            login.setPadding(Ui.dp(a, 16), Ui.dp(a, 12), Ui.dp(a, 16), Ui.dp(a, 12));
             login.addView(Ui.tv(a, "🔒  Log in to take part in exams.", 13.5f, Ui.WHITE, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
             TextView b = Ui.tv(a, "Log in →", 13, PinkHomeScreen.PINK, true);
             b.setBackground(Ui.bg(a, Ui.WHITE, 20, 0));
@@ -70,45 +159,95 @@ final class ExamScreen extends Screen {
             root.addView(login, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
         }
 
-        final String url = Store.safeUrl(Store.live.examUrl);
-        boolean on = !url.isEmpty();
-        String[] labels = {(on ? "1" : "0") + "\nLive", "0\nUpcoming", "0\nPrevious", (on ? "1" : "0") + "\nFree (open)"};
-        int[] colors = {0xFFEC4899, 0xFFD97757, 0xFFC2416B, 0xFFE5486F};
+        // four counters
+        int[][] tc = {{0xFFF472B6, 0xFFE11D74}, {0xFF38BDF8, 0xFF2563EB}, {0xFFA78BFA, 0xFF6D5BD0}, {0xFF34D399, 0xFF059669}};
+        int[] nums = {ExamData.count(all, ExamData.LIVE), ExamData.count(all, ExamData.UPCOMING),
+            ExamData.count(all, ExamData.PREVIOUS), ExamData.countFree(all)};
+        String[] names = {"Live", "Upcoming", "Previous", "Free (open)"};
         LinearLayout counts = new LinearLayout(a);
         for (int i = 0; i < 4; i++) {
-            TextView t = Ui.tv(a, labels[i], 12, Ui.WHITE, true);
+            LinearLayout t = new LinearLayout(a);
+            t.setOrientation(LinearLayout.VERTICAL);
             t.setGravity(Gravity.CENTER);
-            t.setBackground(Ui.bg(a, colors[i], 14, 0));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(a, 66), 1f);
+            t.setBackground(grad(tc[i][0], tc[i][1], 18));
+            TextView n = Ui.tv(a, String.valueOf(nums[i]), 26, Ui.WHITE, true);
+            n.setGravity(Gravity.CENTER);
+            TextView l = Ui.tv(a, names[i], 11.5f, Ui.WHITE, true);
+            l.setGravity(Gravity.CENTER);
+            l.setMaxLines(1);
+            t.addView(n);
+            t.addView(l);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(a, 80), 1f);
             p.setMargins(Ui.dp(a, 3), 0, Ui.dp(a, 3), 0);
             counts.addView(t, p);
         }
-        root.addView(counts, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+        root.addView(counts, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 6));
 
-        section("Live exams");
-        if (on) {
-            LinearLayout c = panel(PinkHomeScreen.CORAL, PinkHomeScreen.PINK);
-            String title = Store.live.examTitle.isEmpty() ? "Live Exam" : Store.live.examTitle;
-            c.addView(Ui.tv(a, title, 16, Ui.WHITE, true));
-            if (!Store.live.examTime.isEmpty()) c.addView(Ui.tv(a, Store.live.examTime, 13, Ui.WHITE, false));
-            c.addView(Ui.tv(a, "View details →", 14, Ui.WHITE, true), Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
-            c.setOnClickListener(v -> {
-                try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-                catch (Exception e) { a.toast("Could not open the link"); }
-            });
-            root.addView(c);
-        } else empty("No exams right now.");
-        section("Upcoming exams");
-        empty("No upcoming exams.");
-        section("Previous exams");
-        empty("No previous exams.");
+        section(0, "Live exams", "📡", 0xFFF472B6, 0xFFE11D74, all, ExamData.LIVE, "No exams right now.");
+        section(1, "Upcoming exams", "🗓", 0xFF38BDF8, 0xFF2563EB, all, ExamData.UPCOMING, "No upcoming exams.");
+        section(2, "Previous exams", "🕘", 0xFFA78BFA, 0xFF6D5BD0, all, ExamData.PREVIOUS, "No previous exams.");
     }
 
-    private void section(String name) {
-        root.addView(Ui.tv(a, name, 17, ink, true), Ui.lpm(a, MATCH, WRAP, 0, 16, 0, 8));
+    private void section(final int key, String name, String glyph, int c1, int c2, List<ExamData.Exam> all, int status, String emptyText) {
+        List<ExamData.Exam> items = new java.util.ArrayList<>();
+        for (ExamData.Exam e : all) if (e.status == status) items.add(e);
+
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic = Ui.tv(a, glyph, 20, Ui.WHITE, false);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(grad(c1, c2, 14));
+        head.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
+        head.addView(Ui.tv(a, name, 21, heading, true), Ui.lpm(a, 0, WRAP, 12, 0, 0, 0));
+        ((LinearLayout.LayoutParams) head.getChildAt(1).getLayoutParams()).weight = 1f;
+        final boolean more = items.size() > 3;
+        if (more) {
+            TextView sa = Ui.tv(a, expanded.contains(key) ? "Show less  ‹" : "See all  ›", 14, ink, true);
+            sa.setOnClickListener(v -> { if (!expanded.remove(key)) expanded.add(key); render(); });
+            head.addView(sa);
+        }
+        root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 22, 0, 10));
+
+        if (items.isEmpty()) { root.addView(Ui.tv(a, emptyText, 13.5f, muted, false)); return; }
+        int shown = more && !expanded.contains(key) ? 3 : items.size();
+        for (int i = 0; i < shown; i++) root.addView(examCard(items.get(i)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
     }
 
-    private void empty(String text) {
-        root.addView(Ui.tv(a, text, 13.5f, muted, false));
+    private View examCard(final ExamData.Exam e) {
+        LinearLayout card = new LinearLayout(a);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.bg(a, cardBg, 22, cardLine));
+        card.setPadding(Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16));
+        card.setElevation(Ui.dp(a, dk ? 0 : 2));
+
+        LinearLayout left = new LinearLayout(a);
+        left.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout chips = new LinearLayout(a);
+        if (e.status == ExamData.LIVE) chips.addView(chip("●  LIVE", 0xFFE11D48, dk ? 0x33E11D48 : 0xFFFFE4E8), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        else if (e.status == ExamData.UPCOMING) chips.addView(chip("UPCOMING", 0xFFB45309, dk ? 0x33F59E0B : 0xFFFEF3C7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        else chips.addView(chip("ENDED", muted, dk ? 0x33FFFFFF : 0xFFF1F1F4), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        if (e.free) chips.addView(chip("Free", 0xFF15803D, dk ? 0x3322C55E : 0xFFDCFCE7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        if (!e.category.isEmpty()) chips.addView(chip(e.category, 0xFF1D4ED8, dk ? 0x333B82F6 : 0xFFE0E7FF), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        left.addView(chips);
+        left.addView(Ui.tv(a, e.title, 19, ink, true), Ui.lpm(a, MATCH, WRAP, 0, 12, 0, 0));
+        if (!e.subtitle.isEmpty()) left.addView(Ui.tv(a, e.subtitle, 14, muted, false), Ui.lpm(a, MATCH, WRAP, 0, 2, 0, 0));
+        LinearLayout meta = new LinearLayout(a);
+        if (!e.time.isEmpty()) meta.addView(chip("🕒  " + e.time, muted, dk ? 0x22FFFFFF : 0xFFF4F4F7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        if (e.minutes > 0) meta.addView(chip("⏱  " + e.minutes + " min", muted, dk ? 0x22FFFFFF : 0xFFF4F4F7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        if (e.questions > 0) meta.addView(chip("❓  " + e.questions + " Q", muted, dk ? 0x22FFFFFF : 0xFFF4F4F7), Ui.lpm(a, WRAP, WRAP, 0, 0, 8, 0));
+        if (meta.getChildCount() > 0) left.addView(meta, Ui.lpm(a, MATCH, WRAP, 0, 12, 0, 0));
+        card.addView(left, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        ImageView go = icon(R.drawable.ic_h_exam, Ui.WHITE);
+        go.setPadding(Ui.dp(a, 15), Ui.dp(a, 15), Ui.dp(a, 15), Ui.dp(a, 15));
+        go.setBackground(grad(0xFF22C55E, 0xFF15803D, 18));
+        card.addView(go, Ui.lpm(a, 56, 56, 12, 0, 0, 0));
+
+        card.setOnClickListener(v -> {
+            if (e.url.isEmpty()) { a.toast("Exam link not set yet"); return; }
+            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(e.url))); }
+            catch (Exception ex) { a.toast("Could not open the link"); }
+        });
+        return card;
     }
 }

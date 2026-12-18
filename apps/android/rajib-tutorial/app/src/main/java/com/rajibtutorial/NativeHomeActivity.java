@@ -34,7 +34,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -378,7 +378,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (view != V_DISCUSS) Glass.clear(v, 3);
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
-        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || (view == V_LIVE && liveExam));
+        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || (view == V_LIVE && liveExam));
         updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();
@@ -473,6 +473,11 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (c == null) return;
         openCourseDetail(c);
         closeDrawer();
+    }
+
+    void openPackages() {
+        closeDrawer();
+        show(new PackagesScreen(this), V_PACKAGES, "Packages", () -> openPackages());
     }
 
     void openLive(boolean exam) {
