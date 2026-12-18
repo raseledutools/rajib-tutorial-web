@@ -160,7 +160,7 @@ final class OfflineCache {
             for (Store.Resource r : new ArrayList<>(Store.resources)) {
                 JSONObject rj = new JSONObject();
                 rj.put("id", r.id); rj.put("type", r.type); rj.put("category", r.category);
-                rj.put("title", r.title); rj.put("url", r.url); rj.put("note", r.note); rj.put("image", r.image); rj.put("author", r.author); rj.put("price", r.price); rj.put("at", r.at);
+                rj.put("title", r.title); rj.put("url", r.url); rj.put("note", r.note); rj.put("image", r.image); rj.put("author", r.author); rj.put("price", r.price); rj.put("orig", r.orig); rj.put("at", r.at);
                 if (!r.exams.isEmpty()) {
                     JSONArray ea = new JSONArray();
                     for (Store.XExam x : r.exams) {
@@ -168,6 +168,7 @@ final class OfflineCache {
                         xj.put("id", x.id); xj.put("title", x.title); xj.put("subtitle", x.subtitle); xj.put("time", x.time); xj.put("url", x.url);
                         xj.put("minutes", x.minutes); xj.put("questions", x.questions); xj.put("status", x.status); xj.put("free", x.free);
                         xj.put("type", x.type); xj.put("mcq", x.mcq); xj.put("imgs", x.imgs); xj.put("neg", x.neg);
+                        xj.put("total", x.total); xj.put("pass", x.pass); xj.put("startAt", x.startAt); xj.put("endAt", x.endAt); xj.put("notice", x.notice); xj.put("wq", x.wq);
                         ea.put(xj);
                     }
                     rj.put("exams", ea);
@@ -264,7 +265,7 @@ final class OfflineCache {
                     JSONObject rj = rs.getJSONObject(i);
                     Store.Resource r = new Store.Resource();
                     r.id = rj.optString("id"); r.type = rj.optString("type"); r.category = rj.optString("category");
-                    r.title = rj.optString("title"); r.url = rj.optString("url"); r.note = rj.optString("note"); r.image = rj.optString("image"); r.author = rj.optString("author"); r.price = rj.optString("price");
+                    r.title = rj.optString("title"); r.url = rj.optString("url"); r.note = rj.optString("note"); r.image = rj.optString("image"); r.author = rj.optString("author"); r.price = rj.optString("price"); r.orig = rj.optString("orig");
                     r.at = rj.optLong("at", 0L);
                     JSONArray ea = rj.optJSONArray("exams");
                     if (ea != null) for (int k = 0; k < ea.length(); k++) {
@@ -275,6 +276,7 @@ final class OfflineCache {
                         x.minutes = xj.optInt("minutes"); x.questions = xj.optInt("questions"); x.status = xj.optInt("status");
                         x.free = xj.optBoolean("free", true);
                         x.type = xj.optString("type", "link"); x.mcq = xj.optString("mcq"); x.imgs = xj.optString("imgs"); x.neg = xj.optDouble("neg", 0);
+                        x.total = xj.optInt("total"); x.pass = xj.optInt("pass"); x.startAt = xj.optLong("startAt", 0L); x.endAt = xj.optLong("endAt", 0L); x.notice = xj.optString("notice"); x.wq = xj.optString("wq");
                         r.exams.add(x);
                     }
                     res.add(r);

@@ -43,10 +43,10 @@ final class ExamData {
                 e.pkgId = p.id;
                 e.type = x.type;
                 e.category = p.title;
-                e.time = x.time;
+                e.time = x.when();
                 e.url = Store.safeUrl(x.url);
                 e.free = x.free;
-                e.status = x.status;
+                e.status = x.st();
                 e.minutes = x.minutes;
                 e.questions = x.questions;
                 out.add(e);

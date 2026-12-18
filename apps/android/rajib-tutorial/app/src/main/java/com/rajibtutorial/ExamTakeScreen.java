@@ -99,8 +99,8 @@ final class ExamTakeScreen extends Screen {
     private void render() {
         if (!loaded || ex == null) return;
         root.removeAllViews();
-        header();
         if ("mcq".equals(ex.type)) {
+            header();
             if (reviewAns != null) result(reviewAns);
             else if (sub != null) result(parseAns(str(sub, "ans"), qs.size()));
             else if (quiz) question();
@@ -112,12 +112,12 @@ final class ExamTakeScreen extends Screen {
 
     private void header() {
         LinearLayout card = Ui.card(a);
-        String st = ex.status == 0 ? "● LIVE" : ex.status == 1 ? "UPCOMING" : "ENDED";
-        card.addView(Ui.pill(a, st, ex.status == 0 ? Ui.WHITE : Ui.SUB, ex.status == 0 ? Ui.RED : Ui.CARD2));
+        String st = ex.st() == 0 ? "● LIVE" : ex.st() == 1 ? "UPCOMING" : "ENDED";
+        card.addView(Ui.pill(a, st, ex.st() == 0 ? Ui.WHITE : Ui.SUB, ex.st() == 0 ? Ui.RED : Ui.CARD2));
         card.addView(Ui.tv(a, ex.title, 20, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
         if (!ex.subtitle.isEmpty()) card.addView(Ui.tv(a, ex.subtitle, 13.5f, Ui.SUB, false));
         StringBuilder meta = new StringBuilder("mcq".equals(ex.type) ? "MCQ exam" : "Written exam");
-        if (!ex.time.isEmpty()) meta.append("  ·  🕒 ").append(ex.time);
+        if (!ex.when().isEmpty()) meta.append("  ·  🕒 ").append(ex.when());
         if (ex.minutes > 0) meta.append("  ·  ⏱ ").append(ex.minutes).append(" min");
         if ("mcq".equals(ex.type)) meta.append("  ·  ").append(qs.size()).append(" questions");
         card.addView(Ui.tv(a, meta.toString(), 12.5f, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
@@ -134,8 +134,8 @@ final class ExamTakeScreen extends Screen {
     // ── MCQ ──
     private void mcqIntro() {
         if (qs.isEmpty()) { root.addView(Ui.tv(a, "No questions have been added yet.", 14, Ui.SUB, false)); return; }
-        if (ex.status == 1) { root.addView(Ui.tv(a, "This exam has not started yet." + (ex.time.isEmpty() ? "" : "\nSchedule: " + ex.time), 14, Ui.SUB, false)); return; }
-        if (ex.status == 2) { root.addView(Ui.tv(a, "This exam has ended.", 14, Ui.SUB, false)); return; }
+        if (ex.st() == 1) { root.addView(Ui.tv(a, "This exam has not started yet." + (ex.when().isEmpty() ? "" : "\nSchedule: " + ex.when()), 14, Ui.SUB, false)); return; }
+        if (ex.st() == 2) { root.addView(Ui.tv(a, "This exam has ended.", 14, Ui.SUB, false)); return; }
         if (needLogin()) return;
         LinearLayout rules = Ui.card(a);
         rules.addView(Ui.tv(a, "Before you start", 15, Ui.TEXT, true));
@@ -296,28 +296,87 @@ final class ExamTakeScreen extends Screen {
     }
 
     // ── Written ──
+    private TextView wTimer;
+    private boolean wTimerOn = false;
+
+    private static String hms(int sec) {
+        sec = Math.max(0, sec);
+        return String.format(java.util.Locale.US, "%02d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60);
+    }
+
+    private void startWrittenTimer() {
+        if (wTimerOn || ex.minutes <= 0 || sub != null) return;
+        wTimerOn = true;
+        left = ex.minutes * 60;
+        stopTimer();
+        tick = new Runnable() {
+            @Override public void run() {
+                if (sub != null && !editing) return;
+                left--;
+                if (wTimer != null) wTimer.setText("⏱  " + hms(left));
+                if (left <= 0) {
+                    a.toast("Time is up");
+                    if (!mine.isEmpty() && !busy && !uploading) submitWritten(); else render();
+                    return;
+                }
+                ui.postDelayed(this, 1000);
+            }
+        };
+        ui.postDelayed(tick, 1000);
+    }
+
+    private TextView softBtn(String text, View.OnClickListener l) {
+        TextView b = Ui.tv(a, text, 17, 0xFF1F2430, false);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(Ui.bg(a, 0xFFFAF7FB, 40, 0xFFD9D4DD));
+        b.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));
+        Ui.pressFx(b);
+        b.setOnClickListener(l);
+        return b;
+    }
+
     private void written() {
-        List<String> qimgs = ex.imgList();
-        root.addView(Ui.tv(a, "Question paper", 16, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 2, 0, 0, 8));
-        if (ex.status == 1) {
-            root.addView(Ui.tv(a, "The question paper opens when the exam starts." + (ex.time.isEmpty() ? "" : "\nSchedule: " + ex.time), 14, Ui.SUB, false));
+        final boolean live = ex.st() == 0;
+        if (ex.st() == 1) {
+            root.addView(Ui.tv(a, ex.title, 20, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 2, 0, 0, 8));
+            root.addView(Ui.tv(a, "The question paper opens when the exam starts." + (ex.when().isEmpty() ? "" : "\nSchedule: " + ex.when()), 14, Ui.SUB, false));
             return;
         }
-        if (qimgs.isEmpty()) root.addView(Ui.tv(a, "No question photos have been added yet.", 14, Ui.SUB, false));
-        for (final String u : qimgs) {
-            ImageView iv = new ImageView(a);
-            iv.setAdjustViewBounds(true);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setBackground(Ui.bg(a, Ui.CARD2, 12, Ui.BORDER));
-            iv.setMinimumHeight(Ui.dp(a, 160));
-            HomeCards.load(iv, u);
-            iv.setOnClickListener(v -> zoom(a, u));
-            root.addView(iv, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
-        }
-        if (!qimgs.isEmpty()) root.addView(Ui.tv(a, "Tap a photo to zoom.", 12, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 2, 0, 0, 12));
+        if (sub == null) startWrittenTimer();
 
-        root.addView(Ui.tv(a, "Your answer", 16, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 2, 6, 0, 8));
-        if (preview()) { root.addView(Ui.tv(a, "Admin preview — students upload photos of their written answer here.", 13.5f, Ui.SUB, false)); return; }
+        // timer + mode
+        LinearLayout top = new LinearLayout(a);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        wTimer = Ui.tv(a, "⏱  " + (ex.minutes > 0 ? hms(left > 0 || wTimerOn ? left : ex.minutes * 60) : "--:--:--"), 24, 0xFF1F2430, false);
+        top.addView(wTimer, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        TextView badge = Ui.tv(a, live ? "Live" : "Practice", 16, 0xFF4B5563, false);
+        badge.setPadding(Ui.dp(a, 18), Ui.dp(a, 8), Ui.dp(a, 18), Ui.dp(a, 8));
+        badge.setBackground(Ui.bg(a, 0xFFECE8EE, 20, 0));
+        top.addView(badge);
+        root.addView(top, Ui.lpm(a, MATCH, WRAP, 4, 6, 4, 14));
+
+        // questions
+        LinearLayout qc = new LinearLayout(a);
+        qc.setOrientation(LinearLayout.VERTICAL);
+        qc.setBackground(Ui.bg(a, 0xFFF6F2F7, 24, 0xFFEDE9EE));
+        qc.setPadding(Ui.dp(a, 18), Ui.dp(a, 20), Ui.dp(a, 18), Ui.dp(a, 18));
+        qc.addView(Ui.tv(a, "লিখিত প্রশ্ন", 26, 0xFF1F2430, true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+        List<String[]> wq = ex.wqList();
+        for (int i = 0; i < wq.size(); i++) {
+            qc.addView(Ui.tv(a, String.format(java.util.Locale.US, "%02d", i + 1), 21, 0xFF1F2430, false), Ui.lpm(a, MATCH, WRAP, 0, 12, 0, 4));
+            if (!wq.get(i)[0].isEmpty()) {
+                TextView qt = Ui.tv(a, wq.get(i)[0], 17, 0xFF1F2430, false);
+                qt.setLineSpacing(0, 1.25f);
+                qc.addView(qt, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+            }
+            for (String u : lines(wq.get(i)[1])) qc.addView(qImage(u), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+        }
+        List<String> qimgs = ex.imgList();
+        for (String u : qimgs) qc.addView(qImage(u), Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 8));
+        if (wq.isEmpty() && qimgs.isEmpty()) qc.addView(Ui.tv(a, "No questions have been added yet.", 14, Ui.SUB, false));
+        root.addView(qc, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 18));
+
+        if (preview()) { root.addView(Ui.tv(a, "Admin preview — students upload photos of their written answers here.", 13.5f, Ui.SUB, false)); return; }
         boolean graded = sub != null && !str(sub, "marks").isEmpty();
         if (sub != null && !editing) {
             LinearLayout c = Ui.card(a);
@@ -325,18 +384,37 @@ final class ExamTakeScreen extends Screen {
             if (!str(sub, "remark").isEmpty()) c.addView(Ui.tv(a, "Teacher’s remark: " + str(sub, "remark"), 13.5f, Ui.TEXT, false), Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 0));
             root.addView(c, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
             for (final String u : lines(str(sub, "imgs"))) root.addView(thumb(u, false), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
-            if (!graded && ex.status == 0) root.addView(Ui.btn(a, "Replace my answer photos", Ui.B_OUTLINE, v -> { mine.clear(); mine.addAll(lines(str(sub, "imgs"))); editing = true; render(); }));
+            if (!graded && live) root.addView(Ui.btn(a, "Replace my answer photos", Ui.B_OUTLINE, v -> { mine.clear(); mine.addAll(lines(str(sub, "imgs"))); editing = true; render(); }));
             return;
         }
-        if (ex.status == 2) { root.addView(Ui.tv(a, "This exam has ended.", 14, Ui.SUB, false)); return; }
         if (needLogin()) return;
+        if (ex.minutes > 0 && wTimerOn && left <= 0) {
+            root.addView(Ui.tv(a, "⏰  Time is up — answers can no longer be submitted.", 15, Ui.RED, true));
+            return;
+        }
+        root.addView(Ui.tv(a, "Upload photos of your written answers.", 17, 0xFF4B5563, false), Ui.lpm(a, MATCH, WRAP, 2, 0, 0, 14));
+        root.addView(softBtn(uploading ? "Uploading…" : "Gallery", v -> addPhoto(false)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        root.addView(softBtn("Camera", v -> addPhoto(true)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
+        root.addView(Ui.tv(a, mine.size() + " photo" + (mine.size() == 1 ? "" : "s") + " added", 16, 0xFF1F2430, false), Ui.lpm(a, MATCH, WRAP, 4, 0, 0, 10));
         for (int i = 0; i < mine.size(); i++) root.addView(thumb(mine.get(i), true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
-        final TextView add = Ui.btn(a, uploading ? "Uploading…" : "📷  Add answer photo", Ui.B_OUTLINE, null);
-        add.setOnClickListener(v -> addPhoto(add));
-        root.addView(add, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
-        TextView hint = Ui.tv(a, "Write on paper, take clear photos of every page, and add them in order.", 12, Ui.SUB, false);
-        root.addView(hint, Ui.lpm(a, MATCH, WRAP, 2, 0, 0, 10));
-        root.addView(Ui.btn(a, busy ? "Submitting…" : "Submit answer", Ui.B_GREEN, v -> submitWritten()));
+        TextView submit = Ui.tv(a, busy ? "Submitting…" : "Submit written", 18, Ui.WHITE, true);
+        submit.setGravity(Gravity.CENTER);
+        submit.setBackground(Ui.bg(a, PackageDetailScreen.DARK_GREEN, 40, 0));
+        submit.setPadding(0, Ui.dp(a, 20), 0, Ui.dp(a, 20));
+        Ui.pressFx(submit);
+        submit.setOnClickListener(v -> submitWritten());
+        root.addView(submit, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
+    }
+
+    private View qImage(final String u) {
+        ImageView iv = new ImageView(a);
+        iv.setAdjustViewBounds(true);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setBackgroundColor(Ui.WHITE);
+        iv.setMinimumHeight(Ui.dp(a, 120));
+        HomeCards.load(iv, u);
+        iv.setOnClickListener(v -> zoom(a, u));
+        return iv;
     }
 
     private View thumb(final String url, final boolean removable) {
@@ -361,23 +439,24 @@ final class ExamTakeScreen extends Screen {
         return f;
     }
 
-    private void addPhoto(final TextView btn) {
+    private void addPhoto(boolean camera) {
         if (uploading) return;
-        a.pickFile("image/*", uri -> {
+        NativeHomeActivity.PickCb cb = uri -> {
             uploading = true;
-            btn.setText("Uploading… 0%");
+            render();
             final android.content.Context app = a.getApplicationContext();
             Store.async(() -> {
                 Cloud.Meta meta = Cloud.meta(app, uri);
                 if (meta.size > Cloud.MAX_BYTES) throw new Exception("File is too large");
-                return Cloud.upload(app, uri, meta, pct -> ui.post(() -> btn.setText("Uploading… " + pct + "%")));
+                return Cloud.upload(app, uri, meta, pct -> { });
             }, (Cloud.Result r, Exception e) -> {
                 uploading = false;
                 if (e != null || r == null) { a.toast("Upload failed — try again"); render(); return; }
                 mine.add(r.url);
                 render();
             });
-        });
+        };
+        if (camera) a.capturePhoto(cb); else a.pickFile("image/*", cb);
     }
 
     private void submitWritten() {
@@ -396,6 +475,7 @@ final class ExamTakeScreen extends Screen {
         d.put("name", me == null || me.name.isEmpty() ? Store.sessionMobile : me.name);
         d.put("at", Long.valueOf(System.currentTimeMillis()));
         d.put("imgs", join(mine));
+        d.put("late", Boolean.valueOf(ex.st() != 0));
         d.put("marks", "");
         d.put("remark", "");
         Store.async(() -> { Fs.set(subId(), d); return Boolean.TRUE; }, (Boolean ok, Exception e) -> {

@@ -256,6 +256,20 @@ final class Store {
         return 0;
     }
 
+    /** "19 Sep 2026, 07:47 PM" */
+    static String fmtTime(long ms) {
+        return new java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.ENGLISH).format(new java.util.Date(ms));
+    }
+
+    /** Can the signed-in student open the paid exams of this package? (free package / admin / member with all courses / bought it) */
+    static boolean ownsPackage(Resource p) {
+        if (p == null) return false;
+        if (adminIn || parsePrice(p.price) <= 0) return true;
+        Member m = curMember();
+        if (m == null || !memberValid(m)) return false;
+        return hasAll(m) || (m.courseIds != null && m.courseIds.contains(p.id));
+    }
+
     static String priceLabel(int p) { return "\u09F3" + p; }
 
     static Member parseMember(Fs.Doc d) {
@@ -289,7 +303,7 @@ final class Store {
     static final String[] QB_CATS = {"BUET", "PSC", "Other"};
 
     static final class Resource {
-        String id = "", type = "", category = "", title = "", url = "", note = "", image = "", author = "", price = "";
+        String id = "", type = "", category = "", title = "", url = "", note = "", image = "", author = "", price = "", orig = "";
         /** "Author · ৳750" for list screens; old items only have a note. */
         String info() {
             String s = author;
@@ -309,6 +323,39 @@ final class Store {
         String mcq = "";                    // MCQ questions in the admin text format (see Mcq)
         String imgs = "";                   // written exam: question photo links, one per line
         double neg = 0;                     // MCQ negative marking per wrong answer
+        int total = 0, pass = 0;            // total / pass marks shown on the exam page
+        long startAt = 0, endAt = 0;        // real start / end time (ms). 0 = not set -> `status` is used
+        String notice = "";                 // routine / notice: first line = title, the rest = body
+        String wq = "";                     // written questions typed by the admin (see wqList)
+
+        /** Effective status: from the real start/end time when both are set, else the one the admin picked. */
+        int st() {
+            if (startAt > 0 && endAt > startAt) {
+                long n = System.currentTimeMillis();
+                return n < startAt ? 1 : n <= endAt ? 0 : 2;
+            }
+            return status;
+        }
+
+        /** "19 Sep 2026, 07:47 PM" or the old free-text schedule. */
+        String when() { return startAt > 0 ? fmtTime(startAt) : time; }
+
+        /** Typed written questions: blocks separated by a line "---"; lines starting "img:" are photos. Returns {text, imageLinks(\n)}. */
+        List<String[]> wqList() {
+            List<String[]> out = new ArrayList<>();
+            if (wq == null || wq.trim().isEmpty()) return out;
+            for (String blk : wq.split("(?m)^\\s*---\\s*$")) {
+                StringBuilder t = new StringBuilder(), im = new StringBuilder();
+                for (String ln : blk.split("\n")) {
+                    String l = ln.trim();
+                    if (l.toLowerCase(java.util.Locale.ROOT).startsWith("img:")) { String u = safeUrl(l.substring(4).trim()); if (!u.isEmpty()) im.append(im.length() == 0 ? "" : "\n").append(u); }
+                    else if (!l.isEmpty() || t.length() > 0) t.append(t.length() == 0 ? "" : "\n").append(ln.replaceAll("\\s+$", ""));
+                }
+                if (t.toString().trim().isEmpty() && im.length() == 0) continue;
+                out.add(new String[]{t.toString().trim(), im.toString()});
+            }
+            return out;
+        }
         List<String> imgList() {
             List<String> l = new ArrayList<>();
             for (String s : imgs.split("\n")) if (!s.trim().isEmpty()) l.add(s.trim());
@@ -322,6 +369,9 @@ final class Store {
         m.put("minutes", Long.valueOf(x.minutes)); m.put("questions", Long.valueOf(x.questions));
         m.put("status", Long.valueOf(x.status)); m.put("free", Boolean.valueOf(x.free));
         m.put("type", x.type); m.put("mcq", x.mcq); m.put("imgs", x.imgs); m.put("neg", Double.valueOf(x.neg));
+        m.put("total", Long.valueOf(x.total)); m.put("pass", Long.valueOf(x.pass));
+        m.put("startAt", Long.valueOf(x.startAt)); m.put("endAt", Long.valueOf(x.endAt));
+        m.put("notice", x.notice); m.put("wq", x.wq);
         return m;
     }
 
@@ -356,6 +406,7 @@ final class Store {
         r.image = str(d.data, "image");
         r.author = str(d.data, "author");
         r.price = str(d.data, "price");
+        r.orig = str(d.data, "orig");
         Object at = d.data.get("at");
         r.at = at instanceof Number ? ((Number) at).longValue() : 0L;
         Object eo = d.data.get("exams");
@@ -372,6 +423,10 @@ final class Store {
             x.type = ty.equals("mcq") || ty.equals("written") ? ty : "link";
             x.mcq = str(em, "mcq"); x.imgs = str(em, "imgs");
             x.neg = em.get("neg") instanceof Number ? ((Number) em.get("neg")).doubleValue() : 0;
+            x.total = parsePrice(em.get("total")); x.pass = parsePrice(em.get("pass"));
+            x.startAt = em.get("startAt") instanceof Number ? ((Number) em.get("startAt")).longValue() : 0L;
+            x.endAt = em.get("endAt") instanceof Number ? ((Number) em.get("endAt")).longValue() : 0L;
+            x.notice = str(em, "notice"); x.wq = str(em, "wq");
             r.exams.add(x);
         }
         return r;

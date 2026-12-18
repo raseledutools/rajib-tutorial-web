@@ -34,7 +34,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20, V_EXAM = 21, V_SUBS = 22;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20, V_EXAM = 21, V_SUBS = 22, V_PKGD = 23, V_EXAMD = 24, V_NOTICE = 25, V_LB = 26;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -378,7 +378,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (view != V_DISCUSS) Glass.clear(v, 3);
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
-        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || (view == V_LIVE && liveExam));
+        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || view == V_PKGD || view == V_EXAMD || view == V_NOTICE || view == V_LB || (view == V_LIVE && liveExam));
         updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();
@@ -484,6 +484,26 @@ public class NativeHomeActivity extends AppCompatActivity {
         liveExam = exam;
         show(exam ? new ExamScreen(this) : new LiveScreen(this, false), V_LIVE, exam ? "Live Exam" : "Live Class", () -> openLive(exam));
         closeDrawer();
+    }
+
+    /** Package page: price, exams inside, Buy now. */
+    void openPackage(final String pkgId) {
+        show(new PackageDetailScreen(this, pkgId), V_PKGD, "Package", () -> openPackage(pkgId));
+        closeDrawer();
+    }
+
+    /** Exam page: stats, information, notice, leaderboard, Start exam. */
+    void openExamDetail(final String pkgId, final String examId) {
+        show(new ExamDetailScreen(this, pkgId, examId), V_EXAMD, "Live Exam", () -> openExamDetail(pkgId, examId));
+        closeDrawer();
+    }
+
+    void openNotice(final String pkgId, final String examId) {
+        show(new NoticeScreen(this, pkgId, examId), V_NOTICE, "Routine / notice", () -> openNotice(pkgId, examId));
+    }
+
+    void openLeaderboard(final String pkgId, final String examId) {
+        show(new LeaderboardScreen(this, pkgId, examId), V_LB, "Leaderboard", () -> openLeaderboard(pkgId, examId));
     }
 
     /** In-app exam (MCQ or written) from an exam package. */
@@ -623,6 +643,29 @@ public class NativeHomeActivity extends AppCompatActivity {
         }
     }
 
+    // ── Camera (written-exam answer photos) ──
+    private static final int REQ_CAM = 7302;
+    private android.net.Uri camUri;
+    private PickCb camCb;
+
+    void capturePhoto(final PickCb cb) {
+        askPermission(android.Manifest.permission.CAMERA, ok -> {
+            if (!ok) { toast("Allow the camera to take a photo"); return; }
+            try {
+                java.io.File f = java.io.File.createTempFile("answer_", ".jpg", getCacheDir());
+                camUri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".provider", f);
+                camCb = cb;
+                Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, camUri);
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(i, REQ_CAM);
+            } catch (Exception e) {
+                camCb = null;
+                toast("Could not open the camera");
+            }
+        });
+    }
+
     // ── Runtime permission helper (voice messages need the microphone) ──
     interface PermCb { void result(boolean granted); }
     private PermCb permCb;
@@ -654,6 +697,12 @@ public class NativeHomeActivity extends AppCompatActivity {
             PickCb cb = pickCb;
             pickCb = null;
             if (res == RESULT_OK && data != null && data.getData() != null && cb != null) cb.onPicked(data.getData());
+        }
+        if (req == REQ_CAM) {
+            PickCb cb = camCb;
+            android.net.Uri u = camUri;
+            camCb = null;
+            if (res == RESULT_OK && cb != null && u != null) cb.onPicked(u);
         }
     }
 

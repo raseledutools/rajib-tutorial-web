@@ -268,6 +268,78 @@ final class Dialogs {
     }
 
     /** Courses & prices: every course the admin has priced, tap one to buy it with bKash. */
+    /** Buy an exam package: pay by bKash / Nagad / Rocket yourself, send the TrxID, the admin approves it and the package opens. */
+    void payPackage(final Store.Resource pkg) {
+        if (pkg == null) return;
+        final int price = Store.parsePrice(pkg.price);
+        final Store.Course pc = new Store.Course();
+        pc.id = pkg.id;
+        pc.title = pkg.title;
+        pc.price = price;
+        final Ui.Modal m = new Ui.Modal(a, "Buy this package", "Pay by bKash / Nagad / Rocket, then send the TrxID. The package opens as soon as the admin approves it.");
+        LinearLayout box = new LinearLayout(a);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackground(Ui.bg(a, Ui.BG, 12, Ui.BORDER));
+        box.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
+        box.addView(Ui.ellipsized(a, pkg.title, 14, Ui.TEXT, true, 2), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        box.addView(Ui.tv(a, Store.priceLabel(price), 18, Ui.ACCENT, true));
+        m.add(box);
+
+        Store.Member me = Store.curMember();
+        final Ui.Field name = Ui.field(a, "Your Name *", "Full name", Ui.IN_TEXT);
+        final Ui.Field mobile = Ui.field(a, "Mobile Number *", "01XXXXXXXXX", Ui.IN_PHONE);
+        if (me != null) { name.et.setText(me.name); mobile.et.setText(me.mobile); }
+        else if (Store.sessionMobile != null) mobile.et.setText(Store.sessionMobile);
+        final TextView err = m.errorView();
+        m.addSpaced(name.root, 10).add(mobile.root).add(err);
+
+        String how = Store.live.premiumInfo == null ? "" : Store.live.premiumInfo.trim();
+        StringBuilder nums = new StringBuilder();
+        if (!Store.live.payBkash.trim().isEmpty()) nums.append("bKash: ").append(Store.live.payBkash.trim()).append("\n");
+        if (!Store.live.payNagad.trim().isEmpty()) nums.append("Nagad: ").append(Store.live.payNagad.trim()).append("\n");
+        if (!Store.live.payRocket.trim().isEmpty()) nums.append("Rocket: ").append(Store.live.payRocket.trim()).append("\n");
+        if (nums.length() > 0) {
+            how = "Send " + Store.priceLabel(price) + " (Send Money) to one of these numbers:\n" + nums.toString().trim()
+                + "\n\nThen type the TrxID from the confirmation SMS below." + (how.isEmpty() ? "" : "\n\n" + how);
+        } else if (how.isEmpty()) {
+            how = "Send " + Store.priceLabel(price) + " to the number the admin gave you (ask on WhatsApp " + Store.WHATSAPP_NUM + "), then type the TrxID from the SMS below.";
+        }
+        m.addSpaced(Ui.tv(a, how, 12.5f, Ui.SUB, false), 4);
+        final Ui.Field trx = Ui.field(a, "TrxID (bKash / Nagad / Rocket) *", "e.g. 8N7A6D5EE1", Ui.IN_TEXT);
+        m.addSpaced(trx.root, 10);
+        final TextView send = Ui.btn(a, "Submit TrxID for approval", Ui.B_PRIMARY, null);
+        send.setOnClickListener(v -> {
+            String n = name.text();
+            String mob = Store.normMobile(mobile.text());
+            String t = PayRequests.cleanTrx(trx.text());
+            Ui.setErr(err, "");
+            if (n.length() < 2) { Ui.setErr(err, "Please enter your name."); return; }
+            if (!mob.matches("^01\\d{9}$")) { Ui.setErr(err, "Enter a valid 11-digit mobile number (01XXXXXXXXX)."); return; }
+            if (!PayRequests.validTrx(t)) { Ui.setErr(err, "Enter the TrxID exactly as shown in the SMS."); return; }
+            send.setEnabled(false);
+            send.setAlpha(0.65f);
+            send.setText("Submitting…");
+            final String fn = n, fm = mob, ft = t;
+            Store.async(() -> { PayRequests.submit(a, fn, fm, pc, ft); return Boolean.TRUE; }, (Boolean ok, Exception e) -> {
+                send.setEnabled(true);
+                send.setAlpha(1f);
+                send.setText("Submit TrxID for approval");
+                if (e == null) {
+                    m.dismiss();
+                    a.toast("✅ TrxID sent. You will get a notification as soon as the admin approves it.");
+                } else if (e instanceof java.io.IOException) {
+                    Ui.setErr(err, "Network problem. Please check your connection and try again.");
+                } else {
+                    Ui.setErr(err, e.getMessage() == null ? "Could not send the TrxID." : e.getMessage());
+                }
+            });
+        });
+        m.addSpaced(send, 4);
+        m.col("💬  Payment problem? WhatsApp us", Ui.B_GREEN, v -> openUrl(Store.WHATSAPP));
+        m.col("Close", Ui.B_GHOST, v -> m.dismiss());
+        m.show();
+    }
+
     void pay() {
         final Ui.Modal m = new Ui.Modal(a, "Courses & prices",
             "Choose a course and pay securely with bKash. The course is unlocked automatically right after payment.");
@@ -721,15 +793,17 @@ final class Dialogs {
         final Ui.Modal m = new Ui.Modal(a, ep == null ? "New Exam Package" : "Edit Exam Package", "Enter the package details below. You can add exams inside it next.");
         final Ui.Field title = Ui.field(a, "Package Name *", "e.g. EEE Model Test Package", Ui.IN_TEXT);
         final Ui.Field price = Ui.field(a, "Price (৳)", "e.g. 300 (leave empty = free)", Ui.IN_PHONE);
+        final Ui.Field orig = Ui.field(a, "Original price (৳) — shown struck through", "e.g. 1000 (optional)", Ui.IN_PHONE);
         final Ui.Field desc = Ui.field(a, "Description", "Short description of the package…", Ui.IN_MULTI);
         final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
         if (ep != null) {
+            if (Store.parsePrice(ep.orig) > 0) orig.et.setText(String.valueOf(Store.parsePrice(ep.orig)));
             title.et.setText(ep.title);
             if (Store.parsePrice(ep.price) > 0) price.et.setText(String.valueOf(Store.parsePrice(ep.price)));
             desc.et.setText(ep.note);
             image.et.setText(ep.image);
         }
-        m.add(title.root).add(price.root).add(desc.root).add(image.root);
+        m.add(title.root).add(price.root).add(orig.root).add(desc.root).add(image.root);
         m.add(photoButton(image));
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String t = title.text();
@@ -738,6 +812,7 @@ final class Dialogs {
             d.put("type", Store.R_XPKG);
             d.put("title", t);
             d.put("price", String.valueOf(Store.parsePrice(price.text())));
+            d.put("orig", String.valueOf(Store.parsePrice(orig.text())));
             d.put("note", desc.text());
             d.put("image", Store.safeUrl(image.text()));
             final boolean isEdit = ep != null;
@@ -778,6 +853,13 @@ final class Dialogs {
         final Ui.Field sub = Ui.field(a, "Subtitle (optional)", "e.g. Chapter 1–3", Ui.IN_TEXT);
         final Ui.Field time = Ui.field(a, "Schedule", "e.g. Saturday, 9:00 PM", Ui.IN_TEXT);
         final Ui.Field mins = Ui.field(a, "Duration (minutes) — MCQ auto-submits when time ends", "e.g. 30", Ui.IN_NUM);
+        final Ui.Field total = Ui.field(a, "Total marks", "e.g. 40", Ui.IN_NUM);
+        final Ui.Field pass = Ui.field(a, "Pass marks", "e.g. 20", Ui.IN_NUM);
+        final Ui.Field notice = Ui.field(a, "Routine / notice (optional)", "First line = title, the next lines = details", Ui.IN_MULTI);
+        notice.et.setMinLines(5);
+        final long[] startH = {ex == null ? 0 : ex.startAt}, endH = {ex == null ? 0 : ex.endAt};
+        final TextView startBtn = dateTimeBtn(startH, "Starts");
+        final TextView endBtn = dateTimeBtn(endH, "Ends");
         final List<String> st = new ArrayList<>();
         st.add("Live"); st.add("Upcoming"); st.add("Previous");
         final Spinner stSp = Ui.spinner(a, st, st.get(ex == null ? 0 : ex.status));
@@ -840,6 +922,28 @@ final class Dialogs {
             });
         }));
         TextView rmImg = Ui.smallBtn(a, "Remove last photo", Ui.RED, v -> { if (!imgs.isEmpty()) { imgs.remove(imgs.size() - 1); upd.run(); } });
+        final Ui.Field wq = Ui.field(a, "Written questions (typed)", "Write each question. Separate questions with a line containing only ---\nTo show a circuit/diagram, add a line:  img:https://…", Ui.IN_MULTI);
+        wq.et.setMinLines(8);
+        final TextView addWqImg = Ui.smallBtn(a, "📷  Upload a photo and add its link to the questions", Ui.ACCENT, null);
+        addWqImg.setOnClickListener(v -> a.pickFile("image/*", uri -> {
+            addWqImg.setEnabled(false);
+            addWqImg.setText("Uploading…");
+            final android.content.Context app = a.getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > Cloud.MAX_BYTES) throw new Exception("File is too large");
+                return Cloud.upload(app, uri, meta, pct -> { });
+            }, (Cloud.Result r, Exception e) -> {
+                addWqImg.setEnabled(true);
+                addWqImg.setText("📷  Upload a photo and add its link to the questions");
+                if (e != null || r == null) { a.toast("Upload failed"); return; }
+                String cur = wq.et.getText().toString();
+                wq.et.setText(cur + (cur.isEmpty() || cur.endsWith("\n") ? "" : "\n") + "img:" + r.url + "\n");
+                wq.et.setSelection(wq.et.getText().length());
+            });
+        }));
+        boxWr.addView(wq.root);
+        boxWr.addView(addWqImg, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 12));
         boxWr.addView(imgLabel, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
         boxWr.addView(addImg, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 8));
         boxWr.addView(rmImg, Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));
@@ -860,6 +964,10 @@ final class Dialogs {
             if (ex.questions > 0) qs.et.setText(String.valueOf(ex.questions));
             mcq.et.setText(ex.mcq);
             if (ex.neg > 0) neg.et.setText(String.valueOf(ex.neg));
+            if (ex.total > 0) total.et.setText(String.valueOf(ex.total));
+            if (ex.pass > 0) pass.et.setText(String.valueOf(ex.pass));
+            notice.et.setText(ex.notice);
+            wq.et.setText(ex.wq);
         }
         final Runnable showType = () -> {
             int t = tySp.getSelectedItemPosition();
@@ -873,7 +981,10 @@ final class Dialogs {
         });
         showType.run();
 
-        m.add(title.root).add(sub.root).add(Ui.labeled(a, "Exam type", tySp)).add(Ui.labeled(a, "Status", stSp)).add(time.root).add(mins.root);
+        m.add(title.root).add(sub.root).add(Ui.labeled(a, "Exam type", tySp));
+        m.addSpaced(startBtn, 8).addSpaced(endBtn, 4);
+        m.add(Ui.tv(a, "Pick start & end time → status becomes Live / Upcoming / Previous automatically. Long-press a button to clear it.", 11.5f, Ui.SUB, false));
+        m.addSpaced(Ui.labeled(a, "Status (used only when start & end time are not set)", stSp), 10).add(time.root).add(mins.root).add(total.root).add(pass.root).add(notice.root);
         m.add(boxMcq).add(boxWr).add(boxLink).add(free);
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             String t = title.text();
@@ -884,6 +995,10 @@ final class Dialogs {
             x.minutes = Store.parsePrice(mins.text());
             x.status = Math.max(0, stSp.getSelectedItemPosition());
             x.free = free.isChecked();
+            x.total = Store.parsePrice(total.text()); x.pass = Store.parsePrice(pass.text());
+            if (startH[0] > 0 && endH[0] > 0 && endH[0] <= startH[0]) { a.toast("End time must be after the start time"); return; }
+            x.startAt = startH[0]; x.endAt = endH[0];
+            x.notice = notice.text();
             int ty = tySp.getSelectedItemPosition();
             if (ty == 0) {
                 Mcq.Result r = Mcq.parse(mcq.text());
@@ -892,8 +1007,9 @@ final class Dialogs {
                 x.type = "mcq"; x.mcq = mcq.text(); x.questions = r.ok.size();
                 try { x.neg = neg.text().isEmpty() ? 0 : Math.max(0, Double.parseDouble(neg.text())); } catch (Exception e) { a.toast("Negative marking must be a number, e.g. 0.25"); return; }
             } else if (ty == 1) {
-                if (imgs.isEmpty()) { a.toast("Add at least one question photo"); return; }
-                x.type = "written"; x.imgs = ExamTakeScreen.join(imgs);
+                if (imgs.isEmpty() && wq.text().isEmpty()) { a.toast("Type the questions or add at least one question photo"); return; }
+                x.type = "written"; x.imgs = ExamTakeScreen.join(imgs); x.wq = wq.text();
+                x.questions = x.wqList().size();
             } else {
                 String u = Store.safeUrl(url.text());
                 if (u.isEmpty()) { a.toast("Link must start with http:// or https://"); return; }
@@ -910,6 +1026,28 @@ final class Dialogs {
             });
         });
         m.show();
+    }
+
+    /** Button that shows a date-time and lets the admin pick it (date, then time). h[0] = ms, 0 = not set; long-press clears. */
+    private TextView dateTimeBtn(final long[] h, final String label) {
+        final TextView b = Ui.btn(a, "", Ui.B_OUTLINE, null);
+        final Runnable showTxt = () -> b.setText("🗓  " + label + ": " + (h[0] > 0 ? Store.fmtTime(h[0]) : "not set — tap to pick"));
+        showTxt.run();
+        b.setOnClickListener(v -> {
+            final java.util.Calendar c = java.util.Calendar.getInstance();
+            if (h[0] > 0) c.setTimeInMillis(h[0]);
+            new android.app.DatePickerDialog(a, (dpk, y, mo, d) ->
+                new android.app.TimePickerDialog(a, (tpk, hh, mm) -> {
+                    java.util.Calendar r = java.util.Calendar.getInstance();
+                    r.clear();
+                    r.set(y, mo, d, hh, mm, 0);
+                    h[0] = r.getTimeInMillis();
+                    showTxt.run();
+                }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), false).show(),
+                c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show();
+        });
+        b.setOnLongClickListener(v -> { h[0] = 0; showTxt.run(); return true; });
+        return b;
     }
 
     void confirmDelExam(final String pkgId, final int idx) {
@@ -932,11 +1070,16 @@ final class Dialogs {
 
     /** Student view: the exams inside one package; tap an exam to open it. */
     void packageExams(final Store.Resource p) {
+        if (p != null && p.id != null && !p.id.isEmpty()) { a.openPackage(p.id); return; }
+        packageExamsPopup(p);
+    }
+
+    private void packageExamsPopup(final Store.Resource p) {
         final Ui.Modal m = new Ui.Modal(a, p.title, p.note.isEmpty() ? "Tap an exam to open it." : p.note);
         if (p.exams.isEmpty()) m.add(Ui.tv(a, "No exams in this package yet.", 13.5f, Ui.SUB, false));
         for (final Store.XExam x : p.exams) {
-            String meta = (x.status == 0 ? "● LIVE" : x.status == 1 ? "UPCOMING" : "ENDED")
-                + (x.time.isEmpty() ? "" : " · " + x.time)
+            String meta = (x.st() == 0 ? "● LIVE" : x.st() == 1 ? "UPCOMING" : "ENDED")
+                + (x.when().isEmpty() ? "" : " · " + x.when())
                 + (x.minutes > 0 ? " · " + x.minutes + " min" : "")
                 + (x.questions > 0 ? " · " + x.questions + " Q" : "")
                 + (x.free ? " · Free" : "");
@@ -947,7 +1090,7 @@ final class Dialogs {
             row.addView(Ui.tv(a, x.title, 15, Ui.TEXT, true));
             row.addView(Ui.tv(a, meta, 12, Ui.SUB, false));
             row.setOnClickListener(v -> {
-                if (!"link".equals(x.type)) { m.dismiss(); a.openExam(p.id, x.id); return; }
+                m.dismiss(); a.openExamDetail(p.id, x.id);
                 if (x.url.isEmpty()) { a.toast("Exam link not set yet"); return; }
                 openUrl(x.url);
             });

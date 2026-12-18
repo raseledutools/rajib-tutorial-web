@@ -103,11 +103,11 @@ final class AdminScreen extends Screen {
         for (int i = 0; i < p.exams.size(); i++) {
             final int k = i;
             Store.XExam x = p.exams.get(i);
-            String st = x.status == 0 ? "Live" : x.status == 1 ? "Upcoming" : "Previous";
+            String st = x.st() == 0 ? "Live" : x.st() == 1 ? "Upcoming" : "Previous";
             String kind = "mcq".equals(x.type) ? "MCQ" : "written".equals(x.type) ? "Written" : "Link";
             final String xid = x.id;
             Runnable viewSubs = "link".equals(x.type) ? null : () -> a.openSubmissions(p.id, xid);
-            row(x.title, kind + " · " + st + (x.time.isEmpty() ? "" : " · " + x.time) + (x.free ? " · Free" : " · Paid"),
+            row(x.title, kind + " · " + st + (x.when().isEmpty() ? "" : " · " + x.when()) + (x.free ? " · Free" : " · Paid"),
                 viewSubs,
                 () -> a.dialogs.exam(p.id, k), () -> a.dialogs.confirmDelExam(p.id, k));
         }
