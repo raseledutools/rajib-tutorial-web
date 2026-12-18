@@ -714,6 +714,153 @@ final class Dialogs {
             run(() -> { Fs.delete(id); return Boolean.TRUE; }, () -> { a.toast("Deleted"); a.reload(); }));
     }
 
+    // ── Exam packages (admin) ───────────────────────────────
+    /** Create / edit an exam package (title, price, cover, description). Exams are added inside it afterwards. */
+    void examPackage(final String editId) {
+        final Store.Resource ep = editId == null ? null : Store.findResource(editId);
+        final Ui.Modal m = new Ui.Modal(a, ep == null ? "New Exam Package" : "Edit Exam Package", "Enter the package details below. You can add exams inside it next.");
+        final Ui.Field title = Ui.field(a, "Package Name *", "e.g. EEE Model Test Package", Ui.IN_TEXT);
+        final Ui.Field price = Ui.field(a, "Price (৳)", "e.g. 300 (leave empty = free)", Ui.IN_PHONE);
+        final Ui.Field desc = Ui.field(a, "Description", "Short description of the package…", Ui.IN_MULTI);
+        final Ui.Field image = Ui.field(a, "Cover photo link (optional)", "https://…", Ui.IN_PLAIN);
+        if (ep != null) {
+            title.et.setText(ep.title);
+            if (Store.parsePrice(ep.price) > 0) price.et.setText(String.valueOf(Store.parsePrice(ep.price)));
+            desc.et.setText(ep.note);
+            image.et.setText(ep.image);
+        }
+        m.add(title.root).add(price.root).add(desc.root).add(image.root);
+        m.add(photoButton(image));
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            final String t = title.text();
+            if (t.isEmpty()) { a.toast("Please enter the package name"); return; }
+            final Map<String, Object> d = new LinkedHashMap<>();
+            d.put("type", Store.R_XPKG);
+            d.put("title", t);
+            d.put("price", String.valueOf(Store.parsePrice(price.text())));
+            d.put("note", desc.text());
+            d.put("image", Store.safeUrl(image.text()));
+            final boolean isEdit = ep != null;
+            if (!isEdit) {
+                for (Store.Resource r : Store.xpkgs()) {
+                    if (r.title.trim().equalsIgnoreCase(t)) { a.toast("A package with this name already exists"); return; }
+                }
+            }
+            final String newId = "_res_" + Long.toString(System.currentTimeMillis(), 36);
+            run(() -> {
+                if (isEdit) {
+                    Fs.update(editId, d);
+                } else {
+                    d.put("category", "");
+                    d.put("url", "");
+                    d.put("at", Long.valueOf(System.currentTimeMillis()));
+                    d.put("exams", new ArrayList<Object>());
+                    Fs.set(newId, d);
+                }
+                return Boolean.TRUE;
+            }, () -> {
+                a.toast(isEdit ? "Package updated" : "Package created");
+                m.dismiss();
+                if (!isEdit) AdminScreen.pkgId = newId;
+                a.reload();
+            });
+        });
+        m.show();
+    }
+
+    /** Add (idx &lt; 0) or edit one exam inside a package. */
+    void exam(final String pkgId, final int idx) {
+        final Store.Resource p = Store.findResource(pkgId);
+        if (p == null) return;
+        final Store.XExam ex = idx >= 0 && idx < p.exams.size() ? p.exams.get(idx) : null;
+        final Ui.Modal m = new Ui.Modal(a, ex == null ? "Add Exam" : "Edit Exam", "Students open the exam link when they tap the exam.");
+        final Ui.Field title = Ui.field(a, "Exam Title *", "e.g. Weekly Model Test 05", Ui.IN_TEXT);
+        final Ui.Field sub = Ui.field(a, "Subtitle (optional)", "e.g. Chapter 1–3", Ui.IN_TEXT);
+        final Ui.Field time = Ui.field(a, "Schedule", "e.g. Saturday, 9:00 PM", Ui.IN_TEXT);
+        final Ui.Field url = Ui.field(a, "Exam Link *", "https://…", Ui.IN_URL);
+        final Ui.Field mins = Ui.field(a, "Duration (minutes)", "e.g. 30", Ui.IN_NUM);
+        final Ui.Field qs = Ui.field(a, "Number of questions", "e.g. 40", Ui.IN_NUM);
+        final List<String> st = new ArrayList<>();
+        st.add("Live"); st.add("Upcoming"); st.add("Previous");
+        final Spinner stSp = Ui.spinner(a, st, st.get(ex == null ? 0 : ex.status));
+        final CheckBox free = new CheckBox(a);
+        free.setText("Free exam (open without buying the package)");
+        free.setTextColor(Ui.TEXT);
+        free.setChecked(ex == null || ex.free);
+        if (ex != null) {
+            title.et.setText(ex.title); sub.et.setText(ex.subtitle); time.et.setText(ex.time); url.et.setText(ex.url);
+            if (ex.minutes > 0) mins.et.setText(String.valueOf(ex.minutes));
+            if (ex.questions > 0) qs.et.setText(String.valueOf(ex.questions));
+        }
+        m.add(title.root).add(sub.root).add(Ui.labeled(a, "Status", stSp)).add(time.root).add(url.root).add(mins.root).add(qs.root).add(free);
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            String t = title.text();
+            String u = Store.safeUrl(url.text());
+            if (t.isEmpty()) { a.toast("Please enter the exam title"); return; }
+            if (u.isEmpty()) { a.toast("Link must start with http:// or https://"); return; }
+            Store.XExam x = new Store.XExam();
+            x.id = ex != null ? ex.id : "x" + Long.toString(System.currentTimeMillis(), 36);
+            x.title = t; x.subtitle = sub.text(); x.time = time.text(); x.url = u;
+            x.minutes = Store.parsePrice(mins.text()); x.questions = Store.parsePrice(qs.text());
+            x.status = Math.max(0, stSp.getSelectedItemPosition());
+            x.free = free.isChecked();
+            List<Store.XExam> l = new ArrayList<>(p.exams);
+            if (ex == null) l.add(x); else l.set(idx, x);
+            final Map<String, Object> d = new LinkedHashMap<>();
+            d.put("exams", Store.examMaps(l));
+            run(() -> { Fs.update(pkgId, d); return Boolean.TRUE; }, () -> {
+                a.toast(ex == null ? "Exam added" : "Exam updated");
+                m.dismiss();
+                a.reload();
+            });
+        });
+        m.show();
+    }
+
+    void confirmDelExam(final String pkgId, final int idx) {
+        final Store.Resource p = Store.findResource(pkgId);
+        if (p == null || idx < 0 || idx >= p.exams.size()) return;
+        confirm("Delete exam?", "“" + p.exams.get(idx).title + "” will be removed from this package.", () -> {
+            List<Store.XExam> l = new ArrayList<>(p.exams);
+            l.remove(idx);
+            final Map<String, Object> d = new LinkedHashMap<>();
+            d.put("exams", Store.examMaps(l));
+            run(() -> { Fs.update(pkgId, d); return Boolean.TRUE; }, () -> { a.toast("Deleted"); a.reload(); });
+        });
+    }
+
+    void confirmDelPackage(final String id) {
+        Store.Resource r = Store.findResource(id);
+        confirm("Delete package?", "“" + (r == null ? id : r.title) + "” and all its exams will be permanently deleted.", () ->
+            run(() -> { Fs.delete(id); return Boolean.TRUE; }, () -> { AdminScreen.pkgId = null; a.toast("Deleted"); a.reload(); }));
+    }
+
+    /** Student view: the exams inside one package; tap an exam to open it. */
+    void packageExams(final Store.Resource p) {
+        final Ui.Modal m = new Ui.Modal(a, p.title, p.note.isEmpty() ? "Tap an exam to open it." : p.note);
+        if (p.exams.isEmpty()) m.add(Ui.tv(a, "No exams in this package yet.", 13.5f, Ui.SUB, false));
+        for (final Store.XExam x : p.exams) {
+            String meta = (x.status == 0 ? "● LIVE" : x.status == 1 ? "UPCOMING" : "ENDED")
+                + (x.time.isEmpty() ? "" : " · " + x.time)
+                + (x.minutes > 0 ? " · " + x.minutes + " min" : "")
+                + (x.questions > 0 ? " · " + x.questions + " Q" : "")
+                + (x.free ? " · Free" : "");
+            LinearLayout row = new LinearLayout(a);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 10));
+            row.setBackground(Ui.bg(a, Ui.BG, 14, 0x1A000000));
+            row.addView(Ui.tv(a, x.title, 15, Ui.TEXT, true));
+            row.addView(Ui.tv(a, meta, 12, Ui.SUB, false));
+            row.setOnClickListener(v -> {
+                if (x.url.isEmpty()) { a.toast("Exam link not set yet"); return; }
+                openUrl(x.url);
+            });
+            m.addSpaced(row, 8);
+        }
+        m.col("Close", Ui.B_GHOST, v -> m.dismiss());
+        m.show();
+    }
+
     void confirmDelCourse(final String cid) {
         Store.Course c = Store.findCourse(cid);
         confirm("Delete course?", "“" + (c == null ? cid : c.title) + "” and all its videos will be permanently deleted.", () ->

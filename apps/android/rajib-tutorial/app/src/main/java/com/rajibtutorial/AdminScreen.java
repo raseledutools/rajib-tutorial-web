@@ -12,6 +12,7 @@ final class AdminScreen extends Screen {
     private final NativeHomeActivity a;
     private LinearLayout root;
     static String editId = null;            // course open in the editor, null = course list
+    static String pkgId = null;             // exam package open in the editor, null = none
     private static String cat = "job";
     private static int tab = 0;
 
@@ -31,6 +32,7 @@ final class AdminScreen extends Screen {
 
     @Override
     boolean onBack() {
+        if (pkgId != null) { pkgId = null; refresh(); return true; }
         if (editId == null) return false;
         editId = null;
         refresh();
@@ -41,6 +43,11 @@ final class AdminScreen extends Screen {
     void refresh() {
         if (root == null) return;
         root.removeAllViews();
+        if (pkgId != null) {
+            Store.Resource p = Store.findResource(pkgId);
+            if (p != null) { pkgEditor(p); return; }
+            pkgId = null;
+        }
         Store.Course c = editId == null ? null : Store.findCourse(editId);
         if (c == null) list(); else editor(c);
     }
@@ -61,7 +68,45 @@ final class AdminScreen extends Screen {
             card.setOnClickListener(v -> { editId = c.id; tab = 0; refresh(); });
             root.addView(card, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
         }
+        examPackages();
         other();
+    }
+
+    /** Exam packages: same flow as courses — create a package, open it, add exams inside. */
+    private void examPackages() {
+        head("Exam packages");
+        root.addView(Ui.btn(a, "+ New exam package", Ui.B_PRIMARY, v -> a.dialogs.examPackage(null)), Ui.lpm(a, -1, -2, 0, 0, 0, 12));
+        List<Store.Resource> pk = Store.xpkgs();
+        if (pk.isEmpty()) root.addView(Ui.tv(a, "No exam packages yet.", 12.5f, Ui.SUB, false), Ui.lpm(a, -1, -2, 4, 0, 0, 8));
+        for (final Store.Resource p : pk) {
+            LinearLayout card = Ui.card(a);
+            card.addView(Ui.tv(a, p.title, 16, Ui.TEXT, true));
+            int price = Store.parsePrice(p.price);
+            card.addView(Ui.tv(a, p.exams.size() + " exam" + (p.exams.size() == 1 ? "" : "s") + " · " + (price > 0 ? Store.priceLabel(price) : "Free"), 12, Ui.SUB, false));
+            Ui.pressFx(card);
+            card.setOnClickListener(v -> { pkgId = p.id; refresh(); });
+            root.addView(card, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
+        }
+    }
+
+    private void pkgEditor(final Store.Resource p) {
+        root.addView(Ui.btn(a, "‹ All packages", Ui.B_GHOST, v -> { pkgId = null; refresh(); }));
+        root.addView(Ui.tv(a, p.title, 20, Ui.TEXT, true), Ui.lpm(a, -1, -2, 0, 8, 0, 0));
+        int price = Store.parsePrice(p.price);
+        root.addView(Ui.tv(a, price > 0 ? Store.priceLabel(price) : "Free", 15, Ui.ACCENT2, true));
+        root.addView(Ui.tv(a, p.note.isEmpty() ? "No description yet." : p.note, 14, Ui.TEXT, false), Ui.lpm(a, -1, -2, 0, 8, 0, 0));
+        action("✎ Edit name, price, cover, description", () -> a.dialogs.examPackage(p.id));
+        action("🗑 Delete package", () -> a.dialogs.confirmDelPackage(p.id));
+        head("Exams in this package");
+        action("+ Add exam", () -> a.dialogs.exam(p.id, -1));
+        if (p.exams.isEmpty()) root.addView(Ui.tv(a, "No exams yet.", 12.5f, Ui.SUB, false), Ui.lpm(a, -1, -2, 4, 8, 0, 0));
+        for (int i = 0; i < p.exams.size(); i++) {
+            final int k = i;
+            Store.XExam x = p.exams.get(i);
+            String st = x.status == 0 ? "Live" : x.status == 1 ? "Upcoming" : "Previous";
+            row(x.title, st + (x.time.isEmpty() ? "" : " · " + x.time) + (x.free ? " · Free" : " · Paid"),
+                () -> a.dialogs.exam(p.id, k), () -> a.dialogs.confirmDelExam(p.id, k));
+        }
     }
 
     /** Editor mirrors the course page: cover, title, price, then About / Materials / Instructors / Routine. */

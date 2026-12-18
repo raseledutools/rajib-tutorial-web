@@ -284,6 +284,8 @@ final class Store {
     // ── Circulars & question banks (admin-managed links) ─────
     static final String R_CIRCULAR = "circular", R_QBANK = "qbank", R_RECENT = "recent";
     static final String R_BOOK = "book", R_EBOOK = "ebook", R_BLOG = "blog", R_LINK = "link", R_TEACHER = "teacher";
+    /** Exam package: stored as a `_res_` doc (type "exampkg") so the website ignores it; its exams live in the `exams` list. */
+    static final String R_XPKG = "exampkg";
     static final String[] QB_CATS = {"BUET", "PSC", "Other"};
 
     static final class Resource {
@@ -295,7 +297,36 @@ final class Store {
             return s.isEmpty() ? note : s;
         }
         long at = 0;
+        List<XExam> exams = new ArrayList<>();      // only for type R_XPKG
     }
+
+    /** One exam inside an exam package. status: 0 live, 1 upcoming, 2 previous. */
+    static final class XExam {
+        String id = "", title = "", subtitle = "", time = "", url = "";
+        int minutes = 0, questions = 0, status = 0;
+        boolean free = true;
+    }
+
+    static Map<String, Object> examMap(XExam x) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", x.id); m.put("title", x.title); m.put("subtitle", x.subtitle); m.put("time", x.time); m.put("url", x.url);
+        m.put("minutes", Long.valueOf(x.minutes)); m.put("questions", Long.valueOf(x.questions));
+        m.put("status", Long.valueOf(x.status)); m.put("free", Boolean.valueOf(x.free));
+        return m;
+    }
+
+    static List<Object> examMaps(List<XExam> l) {
+        List<Object> out = new ArrayList<>();
+        for (XExam x : l) out.add(examMap(x));
+        return out;
+    }
+
+    static List<Resource> xpkgs() {
+        List<Resource> out = new ArrayList<>();
+        for (Resource r : resources) if (R_XPKG.equals(r.type)) out.add(r);
+        return out;
+    }
+
     static List<Resource> resources = new ArrayList<>();
 
     static Resource findResource(String id) {
@@ -303,6 +334,7 @@ final class Store {
         return null;
     }
 
+    @SuppressWarnings("unchecked")
     static Resource parseResource(Fs.Doc d) {
         Resource r = new Resource();
         r.id = d.id;
@@ -316,6 +348,18 @@ final class Store {
         r.price = str(d.data, "price");
         Object at = d.data.get("at");
         r.at = at instanceof Number ? ((Number) at).longValue() : 0L;
+        Object eo = d.data.get("exams");
+        if (eo instanceof List) for (Object o : (List<Object>) eo) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> em = (Map<String, Object>) o;
+            XExam x = new XExam();
+            x.id = str(em, "id"); x.title = str(em, "title"); x.subtitle = str(em, "subtitle");
+            x.time = str(em, "time"); x.url = str(em, "url");
+            x.minutes = parsePrice(em.get("minutes")); x.questions = parsePrice(em.get("questions"));
+            x.status = Math.min(2, parsePrice(em.get("status")));
+            x.free = !Boolean.FALSE.equals(em.get("free"));
+            r.exams.add(x);
+        }
         return r;
     }
 

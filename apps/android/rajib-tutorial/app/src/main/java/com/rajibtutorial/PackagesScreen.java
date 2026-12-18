@@ -94,7 +94,7 @@ final class PackagesScreen extends Screen {
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         mid.addView(title);
-        mid.addView(Ui.tv(a, Store.priceLabel(p.price), 30, t[2], true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
+        mid.addView(Ui.tv(a, p.price > 0 ? Store.priceLabel(p.price) : "Free", 30, t[2], true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
         row.addView(mid, Ui.lpm(a, 0, WRAP, 16, 0, 8, 0));
         ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;
 
@@ -109,6 +109,8 @@ final class PackagesScreen extends Screen {
         card.addView(row, new FrameLayout.LayoutParams(MATCH, WRAP));
 
         card.setOnClickListener(v -> {
+            Store.Resource r = Store.findResource(p.id);
+            if (r != null) { a.dialogs.packageExams(r); return; }
             if (p.url.isEmpty()) { a.toast("Package details coming soon"); return; }
             try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(p.url))); }
             catch (Exception e) { a.toast("Could not open the link"); }

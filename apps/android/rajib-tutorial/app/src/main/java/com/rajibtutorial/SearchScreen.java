@@ -105,6 +105,7 @@ final class SearchScreen extends Screen {
             list.addView(row("🎓", name, "Course  •  " + c.videos.size() + " videos", () -> a.openCourse(c.id)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
         }
         for (final Store.Resource r : Store.resources) {
+            if (Store.R_XPKG.equals(r.type)) continue;
             if (!(r.title + " " + r.note).toLowerCase(Locale.ROOT).contains(q)) continue;
             n++;
             list.addView(row("📄", r.title, kind(r.type) + (r.note.isEmpty() ? "" : "  •  " + r.note),

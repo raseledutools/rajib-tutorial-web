@@ -20,7 +20,7 @@ final class ExamData {
 
     static final class Pkg {
         String id = "", title = "", url = "";
-        int price = 0;
+        int price = 0, examCount = 0;
     }
 
     static List<Exam> exams() {
@@ -34,10 +34,37 @@ final class ExamData {
             e.url = url;
             out.add(e);
         }
+        for (Store.Resource p : Store.xpkgs()) {
+            for (Store.XExam x : p.exams) {
+                Exam e = new Exam();
+                e.id = x.id;
+                e.title = x.title;
+                e.subtitle = x.subtitle;
+                e.category = p.title;
+                e.time = x.time;
+                e.url = Store.safeUrl(x.url);
+                e.free = x.free;
+                e.status = x.status;
+                e.minutes = x.minutes;
+                e.questions = x.questions;
+                out.add(e);
+            }
+        }
         return out;
     }
 
-    static List<Pkg> packages() { return new ArrayList<>(); }
+    static List<Pkg> packages() {
+        List<Pkg> out = new ArrayList<>();
+        for (Store.Resource r : Store.xpkgs()) {
+            Pkg p = new Pkg();
+            p.id = r.id;
+            p.title = r.title;
+            p.price = Store.parsePrice(r.price);
+            p.examCount = r.exams.size();
+            out.add(p);
+        }
+        return out;
+    }
 
     static int count(List<Exam> all, int status) {
         int n = 0;

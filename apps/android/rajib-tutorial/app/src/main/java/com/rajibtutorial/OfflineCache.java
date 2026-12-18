@@ -161,6 +161,16 @@ final class OfflineCache {
                 JSONObject rj = new JSONObject();
                 rj.put("id", r.id); rj.put("type", r.type); rj.put("category", r.category);
                 rj.put("title", r.title); rj.put("url", r.url); rj.put("note", r.note); rj.put("image", r.image); rj.put("author", r.author); rj.put("price", r.price); rj.put("at", r.at);
+                if (!r.exams.isEmpty()) {
+                    JSONArray ea = new JSONArray();
+                    for (Store.XExam x : r.exams) {
+                        JSONObject xj = new JSONObject();
+                        xj.put("id", x.id); xj.put("title", x.title); xj.put("subtitle", x.subtitle); xj.put("time", x.time); xj.put("url", x.url);
+                        xj.put("minutes", x.minutes); xj.put("questions", x.questions); xj.put("status", x.status); xj.put("free", x.free);
+                        ea.put(xj);
+                    }
+                    rj.put("exams", ea);
+                }
                 rs.put(rj);
             }
             o.put("resources", rs);
@@ -255,6 +265,16 @@ final class OfflineCache {
                     r.id = rj.optString("id"); r.type = rj.optString("type"); r.category = rj.optString("category");
                     r.title = rj.optString("title"); r.url = rj.optString("url"); r.note = rj.optString("note"); r.image = rj.optString("image"); r.author = rj.optString("author"); r.price = rj.optString("price");
                     r.at = rj.optLong("at", 0L);
+                    JSONArray ea = rj.optJSONArray("exams");
+                    if (ea != null) for (int k = 0; k < ea.length(); k++) {
+                        JSONObject xj = ea.getJSONObject(k);
+                        Store.XExam x = new Store.XExam();
+                        x.id = xj.optString("id"); x.title = xj.optString("title"); x.subtitle = xj.optString("subtitle");
+                        x.time = xj.optString("time"); x.url = xj.optString("url");
+                        x.minutes = xj.optInt("minutes"); x.questions = xj.optInt("questions"); x.status = xj.optInt("status");
+                        x.free = xj.optBoolean("free", true);
+                        r.exams.add(x);
+                    }
                     res.add(r);
                 }
             }
