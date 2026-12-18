@@ -1,6 +1,14 @@
 package com.rajibtutorial;
 
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.webkit.WebView;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,7 +33,35 @@ final class CourseDetailScreen extends Screen {
     private LinearLayout tabBar, body;
     private int bg, card, ink, muted, line;
 
-    CourseDetailScreen(NativeHomeActivity host, Store.Course course) { a = host; c = course; }
+    // ── inline player (copied 1:1 from the old course page) ──
+    private static final int COL_SAVED = 0xFF16A34A;
+    private ScrollView sv;
+    private FrameLayout playerFrame;
+    private LinearLayout playerInfo;
+    private TextView playerTitle, playerMeta, offNote;
+    private String courseTitle = "";
+    private final Map<String, OffIcon> icons = new HashMap<>();
+    private WebView web;
+    private LessonPlayerView video;
+    private boolean released = false, inlineSuspended = false;
+    private final VideoCache.ProgressListener dl;
+    private FrameLayout fsLayer;
+    private TextView fsClose;
+    private int fsPrevOrientation;
+    private boolean resumeVideo = false, fsWasPlaying = false;
+    private int fsPos = 0;
+
+    CourseDetailScreen(NativeHomeActivity host, Store.Course course) {
+        a = host;
+        c = course;
+        dl = (id, pct) -> {
+            if (released) return;
+            if (pct == -1) a.toast(VideoCache.lastError(id));
+            else if (pct == -2) a.toast("Download cancelled");
+            else if (pct == 100) a.toast("✅ Saved for offline · " + VideoCache.OFFLINE_DAYS + " days");
+            offTick(id, pct >= 100 || pct < 0);
+        };
+    }
 
     private int pct() { return c.oldPrice > c.price && c.oldPrice > 0 ? (c.oldPrice - c.price) * 100 / c.oldPrice : 0; }
 
@@ -42,7 +78,7 @@ final class CourseDetailScreen extends Screen {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg);
 
-        ScrollView sv = new ScrollView(a);
+        sv = new ScrollView(a);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(Ui.dp(a, 16), Ui.dp(a, 10), Ui.dp(a, 16), Ui.dp(a, 20));
@@ -51,7 +87,7 @@ final class CourseDetailScreen extends Screen {
 
         // top bar: back
         TextView back = round("‹", 22);
-        back.setOnClickListener(v -> a.openCourses(c.category));
+        back.setOnClickListener(v -> a.onBackPressed());
         LinearLayout top = new LinearLayout(a);
         top.addView(back, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
         top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
@@ -70,28 +106,27 @@ final class CourseDetailScreen extends Screen {
         top.addView(share, Ui.lpm(a, Ui.dp(a, 40), Ui.dp(a, 40), 8, 0, 0, 0));
         col.addView(top, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
-        // banner with play + Preview
-        String title = !c.courseName.isEmpty() ? c.courseName : c.title;
-        FrameLayout banner = new FrameLayout(a);
-        banner.setClipToOutline(true);
-        banner.setBackground(Ui.bg(a, 0xFF111111, 18, 0));
-        banner.addView(HomeCards.cover(a, title, c.image, PinkHomeScreen.PINK, PinkHomeScreen.CORAL), new FrameLayout.LayoutParams(MATCH, MATCH));
-        TextView play = Ui.tv(a, "▶", 24, 0xFF2A1B20, true);
-        play.setGravity(Gravity.CENTER);
-        play.setBackground(Ui.circle(0xE6FFFFFF));
-        FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(Ui.dp(a, 60), Ui.dp(a, 60), Gravity.CENTER);
-        banner.addView(play, pl);
-        TextView pv = Ui.tv(a, "▶ Preview", 13, 0xFF2A1B20, true);
-        pv.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
-        pv.setBackground(Ui.bg(a, 0xE6FFFFFF, 20, 0));
-        FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.START);
-        pp.setMargins(Ui.dp(a, 10), 0, 0, Ui.dp(a, 10));
-        banner.addView(pv, pp);
-        View.OnClickListener preview = v -> { a.playStoreMode = false; a.openCourseNow(c.id); };
-        play.setOnClickListener(preview);
-        pv.setOnClickListener(preview);
+        // player frame: shows the cover + Preview until a lesson is played, then the video itself (same 16:9 frame as the old page)
+        courseTitle = !c.courseName.isEmpty() ? c.courseName : c.title;
+        String title = courseTitle;
+        playerFrame = new FrameLayout(a);
+        playerFrame.setClipToOutline(true);
+        playerFrame.setBackground(Ui.bg(a, 0xFF111111, 18, 0));
         int w = a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 32);
-        col.addView(banner, new LinearLayout.LayoutParams(MATCH, w * 9 / 16));
+        col.addView(playerFrame, new LinearLayout.LayoutParams(MATCH, w * 9 / 16));
+        showCover();
+
+        playerInfo = new LinearLayout(a);
+        playerInfo.setOrientation(LinearLayout.VERTICAL);
+        playerInfo.setVisibility(View.GONE);
+        playerTitle = Ui.ellipsized(a, "–", 16, ink, true, 2);
+        playerMeta = Ui.tv(a, "", 12.5f, muted, false);
+        offNote = Ui.tv(a, "", 12.5f, muted, false);
+        offNote.setVisibility(View.GONE);
+        playerInfo.addView(playerTitle);
+        playerInfo.addView(playerMeta);
+        playerInfo.addView(offNote, Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
+        col.addView(playerInfo, Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
 
         col.addView(Ui.tv(a, title, 22, ink, true), Ui.lpm(a, MATCH, WRAP, 0, 16, 0, 6));
         String d = c.description.trim();
@@ -130,10 +165,11 @@ final class CourseDetailScreen extends Screen {
         buy.setGravity(Gravity.CENTER);
         buy.setPadding(Ui.dp(a, 26), Ui.dp(a, 14), Ui.dp(a, 26), Ui.dp(a, 14));
         buy.setBackground(ripple(Ui.bg(a, 0xFF0C2A1E, 26, 0)));
-        buy.setOnClickListener(v -> { if (c.price > 0) a.dialogs.payCourse(c); else a.openCourseNow(c.id); });
+        buy.setOnClickListener(v -> { if (c.price > 0) a.dialogs.payCourse(c); else playFirst(); });
         bar.addView(buy, new LinearLayout.LayoutParams(WRAP, WRAP));
         if (!Store.courseAllowed(c)) root.addView(bar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
+        VideoCache.purgeExpired(a);
         render();
         return root;
     }
@@ -165,6 +201,7 @@ final class CourseDetailScreen extends Screen {
     }
 
     private void render() {
+        icons.clear();
         tabBar.removeAllViews();
         for (int i = 0; i < TABS.length; i++) {
             final int k = i;
@@ -251,7 +288,9 @@ final class CourseDetailScreen extends Screen {
     private View lesson(final Store.Video v) {
         final boolean unlocked = Store.courseAllowed(c) || c.freeIds.contains(v.id);
         int color = 0xFF2563EB, ic = R.drawable.ic_c_play;
-        String sub = "Video";
+        String sub = "Video" + (v.durationMinutes > 0 ? "  ·  " + v.durationMinutes + " min" : "")
+            + (Store.courseAllowed(c) && savable(v) && VideoCache.isDownloaded(a, v.id) ? "  ·  Offline · " + VideoCache.daysLeft(a, v.id) + "d left" : "");
+        final boolean playing = a.curVideo != null && a.curVideo.id.equals(v.id);
         if (v.type.equals("note")) { color = 0xFF0E8A5F; ic = R.drawable.ic_c_doc; sub = "Note"; }
         else if (v.type.equals("quiz")) { color = 0xFFC2740A; ic = R.drawable.ic_c_quiz; sub = "Quiz"; }
         else if (v.type.equals("live")) {
@@ -272,11 +311,20 @@ final class CourseDetailScreen extends Screen {
         txt.addView(Ui.ellipsized(a, v.title, 16, ink, false, 2));
         txt.addView(Ui.tv(a, sub, 12.5f, color, false));
         row.addView(txt, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        if (v.type.equals("video") && unlocked && Store.courseAllowed(c) && savable(v)) {
+            // offline button beside the video lesson: ☁ save · ring while downloading · ✓ saved
+            OffIcon oi = new OffIcon(a);
+            oi.bind(a, v.id);
+            oi.setOnClickListener(x -> offToggle(v));
+            icons.put(v.id, oi);
+            row.addView(oi, Ui.lpm(a, Ui.dp(a, 40), Ui.dp(a, 40), 0, 0, 6, 0));
+            if (VideoCache.isDownloading(v.id)) VideoCache.setListener(v.id, dl);   // a download started earlier keeps reporting here
+        }
         row.addView(icon(unlocked ? R.drawable.ic_c_unlock : R.drawable.ic_c_lock, ink), new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
-        row.setBackground(ripple(Ui.bg(a, card, 12, 0)));
+        row.setBackground(ripple(Ui.bg(a, playing ? ((PinkHomeScreen.PINK & 0xFFFFFF) | 0x33000000) : card, 12, 0)));
         row.setOnClickListener(x -> {
             if (!unlocked) a.dialogs.premiumGate(Store.isPremium() ? "noaccess" : "login", c);
-            else if (v.type.equals("video")) a.openLesson(c.id, v.id);
+            else if (v.type.equals("video")) play(v.id);
             else if (v.url.isEmpty()) a.toast(v.type.equals("live") ? "Class link will be added before it starts" : "No link added yet");
             else FileViewer.open(a, v.url, v.title);
         });
@@ -374,5 +422,358 @@ final class CourseDetailScreen extends Screen {
         t.setGravity(Gravity.CENTER);
         b.addView(t, Ui.lpm(a, WRAP, WRAP, 0, 10, 0, 0));
         body.addView(b, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    // ═══════════════ Player (copied from the old course page) ═══════════════
+
+    private void showCover() {
+        clearPlayer();
+        playerFrame.addView(HomeCards.cover(a, courseTitle, c.image, PinkHomeScreen.PINK, PinkHomeScreen.CORAL), new FrameLayout.LayoutParams(MATCH, MATCH));
+        TextView play = Ui.tv(a, "▶", 24, 0xFF2A1B20, true);
+        play.setGravity(Gravity.CENTER);
+        play.setBackground(Ui.circle(0xE6FFFFFF));
+        playerFrame.addView(play, new FrameLayout.LayoutParams(Ui.dp(a, 60), Ui.dp(a, 60), Gravity.CENTER));
+        TextView pv = Ui.tv(a, "▶ Preview", 13, 0xFF2A1B20, true);
+        pv.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
+        pv.setBackground(Ui.bg(a, 0xE6FFFFFF, 20, 0));
+        FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM | Gravity.START);
+        pp.setMargins(Ui.dp(a, 10), 0, 0, Ui.dp(a, 10));
+        playerFrame.addView(pv, pp);
+        View.OnClickListener preview = v -> playFirst();
+        play.setOnClickListener(preview);
+        pv.setOnClickListener(preview);
+    }
+
+    /** Preview / Open course: plays the first lesson this person may watch. */
+    void playFirst() {
+        Store.Video first = null;
+        for (Store.Video v : c.videos) {
+            if (Store.courseAllowed(c) || c.freeIds.contains(v.id)) { first = v; break; }
+        }
+        if (first == null && !c.videos.isEmpty()) first = c.videos.get(0);
+        if (first == null) { a.toast("No video lessons yet"); return; }
+        play(first.id);
+    }
+
+    private void clearPlayer() {
+        resumeVideo = false;
+        if (video != null) {
+            try { video.stopPlayback(); } catch (Exception ignored) { }
+            video = null;
+        }
+        if (web != null) { Media.destroy(web); web = null; }
+        if (playerFrame != null) playerFrame.removeAllViews();
+    }
+
+    private void showPlaceholder(String msg) {
+        clearPlayer();
+        TextView t = Ui.tv(a, "▶\n" + msg, 13, 0xFFCFC9D6, false);
+        t.setGravity(Gravity.CENTER);
+        playerFrame.addView(t, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    void stopWithMessage(String msg) {
+        if (a.curVideo != null) {
+            a.curVideo = null;
+            showPlaceholder(msg);
+            playerTitle.setText("–");
+            playerMeta.setText("");
+            playerInfo.setVisibility(View.GONE);
+        }
+        render();
+    }
+
+    void play(final String vid) {
+        Store.Video want = null;
+        for (Store.Video v : c.videos) if (v.id.equals(vid)) want = v;
+        if (want == null) return;
+        if (!Store.courseAllowed(c) && !c.freeIds.contains(vid)) {
+            a.pendingVid = vid;
+            a.dialogs.premiumGate(Store.isPremium() ? "noaccess" : "login", c);
+            return;
+        }
+        final Store.Video fw = want;
+        open.add(fw.section.isEmpty() ? "Lessons" : fw.section);      // make sure its folder is open
+        sv.post(() -> sv.smoothScrollTo(0, 0));                       // bring the player into view
+        if (Store.sessionMobile != null && !Store.adminIn) {
+            Store.checkSession(true, (String msg, Exception e) -> {
+                if (released) return;
+                if (msg != null && !msg.isEmpty()) { a.forceLogout(msg); return; }
+                startPlay(fw, true);
+            });
+        } else {
+            startPlay(fw, true);
+        }
+    }
+
+    private void startPlay(final Store.Video v, final boolean autoplay) {
+        // saved lessons only play while the app has been online within the last 24 hours (OfflineGuard)
+        if (VideoCache.getLocalPath(a, v.id) != null && !OfflineGuard.isValid(a)) {
+            a.curVideo = v;
+            render();
+            showPlaceholder(OfflineCache.online(a) ? "Checking connection…" : OfflineGuard.LOCK_MSG);
+            OfflineGuard.ensure(a, ok -> {
+                if (released || a.curVideo != v) return;
+                startPlay2(v, autoplay, !ok);
+            });
+            return;
+        }
+        startPlay2(v, autoplay, false);
+    }
+
+    private void startPlay2(Store.Video v, boolean autoplay, boolean locked) {
+        a.curVideo = v;
+        resumeVideo = false;
+        render();
+        clearPlayer();
+        final boolean haveLocal = !locked && VideoCache.getLocalPath(a, v.id) != null;
+        String embed = Store.ytEmbed(v.url, autoplay);
+        if (embed != null && haveLocal) embed = null;   // saved YouTube lesson: play the local file
+        if (locked && !OfflineCache.online(a) && VideoCache.getLocalPath(a, v.id) != null) {
+            showPlaceholder(OfflineGuard.LOCK_MSG);
+        } else if (embed != null && !OfflineCache.online(a)) {
+            showPlaceholder("This YouTube lesson isn't saved on this phone.\nConnect to the internet, or save it offline first.");
+        } else if (embed == null && !v.url.isEmpty() && !haveLocal && !OfflineCache.online(a)) {
+            showPlaceholder("You're offline and this lesson isn't saved yet.\nTap the ☁ button on the lesson while you have internet.");
+        } else if (embed != null) {
+            web = Media.newPlayerWebView(a);
+            playerFrame.addView(web, new FrameLayout.LayoutParams(MATCH, MATCH));
+            Media.setFullscreenHandler(web, this::openFullscreen);   // fullscreen button inside the player bar
+            Media.load(web, embed);
+            PlayerNotif.attach(a, Media.webCtl(web), v.title, PlayerNotif.ytThumb(v.url), v.id);
+        } else if (!v.url.isEmpty()) {
+            // Direct video (or a saved YouTube lesson) — encrypted offline copy if available, else stream
+            video = new LessonPlayerView(a);
+            playerFrame.addView(video, new FrameLayout.LayoutParams(MATCH, MATCH));
+            video.setOnFullscreen(this::openFullscreen);
+            video.setOnError(() -> a.toast(video != null ? video.lastError() : "Could not play this video"));
+            if (haveLocal) video.playLocal(v.id, autoplay);
+            else video.playUrl(v.url, autoplay);
+            PlayerNotif.attach(a, video.ctl(), v.title, PlayerNotif.ytThumb(v.url), v.id);
+        } else {
+            showPlaceholder("No video link set for this lesson");
+        }
+        playerTitle.setText(v.title);
+        playerMeta.setText(v.durationMinutes > 0 ? v.durationMinutes + " min" : "");
+        playerInfo.setVisibility(View.VISIBLE);
+        updateOffNote();
+    }
+
+    private void openFullscreen() {
+        Store.Video v = a.curVideo;
+        if (v == null || v.url.isEmpty()) { a.toast("Select a lesson first"); return; }
+        if (fsLayer != null) { closeFullscreen(); return; }
+        final View pv = web != null ? web : video;
+        if (pv == null) {                     // no live player (placeholder) -> separate-screen fullscreen
+            Intent i = new Intent(a, PlayerActivity.class);
+            boolean local = VideoCache.getLocalPath(a, v.id) != null && OfflineGuard.isValid(a);
+            i.putExtra("url", v.url);
+            if (local) i.putExtra("vid", v.id);
+            i.putExtra("title", v.title);
+            inlineSuspended = true;
+            showPlaceholder("Playing in fullscreen…");
+            a.startActivity(i);
+            return;
+        }
+        saveState();
+
+        ArrayList<View> kids = new ArrayList<>();
+        for (int k = 0; k < playerFrame.getChildCount(); k++) kids.add(playerFrame.getChildAt(k));
+        playerFrame.removeAllViews();
+
+        fsLayer = new FrameLayout(a);
+        fsLayer.setBackgroundColor(Color.BLACK);
+        for (View k : kids) {
+            ViewGroup.LayoutParams lp = k.getLayoutParams();
+            fsLayer.addView(k, lp != null ? lp : new FrameLayout.LayoutParams(MATCH, MATCH));
+        }
+        fsClose = new TextView(a);
+        fsClose.setText("✕");
+        fsClose.setTextColor(Color.WHITE);
+        fsClose.setTextSize(20);
+        fsClose.setGravity(Gravity.CENTER);
+        fsClose.setBackgroundColor(0x88000000);
+        int sz = Ui.dp(a, 44);
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(sz, sz);
+        cl.gravity = Gravity.TOP | Gravity.START;
+        cl.setMargins(Ui.dp(a, 8), Ui.dp(a, 8), 0, 0);
+        fsLayer.addView(fsClose, cl);
+        fsClose.setOnClickListener(x -> closeFullscreen());
+
+        TextView t = Ui.tv(a, "▶\nPlaying in fullscreen…", 13, 0xFFCFC9D6, false);
+        t.setGravity(Gravity.CENTER);
+        playerFrame.addView(t, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+        decor.addView(fsLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
+        if (web != null) Media.setFullscreenState(web, true);
+        if (video != null) video.setFullscreenState(true);
+        fsPrevOrientation = a.getRequestedOrientation();
+        a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        hideBars(decor);
+        afterMove();
+    }
+
+    private void closeFullscreen() {
+        if (fsLayer == null) return;
+        saveState();
+        ArrayList<View> kids = new ArrayList<>();
+        for (int k = 0; k < fsLayer.getChildCount(); k++) {
+            View ch = fsLayer.getChildAt(k);
+            if (ch != fsClose) kids.add(ch);
+        }
+        fsLayer.removeAllViews();
+        ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+        decor.removeView(fsLayer);
+        fsLayer = null;
+        fsClose = null;
+
+        playerFrame.removeAllViews();
+        for (View k : kids) {
+            ViewGroup.LayoutParams lp = k.getLayoutParams();
+            playerFrame.addView(k, lp != null ? lp : new FrameLayout.LayoutParams(MATCH, MATCH));
+        }
+        if (web != null) Media.setFullscreenState(web, false);
+        if (video != null) video.setFullscreenState(false);
+        a.setRequestedOrientation(fsPrevOrientation);
+        decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        afterMove();
+    }
+
+    private void saveState() {
+        if (video != null) {
+            try { fsPos = video.getCurrentPosition(); fsWasPlaying = video.isPlaying(); resumeVideo = true; }
+            catch (Exception ignored) { }
+        }
+        if (web != null) web.evaluateJavascript("window.__fsPrep&&window.__fsPrep()", null);
+    }
+
+    private void afterMove() {
+        if (web != null) {
+            web.onResume();
+            web.evaluateJavascript("window.__fsRestore&&window.__fsRestore()", null);
+        }
+        if (video != null) {
+            playerFrame.postDelayed(() -> {
+                try { if (video != null && fsWasPlaying && !video.isPlaying()) video.start(); } catch (Exception ignored) { }
+            }, 1500);
+        }
+    }
+
+    private void hideBars(View decor) {
+        decor.setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override
+    void refresh() {
+        if (tabBar == null) return;
+        render();
+        updateOffNote();
+    }
+
+    @Override
+    boolean onBack() {
+        if (fsLayer != null) { closeFullscreen(); return true; }
+        return false;
+    }
+
+    @Override
+    void onResume() {
+        if (inlineSuspended && a.curVideo != null && !released) {
+            inlineSuspended = false;
+            startPlay(a.curVideo, false);
+        }
+    }
+
+    @Override
+    void onPause() {
+        if (web != null) web.onPause();
+        if (video != null && video.isPlaying()) video.pause();
+    }
+
+    @Override
+    void release() {
+        released = true;
+        for (Store.Video rv : c.videos) if (VideoCache.isDownloading(rv.id)) VideoCache.setListener(rv.id, null);
+        if (fsLayer != null) closeFullscreen();
+        if (playerFrame != null) clearPlayer();
+    }
+
+    // ── Offline save: ☁ button on each video lesson ─────────────────────────
+
+    private static boolean savable(Store.Video v) {
+        return v != null && v.url != null && v.url.matches("(?i)^https?://.*");
+    }
+
+    private static String mb(long bytes) { return String.format(Locale.US, "%.1f MB", bytes / 1048576.0); }
+
+    private static String days(int n) { return n + (n == 1 ? " day" : " days"); }
+
+    /** Start / cancel / remove, depending on the lesson's current state. */
+    private void offToggle(final Store.Video v) {
+        if (v == null) { a.toast("Play a lesson first"); return; }
+        if (!savable(v)) { a.toast("This lesson can't be saved offline"); return; }
+        if (!Store.courseAllowed(c)) { a.toast("Log in as a Premium member to save lessons"); return; }
+
+        if (VideoCache.isDownloading(v.id)) {                 // downloading → cancel
+            if (!VideoCache.isCancelling(v.id)) VideoCache.cancel(v.id);
+            offTick(v.id, false);
+            return;
+        }
+        if (VideoCache.isDownloaded(a, v.id)) {               // saved → ask, then remove
+            final Ui.Modal[] m = new Ui.Modal[1];
+            m[0] = new Ui.Modal(a, "Remove offline copy?",
+                "\"" + v.title + "\" will need internet again until you save it once more.");
+            m[0].actions("Cancel", "Remove", Ui.B_RED, () -> {
+                m[0].dismiss();
+                VideoCache.delete(a, v.id);
+                a.toast("Offline copy removed");
+                offTick(v.id, true);
+            });
+            m[0].show();
+            return;
+        }
+        if (!OfflineCache.online(a)) { a.toast("No internet — can't download now"); return; }
+        a.toast(VideoCache.isYouTube(v.url) ? "Saving YouTube lesson…" : "Saving for offline…");
+        VideoCache.startDownload(a, v.id, v.url, dl);
+        offTick(v.id, false);
+    }
+
+    /** Refresh the indicator of one lesson (and the status line when it is the playing lesson). */
+    private void offTick(String id, boolean rebuildRows) {
+        if (released || tabBar == null) return;
+        OffIcon ic = icons.get(id);
+        if (ic != null) ic.bind(a, id);
+        if (a.curVideo != null && a.curVideo.id.equals(id)) updateOffNote();
+        if (rebuildRows) render();      // saved / removed: the "N days left" text under the title changes too
+    }
+
+    /** Status line under the player: downloading % or saved info for the playing lesson. */
+    private void updateOffNote() {
+        if (offNote == null) return;
+        Store.Video v = a.curVideo;
+        if (v == null || !savable(v) || !Store.courseAllowed(c)) { offNote.setVisibility(View.GONE); return; }
+        if (VideoCache.isDownloading(v.id)) {
+            String t;
+            if (VideoCache.isCancelling(v.id)) t = "Cancelling…";
+            else {
+                int p = VideoCache.getProgress(v.id);
+                long b = VideoCache.getBytes(v.id);
+                t = p > 0 ? "⏳  " + p + "%" : (b > 0 ? "⏳  " + mb(b) : (VideoCache.isResolving(v.id) ? "⏳  Getting video…" : "⏳  Starting…"));
+            }
+            offNote.setText(t + " — downloading… tap the ☁ ring on the lesson to cancel");
+            offNote.setTextColor(muted);
+            offNote.setVisibility(View.VISIBLE);
+        } else if (VideoCache.isDownloaded(a, v.id)) {
+            int d = Math.max(1, VideoCache.daysLeft(a, v.id));
+            offNote.setText("✅ Saved on this phone (" + mb(VideoCache.sizeOf(a, v.id)) + ") — plays without internet, removes itself in " + days(d));
+            offNote.setTextColor(COL_SAVED);
+            offNote.setVisibility(View.VISIBLE);
+        } else {
+            offNote.setVisibility(View.GONE);
+        }
     }
 }

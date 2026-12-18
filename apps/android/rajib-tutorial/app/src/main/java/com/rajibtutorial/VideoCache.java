@@ -326,8 +326,29 @@ final class VideoCache {
         HttpURLConnection c = (HttpURLConnection) new URL(src).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(false);          // followed by hand in connectFollow (http -> https redirects are not followed by Java)
         if (yt) c.setRequestProperty("User-Agent", YtResolver.userAgentFor(src));
         return c;
+    }
+
+    /** Connects and follows up to 6 redirects (also http <-> https), keeping the Range header. Returns the final connection. */
+    private static HttpURLConnection connectFollow(String src, boolean yt, String range) throws IOException {
+        String cur = src;
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection c = open(cur, yt);
+            if (range != null) c.setRequestProperty("Range", range);
+            c.connect();
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null || loc.isEmpty()) throw new IOException("Bad redirect from server");
+                cur = new URL(new URL(cur), loc).toString();
+                continue;
+            }
+            return c;
+        }
+        throw new IOException("Too many redirects");
     }
 
     /** Downloads one URL into `file`. Direct videos resume; a YouTube link that answers 403 is retried in small range= chunks. */
@@ -343,10 +364,8 @@ final class VideoCache {
     private static void fetchOnce(Context ctx, String id, String src, File file, boolean resume, boolean yt, long baseBytes, int p0, int p1) throws Exception {
         if (!resume && file.exists()) file.delete();
         long have = file.exists() ? file.length() : 0;
-        HttpURLConnection conn = open(src, yt);
+        HttpURLConnection conn = connectFollow(src, yt, have > 0 ? "bytes=" + have + "-" : null);
         try {
-            if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
-            conn.connect();
             int code = conn.getResponseCode();
             if (code == 416) {                       // stale partial file: start over
                 file.delete();
@@ -378,9 +397,8 @@ final class VideoCache {
         while (pos < total) {
             checkCancel(id);
             long end = Math.min(total, pos + chunk) - 1;
-            HttpURLConnection conn = open(src + "&range=" + pos + "-" + end, true);
+            HttpURLConnection conn = connectFollow(src + "&range=" + pos + "-" + end, true, null);
             try {
-                conn.connect();
                 int code = conn.getResponseCode();
                 if (code != 200 && code != 206) throw new HttpStatus(code);
                 try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(file, true)) {
