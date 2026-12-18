@@ -1663,6 +1663,37 @@ body.chat-on .topbar{display:none}
   #viewHome .footer span:nth-child(2){display:none}
 }
 </style>
+<style id="nativeHome">
+/* Home = same look as the APK native home (pink / coral palette) */
+#viewHome .nh{--pk:#E5486F;--co:#D97757;--ink:#2A1B20;max-width:880px;padding-top:6px}
+#viewHome .nh button{font-family:inherit;cursor:pointer;border:0;background:none;padding:0}
+#viewHome .nh-greet h1{font-size:24px;font-weight:800;color:var(--pk);margin:16px 0 0}
+#viewHome .nh-greet p{font-size:15px;color:var(--ink);margin:2px 0 16px}
+#viewHome .nh-sc{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 6px;margin-bottom:18px}
+#viewHome .nh-s{display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--ink);transition:transform .12s}
+#viewHome .nh-s:hover,#viewHome .nh-l:hover{transform:translateY(-2px)}
+#viewHome .nh-s:active,#viewHome .nh-l:active,#viewHome .nh-live:active{transform:scale(.96)}
+#viewHome .nh-tile{width:66px;height:66px;border-radius:24px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 4px 10px rgba(0,0,0,.16)}
+#viewHome .nh-tile i{font-style:normal;width:46px;height:46px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:23px;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+#viewHome .nh-s b{font-size:12.5px;font-weight:700;line-height:1.25;text-align:center}
+#viewHome .nh-lh{display:flex;align-items:center;gap:10px;margin:8px 0 12px}
+#viewHome .nh-lh h2{flex:1;font-size:19px;font-weight:800;color:var(--ink);margin:0}
+#viewHome .nh-lh a{font-size:14px;font-weight:700;color:var(--pk);cursor:pointer}
+#viewHome .nh-lic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--pk),var(--co));font-size:18px}
+#viewHome .nh-ln{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+#viewHome .nh-l{height:112px;border-radius:18px;padding:12px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:#fff;background:linear-gradient(180deg,var(--c1),var(--c2));box-shadow:0 4px 10px rgba(0,0,0,.14);transition:transform .12s}
+#viewHome .nh-lbox{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:21px;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.4)}
+#viewHome .nh-l b{font-size:13px;font-weight:700;line-height:1.2;text-align:center}
+#viewHome .nh-adwrap{margin-bottom:6px}
+#viewHome .nh-adwrap .hm-ad{border-radius:20px;border:3px solid transparent;background:linear-gradient(#fff,#fff) padding-box,linear-gradient(90deg,var(--pk),var(--co)) border-box;min-height:144px}
+#viewHome .nh-live{display:block;width:100%;text-align:left;margin:12px 0 18px;padding:16px 18px;border-radius:18px;border:0;color:#fff;background:linear-gradient(90deg,var(--pk),var(--co));box-shadow:0 4px 12px rgba(229,72,111,.28)}
+#viewHome .nh-live b{display:block;font-size:20px;font-weight:800;margin-top:8px}
+#viewHome .nh-live small{display:block;font-size:13px;color:rgba(255,255,255,.92);margin-top:3px}
+#viewHome .nh-pill{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.08em;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.25);color:#fff}
+#viewHome .nh-live.hm-lcard{background:linear-gradient(90deg,var(--pk),var(--co));border:0}
+#viewHome .nh-live.hm-lcard:hover{box-shadow:0 8px 20px rgba(229,72,111,.35)}
+@media(max-width:480px){#viewHome .nh-tile{width:58px;height:58px;border-radius:20px}#viewHome .nh-tile i{width:40px;height:40px;font-size:20px}#viewHome .nh-s b{font-size:11.5px}#viewHome .nh-l{height:100px}}
+</style>
 <style id="catUI">
 /* Category chips, semester bar, new course cards, admin grouping */
 .c-job{--c1:#F59E0B;--c2:#EA580C}.c-duet{--c1:#8B5CF6;--c2:#4F46E5}.c-diploma{--c1:#0A8BFF;--c2:#0069D9}
@@ -2495,67 +2526,33 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 
   <!-- HOME -->
   <div class="view active" id="viewHome">
-  <div class="hm">
-    <!-- HERO -->
-    <section class="hm-hero">
-      <div>
-        <span class="hm-badge">Diploma in EEE</span>
-        <h1>Learn EEE the <em>Smart &amp; Simple Way</em></h1>
-        <p>Video lessons, live classes and exams, a question bank and MCQ practice — complete preparation for all 8 semesters, right at your fingertips.</p>
-        <div class="hm-cta">
-          <a class="hm-btn pri" href="#coursesAnchor" onclick="document.getElementById('coursesAnchor').scrollIntoView({behavior:'smooth'});return false">Browse Courses</a>
-          <a class="hm-btn dark" href="https://github.com/raseledutools/rajib-tutorial-web/releases/latest/download/RajibTutorial.apk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg><span>Download App for Android</span></a>
-          <a class="hm-btn gh" href="#" onclick="openGithub();return false">🐙<span>GitHub</span></a>
-        </div>
-      </div>
-      <div class="hm-herobox">
-        <div class="hm-ad hidden" id="hmAd"></div>
-        <div class="hm-herologo" id="hmLogo"><span><img class="ref-logo" alt="Rajib E-Face" src="data:image/png;base64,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"></span><div><b>Rajib E-Face</b><small>Diploma in Electrical &amp; Electronic Engineering</small></div></div>
-        <div class="hm-stats">
-          <div><b id="statC">–</b><span>Courses</span></div>
-          <div><b id="statV">–</b><span>Video Lessons</span></div>
-          <div><b>8</b><span>Semesters</span></div>
-        </div>
-      </div>
-    </section>
-
-  </div>
-
-  <!-- POPULAR PICKS -->
-  <section class="hm-band" aria-label="Popular Picks">
-    <div class="hm">
-      <div class="hm-head"><span class="hm-badge">Popular Picks</span><h2>Everything You Need, One Tap Away</h2><p>Question bank, MCQ practice, study tools and more</p></div>
-      <div class="hm-tools">
-        <button class="hm-tile" onclick="openRes('circular')"><i>📢</i><span>Current Circular</span><small>Latest notices and circulars</small></button>
-        <button class="hm-tile" onclick="openRes('qbank')"><i>📚</i><span>Question Bank</span><small>Past questions with solutions</small></button>
-        <button class="hm-tile" onclick="openRes('recent')"><i>🆕</i><span>Recent Questions</span><small>Questions from recent exams</small></button>
-        <button class="hm-tile" onclick="openQB()"><i>📝</i><span>MCQ Practice</span><small>Practice, Read and Exam modes</small></button>
-        <button class="hm-tile" onclick="openStudyTools()"><i>🧰</i><span>Study Tools</span><small>PDF, Office and more in one place</small></button>
-        <button class="hm-tile" onclick="openBrowser()"><i>🌐</i><span>Safe Browser</span><small>Distraction-free, adult-blocked browsing</small></button>
-        <button class="hm-tile" onclick="openDiscussion()"><i>💬</i><span>Discussion</span><small>Ask questions and join discussions</small><em>PRO</em></button>
-        <button class="hm-tile" onclick="openOffline()"><i>📥</i><span>Offline Lessons</span><small>Watch saved lessons offline</small></button>
-      </div>
+  <div class="hm nh">
+    <!-- NATIVE-STYLE HOME (same layout as the APK: greeting · 8 shortcuts · My Learning · banner · live) -->
+    <div class="nh-greet"><h1>Hello</h1><p>Ready to learn something new?</p></div>
+    <div class="nh-sc" id="nhShortcuts">
+      <button class="nh-s" style="--c1:#17915A;--c2:#22C55E" onclick="nhGo('job')"><span class="nh-tile"><i>💼</i></span><b>Job Care</b></button>
+      <button class="nh-s" style="--c1:#1D6FE0;--c2:#38BDF8" onclick="openRes('qbank')"><span class="nh-tile"><i>📖</i></span><b>Question<br>Bank (Non)</b></button>
+      <button class="nh-s" style="--c1:#E8622C;--c2:#FB923C" onclick="openLive('exam')"><span class="nh-tile"><i>📝</i></span><b>Live Exam</b></button>
+      <button class="nh-s" style="--c1:#7C4DDB;--c2:#A78BFA" onclick="openRes('circular')"><span class="nh-tile"><i>📢</i></span><b>Job<br>Circular</b></button>
+      <button class="nh-s" style="--c1:#0E9F8E;--c2:#2DD4BF" onclick="openAdm('','')"><span class="nh-tile"><i>🏫</i></span><b>DUET<br>Admission</b></button>
+      <button class="nh-s" style="--c1:#DB2777;--c2:#F472B6" onclick="openAcademic('',0)"><span class="nh-tile"><i>🎓</i></span><b>Academic</b></button>
+      <button class="nh-s" style="--c1:#15803D;--c2:#34A870" onclick="openBooksNav()"><span class="nh-tile"><i>📚</i></span><b>Book Store</b></button>
+      <button class="nh-s" style="--c1:#2563EB;--c2:#4FA3F7" onclick="document.getElementById('hmFaq').scrollIntoView({behavior:'smooth'})"><span class="nh-tile"><i>❓</i></span><b>FAQ</b></button>
     </div>
-  </section>
-
-  <div class="hm">
-    <!-- LIVE -->
-    <section class="hm-sec">
-      <div class="hm-sech"><h2>Live Classes &amp; Exams</h2></div>
-      <div class="hm-live">
-        <button class="hm-lcard cls" id="btnLiveClass" onclick="openLive('class')">
-          <div class="hm-lhead"><span>Live Class</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg></div>
-          <div class="hm-lbody"><b>Join a Class</b><small>Find links to ongoing and upcoming classes here</small>
-            <div class="hm-lfoot"><span>Join the class</span><span class="hm-pill">LIVE</span></div></div>
-        </button>
-        <button class="hm-lcard exam" id="btnLiveExam" onclick="openLive('exam')">
-          <div class="hm-lhead"><span>Live Exam</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></div>
-          <div class="hm-lbody"><b>Exams &amp; Results</b><small>Scheduled MCQ exams, answers and rankings</small>
-            <div class="hm-lfoot"><span>Exams &amp; results</span><span class="hm-pill">LIVE</span></div></div>
-        </button>
-      </div>
-      <div class="live-info" id="liveInfo"></div>
-    </section>
+    <div class="nh-lh"><span class="nh-lic">🎒</span><h2>My Learning</h2><a onclick="nhGo('job')">See all ›</a></div>
+    <div class="nh-ln">
+      <button class="nh-l" style="--c1:#7C4DDB;--c2:#B197FC" onclick="nhGo('job')"><span class="nh-lbox">▶</span><b>My<br>Course</b></button>
+      <button class="nh-l" style="--c1:#15803D;--c2:#34C77B" onclick="openBooksNav()"><span class="nh-lbox">📘</span><b>My<br>Book</b></button>
+      <button class="nh-l" style="--c1:#EA6A1F;--c2:#FDA04A" onclick="openLive('exam')"><span class="nh-lbox">📝</span><b>My<br>Exam</b></button>
+      <button class="nh-l" style="--c1:#1D6FE0;--c2:#4FB3F7" onclick="openQB()"><span class="nh-lbox">🎯</span><b>My<br>Progress</b></button>
+    </div>
+    <div class="nh-adwrap"><div class="hm-ad hidden" id="hmAd"></div></div>
+    <button class="nh-live hm-lcard cls" id="btnLiveClass" onclick="openLive('class')">
+      <span class="nh-pill">LIVE</span><b>Live Class</b><small>Tap to join the class</small>
+    </button>
+    <button class="hidden" id="btnLiveExam" onclick="openLive('exam')" aria-hidden="true" tabindex="-1" style="display:none"></button>
+    <div class="live-info" id="liveInfo"></div>
+    <span class="hidden" style="display:none"><b id="statC">–</b><b id="statV">–</b><span id="hmLogo"></span></span>
 
     <!-- CATALOGUE -->
     <div class="hm-sec">
@@ -2593,7 +2590,7 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
     </section>
 
     <!-- FAQ -->
-    <section class="hm-sec hm-faq">
+    <section class="hm-sec hm-faq" id="hmFaq">
       <div class="hm-head"><span class="hm-badge">Common Questions</span><h2>FAQ</h2></div>
       <details><summary>What is Rajib E-Face and who is it for?</summary><p>Rajib E-Face is built for Diploma in Electrical &amp; Electronic Engineering (EEE) students. It brings video lessons for all 8 semesters, live classes and exams, a question bank and MCQ practice together in one place.</p></details>
       <details><summary>How do I get started?</summary><p>Choose a semester from the course catalog above, open a course and watch the video lessons in order. You can also use the search box to find a course quickly.</p></details>
@@ -4462,6 +4459,7 @@ window.addEventListener("popstate", function(e){
     setTimeout(()=>pw.focus(),50);
   };
 })();
+window.nhGo=function(cat){try{if(typeof setCat==="function")setCat(cat)}catch(e){}const el=document.getElementById("coursesAnchor");if(el)el.scrollIntoView({behavior:"smooth"})};
 window.goHome=function(){curCourse=null;curVideo=null;_navStack=[];goView("viewHome");renderCourseGrid();renderSidebarCourses();closeSidebar()};
 window.openSidebar=()=>{$("sidebar").classList.add("open");$("overlay").classList.add("show")};
 window.closeSidebar=()=>{$("sidebar").classList.remove("open");$("overlay").classList.remove("show")};
