@@ -28,6 +28,9 @@ final class ExamTakeScreen extends Screen {
     private final NativeHomeActivity a;
     private final String pkgId, examId;
     private LinearLayout root;
+    private ScrollView scroll;
+    private static final int PER_PAGE = 20;   // MCQ questions shown on one page
+    private TextView submitTv;
     private Store.XExam ex;
     private Map<String, Object> sub;            // this student's saved submission (null = none yet)
     private boolean loaded = false, quiz = false, busy = false;
@@ -54,6 +57,7 @@ final class ExamTakeScreen extends Screen {
     @Override
     View build() {
         ScrollView sv = new ScrollView(a);
+        scroll = sv;
         sv.setBackgroundColor(Ui.BG2);
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -173,11 +177,38 @@ final class ExamTakeScreen extends Screen {
         render();
     }
 
+    private int pageCount() { return Math.max(1, (qs.size() + PER_PAGE - 1) / PER_PAGE); }
+
+    private int answeredCount() {
+        int n = 0;
+        for (int x : ans) if (x >= 0) n++;
+        return n;
+    }
+
+    private void styleOpt(LinearLayout o, TextView lt, TextView ot, boolean on) {
+        o.setBackground(Ui.bg(a, on ? 0xFFE6F2EE : Ui.WHITE, 14, on ? 0xFF14532D : 0xFFE5E1E8));
+        lt.setTextColor(on ? Ui.WHITE : 0xFF1F2430);
+        lt.setBackground(Ui.circle(on ? 0xFF14532D : 0xFFECE8EE));
+        ot.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+    }
+
+    private void refreshSubmit() {
+        if (submitTv != null) submitTv.setText("Submit exam  (" + answeredCount() + "/" + qs.size() + " answered)");
+    }
+
+    private void gotoPage(int p) {
+        cur = Math.max(0, Math.min(pageCount() - 1, p));
+        render();
+        if (scroll != null) scroll.post(() -> scroll.scrollTo(0, 0));
+    }
+
+    /** One page = up to 20 questions listed vertically, each with its options. */
     private void question() {
-        final Mcq.Q q = qs.get(cur);
+        final int pages = pageCount();
+        final int from = cur * PER_PAGE, to = Math.min(qs.size(), from + PER_PAGE);
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        timerTv = Ui.tv(a, ex.minutes > 0 ? "⏱  " + hms(left) : "Question " + (cur + 1), 24, left > 0 && left <= 60 ? Ui.RED : 0xFF1F2430, false);
+        timerTv = Ui.tv(a, ex.minutes > 0 ? "⏱  " + hms(left) : "Questions " + (from + 1) + "–" + to, 24, left > 0 && left <= 60 ? Ui.RED : 0xFF1F2430, false);
         top.addView(timerTv, new LinearLayout.LayoutParams(0, WRAP, 1f));
         TextView badge = Ui.tv(a, ex.st() == 0 ? "Live" : "Practice", 16, 0xFF4B5563, false);
         badge.setPadding(Ui.dp(a, 18), Ui.dp(a, 8), Ui.dp(a, 18), Ui.dp(a, 8));
@@ -185,62 +216,71 @@ final class ExamTakeScreen extends Screen {
         top.addView(badge);
         root.addView(top, Ui.lpm(a, MATCH, WRAP, 4, 4, 4, 10));
 
-        // progress
-        root.addView(Ui.tv(a, "Question " + (cur + 1) + " of " + qs.size(), 13.5f, Ui.SUB, true), Ui.lpm(a, MATCH, WRAP, 4, 0, 0, 6));
+        // progress (by page)
+        root.addView(Ui.tv(a, "Page " + (cur + 1) + " of " + pages + "  ·  Questions " + (from + 1) + "–" + to + " of " + qs.size(), 13.5f, Ui.SUB, true), Ui.lpm(a, MATCH, WRAP, 4, 0, 0, 6));
         LinearLayout bar = new LinearLayout(a);
         bar.setBackground(Ui.bg(a, 0xFFE5E1E8, 6, 0));
         View fill = new View(a);
         fill.setBackground(Ui.bg(a, 0xFF14532D, 6, 0));
         bar.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(a, 6), cur + 1));
-        bar.addView(new View(a), new LinearLayout.LayoutParams(0, Ui.dp(a, 6), qs.size() - cur - 1));
+        if (pages - cur - 1 > 0) bar.addView(new View(a), new LinearLayout.LayoutParams(0, Ui.dp(a, 6), pages - cur - 1));
         root.addView(bar, Ui.lpm(a, MATCH, Ui.dp(a, 6), 4, 0, 4, 14));
 
-        LinearLayout qc = new LinearLayout(a);
-        qc.setOrientation(LinearLayout.VERTICAL);
-        qc.setBackground(Ui.bg(a, 0xFFF6F2F7, 22, 0xFFEDE9EE));
-        qc.setPadding(Ui.dp(a, 18), Ui.dp(a, 18), Ui.dp(a, 18), Ui.dp(a, 18));
-        TextView qt = Ui.tv(a, q.q, 18, 0xFF1F2430, true);
-        qt.setLineSpacing(0, 1.25f);
-        qc.addView(qt);
-        root.addView(qc, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        for (int qi = from; qi < to; qi++) {
+            final int qIdx = qi;
+            final Mcq.Q q = qs.get(qi);
+            LinearLayout qc = new LinearLayout(a);
+            qc.setOrientation(LinearLayout.VERTICAL);
+            qc.setBackground(Ui.bg(a, 0xFFF6F2F7, 18, 0xFFEDE9EE));
+            qc.setPadding(Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 14), Ui.dp(a, 8));
+            TextView qt = Ui.tv(a, (qi + 1) + ". " + q.q, 16.5f, 0xFF1F2430, true);
+            qt.setLineSpacing(0, 1.25f);
+            qc.addView(qt, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
-        for (int i = 0; i < q.opts.size(); i++) {
-            final int k = i;
-            boolean on = ans[cur] == i;
-            LinearLayout o = new LinearLayout(a);
-            o.setGravity(Gravity.CENTER_VERTICAL);
-            o.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
-            o.setBackground(Ui.bg(a, on ? 0xFFE6F2EE : Ui.WHITE, 18, on ? 0xFF14532D : 0xFFE5E1E8));
-            TextView lt = Ui.tv(a, Mcq.letter(i), 15, on ? Ui.WHITE : 0xFF1F2430, true);
-            lt.setGravity(Gravity.CENTER);
-            lt.setBackground(Ui.circle(on ? 0xFF14532D : 0xFFECE8EE));
-            o.addView(lt, new LinearLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34)));
-            TextView ot = Ui.tv(a, q.opts.get(i), 16, 0xFF1F2430, on);
-            o.addView(ot, Ui.lpm(a, 0, WRAP, 12, 0, 0, 0));
-            ((LinearLayout.LayoutParams) ot.getLayoutParams()).weight = 1f;
-            Ui.pressFx(o);
-            o.setOnClickListener(v -> { ans[cur] = ans[cur] == k ? -1 : k; render(); });
-            root.addView(o, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+            final List<LinearLayout> rows = new ArrayList<>();
+            final List<TextView> lts = new ArrayList<>(), ots = new ArrayList<>();
+            for (int i = 0; i < q.opts.size(); i++) {
+                final int k = i;
+                LinearLayout o = new LinearLayout(a);
+                o.setGravity(Gravity.CENTER_VERTICAL);
+                o.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 10));
+                TextView lt = Ui.tv(a, Mcq.letter(i), 14, 0xFF1F2430, true);
+                lt.setGravity(Gravity.CENTER);
+                o.addView(lt, new LinearLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 30)));
+                TextView ot = Ui.tv(a, q.opts.get(i), 15, 0xFF1F2430, false);
+                o.addView(ot, Ui.lpm(a, 0, WRAP, 10, 0, 0, 0));
+                ((LinearLayout.LayoutParams) ot.getLayoutParams()).weight = 1f;
+                styleOpt(o, lt, ot, ans[qIdx] == i);
+                rows.add(o); lts.add(lt); ots.add(ot);
+                Ui.pressFx(o);
+                o.setOnClickListener(v -> {
+                    ans[qIdx] = ans[qIdx] == k ? -1 : k;
+                    for (int j = 0; j < rows.size(); j++) styleOpt(rows.get(j), lts.get(j), ots.get(j), ans[qIdx] == j);
+                    refreshSubmit();          // restyle in place so the page does not jump
+                });
+                qc.addView(o, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+            }
+            root.addView(qc, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
         }
 
         LinearLayout nav = new LinearLayout(a);
-        if (cur > 0) nav.addView(Ui.btn(a, "‹ Previous", Ui.B_OUTLINE, v -> { cur--; render(); }), weight(0, 6));
-        if (cur < qs.size() - 1) nav.addView(Ui.btn(a, "Next ›", Ui.B_PRIMARY, v -> { cur++; render(); }), weight(cur > 0 ? 6 : 0, 0));
+        if (cur > 0) nav.addView(Ui.btn(a, "‹ Previous 20", Ui.B_OUTLINE, v -> gotoPage(cur - 1)), weight(0, 6));
+        if (cur < pages - 1) nav.addView(Ui.btn(a, "Next 20 ›", Ui.B_PRIMARY, v -> gotoPage(cur + 1)), weight(cur > 0 ? 6 : 0, 0));
         root.addView(nav, Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 12));
 
-        int answered = 0;
-        for (int x : ans) if (x >= 0) answered++;
-        final int unanswered = qs.size() - answered;
-        TextView submit = Ui.tv(a, "Submit exam  (" + answered + "/" + qs.size() + " answered)", 17, Ui.WHITE, true);
-        submit.setGravity(Gravity.CENTER);
-        submit.setBackground(Ui.bg(a, PackageDetailScreen.DARK_GREEN, 40, 0));
-        submit.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));
-        Ui.pressFx(submit);
-        submit.setOnClickListener(v -> {
+        final int total = qs.size();
+        submitTv = Ui.tv(a, "", 17, Ui.WHITE, true);
+        submitTv.setGravity(Gravity.CENTER);
+        submitTv.setBackground(Ui.bg(a, PackageDetailScreen.DARK_GREEN, 40, 0));
+        submitTv.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));
+        refreshSubmit();
+        Ui.pressFx(submitTv);
+        submitTv.setOnClickListener(v -> {
+            int unanswered = total - answeredCount();
             if (unanswered > 0) a.dialogs.confirm("Submit now?", unanswered + " question" + (unanswered == 1 ? " is" : "s are") + " still unanswered.", this::submit);
             else submit();
         });
-        root.addView(submit);
+        root.addView(submitTv);
     }
 
     private LinearLayout.LayoutParams weight(int l, int r) {
