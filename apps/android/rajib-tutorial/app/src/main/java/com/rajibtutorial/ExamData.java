@@ -35,6 +35,7 @@ final class ExamData {
             out.add(e);
         }
         for (Store.Resource p : Store.xpkgs()) {
+            if (Store.SEC_RECENT.equals(p.section)) continue;      // Recent Held Question Bank has its own screens
             for (Store.XExam x : p.exams) {
                 Exam e = new Exam();
                 e.id = x.id;

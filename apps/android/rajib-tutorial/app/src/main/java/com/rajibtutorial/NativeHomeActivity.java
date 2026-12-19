@@ -34,7 +34,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
-    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20, V_EXAM = 21, V_SUBS = 22, V_PKGD = 23, V_EXAMD = 24, V_NOTICE = 25, V_LB = 26;
+    static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20, V_EXAM = 21, V_SUBS = 22, V_PKGD = 23, V_EXAMD = 24, V_NOTICE = 25, V_LB = 26, V_RQB = 27, V_RQBD = 28;
     String resType = "";
 
     // state shared with screens / dialogs
@@ -378,7 +378,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (view != V_DISCUSS) Glass.clear(v, 3);
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
-        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || view == V_PKGD || view == V_EXAMD || view == V_NOTICE || view == V_LB || (view == V_LIVE && liveExam));
+        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || view == V_PKGD || view == V_EXAMD || view == V_NOTICE || view == V_LB || view == V_RQB || view == V_RQBD || (view == V_LIVE && liveExam));
         updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();
@@ -481,6 +481,18 @@ public class NativeHomeActivity extends AppCompatActivity {
     void openSection(final String section) {
         closeDrawer();
         show(new PackagesScreen(this, section), V_PACKAGES, Store.SEC_DEPT.equals(section) ? "Departmental Section" : Store.SEC_NONDEPT.equals(section) ? "Non Departmental Section" : Store.SEC_DAILY.equals(section) ? "Free Daily Model" : "Packages", () -> openSection(section));
+    }
+
+    /** Recent Held Question Bank: year == "" shows the year buttons, otherwise the papers of that year. */
+    void openRecentQb(final String year) {
+        closeDrawer();
+        show(new RecentQbScreen(this, year), V_RQB, year.isEmpty() ? "Recent Held Question Bank" : year + " Questions", () -> openRecentQb(year));
+    }
+
+    /** One recent question paper: Practice / Exam / Read tabs. */
+    void openRecentQbDetail(final String pkgId) {
+        show(new RecentQbDetailScreen(this, pkgId), V_RQBD, "Question paper", () -> openRecentQbDetail(pkgId));
+        closeDrawer();
     }
 
     void openLive(boolean exam) {

@@ -801,32 +801,41 @@ final class Dialogs {
         secs.add("Departmental Section — MCQ + Written exams");
         secs.add("Non Departmental Section — MCQ exams only");
         secs.add("Free Daily Model — free daily model tests (MCQ + Written)");
-        final Spinner secSp = Ui.spinner(a, secs, secs.get(ep == null ? 0 : Store.SEC_DEPT.equals(ep.section) ? 1 : Store.SEC_NONDEPT.equals(ep.section) ? 2 : Store.SEC_DAILY.equals(ep.section) ? 3 : 0));
+        secs.add("Recent Held Question Bank — year-wise past questions (MCQ)");
+        final Spinner secSp = Ui.spinner(a, secs, secs.get(ep == null ? 0 : Store.SEC_DEPT.equals(ep.section) ? 1 : Store.SEC_NONDEPT.equals(ep.section) ? 2 : Store.SEC_DAILY.equals(ep.section) ? 3 : Store.SEC_RECENT.equals(ep.section) ? 4 : 0));
+        final Ui.Field org = Ui.field(a, "Organization (Recent Question Bank only)", "e.g. Bangladesh Power Development Board", Ui.IN_TEXT);
+        final Ui.Field year = Ui.field(a, "Year held (Recent Question Bank only)", "e.g. 2026", Ui.IN_NUM);
         final Ui.Field dept = Ui.field(a, "Department name (Departmental Section only)", "e.g. EEE, CSE, Pharmacy", Ui.IN_TEXT);
         if (ep != null) {
             dept.et.setText(ep.dept);
+            org.et.setText(ep.author);
+            year.et.setText(ep.year);
             if (Store.parsePrice(ep.orig) > 0) orig.et.setText(String.valueOf(Store.parsePrice(ep.orig)));
             title.et.setText(ep.title);
             if (Store.parsePrice(ep.price) > 0) price.et.setText(String.valueOf(Store.parsePrice(ep.price)));
             desc.et.setText(ep.note);
             image.et.setText(ep.image);
         }
-        m.add(Ui.labeled(a, "Where to show this package", secSp)).add(dept.root);
+        m.add(Ui.labeled(a, "Where to show this package", secSp)).add(dept.root).add(org.root).add(year.root);
         m.add(title.root).add(price.root).add(orig.root).add(desc.root).add(image.root);
         m.add(photoButton(image));
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             final String t = title.text();
             if (t.isEmpty()) { a.toast("Please enter the package name"); return; }
-            final int sp0 = secSp.getSelectedItemPosition();   // 3 = Free Daily Model -> always free
+            final int sp0 = secSp.getSelectedItemPosition();   // 3 = Free Daily Model, 4 = Recent Question Bank -> always free
             final Map<String, Object> d = new LinkedHashMap<>();
             d.put("type", Store.R_XPKG);
             d.put("title", t);
-            d.put("price", sp0 == 3 ? "0" : String.valueOf(Store.parsePrice(price.text())));
-            d.put("orig", sp0 == 3 ? "0" : String.valueOf(Store.parsePrice(orig.text())));
+            d.put("price", sp0 >= 3 ? "0" : String.valueOf(Store.parsePrice(price.text())));
+            d.put("orig", sp0 >= 3 ? "0" : String.valueOf(Store.parsePrice(orig.text())));
             d.put("note", desc.text());
             d.put("image", Store.safeUrl(image.text()));
             int sp = secSp.getSelectedItemPosition();
-            d.put("section", sp == 1 ? Store.SEC_DEPT : sp == 2 ? Store.SEC_NONDEPT : sp == 3 ? Store.SEC_DAILY : "");
+            d.put("section", sp == 1 ? Store.SEC_DEPT : sp == 2 ? Store.SEC_NONDEPT : sp == 3 ? Store.SEC_DAILY : sp == 4 ? Store.SEC_RECENT : "");
+            d.put("author", sp == 4 ? org.text() : "");
+            String yr = year.text().trim();
+            if (sp == 4 && !yr.matches("(19|20)[0-9]{2}")) { a.toast("Enter the year held, e.g. 2026"); return; }
+            d.put("year", sp == 4 ? yr : "");
             d.put("dept", sp == 1 ? dept.text() : "");
             final boolean isEdit = ep != null;
             if (!isEdit) {
@@ -878,7 +887,7 @@ final class Dialogs {
         final Spinner stSp = Ui.spinner(a, st, st.get(ex == null ? 0 : ex.status));
         final List<String> types = new ArrayList<>();
         types.add("MCQ — upload a .txt question file");
-        if (!Store.SEC_NONDEPT.equals(p.section)) types.add("Written — question photos, students upload answer photos");   // Non Departmental = MCQ only
+        if (!Store.SEC_NONDEPT.equals(p.section) && !Store.SEC_RECENT.equals(p.section)) types.add("Written — question photos, students upload answer photos");   // Non Departmental = MCQ only
         if (p.section.isEmpty()) types.add("External link (Google Form etc.)");                                        // Departmental = MCQ + Written only
         int ti = ex == null ? 0 : "written".equals(ex.type) ? 1 : "link".equals(ex.type) ? 2 : 0;
         ti = Math.min(ti, types.size() - 1);
@@ -887,7 +896,7 @@ final class Dialogs {
         free.setText("Free exam (open without buying the package)");
         free.setTextColor(Ui.TEXT);
         free.setChecked(ex == null || ex.free);
-        if (Store.SEC_DAILY.equals(p.section)) { free.setChecked(true); free.setEnabled(false); free.setText("Free exam (Free Daily Model exams are always free)"); }
+        if (Store.SEC_DAILY.equals(p.section) || Store.SEC_RECENT.equals(p.section)) { free.setChecked(true); free.setEnabled(false); free.setText("Free exam (this section is always free)"); }
 
         // MCQ part
         final LinearLayout boxMcq = new LinearLayout(a);

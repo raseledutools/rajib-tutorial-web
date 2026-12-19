@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -91,13 +90,22 @@ final class ExamScreen extends Screen {
         return b;
     }
 
-    private View circle(int sizeDp, int color, int gravity, int mEnd, int mBottom) {
-        View v = new View(a);
-        v.setBackground(Ui.circle(color));
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(Ui.dp(a, sizeDp), Ui.dp(a, sizeDp), gravity);
-        p.setMargins(0, 0, Ui.dp(a, mEnd), Ui.dp(a, mBottom));
-        v.setLayoutParams(p);
-        return v;
+    private View wideBtn(String glyph, String line1, String line2, int c1, int c2, View.OnClickListener l) {
+        LinearLayout b = new LinearLayout(a);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setBackground(grad(c1, c2, 20));
+        b.setPadding(Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16), Ui.dp(a, 16));
+        b.addView(Ui.tv(a, glyph, 28, Ui.WHITE, false));
+        LinearLayout t = new LinearLayout(a);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(Ui.tv(a, line1, 16, Ui.WHITE, true));
+        t.addView(Ui.tv(a, line2, 12.5f, 0xCCFFFFFF, true), Ui.lpm(a, MATCH, WRAP, 0, 2, 0, 0));
+        b.addView(t, Ui.lpm(a, 0, WRAP, 14, 0, 8, 0));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).weight = 1f;
+        b.addView(Ui.tv(a, "›", 26, Ui.WHITE, true));
+        Ui.pressFx(b);
+        b.setOnClickListener(l);
+        return b;
     }
 
     // ── screen ──
@@ -119,31 +127,17 @@ final class ExamScreen extends Screen {
         }
         root.addView(top, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
-        // hero banner
-        FrameLayout banner = new FrameLayout(a);
-        banner.setBackground(grad(0xFF0B4F4A, 0xFF1D4ED8, 24));
-        banner.setClipToOutline(true);
-        banner.addView(circle(190, 0x1AFFFFFF, Gravity.END | Gravity.BOTTOM, -50, -60));
-        banner.addView(circle(90, 0x14FFFFFF, Gravity.END | Gravity.TOP, 30, 0));
-        TextView art = Ui.tv(a, "📚", 64, Ui.WHITE, false);
-        art.setAlpha(0.9f);
-        FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END | Gravity.CENTER_VERTICAL);
-        ap.setMargins(0, 0, Ui.dp(a, 18), 0);
-        banner.addView(art, ap);
-        LinearLayout bt = new LinearLayout(a);
-        bt.setOrientation(LinearLayout.VERTICAL);
-        bt.setPadding(Ui.dp(a, 20), Ui.dp(a, 18), Ui.dp(a, 120), Ui.dp(a, 18));
-        TextView live = chip("●  LIVE", Ui.WHITE, 0xFFE53E3E);
-        bt.addView(live, new LinearLayout.LayoutParams(WRAP, WRAP));
-        bt.addView(Ui.tv(a, "Rajib E-Face Live Exam", 25, Ui.WHITE, true), Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 0));
-        bt.addView(Ui.tv(a, "Practice. Improve. Get ready.", 14, 0xFFFBBF24, true), Ui.lpm(a, MATCH, WRAP, 0, 4, 0, 0));
-        View line = new View(a);
-        line.setBackgroundColor(0xCCFFFFFF);
-        bt.addView(line, Ui.lpm(a, Ui.dp(a, 36), Ui.dp(a, 3), 0, 10, 0, 10));
-        bt.addView(Ui.tv(a, "Regular practice is the key to success", 13.5f, 0xE6FFFFFF, false));
-        banner.addView(bt, new FrameLayout.LayoutParams(MATCH, WRAP));
-        banner.setMinimumHeight(Ui.dp(a, 180));
-        root.addView(banner, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        // exam sections (top of the page, where the big banner used to be)
+        LinearLayout secs = new LinearLayout(a);
+        secs.addView(sectionBtn("🏛", "Departmental", "Section", 0xFF6D5BD0, 0xFF2563EB, Store.SEC_DEPT), sectionLp(0, 6));
+        secs.addView(sectionBtn("📘", "Non Departmental", "Section", 0xFF059669, 0xFF0B4F4A, Store.SEC_NONDEPT), sectionLp(6, 0));
+        root.addView(secs, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+
+        // Recent Held Question Bank: year-wise past questions (Practice / Exam / Read)
+        View recent = wideBtn("🗂", "Recent Held Question Bank", "2026 · 2025 · 2024 — past exam questions, practice & read", 0xFF0EA5B0, 0xFF1D4ED8, v -> a.openRecentQb(""));
+        root.addView(recent, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        View daily = sectionBtn("🆓", "Free Daily Model", "Practice a free model test every day", 0xFFF59E0B, 0xFFE11D74, Store.SEC_DAILY);
+        root.addView(daily, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
         // packages strip
         LinearLayout pk = new LinearLayout(a);
@@ -164,14 +158,6 @@ final class ExamScreen extends Screen {
         see.setOnClickListener(v -> a.openPackages());
         pk.addView(see, new LinearLayout.LayoutParams(WRAP, WRAP));
         root.addView(pk, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
-
-        // exam sections: Departmental (MCQ + Written courses) and Non Departmental (MCQ only)
-        LinearLayout secs = new LinearLayout(a);
-        secs.addView(sectionBtn("🏛", "Departmental", "Section", 0xFF6D5BD0, 0xFF2563EB, Store.SEC_DEPT), sectionLp(0, 6));
-        secs.addView(sectionBtn("📘", "Non Departmental", "Section", 0xFF059669, 0xFF0B4F4A, Store.SEC_NONDEPT), sectionLp(6, 0));
-        root.addView(secs, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
-        View daily = sectionBtn("🆓", "Free Daily Model", "Practice a free model test every day", 0xFFF59E0B, 0xFFE11D74, Store.SEC_DAILY);
-        root.addView(daily, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
 
         if (Store.sessionMobile == null && !Store.adminIn) {
             LinearLayout login = new LinearLayout(a);
