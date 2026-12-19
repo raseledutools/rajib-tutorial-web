@@ -801,7 +801,6 @@ final class Dialogs {
         secs.add("Departmental Section — MCQ + Written exams");
         secs.add("Non Departmental Section — MCQ exams only");
         secs.add("Free Daily Model — free daily model tests (MCQ + Written)");
-        secs.add("Recent Held Question Bank — year-wise past questions (MCQ)");
         final Spinner secSp = Ui.spinner(a, secs, secs.get(ep == null ? 0 : Store.SEC_DEPT.equals(ep.section) ? 1 : Store.SEC_NONDEPT.equals(ep.section) ? 2 : Store.SEC_DAILY.equals(ep.section) ? 3 : Store.SEC_RECENT.equals(ep.section) ? 4 : 0));
         final Ui.Field org = Ui.field(a, "Organization (Recent Question Bank only)", "e.g. Bangladesh Power Development Board", Ui.IN_TEXT);
         final Ui.Field year = Ui.field(a, "Year held (Recent Question Bank only)", "e.g. 2026", Ui.IN_NUM);
@@ -859,6 +858,134 @@ final class Dialogs {
                 a.toast(isEdit ? "Package updated" : "Package created");
                 m.dismiss();
                 if (!isEdit) AdminScreen.pkgId = newId;
+                a.reload();
+            });
+        });
+        m.show();
+    }
+
+    /** One-step form for a Recent Held Question Bank paper (stored as a package of section "recent" holding one MCQ exam). */
+    void recentPaper(final String editId) {
+        final Store.Resource ep = editId == null ? null : Store.findResource(editId);
+        final Store.XExam old = ep == null ? null : RecentQbScreen.examOf(ep);
+        final Ui.Modal m = new Ui.Modal(a, ep == null ? "New Question Paper" : "Edit Question Paper", "Recent Held Question Bank — fill in the paper details and upload its MCQ file.");
+        final Ui.Field title = Ui.field(a, "Post name *", "e.g. Assistant Engineer (Electrical)", Ui.IN_TEXT);
+        final Ui.Field org = Ui.field(a, "Organization *", "e.g. Bangladesh Power Development Board", Ui.IN_TEXT);
+        final Ui.Field total = Ui.field(a, "Total marks", "e.g. 100 (empty = number of questions)", Ui.IN_NUM);
+        final Ui.Field mins = Ui.field(a, "Duration (minutes) for the Exam tab", "e.g. 60 (empty = no time limit)", Ui.IN_NUM);
+        final Ui.Field neg = Ui.field(a, "Negative marking per wrong answer (optional)", "e.g. 0.5", Ui.IN_PLAIN);
+        final long[] held = {old == null ? 0 : old.startAt};
+        final TextView heldBtn = dateTimeBtn(held, "Held on");
+        if (ep != null) {
+            title.et.setText(ep.title);
+            org.et.setText(ep.author);
+        }
+        if (old != null) {
+            if (old.total > 0) total.et.setText(String.valueOf(old.total));
+            if (old.minutes > 0) mins.et.setText(String.valueOf(old.minutes));
+            if (old.neg > 0) neg.et.setText(String.valueOf(old.neg));
+        }
+        final String[] mcqText = {old == null ? "" : old.mcq};
+        final String[] mcqName = {old == null || old.mcq.isEmpty() ? "" : "Saved questions"};
+        final TextView status = Ui.tv(a, "", 13.5f, Ui.SUB, true);
+        final TextView upBtn = Ui.smallBtn(a, "📄  Upload questions (.txt)", Ui.ACCENT, null);
+        final Runnable showFile = () -> {
+            boolean has = !mcqText[0].trim().isEmpty();
+            Mcq.Result r = Mcq.parse(mcqText[0]);
+            if (!has) { status.setText("No question file yet"); status.setTextColor(Ui.SUB); }
+            else {
+                boolean ok = r.problems.isEmpty() && !r.ok.isEmpty();
+                status.setText("📄  " + (mcqName[0].isEmpty() ? "Questions" : mcqName[0]) + " — " + r.ok.size() + " questions"
+                    + (ok ? "  ✓" : r.problems.isEmpty() ? "" : "\n" + r.problems.size() + " problem(s): " + r.problems.get(0)));
+                status.setTextColor(ok ? Ui.GREEN : Ui.RED);
+            }
+            upBtn.setText(has ? "🔄  Replace file" : "📄  Upload questions (.txt)");
+        };
+        upBtn.setOnClickListener(v -> a.pickFile("text/*", uri -> {
+            upBtn.setEnabled(false);
+            upBtn.setText("Reading…");
+            final android.content.Context app = a.getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > 2_000_000) throw new Exception("File is too large");
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = app.getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new Exception("Cannot open the file");
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                }
+                return new String[]{new String(bo.toByteArray(), "UTF-8").replace("\uFEFF", ""), meta.name};
+            }, (String[] res, Exception e) -> {
+                upBtn.setEnabled(true);
+                if (e != null || res == null) { a.toast("Could not read the file"); showFile.run(); return; }
+                mcqText[0] = res[0]; mcqName[0] = res[1];
+                Mcq.Result r = Mcq.parse(res[0]);
+                if (r.ok.isEmpty() && r.problems.isEmpty()) a.toast("No questions found in this file");
+                String h = Mcq.header(res[0]);
+                if (title.text().isEmpty() && !h.isEmpty()) title.et.setText(h);
+                showFile.run();
+            });
+        }));
+        showFile.run();
+
+        TextView fmtNote = Ui.tv(a, "File format (.txt, UTF-8) — one question per line, parts separated by “|”. The last number is the correct option, counting from 0:\n\n" + Mcq.SAMPLE_FILE, 12, Ui.SUB, false);
+        fmtNote.setTypeface(android.graphics.Typeface.MONOSPACE);
+        fmtNote.setBackground(Ui.bg(a, Ui.CARD2, 10, 0));
+        fmtNote.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
+
+        m.add(title.root).add(org.root);
+        m.addSpaced(heldBtn, 0).add(Ui.tv(a, "The year section (2026 / 2025 …) is taken from this date. Long-press clears it.", 11.5f, Ui.SUB, false));
+        m.addSpaced(total.root, 10).add(mins.root).add(neg.root);
+        m.add(Ui.tv(a, "Questions file *", 12.5f, Ui.SUB, true));
+        m.addSpaced(status, 4).addSpaced(upBtn, 8).addSpaced(fmtNote, 10);
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            final String t = title.text();
+            if (t.isEmpty()) { a.toast("Please enter the post name"); return; }
+            if (org.text().isEmpty()) { a.toast("Please enter the organization"); return; }
+            if (held[0] <= 0) { a.toast("Pick the date this exam was held"); return; }
+            Mcq.Result r = Mcq.parse(mcqText[0]);
+            if (!r.problems.isEmpty()) { a.toast(r.problems.get(0)); return; }
+            if (r.ok.isEmpty()) { a.toast("Upload a .txt file with at least one question"); return; }
+            double ng = 0;
+            try { ng = neg.text().isEmpty() ? 0 : Math.max(0, Double.parseDouble(neg.text())); }
+            catch (Exception e) { a.toast("Negative marking must be a number, e.g. 0.5"); return; }
+            Store.XExam x = new Store.XExam();
+            x.id = old != null ? old.id : "x" + Long.toString(System.currentTimeMillis(), 36);
+            x.title = t; x.subtitle = org.text(); x.type = "mcq"; x.mcq = mcqText[0]; x.questions = r.ok.size();
+            x.minutes = Store.parsePrice(mins.text()); x.total = Store.parsePrice(total.text()); x.neg = ng;
+            x.startAt = held[0]; x.endAt = 0; x.free = true; x.status = 2;
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.setTimeInMillis(held[0]);
+            final Map<String, Object> d = new LinkedHashMap<>();
+            d.put("type", Store.R_XPKG);
+            d.put("title", t);
+            d.put("author", org.text());
+            d.put("price", "0");
+            d.put("orig", "0");
+            d.put("section", Store.SEC_RECENT);
+            d.put("dept", "");
+            d.put("year", String.valueOf(cal.get(java.util.Calendar.YEAR)));
+            List<Store.XExam> one = new ArrayList<>();
+            one.add(x);
+            d.put("exams", Store.examMaps(one));
+            final boolean isEdit = ep != null;
+            final String newId = "_res_" + Long.toString(System.currentTimeMillis(), 36);
+            run(() -> {
+                if (isEdit) {
+                    Fs.update(editId, d);
+                } else {
+                    d.put("category", "");
+                    d.put("url", "");
+                    d.put("note", "");
+                    d.put("image", "");
+                    d.put("at", Long.valueOf(System.currentTimeMillis()));
+                    Fs.set(newId, d);
+                }
+                return Boolean.TRUE;
+            }, () -> {
+                a.toast(isEdit ? "Question paper updated" : "Question paper added");
+                m.dismiss();
                 a.reload();
             });
         });

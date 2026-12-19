@@ -72,21 +72,58 @@ final class AdminScreen extends Screen {
         other();
     }
 
-    /** Exam packages: same flow as courses — create a package, open it, add exams inside. */
+    /** Exam packages grouped by where they show up, then the Recent Held Question Bank papers grouped by year. */
     private void examPackages() {
         head("Exam packages");
-        root.addView(Ui.btn(a, "+ New exam package", Ui.B_PRIMARY, v -> a.dialogs.examPackage(null)), Ui.lpm(a, -1, -2, 0, 0, 0, 12));
+        root.addView(Ui.btn(a, "+ New exam package", Ui.B_PRIMARY, v -> a.dialogs.examPackage(null)), Ui.lpm(a, -1, -2, 0, 0, 0, 4));
         List<Store.Resource> pk = Store.xpkgs();
-        if (pk.isEmpty()) root.addView(Ui.tv(a, "No exam packages yet.", 12.5f, Ui.SUB, false), Ui.lpm(a, -1, -2, 4, 0, 0, 8));
-        for (final Store.Resource p : pk) {
-            LinearLayout card = Ui.card(a);
-            card.addView(Ui.tv(a, p.title, 16, Ui.TEXT, true));
-            int price = Store.parsePrice(p.price);
-            card.addView(Ui.tv(a, p.exams.size() + " exam" + (p.exams.size() == 1 ? "" : "s") + " · " + (price > 0 ? Store.priceLabel(price) : "Free")
-                + (Store.SEC_DEPT.equals(p.section) ? " · 🏛 Departmental" + (p.dept.isEmpty() ? "" : " (" + p.dept + ")") : Store.SEC_NONDEPT.equals(p.section) ? " · 📘 Non Departmental (MCQ only)" : Store.SEC_DAILY.equals(p.section) ? " · 🆓 Free Daily Model" : Store.SEC_RECENT.equals(p.section) ? " · 🗂 Recent Question Bank " + p.year : ""), 12, Ui.SUB, false));
-            Ui.pressFx(card);
-            card.setOnClickListener(v -> { pkgId = p.id; refresh(); });
-            root.addView(card, Ui.lpm(a, -1, -2, 0, 0, 0, 8));
+        String[] secs = {"", Store.SEC_DEPT, Store.SEC_NONDEPT, Store.SEC_DAILY};
+        String[] names = {"📦 Normal packages", "🏛 Departmental Section", "📘 Non Departmental Section", "🆓 Free Daily Model"};
+        int shown = 0;
+        for (int k = 0; k < secs.length; k++) {
+            boolean title = false;
+            for (final Store.Resource p : pk) {
+                if (!secs[k].equals(p.section)) continue;
+                if (!title) { root.addView(Ui.tv(a, names[k], 13.5f, Ui.ACCENT2, true), Ui.lpm(a, -1, -2, 4, 12, 0, 0)); title = true; }
+                shown++;
+                LinearLayout card = Ui.card(a);
+                card.addView(Ui.tv(a, p.title, 16, Ui.TEXT, true));
+                int price = Store.parsePrice(p.price);
+                card.addView(Ui.tv(a, p.exams.size() + " exam" + (p.exams.size() == 1 ? "" : "s") + " · " + (price > 0 ? Store.priceLabel(price) : "Free")
+                    + (p.dept.isEmpty() ? "" : " · " + p.dept), 12, Ui.SUB, false));
+                Ui.pressFx(card);
+                card.setOnClickListener(v -> { pkgId = p.id; refresh(); });
+                root.addView(card, Ui.lpm(a, -1, -2, 0, 8, 0, 0));
+            }
+        }
+        if (shown == 0) root.addView(Ui.tv(a, "No exam packages yet.", 12.5f, Ui.SUB, false), Ui.lpm(a, -1, -2, 4, 8, 0, 8));
+        recentPapers();
+    }
+
+    private void recentPapers() {
+        head("🗂 Recent Held Question Bank");
+        root.addView(Ui.btn(a, "+ New question paper", Ui.B_PRIMARY, v -> a.dialogs.recentPaper(null)), Ui.lpm(a, -1, -2, 0, 0, 0, 4));
+        List<Store.Resource> all = RecentQbScreen.entries();
+        if (all.isEmpty()) { root.addView(Ui.tv(a, "No question papers yet.", 12.5f, Ui.SUB, false), Ui.lpm(a, -1, -2, 4, 8, 0, 8)); return; }
+        java.util.Collections.sort(all, new java.util.Comparator<Store.Resource>() {
+            @Override public int compare(Store.Resource x, Store.Resource y) {
+                int c = RecentQbScreen.yearOf(y).compareTo(RecentQbScreen.yearOf(x));
+                return c != 0 ? c : Long.compare(RecentQbScreen.heldAt(y), RecentQbScreen.heldAt(x));
+            }
+        });
+        String last = null;
+        for (final Store.Resource r : all) {
+            String y = RecentQbScreen.yearOf(r);
+            if (!y.equals(last)) {
+                root.addView(Ui.tv(a, (y.isEmpty() ? "No year" : y + " সালের কোশ্চেন"), 13.5f, Ui.ACCENT2, true), Ui.lpm(a, -1, -2, 4, 12, 0, 0));
+                last = y;
+            }
+            Store.XExam x = RecentQbScreen.examOf(r);
+            String sub = (r.author.isEmpty() ? "" : r.author + " · ")
+                + (x == null ? "no questions yet" : x.questions + " Q · " + (x.total > 0 ? x.total : x.questions) + " marks")
+                + (RecentQbScreen.heldText(r).isEmpty() ? "" : " · " + RecentQbScreen.heldText(r));
+            final String id = r.id;
+            row(r.title, sub, () -> a.dialogs.recentPaper(id), () -> a.dialogs.confirmDelPackage(id));
         }
     }
 
