@@ -3076,19 +3076,12 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
   <div class="view" id="viewManage">
     <div class="manage-wrap">
       <div class="manage-hdr">
-        <h2>Manage Courses</h2>
-        <div class="grp">
-          <button class="btn-secondary" onclick="openLiveSettings()">Live &amp; Premium Settings</button>
-          <button class="btn-add" onclick="openAddCourse()">+ Add Course</button>
-        </div>
+        <h2>Admin</h2>
       </div>
-      <div style="font-size:14px;font-weight:700;color:var(--text);margin:4px 0 8px">Circulars &amp; Question Banks</div>
-      <div style="display:flex;gap:6px;margin-bottom:16px">
-        <button class="btn-secondary" style="flex:1" onclick="openRes('circular')">📢 Circular</button>
-        <button class="btn-secondary" style="flex:1" onclick="openRes('qbank')">📚 Question Bank</button>
-        <button class="btn-secondary" style="flex:1" onclick="openRes('recent')">🆕 Recent</button>
-      </div>
+      <div class="ah-head" style="margin-top:4px">Courses</div>
+      <button class="ah-primary" onclick="openAddCourse()">+ New course</button>
       <div id="manageCourseList"><div class="loader"><div class="spin"></div>Loading…</div></div>
+      <div id="admHub"></div>
     </div>
   </div>
   <!-- PREMIUM MEMBERS (admin) -->
@@ -4400,7 +4393,7 @@ window.goView=function(id, _fromPop){
   if(id==="viewFocus"){try{focusEnsure();$("navFocus").classList.add("active")}catch(e){}}
   if(id==="viewPdf"){try{pdfEnsure();$("navPdf").classList.add("active")}catch(e){}}
   if(id==="viewGithub"){try{ghRender();$("navGithub").classList.add("active")}catch(e){}}
-  const titles={viewGithub:"GitHub",viewFocus:"Focus Mode",viewPdf:"Office Reader",viewHome:"Rajib E-Face",viewDisc:"Discussion",viewInbox:"Notifications",viewOffline:"Offline Lessons",viewCourse:curCourse?.title||"Course",viewManage:"Manage Courses",viewQB:"MCQ Practice",viewMembers:"Premium Members",viewServer:"Server Control",viewFeedback:"Feedback",viewNotify:"Notification Center",viewRes:(RES_META[resType]||{}).name||"Resources",viewLive:liveType==="exam"?"Live Exam":"Live Class",viewBrowser:"Safe Browser",viewStudy:"Study Tools"};
+  const titles={viewGithub:"GitHub",viewFocus:"Focus Mode",viewPdf:"Office Reader",viewHome:"Rajib E-Face",viewDisc:"Discussion",viewInbox:"Notifications",viewOffline:"Offline Lessons",viewCourse:curCourse?.title||"Course",viewManage:"Admin",viewQB:"MCQ Practice",viewMembers:"Premium Members",viewServer:"Server Control",viewFeedback:"Feedback",viewNotify:"Notification Center",viewRes:(RES_META[resType]||{}).name||"Resources",viewLive:liveType==="exam"?"Live Exam":"Live Class",viewBrowser:"Safe Browser",viewStudy:"Study Tools"};
   $("topbarTitle").textContent=titles[id]||"Rajib E-Face";
   try{if(id!=="viewDisc")dLeave();if(id==="viewInbox")inboxLoad();if(id==="viewOffline")offRender()}catch(e){}
 
@@ -9874,6 +9867,90 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   },1500);
 })();
 
+
+/* ===== Admin hub (APK AdminScreen sections) ===== */
+(function(){
+  var sig="";
+  function E(x){return esc(x)}
+  function item(ico,col,title,sub,btns,tap){
+    return '<div class="ah-item"><div class="ah-ico" style="background:'+col+'">'+ico+'</div><div class="ah-tx"'+(tap?' onclick="'+tap+'"':'')+'><b>'+E(title)+'</b>'+(sub?'<small>'+E(sub)+'</small>':'')+'</div>'+(btns||"")+'</div>';
+  }
+  function btn(label,cls,js){return '<button class="ah-b '+(cls||"")+'" onclick="event.stopPropagation();'+js+'">'+label+'</button>'}
+  function build(){
+    var hub=document.getElementById("admHub");if(!hub||!adminIn)return;
+    var h="";
+    // Exam packages
+    var pk=(typeof xPk!=="undefined"?xPk:[]);
+    h+='<div class="ah-head">Exam packages</div><button class="ah-primary" onclick="xPkgForm()">+ New exam package</button>';
+    h+=pk.length?pk.map(function(p){return item("\uD83D\uDCE6","#7C3AED",p.title+(p.on?"":" (hidden)"),(p.price>0?"\u09F3"+p.price:"Free")+" \u00B7 "+p.ex.length+" exams",btn("\u270E","pri","xPkgForm(\'"+p.id+"\')")+btn("\uD83D\uDDD1","del","xDelPkg(\'"+p.id+"\')"),"xPkgForm(\'"+p.id+"\')")}).join(""):'<div class="ah-none">No exam packages yet.</div>';
+    // Recent Held QB
+    var rc=resources.filter(function(r){return r.type==="recent"});
+    h+='<div class="ah-head">\uD83D\uDDC2 Recent Held Question Bank</div><button class="ah-primary" onclick="resType=\'recent\';openResModal()">+ New question paper</button>';
+    h+=rc.length?rc.map(function(r){return item("\uD83D\uDCC4","#0EA5B0",r.title||"Untitled",r.note||r.category||"",btn("\u270E","pri","resType=\'recent\';openResModal(\'"+r.id+"\')")+btn("\uD83D\uDDD1","del","confirmDelRes(\'"+r.id+"\')"),"openResLink(\'"+r.id+"\')")}).join(""):'<div class="ah-none">No question papers yet.</div>';
+    // Other uploads
+    h+='<div class="ah-head">Other uploads</div>';
+    [["book","\uD83D\uDCD8","#EA7B2C","Books"],["ebook","\uD83D\uDCF1","#0E9F8E","E-Books"],["circular","\uD83D\uDCBC","#DB2777","Job Circular"],["blog","\uD83D\uDCF0","#17915A","Blogs"],["link","\uD83D\uDD17","#0E9F8E","Important links"]].forEach(function(t){
+      var n=resources.filter(function(r){return r.type===t[0]}).length;
+      h+=item(t[1],t[2],t[3],n+" item"+(n===1?"":"s"),btn("+ Add","pri","resType=\'"+t[0]+"\';openResModal()")+btn("Open","","openRes(\'"+t[0]+"\')"),"openRes(\'"+t[0]+"\')");
+    });
+    // Home banners
+    var ads=Array.isArray(live.ads)?live.ads:[];
+    h+='<div class="ah-head">Home banners</div>'+item("\uD83D\uDCE3","#E8622C","Ads & offers",ads.length+" banner"+(ads.length===1?"":"s"),btn("+ Banner","pri","openAds()"),"openAds()");
+    ads.forEach(function(a){h+='<button class="ah-ghost" onclick="openAds()">Edit: '+E(a.t||"")+(a.on===false?"  (hidden)":"")+'</button>'});
+    // Students & settings
+    h+='<div class="ah-head">Students & settings</div>';
+    h+=item("\uD83C\uDFAF","#7C3AED","Premium members",members.length+" member"+(members.length===1?"":"s"),btn("+ Member","pri","openAddMember()"),"openMembers()");
+    h+=item("\uD83D\uDD14","#2563EB","Notifications","",'',"openNotify()");
+    h+=item("\uD83D\uDCAC","#17915A","Feedback inbox","",'',"openFeedbackAdmin()");
+    h+=item("\u25B6","#DB2777","Live class, exam & payment","",'',"openLiveSettings()");
+    h+=item("\uD83D\uDDA5","#0E7C86","Server A / B control","",'',"openServerCtl()");
+    hub.innerHTML=h;
+    sig=pk.length+"|"+rc.length+"|"+resources.length+"|"+ads.length+"|"+members.length;
+  }
+  setInterval(function(){
+    var v=document.getElementById("viewManage");if(!v||!v.classList.contains("active"))return;
+    if(typeof xLoaded!=="undefined"&&!xLoaded&&!xLoading)xLoadAll(false,true);
+    var pk=(typeof xPk!=="undefined"?xPk:[]),rc=resources.filter(function(r){return r.type==="recent"}),ads=Array.isArray(live.ads)?live.ads:[];
+    var now=pk.length+"|"+rc.length+"|"+resources.length+"|"+ads.length+"|"+members.length;
+    if(sig!==now||!document.getElementById("admHub").innerHTML)build();
+  },1200);
+  window.admHubRender=build;
+})();
+
+
+/* ===== Member profile helpers for More page (APK MoreScreen) ===== */
+(function(){
+  function E(x){return esc(x)}
+  window.memEditName=function(){
+    const m=curMember();if(!session||!m)return;
+    xModal(`<div class="modal-title">Edit name</div><div class="fl"><input type="text" id="mpName" maxlength="60" value="${E(m.name||"")}"/></div><div class="modal-acts"><button class="btn-cancel" onclick="closeM('mXM')">Cancel</button><button class="btn-ok" onclick="memSaveName()">Save</button></div>`);
+  };
+  window.memSaveName=async function(){
+    const name=($("mpName").value||"").trim();if(!name||!session)return;
+    try{
+      await updateDoc(doc(db,"tutorial_courses","_member_"+session.mobile),{name});
+      const m=curMember();if(m)m.name=name;
+      closeM("mXM");showToast("Saved");if($("viewMore").classList.contains("active"))openMore();
+    }catch(e){showToast("Could not save. Please try again.")}
+  };
+  window.memMyCourses=function(){
+    const list=courses.filter(c=>courseAllowed(c));
+    if(!list.length){showToast("No active package on this number. Please contact the admin.");return}
+    xModal(`<div class="modal-title">My Course</div><div style="max-height:55vh;overflow:auto">${list.map(c=>`<div class="lxd-xr" onclick="closeM('mXM');openCourse('${E(c.id)}')"><b>${E(c.courseName||c.title)}</b></div>`).join("")}</div><div class="modal-acts"><button class="btn-cancel" onclick="closeM('mXM')">Close</button></div>`);
+  };
+  window.memPayments=async function(){
+    if(!session)return;
+    xModal(`<div class="modal-title">Payment History</div><div id="mpHist"><span style="font-size:13px">Loading…</span></div><div class="modal-acts"><button class="btn-cancel" onclick="closeM('mXM')">Close</button></div>`);
+    try{
+      const snap=await getDocs(query(collection(db,"tutorial_courses"),where(documentId(),">=","_payreq_"),where(documentId(),"<","_payreq`")));
+      const mob=normMobile(session.mobile),list=[];
+      snap.forEach(d=>{const r=d.data();if(normMobile(r.mobile||"")===mob)list.push(r)});
+      list.sort((a,b)=>(b.at||0)-(a.at||0));
+      $("mpHist").innerHTML=list.length?list.slice(0,50).map(r=>{const st=r.status||"pending";return `<div style="padding:8px 0;border-bottom:1px solid rgba(128,128,128,.2)"><b>${E(r.courseTitle||"")}</b><br><small>${E(String(r.amount||""))} Tk · ${E(r.trxId||"")} · ${st==="accepted"?"✅ Accepted":st==="pending"?"⏳ Pending":"❌ Rejected"}</small></div>`}).join(""):"No payment requests found.";
+    }catch(e){const b=$("mpHist");if(b)b.textContent="Could not load. Please try again."}
+  };
+})();
+
 /* ===== Courses tab (APK CoursesScreen) ===== */
 (function(){
   var cat="job",sub="",sig="";
@@ -9994,10 +10071,13 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     const w=$("moreWrap");if(!w)return;let m=null;try{m=curMember()}catch(e){}
     let acct;
     if(adminIn)acct=`<div class="mr-acct"><b>Admin</b><small>Administrator access</small></div>`;
-    else if(m)acct=`<div class="mr-acct"><b>${E((m.name||"").trim()||"Member")}</b><small>${E(m.mobile||"")}</small></div>`;
+    else if(m){const nm=(m.name||"").trim()||"Member";acct=`<div class="mr-acct"><div class="mr-av">${E(nm.charAt(0).toUpperCase())}</div><b>${E(nm)}</b><small>${E(m.mobile||session&&session.mobile||"")}</small>${isPremium()?`<span class="mr-pro">⭐ PRO</span>`:`<button class="in-btn" onclick="openPriceList()">Buy a package</button>`}</div>`}
     else acct=`<div class="mr-acct"><b>Sign in</b><small>Log in to access your courses</small><button class="in-btn" onclick="openMemberLogin()">Login</button></div>`;
     const mode=curMode();
-    w.innerHTML=acct
+    const mine=(m&&!adminIn)?`<div class="mr-lbl">MY PROFILE</div><div class="mr-grp">`+row("info","#2563EB","Edit Profile","memEditName()")+`</div>`
+      +`<div class="mr-lbl">MY LEARNING</div><div class="mr-grp">`+row("cap","#17915A","My Course","memMyCourses()")+row("book","#0E9F8E","My Book","openBooksTab(true)")+row("bookopen","#0E7C86","Offline downloads","openOffline()")+`</div>`
+      +`<div class="mr-lbl">PURCHASES &amp; PAYMENTS</div><div class="mr-grp">`+row("refund","#EA7B2C","Payment History","memPayments()")+`</div>`:"";
+    w.innerHTML=acct+mine
      +`<div class="mr-lbl">EXPLORE RAJIB E-FACE</div><div class="mr-grp">`
      +row("cap","#2563EB","Courses","nhNav('courses')")+row("exam","#7C3AED","Live Exam","openLive('exam')")
      +row("bookopen","#EA7B2C","Book Store","openRes('book')")+row("book","#0E9F8E","E-Book","openRes('ebook')")
@@ -10340,6 +10420,29 @@ html[data-nh=dark] .bk-i{color:#4FD1DB}
 .bk-act button{border:1px solid var(--bk-line);background:transparent;color:var(--bk-ink);border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700}
 .bk-act .del{color:#E11D48}
 .bk-empty{text-align:center;color:var(--bk-sub);font-size:13.5px;padding:28px 0 12px}
+</style>
+<style id="adminHubCss">
+/* Admin = APK AdminScreen (one page: courses, packages, uploads, banners, students & settings) */
+#viewManage .ah-head{font-size:15px;font-weight:800;color:var(--text,#1E1B18);margin:22px 0 8px}
+#viewManage .ah-primary{width:100%;border:0;border-radius:14px;padding:13px;font-size:14.5px;font-weight:800;color:#fff;background:linear-gradient(135deg,#E5486F,#D97757);margin-bottom:12px;cursor:pointer;font-family:inherit}
+#viewManage .ah-item{display:flex;align-items:center;gap:12px;border-radius:16px;padding:12px;margin-bottom:8px;background:#fff;border:1px solid #EDE9EE}
+html[data-nh=dark] #viewManage .ah-item{background:#211A26;border-color:#33283A}
+#viewManage .ah-ico{flex:0 0 40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff}
+#viewManage .ah-tx{flex:1;min-width:0;cursor:pointer}
+#viewManage .ah-tx b{display:block;font-size:14px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#viewManage .ah-tx small{display:block;font-size:12px;color:#6C665F;margin-top:1px}
+html[data-nh=dark] #viewManage .ah-tx small{color:#B9A4AC}
+#viewManage .ah-b{border:1px solid #E3E6EA;background:transparent;color:inherit;border-radius:10px;padding:6px 11px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap}
+html[data-nh=dark] #viewManage .ah-b{border-color:#4A3D52}
+#viewManage .ah-b.pri{color:#E5486F;border-color:rgba(229,72,111,.4)}
+#viewManage .ah-b.del{color:#E11D48}
+#viewManage .ah-ghost{display:block;width:100%;text-align:left;border:1px solid #E3E6EA;background:transparent;color:inherit;border-radius:12px;padding:11px 14px;font-size:13.5px;font-weight:700;margin-bottom:6px;cursor:pointer;font-family:inherit}
+html[data-nh=dark] #viewManage .ah-ghost{border-color:#4A3D52}
+#viewManage .ah-none{font-size:13px;color:#8A8F98;margin:2px 2px 8px}
+</style>
+<style id="moreMemberCss">
+.mr-acct .mr-av{width:56px;height:56px;border-radius:50%;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#fff;background:#00808C}
+.mr-acct .mr-pro{display:inline-block;margin-top:8px;font-size:12.5px;font-weight:800;color:#00808C;background:rgba(0,149,156,.1);border-radius:20px;padding:5px 12px}
 </style>
 </body>
 </html>
