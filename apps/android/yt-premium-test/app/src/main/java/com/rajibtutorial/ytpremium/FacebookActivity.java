@@ -17,6 +17,7 @@ import android.provider.MediaStore;
 import android.webkit.WebResourceResponse;
 import androidx.core.content.FileProvider;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import org.json.JSONArray;
@@ -65,11 +66,13 @@ public class FacebookActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private WebChromeClient chrome;
     private SwipeRefreshLayout swipe;
-    private TextView[] tabs;
     private static volatile boolean atTop = true;
     private static volatile FacebookActivity CUR;
-    private LinearLayout bar;
-    private TextView gear;
+    private FrameLayout drawerLayer;
+    private LinearLayout drawerPanel;
+    private boolean drawerOpen;
+    private float gx, gy;
+    private boolean gTrack;
     private SkeletonView skel;
     private boolean keepOnDestroy;
     private MutableContextWrapper ctxWrap;
@@ -92,11 +95,6 @@ public class FacebookActivity extends Activity {
     private String filterJs;
     private SharedPreferences sp;
 
-    private static final String[] TAB_URL = {
-        "https://m.facebook.com/", "https://m.facebook.com/friends/", "https://m.facebook.com/watch/",
-        "https://m.facebook.com/notifications/", "https://m.facebook.com/bookmarks/"
-    };
-    private static final String[] TAB_LABEL = {"🏠\nHome", "👥\nFriends", "🎬\nWatch", "🔔\nAlerts", "☰\nMenu"};
     // setting key, label, default
     private static final String[][] OPTS = {
         {"fbHideAds", "Hide Sponsored posts", "1"},
@@ -112,6 +110,10 @@ public class FacebookActivity extends Activity {
 
     private static class Bridge {
         @JavascriptInterface public void atTop(boolean v) { atTop = v; }
+        @JavascriptInterface public void youtube() {                         // the YouTube button that replaces Marketplace
+            final FacebookActivity a = CUR;
+            if (a != null) a.runOnUiThread(a::switchToYouTube);
+        }
         @JavascriptInterface public void download(final String url) {       // the ⬇ button over a video
             final FacebookActivity a = CUR;
             if (a != null) a.runOnUiThread(() -> a.saveVideo(url));
@@ -165,12 +167,10 @@ public class FacebookActivity extends Activity {
         swipe.setOnRefreshListener(() -> web.reload());
         swipe.setOnChildScrollUpCallback((parent, child) -> !atTop || web.getScrollY() > 0);
         col.addView(swipe, new LinearLayout.LayoutParams(-1, 0, 1f));
-        col.addView(buildTabBar(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 54)));
         if (!reused) {                                          // placeholder cards instead of a white screen on the first load
             skel = new SkeletonView(this);
             skel.setLook(opt("fbDark", "0"));
             FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, -1);
-            sl.bottomMargin = Ui.dp(this, 54);
             root.addView(skel, sl);
         }
 
@@ -208,13 +208,11 @@ public class FacebookActivity extends Activity {
                 swipe.setRefreshing(false);
                 hideSkeleton();
                 injectFilter();
-                markTab(url);
             }
 
             @Override
             public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) {
                 atTop = true;
-                markTab(url);
             }
 
             @Override
@@ -279,19 +277,6 @@ public class FacebookActivity extends Activity {
             return false;
         });
 
-        TextView yt = new TextView(this);                      // back to YouTube
-        yt.setText("▶ YouTube");
-        yt.setTextColor(Color.WHITE);
-        yt.setTextSize(13);
-        yt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        yt.setGravity(Gravity.CENTER);
-        yt.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
-        yt.setBackground(Ui.round(this, 0xE6CC0000, 18));
-        yt.setOnClickListener(v -> switchToYouTube());
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, Ui.dp(this, 36), Gravity.BOTTOM | Gravity.START);
-        lp.setMargins(Ui.dp(this, 12), 0, 0, Ui.dp(this, 54 + 14));   // sits above the tab bar
-        root.addView(yt, lp);
-
         TextView aib = new TextView(this);                     // 🤖 AI comment (long-press: ChatGPT login)
         aib.setText("🤖");
         aib.setTextSize(20);
@@ -300,11 +285,12 @@ public class FacebookActivity extends Activity {
         aib.setOnClickListener(v -> aiComment());
         aib.setOnLongClickListener(v -> { showAiLogin(); return true; });
         FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.BOTTOM | Gravity.END);
-        al.setMargins(0, 0, Ui.dp(this, 12), Ui.dp(this, 54 + 14));
+        al.setMargins(0, 0, Ui.dp(this, 12), Ui.dp(this, 18));
         root.addView(aib, al);
 
+        buildDrawer();
         applyTheme();
-        if (reused) { web.onResume(); markTab(web.getUrl()); }
+        if (reused) { web.onResume(); }
         else if (b != null) web.restoreState(b);
         else {
             Uri d = getIntent() == null ? null : getIntent().getData();
@@ -518,8 +504,6 @@ public class FacebookActivity extends Activity {
         int bg = dk ? 0xFF18191A : Color.WHITE;
         root.setBackgroundColor(bg);
         if (web != null) web.setBackgroundColor(bg);
-        if (bar != null) bar.setBackgroundColor(dk ? 0xFF242526 : Color.WHITE);
-        if (gear != null) gear.setTextColor(dk ? 0xFFB0B3B8 : 0xFF65676B);
         try {
             getWindow().setStatusBarColor(bg);
             getWindow().setNavigationBarColor(dk ? 0xFF242526 : Color.WHITE);
@@ -527,7 +511,6 @@ public class FacebookActivity extends Activity {
             root.setSystemUiVisibility(f);
         } catch (Exception ignored) { }
         if (skel != null) skel.setLook(dk);
-        markTab(web == null ? null : web.getUrl());
     }
 
     // ── long-press photo: save / share ──
@@ -616,68 +599,94 @@ public class FacebookActivity extends Activity {
         }).start();
     }
 
-    private View buildTabBar() {
-        bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(Color.WHITE);
-        bar.setElevation(Ui.dp(this, 6));
-        tabs = new TextView[TAB_URL.length];
-        for (int i = 0; i < TAB_URL.length; i++) {
-            final int idx = i;
-            TextView t = new TextView(this);
-            t.setText(TAB_LABEL[i]);
-            t.setTextSize(11);
-            t.setGravity(Gravity.CENTER);
-            t.setTextColor(0xFF65676B);
-            t.setOnClickListener(v -> openTab(idx));
-            tabs[i] = t;
-            bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
-        }
-        gear = new TextView(this);                    // settings: the hide / data-saver switches
-        gear.setText("⚙");
-        gear.setTextSize(20);
-        gear.setGravity(Gravity.CENTER);
-        gear.setTextColor(0xFF65676B);
-        gear.setOnClickListener(v -> showSettings());
-        bar.addView(gear, new LinearLayout.LayoutParams(0, -1, 0.6f));
-        markTabIndex(0);
-        return bar;
+    // ── sidebar: swipe in from the left edge (settings, saved videos, YouTube) ──
+    private void buildDrawer() {
+        drawerLayer = new FrameLayout(this);
+        drawerLayer.setVisibility(View.GONE);
+        View scrim = new View(this);
+        scrim.setBackgroundColor(0x88000000);
+        scrim.setOnClickListener(v -> closeDrawer());
+        drawerLayer.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        drawerPanel = new LinearLayout(this);
+        drawerPanel.setOrientation(LinearLayout.VERTICAL);
+        drawerPanel.setPadding(0, Ui.dp(this, 36), 0, Ui.dp(this, 12));
+        drawerLayer.addView(drawerPanel, new FrameLayout.LayoutParams(Ui.dp(this, 290), -1, Gravity.START));
+        root.addView(drawerLayer, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    private void openTab(int idx) {
-        if (web == null) return;
-        String cur = web.getUrl();
-        if (cur != null && idx == tabIndexFor(cur)) {          // tapping the current tab: back to top, then refresh
-            web.scrollTo(0, 0);
-            web.evaluateJavascript("window.scrollTo(0,0)", null);
-            if (atTop) web.reload();
-            return;
-        }
-        markTabIndex(idx);
-        Map<String, String> h = new HashMap<>();
-        if (opt("fbSaver", "0")) h.put("Save-Data", "on");
-        web.loadUrl(TAB_URL[idx], h);
+    private void fillDrawer() {
+        boolean dk = opt("fbDark", "0");
+        drawerPanel.removeAllViews();
+        drawerPanel.setBackgroundColor(dk ? 0xFF242526 : Color.WHITE);
+        TextView t = new TextView(this);
+        t.setText("Facebook mode");
+        t.setTextSize(18);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setTextColor(dk ? 0xFFE4E6EB : 0xFF050505);
+        t.setPadding(Ui.dp(this, 22), 0, Ui.dp(this, 16), Ui.dp(this, 14));
+        drawerPanel.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        drawerItem("🏠   Home", () -> { if (web != null) web.loadUrl(HOME); }, dk);
+        drawerItem("📁   Saved videos", () -> startActivity(new Intent(this, SavedActivity.class)), dk);
+        drawerItem("▶   YouTube", this::switchToYouTube, dk);
+        drawerItem("⚙   Settings", this::showSettings, dk);
     }
 
-    private static int tabIndexFor(String url) {
-        String p = Uri.parse(url).getPath();
-        if (p == null || p.isEmpty() || p.equals("/") || p.startsWith("/home.php")) return 0;
-        if (p.startsWith("/friends")) return 1;
-        if (p.startsWith("/watch") || p.startsWith("/reel")) return 2;
-        if (p.startsWith("/notifications")) return 3;
-        if (p.startsWith("/bookmarks") || p.startsWith("/menu")) return 4;
-        return -1;
+    private void drawerItem(String label, final Runnable r, boolean dk) {
+        TextView it = new TextView(this);
+        it.setText(label);
+        it.setTextSize(16);
+        it.setTextColor(dk ? 0xFFE4E6EB : 0xFF050505);
+        it.setPadding(Ui.dp(this, 22), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
+        it.setOnClickListener(v -> { closeDrawer(); r.run(); });
+        drawerPanel.addView(it, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void markTab(String url) { if (url != null) markTabIndex(tabIndexFor(url)); }
+    private void openDrawer() {
+        if (drawerOpen || drawerLayer == null) return;
+        fillDrawer();
+        drawerOpen = true;
+        drawerLayer.setVisibility(View.VISIBLE);
+        drawerLayer.bringToFront();
+        drawerPanel.setTranslationX(-Ui.dp(this, 290));
+        drawerPanel.animate().translationX(0).setDuration(180).start();
+    }
 
-    private void markTabIndex(int idx) {
-        if (tabs == null) return;
-        for (int i = 0; i < tabs.length; i++) {
-            boolean dk = opt("fbDark", "0");
-            tabs[i].setTextColor(i == idx ? (dk ? 0xFF4599FF : 0xFF1877F2) : (dk ? 0xFFB0B3B8 : 0xFF65676B));
-            tabs[i].setTypeface(null, i == idx ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+    private void closeDrawer() {
+        if (!drawerOpen) return;
+        drawerOpen = false;
+        drawerPanel.animate().translationX(-Ui.dp(this, 290)).setDuration(150)
+            .withEndAction(() -> { if (!drawerOpen) drawerLayer.setVisibility(View.GONE); }).start();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (!drawerOpen && customView == null) {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    gx = ev.getRawX(); gy = ev.getRawY();
+                    gTrack = gx <= Ui.dp(this, 30);
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (gTrack) {
+                        float dx = ev.getRawX() - gx, dy = Math.abs(ev.getRawY() - gy);
+                        if (dx > Ui.dp(this, 56) && dx > dy * 1.5f) {
+                            gTrack = false;
+                            MotionEvent c = MotionEvent.obtain(ev);
+                            c.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(c);
+                            c.recycle();
+                            openDrawer();
+                            return true;
+                        } else if (dy > Ui.dp(this, 20) && dy > dx) gTrack = false;
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    gTrack = false;
+                    break;
+            }
         }
+        return super.dispatchTouchEvent(ev);
     }
 
     private void showSettings() {
@@ -724,6 +733,7 @@ public class FacebookActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (drawerOpen) { closeDrawer(); return; }
         if (aiDone != null) { if (ai != null && ai.onBack("chatgpt")) return; hideAiLogin(); return; }
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }

@@ -31,6 +31,96 @@
     }
     return el;
   }
+
+  // ── "Open app" banner: the whole bar goes away ──
+  var OPENAPP = ['open app', 'open in app', 'use the app', 'get the app', 'অ্যাপ খুলুন', 'অ্যাপে খুলুন', 'অ্যাপ ব্যবহার করুন'];
+  function posOf(el) { try { return getComputedStyle(el).position; } catch (e) { return ''; } }
+  function bannerOf(leaf) {
+    var el = leaf, clickable = null;
+    for (var i = 0; i < 10 && el && el !== document.body; i++) {
+      var ps = posOf(el);
+      if ((ps === 'fixed' || ps === 'sticky') && (el.innerText || '').length < 200) return el;
+      if (!clickable && (el.tagName === 'A' || el.tagName === 'BUTTON' || el.getAttribute('role') === 'button')) clickable = el;
+      el = el.parentElement;
+    }
+    return clickable;
+  }
+  function killOpenApp() {
+    var ls = document.querySelectorAll('a,button,[role="button"],div,span');
+    for (var i = 0; i < ls.length; i++) {
+      var l = ls[i];
+      if (l.childElementCount > 0 || l.getAttribute('data-ytp-hidden')) continue;
+      var t = (l.textContent || '').trim();
+      if (t.length < 5 || t.length > 30 || !has(t, OPENAPP)) continue;
+      var b = bannerOf(l);
+      if (b) hide(b);
+    }
+  }
+
+  // ── Marketplace button (top tab bar) becomes a YouTube button ──
+  var YT_SVG = '<svg class="ytp-ico" viewBox="0 0 28 20" width="28" height="20" style="display:block;margin:auto"><rect width="28" height="20" rx="5" fill="#f00"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
+  function swapMarketplace() {
+    var cs = document.querySelectorAll('a[href*="/marketplace"],[aria-label*="arketplace"],[aria-label*="মার্কেটপ্লেস"],[data-tab-key*="arketplace"]');
+    for (var i = 0; i < cs.length; i++) {
+      var el = cs[i];
+      var r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8 || r.top > 160 || r.top < -200) continue;       // only the top bar
+      if (el.closest('[role="article"]')) continue;
+      el.setAttribute('data-ytp-yt', '1');
+      el.removeAttribute('href');
+      el.setAttribute('aria-label', 'YouTube');
+      if (!el.querySelector('.ytp-ico')) el.innerHTML = YT_SVG;
+    }
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-ytp-yt]') : null;
+    if (!t) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    if (window.FbBridge && window.FbBridge.youtube) window.FbBridge.youtube();
+  }, true);
+
+  // ── top header: hides while scrolling down, comes back when scrolling up (like the native app) ──
+  var hdrs = [], hdrScan = 0, lastY = 0, hdrHide = false;
+  function findHeaders() {
+    var now = Date.now();
+    hdrs = hdrs.filter(function (h) { return h.isConnected; });
+    if (hdrs.length || now - hdrScan < 1200) return;
+    hdrScan = now;
+    var W = window.innerWidth, all = document.querySelectorAll('div,header,nav'), out = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.id === 'ytp-dl') continue;
+      var r = el.getBoundingClientRect();
+      if (Math.abs(r.top) > 2 || r.height < 40 || r.height > 220 || r.width < W * 0.9) continue;
+      var ps = posOf(el);
+      if (ps !== 'fixed' && ps !== 'sticky') continue;
+      var inside = false;
+      for (var j = 0; j < out.length; j++) if (out[j].contains(el)) { inside = true; break; }
+      if (!inside) out.push(el);
+    }
+    hdrs = out;
+  }
+  function setHeader(hideIt) {
+    if (hideIt === hdrHide) return;
+    hdrHide = hideIt;
+    for (var i = 0; i < hdrs.length; i++) {
+      hdrs[i].style.setProperty('transition', 'transform .2s ease', 'important');
+      hdrs[i].style.setProperty('transform', hideIt ? 'translateY(-110%)' : 'none', 'important');
+    }
+  }
+  function onHdrScroll(e) {
+    try {
+      var t = (e.target === document || e.target === document.documentElement) ? (document.scrollingElement || document.documentElement) : e.target;
+      if (t !== (document.scrollingElement || document.documentElement) && (t.clientHeight || 0) < window.innerHeight * 0.5) return;
+      var y = t.scrollTop || 0;
+      findHeaders();
+      if (y <= 60) { setHeader(false); lastY = y; return; }
+      if (y - lastY > 8) { setHeader(true); lastY = y; }
+      else if (lastY - y > 8) { setHeader(false); lastY = y; }
+    } catch (x) { }
+  }
+  document.addEventListener('scroll', onHdrScroll, true);
+
   function onHome() {
     var p = location.pathname;
     return p === '/' || p === '/home.php' || p === '';
@@ -38,6 +128,7 @@
 
   function run() {
     var C = window.__ytpFbCfg || {};
+    try { killOpenApp(); swapMarketplace(); } catch (e0) { }
     try {
       var st = document.getElementById('ytp-dark');
       if (C.dark) {
