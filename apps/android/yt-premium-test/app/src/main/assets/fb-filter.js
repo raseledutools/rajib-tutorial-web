@@ -121,6 +121,78 @@
   }
   document.addEventListener('scroll', onHdrScroll, true);
 
+
+  // ── 🤖 AI comment button: lives inside the comment box, next to GIF (only while a comment box is open) ──
+  var aiBusyNow = false;
+  (function () {
+    var cs = document.createElement('style');
+    cs.textContent = '@keyframes ytpspin{to{transform:rotate(360deg)}}' +
+      '#ytp-ai{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin:0 4px;flex:none;font-size:21px;line-height:1;border-radius:17px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}' +
+      '#ytp-ai .ring{width:20px;height:20px;border:3px solid #c9ccd1;border-top-color:#1877f2;border-radius:50%;animation:ytpspin .7s linear infinite}';
+    (document.head || document.documentElement).appendChild(cs);
+  })();
+  function renderAi(b) { b.innerHTML = aiBusyNow ? '<span class="ring"></span>' : '🤖'; }
+  window.__ytpAiBusy = function (v) { aiBusyNow = !!v; var b = document.getElementById('ytp-ai'); if (b) renderAi(b); };
+  function commentBox() {
+    var sels = ['textarea[name="comment_text"]', 'textarea[data-sigil*="comment"]', 'div[role="textbox"][contenteditable="true"]',
+                '[contenteditable="true"][aria-label*="omment" i]', '[contenteditable="true"][aria-label*="কমেন্ট"]', 'textarea'];
+    for (var i = 0; i < sels.length; i++) {
+      var l = document.querySelectorAll(sels[i]);
+      for (var j = l.length - 1; j >= 0; j--) {
+        var r = l[j].getBoundingClientRect();
+        if (r.width > 40 && r.height > 8 && r.bottom > 0 && r.top < window.innerHeight) return l[j];
+      }
+    }
+    return null;
+  }
+  function findGif(box) {
+    var p = box;
+    for (var d = 0; p && d < 8; d++) {
+      p = p.parentElement; if (!p) break;
+      var bs = p.querySelectorAll('[aria-label],button,[role="button"],a,img');
+      for (var k = 0; k < bs.length; k++) {
+        var z = bs[k];
+        if (z.id === 'ytp-ai' || z.closest('#ytp-ai')) continue;
+        var lab = ((z.getAttribute('aria-label') || '') + ' ' + (z.getAttribute('alt') || '') + ' ' + (z.innerText || '')).toLowerCase();
+        if (/(^|[^a-z])gif([^a-z]|$)/.test(lab) && z.getClientRects().length) {
+          while (z.parentElement && z.parentElement !== p && z.parentElement.children.length === 1) z = z.parentElement;
+          return z;
+        }
+      }
+    }
+    return null;
+  }
+  function ensureAiBtn() {
+    var C = window.__ytpFbCfg || {};
+    var b = document.getElementById('ytp-ai');
+    var box = C.ai === false ? null : commentBox();
+    if (!box) { if (b) b.remove(); return; }
+    var gif = findGif(box);
+    var host = gif ? gif.parentNode : box.parentElement;
+    if (!host) return;
+    if (b && b.parentNode === host && (!gif || b.nextSibling === gif)) return;
+    if (!b) {
+      b = document.createElement('span');
+      b.id = 'ytp-ai';
+      b.setAttribute('role', 'button');
+      b.setAttribute('aria-label', 'AI comment');
+      var timer = null, longFired = false;
+      b.addEventListener('touchstart', function (e) {
+        e.preventDefault(); e.stopPropagation();             // keep the keyboard and the comment box open
+        longFired = false;
+        timer = setTimeout(function () { longFired = true; if (window.FbBridge && window.FbBridge.aiLogin) window.FbBridge.aiLogin(); }, 700);
+      }, { passive: false, capture: true });
+      b.addEventListener('touchend', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        clearTimeout(timer);
+        if (!longFired && !aiBusyNow && window.FbBridge && window.FbBridge.aiComment) window.FbBridge.aiComment();
+      }, { passive: false, capture: true });
+      b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); }, true);
+      renderAi(b);
+    }
+    if (gif) host.insertBefore(b, gif); else host.appendChild(b);
+  }
+
   function onHome() {
     var p = location.pathname;
     return p === '/' || p === '/home.php' || p === '';
@@ -128,7 +200,7 @@
 
   function run() {
     var C = window.__ytpFbCfg || {};
-    try { killOpenApp(); swapMarketplace(); } catch (e0) { }
+    try { killOpenApp(); swapMarketplace(); ensureAiBtn(); } catch (e0) { }
     try {
       var st = document.getElementById('ytp-dark');
       if (C.dark) {

@@ -1,4 +1,4 @@
-/* Facebook mode: AI comment helper. __ytpGrab() reads the open post + its last comments; __ytpPost(text) types a comment and presses the send button. */
+/* Facebook mode: AI comment helper. __ytpGrab() reads the open post + its last comments; __ytpPost(text, noSend) types a comment (and presses send unless noSend). */
 window.__ytpGrab = function () {
   function txt(e) { return ((e && e.innerText) || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
   function vis(e) { return e && e.getClientRects && e.getClientRects().length > 0; }
@@ -19,7 +19,7 @@ window.__ytpGrab = function () {
   return JSON.stringify({ url: location.href, post: post, comments: comments, tail: tail });
 };
 
-window.__ytpPost = function (t) {
+window.__ytpPost = function (t, noSend) {
   function vis(e) { return e && e.getClientRects && e.getClientRects().length > 0 && !e.disabled && e.getAttribute('aria-disabled') !== 'true'; }
   var sels = ['textarea[name="comment_text"]', 'textarea[data-sigil*="comment"]', 'div[role="textbox"][contenteditable="true"]',
               '[contenteditable="true"][aria-label*="omment" i]', '[contenteditable="true"][aria-label*="কমেন্ট"]', 'textarea'];
@@ -45,6 +45,7 @@ window.__ytpPost = function (t) {
       e.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: t }));
     }
   }
+  if (noSend) return 'typed';                                   // paste only, the person taps Send
   function tap(b) {
     var rc = b.getBoundingClientRect();
     var o = { bubbles: true, cancelable: true, view: window, clientX: rc.left + rc.width / 2, clientY: rc.top + rc.height / 2, button: 0 };
