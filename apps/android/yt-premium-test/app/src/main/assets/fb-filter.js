@@ -193,6 +193,78 @@
   setInterval(function () { try { ensureAiBtn(); } catch (x) { } }, 300);
   window.addEventListener('resize', function () { try { ensureAiBtn(); } catch (x) { } });
 
+
+  // ── Ads: Facebook now labels them "Ads" / "Ad" instead of "Sponsored", so the label is matched as its own word ──
+  var ADLBL = ['ad', 'ads', 'sponsored', 'বিজ্ঞাপন', 'স্পনসর্ড', 'স্পন্সর্ড', 'বিজ্ঞাপনসমূহ'];
+  function isAdPost(a) {
+    try {
+      if (a.querySelector('a[href*="/ads/about"],a[href*="/ads/preferences"],a[href*="ads/about"],[data-ad-preview],[data-ad-comet-preview],[data-ad-rendering-role]')) return true;
+      var top = a.getBoundingClientRect().top;
+      var ls = a.querySelectorAll('span,a,b,h4,div');
+      var n = Math.min(ls.length, 90);
+      for (var i = 0; i < n; i++) {
+        var l = ls[i];
+        if (l.childElementCount > 0) continue;
+        var tx = (l.textContent || '').trim().toLowerCase().replace(/[\s·•|.\-]+$/g, '');
+        if (!tx || tx.length > 14) continue;
+        if (ADLBL.indexOf(tx) === -1) continue;
+        var r = l.getBoundingClientRect();
+        if (r.top - top < 240) return true;               // the label sits in the post header
+      }
+    } catch (e) { }
+    return false;
+  }
+
+  // ── ads in the middle of videos: mute, skip, speed through ──
+  var AD_TXT = [/(^|\s)(ad|ads)\s*[·•|]\s*\d/i, /skip\s*ad/i, /ad\s*break/i, /your video will (play|resume)/i, /ad\s*\d+\s*(of|\/)\s*\d+/i,
+                /বিজ্ঞাপন\s*[·•|]/, /বিজ্ঞাপন\s*এড়ি/, /আপনার ভিডিও .{0,12}(চলবে|শুরু হবে)/];
+  var AD_SKIP = /^(skip( ad| ads)?|এড়িয়ে যান|বিজ্ঞাপন এড়িয়ে যান|স্কিপ)$/i;
+  function adMarker(v) {
+    var el = v;
+    for (var i = 0; i < 7 && el && el !== document.body; i++) {
+      el = el.parentElement;
+      if (!el || el.clientHeight > window.innerHeight * 1.4) break;
+      var tx = (el.innerText || '').slice(0, 400);
+      if (!tx) continue;
+      for (var k = 0; k < AD_TXT.length; k++) if (AD_TXT[k].test(tx)) return el;
+    }
+    return null;
+  }
+  function tapEl(b) {
+    var rc = b.getBoundingClientRect();
+    var o = { bubbles: true, cancelable: true, view: window, clientX: rc.left + rc.width / 2, clientY: rc.top + rc.height / 2, button: 0 };
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (n) {
+      try { var C2 = (n.indexOf('pointer') === 0 && window.PointerEvent) ? PointerEvent : MouseEvent; b.dispatchEvent(new C2(n, o)); } catch (x) { }
+    });
+  }
+  function killVideoAds() {
+    var C = window.__ytpFbCfg || {};
+    var vs = document.querySelectorAll('video');
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i];
+      if (v.__ytpAdMuted && !adMarker(v)) {                  // ad over: bring the sound back
+        v.muted = v.__ytpWasMuted; v.playbackRate = 1; v.__ytpAdMuted = false;
+        continue;
+      }
+      if (!C.vads || v.paused) continue;
+      var box = adMarker(v);
+      if (!box) continue;
+      if (!v.__ytpAdMuted) { v.__ytpWasMuted = v.muted; v.__ytpAdMuted = true; }
+      v.muted = true;
+      try { v.playbackRate = 16; } catch (e) { }
+      if (isFinite(v.duration) && v.duration > 0 && v.duration < 65 && v.currentTime < v.duration - 0.3) {
+        try { v.currentTime = v.duration - 0.1; } catch (e) { }
+      }
+      var bs = box.querySelectorAll('button,[role="button"],a,div,span');
+      for (var j = 0; j < bs.length; j++) {
+        var b = bs[j];
+        if (b.childElementCount > 0) continue;
+        if (AD_SKIP.test((b.textContent || '').trim())) { tapEl(b); break; }
+      }
+    }
+  }
+  setInterval(function () { try { killVideoAds(); } catch (x) { } }, 500);
+
   function onHome() {
     var p = location.pathname;
     return p === '/' || p === '/home.php' || p === '';
@@ -217,7 +289,7 @@
           var a = posts[i];
           if (a.getAttribute('data-ytp-hidden')) continue;
           var head = (a.innerText || '').slice(0, 220);
-          if (C.ads && has(head, SPON)) hide(a);
+          if (C.ads && (has(head, SPON) || isAdPost(a))) hide(a);
           else if (C.suggested && has(head, SUGG)) hide(a);
         }
       }

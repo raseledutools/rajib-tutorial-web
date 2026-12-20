@@ -97,7 +97,8 @@ public class FacebookActivity extends Activity {
 
     // setting key, label, default
     private static final String[][] OPTS = {
-        {"fbHideAds", "Hide Sponsored posts", "1"},
+        {"fbHideAds", "Block Ads (ad posts in the feed)", "1"},
+        {"fbBlockVideoAds", "Block ads inside videos", "1"},
         {"fbHideReels", "Hide Reels", "1"},
         {"fbHideStories", "Hide Stories", "1"},
         {"fbHideSuggested", "Hide \"Suggested for you\" / \"People you may know\"", "1"},
@@ -198,7 +199,8 @@ public class FacebookActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
-                if (sp.getBoolean("fbBlockTrackers", true) && isTracker(r.getUrl()))
+                if ((sp.getBoolean("fbBlockTrackers", true) && isTracker(r.getUrl()))
+                    || (sp.getBoolean("fbBlockVideoAds", true) && isVideoAdRequest(r.getUrl())))
                     return new WebResourceResponse("text/plain", "UTF-8", 204, "No Content", new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
                 return null;
             }
@@ -313,8 +315,16 @@ public class FacebookActivity extends Activity {
         if (web == null || filterJs == null || filterJs.isEmpty()) return;
         String cfg = "window.__ytpFbCfg={ads:" + opt("fbHideAds", "1") + ",reels:" + opt("fbHideReels", "1")
             + ",stories:" + opt("fbHideStories", "1") + ",suggested:" + opt("fbHideSuggested", "1")
-            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + ",dl:" + opt("fbDl", "1") + "};";
+            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + ",dl:" + opt("fbDl", "1") + ",vads:" + opt("fbBlockVideoAds", "1") + "};";
         web.evaluateJavascript(cfg + filterJs, null);
+    }
+
+    /** requests that only exist to fetch ad breaks for videos */
+    static boolean isVideoAdRequest(Uri u) {
+        String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+        if (!(h.endsWith("facebook.com") || h.endsWith("fbcdn.net") || h.endsWith("fbsbx.com"))) return false;
+        String x = ((u.getPath() == null ? "" : u.getPath()) + "?" + (u.getQuery() == null ? "" : u.getQuery())).toLowerCase(Locale.ROOT);
+        return x.contains("adbreak") || x.contains("ad_break") || x.contains("instream_ad") || x.contains("instream-ad") || x.contains("/ads/instream");
     }
 
     static boolean isTracker(Uri u) {
@@ -609,12 +619,34 @@ public class FacebookActivity extends Activity {
         t.setPadding(Ui.dp(this, 22), 0, Ui.dp(this, 16), Ui.dp(this, 14));
         drawerPanel.addView(t, new LinearLayout.LayoutParams(-1, -2));
         drawerItem("🏠   Home", () -> { if (web != null) web.loadUrl(HOME); }, dk);
+        drawerToggle("fbHideAds", "🚫   Block ads (posts)", dk);
+        drawerToggle("fbBlockVideoAds", "🚫   Block video ads", dk);
         drawerItem("📁   Saved videos", () -> startActivity(new Intent(this, SavedActivity.class)), dk);
         drawerItem("▶   YouTube", this::switchToYouTube, dk);
         drawerItem("📲   Home shortcut: Facebook", () -> Shortcuts.pin(this, true), dk);
         drawerItem("📲   Home shortcut: YouTube", () -> Shortcuts.pin(this, false), dk);
         drawerItem("🤖   ChatGPT login (for AI comment)", this::showAiLogin, dk);
         drawerItem("⚙   Settings", this::showSettings, dk);
+    }
+
+    /** a sidebar switch that stays open so the change is visible; turning it OFF reloads so the hidden posts come back */
+    private void drawerToggle(final String key, final String label, final boolean dk) {
+        final TextView it = new TextView(this);
+        it.setTextSize(16);
+        it.setPadding(Ui.dp(this, 22), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
+        final Runnable paint = () -> {
+            boolean on = opt(key, "1");
+            it.setText(label + (on ? ": ON" : ": OFF"));
+            it.setTextColor(on ? (dk ? 0xFF4CD964 : 0xFF1A9E3A) : (dk ? 0xFFE4E6EB : 0xFF050505));
+        };
+        paint.run();
+        it.setOnClickListener(v -> {
+            sp.edit().putBoolean(key, !opt(key, "1")).apply();
+            paint.run();
+            injectFilter();
+            if (!opt(key, "1") && web != null) web.reload();
+        });
+        drawerPanel.addView(it, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void drawerItem(String label, final Runnable r, boolean dk) {
