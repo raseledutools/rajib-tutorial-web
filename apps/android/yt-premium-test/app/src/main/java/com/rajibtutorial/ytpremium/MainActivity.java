@@ -382,6 +382,21 @@ public class MainActivity extends Activity {
         if (naturalItem != null) Ui.state(naturalItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("naturalFeed", false) ? "🌿   Natural feed: ON" : "🌿   Natural feed: OFF");
     }
 
+    private TextView naturalShortsItem;
+
+    private void updateNaturalShortsItem() {
+        if (naturalShortsItem != null) Ui.state(naturalShortsItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("naturalHideShorts", false) ? "🌿   Natural feed · Hide Shorts: ON" : "🌿   Natural feed · Hide Shorts: OFF");
+    }
+
+    private void toggleNaturalShorts() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean("naturalHideShorts", false);
+        sp.edit().putBoolean("naturalHideShorts", now).apply();
+        updateNaturalShortsItem();
+        if (web != null) { web.evaluateJavascript(filterJs(), null); if (naturalOn()) web.reload(); }
+        Toast.makeText(this, now ? "Natural feed: Shorts hidden" : "Natural feed: Shorts shown", Toast.LENGTH_SHORT).show();
+    }
+
     private void toggleNatural() {
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         boolean now = !sp.getBoolean("naturalFeed", false);
@@ -462,7 +477,7 @@ public class MainActivity extends Activity {
 
     private boolean shortsOff() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
-        if (naturalOn()) return false;   // Natural feed = exactly like real YouTube
+        if (naturalOn()) return p.getBoolean("naturalHideShorts", false);   // Natural feed: Shorts follow its own switch (default = shown, like real YouTube)
         return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false) || Kids.on(this);
     }
 
@@ -1977,6 +1992,8 @@ public class MainActivity extends Activity {
         updateFeedItem();
         naturalItem = drawerItem("🌿   Natural feed: OFF", v -> toggleNatural(), false);
         updateNaturalItem();
+        naturalShortsItem = drawerItem("🌿   Natural feed · Hide Shorts: OFF", v -> toggleNaturalShorts(), false);
+        updateNaturalShortsItem();
         shortsItem = drawerItem("🎞   Hide Shorts / Reels: OFF", v -> toggleShorts(), false);
         updateShortsItem();
         modeItems.clear();
