@@ -346,7 +346,7 @@ public class MainActivity extends Activity {
 
     private boolean feedEnabled() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
-        return feed != null && p.getBoolean("nativeFeed", true) && !Kids.on(this) && !p.getBoolean("focusMode", false);   // Adult block no longer forces the web page: the native feed filters adult titles/channels itself (see NativeFeed.pref)
+        return feed != null && p.getBoolean("nativeFeed", true) && !naturalOn() && !Kids.on(this) && !p.getBoolean("focusMode", false);   // Adult block no longer forces the web page: the native feed filters adult titles/channels itself (see NativeFeed.pref)
     }
 
     private void buildFeed() {
@@ -368,6 +368,32 @@ public class MainActivity extends Activity {
             String path = u.getPath() == null ? "" : u.getPath();
             return (h.equals("youtube.com") || h.endsWith(".youtube.com")) && (path.isEmpty() || path.equals("/"));
         } catch (Exception e) { return true; }
+    }
+
+    // ── Natural feed: Home & Search are the real YouTube page (your own account recommendations, Shorts, everything), none of the app's feed filters ──
+    private TextView naturalItem;
+
+    private boolean naturalOn() {
+        android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
+        return p.getBoolean("naturalFeed", false) && !Kids.on(this) && !p.getBoolean("focusMode", false);   // Kids mode / Focus mode still win
+    }
+
+    private void updateNaturalItem() {
+        if (naturalItem != null) Ui.state(naturalItem, getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("naturalFeed", false) ? "🌿   Natural feed: ON" : "🌿   Natural feed: OFF");
+    }
+
+    private void toggleNatural() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean("naturalFeed", false);
+        sp.edit().putBoolean("naturalFeed", now).apply();
+        updateNaturalItem();
+        if (web != null) web.evaluateJavascript(filterJs(), null);
+        if (feed != null) {
+            if (now) { feed.hide(); web.loadUrl(HOME); }                 // real YouTube Home
+            else if (feedEnabled()) feed.showHome();                      // back to the app's native feed
+            else web.reload();
+        }
+        Toast.makeText(this, now ? "Natural feed ON — Home is the real YouTube feed" : "Natural feed OFF", Toast.LENGTH_SHORT).show();
     }
 
     private void toggleFeed() {
@@ -436,6 +462,7 @@ public class MainActivity extends Activity {
 
     private boolean shortsOff() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
+        if (naturalOn()) return false;   // Natural feed = exactly like real YouTube
         return p.getBoolean("blockShorts", false) || p.getBoolean("focusMode", false) || Kids.on(this);
     }
 
@@ -1948,6 +1975,8 @@ public class MainActivity extends Activity {
         updatePlayerItem();
         feedItem = drawerItem("🧭   Home & Search: Native", v -> toggleFeed(), false);
         updateFeedItem();
+        naturalItem = drawerItem("🌿   Natural feed: OFF", v -> toggleNatural(), false);
+        updateNaturalItem();
         shortsItem = drawerItem("🎞   Hide Shorts / Reels: OFF", v -> toggleShorts(), false);
         updateShortsItem();
         modeItems.clear();
