@@ -313,6 +313,38 @@ final class ChatGptWeb {
         }
     }
 
+    /** Puts an image into the open chat's composer (the page's hidden file input) and waits until the upload shows. Returns null = ok, or an error text. */
+    String attachImage(String id, final String b64, final String mime, Alive alive) {
+        final Site s = site(id);
+        if (s == null) return "অজানা AI";
+        final String js = "(function(b,m){var i=document.querySelector('input[type=file]');if(!i)return 'noinput';try{var bin=atob(b),u=new Uint8Array(bin.length);"
+                + "for(var k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);var f=new File([u],'image.jpg',{type:m});var dt=new DataTransfer();dt.items.add(f);"
+                + "i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}catch(x){return 'err';}})("
+                + JSONObject.quote(b64) + "," + JSONObject.quote(mime) + ")";
+        final String[] res = {""};
+        final CountDownLatch l = new CountDownLatch(1);
+        ui.post(() -> {
+            if (s.web == null) { l.countDown(); return; }
+            s.web.evaluateJavascript(js, v -> { res[0] = str(v); l.countDown(); });
+        });
+        try { l.await(10, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        if (!"ok".equals(res[0])) return "ChatGPT te chhobi attach kora jayni [" + res[0] + "]";
+        long t0 = System.currentTimeMillis();
+        while (alive.ok() && System.currentTimeMillis() - t0 < 25000) {
+            sleep(700);
+            final String[] seen = {"n"};
+            final CountDownLatch cl = new CountDownLatch(1);
+            ui.post(() -> {
+                if (s.web == null) { cl.countDown(); return; }
+                s.web.evaluateJavascript("(function(){return document.querySelector('[data-testid*=\"attach\"],[aria-label*=\"Remove\"],[aria-label*=\"remove\"],img[src^=\"blob:\"]')?'y':'n';})()",
+                        v -> { seen[0] = str(v); cl.countDown(); });
+            });
+            try { cl.await(3, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            if ("y".equals(seen[0])) { sleep(1500); return null; }
+        }
+        return "chhobi upload hoyni (somoy sesh)";
+    }
+
     private static void sleep(long ms) {
         try {
             Thread.sleep(ms);

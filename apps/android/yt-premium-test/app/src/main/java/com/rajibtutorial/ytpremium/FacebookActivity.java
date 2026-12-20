@@ -552,6 +552,71 @@ public class FacebookActivity extends Activity {
             .setNegativeButton("Cancel", null).show();
     }
 
+    /** summary of the video on screen, from its subtitles (if the player has any) and the post text; ChatGPT cannot watch the video itself */
+    private void videoSummary() {
+        if (web == null) return;
+        if (aiLock.get()) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
+        web.evaluateJavascript(aiJs() + ";window.__ytpGrabVideo()", v -> {
+            try {
+                JSONObject o = new JSONObject(jsStr(v));
+                if (!o.optBoolean("has")) { aiToast("Age video ta screen e ano (chalao), tarpor abar chapo"); return; }
+                String cues = o.optString("cues").trim(), post = o.optString("post").trim();
+                if (cues.length() < 30 && post.length() < 40) { aiToast("Video r caption / subtitle paini. Video ta ekbar chalie abar chapo"); return; }
+                final boolean sub = cues.length() >= 30;
+                runTask("Summarize this video in Bangla (Bangla script), 3-5 short bullet points. Use ONLY the subtitles and the post text below; you cannot watch the video. "
+                    + "If there is not enough information, say so instead of guessing. Reply with ONLY the summary.\n\n"
+                    + (sub ? "SUBTITLES:\n" + cues + "\n\n" : "") + "POST TEXT:\n" + post, false,
+                    r -> showResult("🎬 Video summary", r + "\n\n⚠ Video sorasori dekha hoyni — " + (sub ? "subtitle o post er lekhar upor" : "shudhu post er lekhar upor") + " based."));
+            } catch (Exception e) { aiToast("Video porte parini, abar chesta koro"); }
+        });
+    }
+
+    /** long-press a photo -> read the text in it with ChatGPT (image is shrunk first so the upload stays small) */
+    private void ocrImage(final String url) {
+        if (aiLock.get()) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
+        Toast.makeText(this, "Chhobi nichhi…", Toast.LENGTH_SHORT).show();
+        final String ua = web.getSettings().getUserAgentString();
+        final String cookie = CookieManager.getInstance().getCookie(url);
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setRequestProperty("User-Agent", ua);
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(20000);
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        bo.write(buf, 0, n);
+                        if (bo.size() > 25 * 1024 * 1024) throw new Exception("too big");
+                    }
+                }
+                byte[] raw = bo.toByteArray();
+                android.graphics.BitmapFactory.Options bo1 = new android.graphics.BitmapFactory.Options();
+                bo1.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, bo1);
+                int ss = 1;
+                while (Math.max(bo1.outWidth, bo1.outHeight) / (ss * 2) >= 1280) ss *= 2;
+                android.graphics.BitmapFactory.Options bo2 = new android.graphics.BitmapFactory.Options();
+                bo2.inSampleSize = ss;
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, bo2);
+                if (bm == null) throw new Exception("decode");
+                ByteArrayOutputStream jo = new ByteArrayOutputStream();
+                bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, jo);
+                final String b64 = android.util.Base64.encodeToString(jo.toByteArray(), android.util.Base64.NO_WRAP);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    runTask("Read ALL the text in this image exactly as written (Bangla and/or English), keep the line breaks. Reply with ONLY the text. If there is no text, reply: কোনো লেখা পাওয়া যায়নি", false,
+                        r -> showResult("📖 Chhobi r lekha", r), b64);
+                });
+            } catch (Exception e) {
+                toast("Chhobi nite parini");
+            }
+        }).start();
+    }
+
     private void showResult(final String title, final String body) {
         new AlertDialog.Builder(this, dlg()).setTitle(title).setMessage(body)
             .setPositiveButton("Copy", (d, w) -> {
@@ -567,7 +632,7 @@ public class FacebookActivity extends Activity {
         for (String[] t : TONES) if (t[0].equals(sp.getString("fbTone", "natural"))) tn = t[1];
         for (String[] l : LANGS) if (l[0].equals(sp.getString("fbLang", "auto"))) ln = l[1];
         final String[] items = {"🎭 Tone: " + tn, "🌐 Language: " + ln, "📝 TL;DR (post / thread)", "🔤 Bangla te bujhao", "🎂 Birthday wish",
-                                "🛡 Scam check", "🔎 Fact-check", "🔑 ChatGPT login"};
+                                "🛡 Scam check", "🔎 Fact-check", "🎬 Video summary", "🔑 ChatGPT login"};
         new AlertDialog.Builder(this, dlg()).setTitle("🤖 AI").setItems(items, (d, w) -> {
             switch (w) {
                 case 0: pickPref("🎭 Tone", TONES, "fbTone", "natural"); break;
@@ -577,6 +642,7 @@ public class FacebookActivity extends Activity {
                 case 4: aiAction("bday"); break;
                 case 5: aiAction("scam"); break;
                 case 6: aiAction("fact"); break;
+                case 7: videoSummary(); break;
                 default: showAiLogin();
             }
         }).show();
@@ -712,6 +778,10 @@ public class FacebookActivity extends Activity {
 
     /** one AI job at a time. live = words stream into the open box; otherwise the result is handed to onOk (dialog) */
     private void runTask(final String prompt, final boolean live, final java.util.function.Consumer<String> onOk) {
+        runTask(prompt, live, onOk, null);
+    }
+
+    private void runTask(final String prompt, final boolean live, final java.util.function.Consumer<String> onOk, final String imgB64) {
         if (!aiLock.compareAndSet(false, true)) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
         aiBtn(true);                                           // the button itself shows the "buffering" ring
         if (!live) Toast.makeText(this, "AI bhabche…", Toast.LENGTH_SHORT).show();
@@ -721,6 +791,7 @@ public class FacebookActivity extends Activity {
             String[] err = {""};
             String reply = null;
             String pe = a.prepare("chatgpt", alive);
+            if (pe == null && imgB64 != null) pe = a.attachImage("chatgpt", imgB64, "image/jpeg", alive);
             if (pe == null) reply = live ? a.ask("chatgpt", prompt, err, alive, p -> typePartial(p)) : a.ask("chatgpt", prompt, err, alive);
             else err[0] = pe;
             final String r = reply == null ? null : (live ? tidy(reply) : reply.trim());
@@ -777,7 +848,8 @@ public class FacebookActivity extends Activity {
     // ── long-press photo: save / share ──
     private void imageDialog(final String url) {
         new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setItems(new String[]{"Save to gallery", "Share"}, (d, which) -> {
+            .setItems(new String[]{"Save to gallery", "Share", "📖 Read text (OCR)"}, (d, which) -> {
+                if (which == 2) { ocrImage(url); return; }
                 if (which == 0) {
                     if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29
                         && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -902,6 +974,7 @@ public class FacebookActivity extends Activity {
         drawerItem("🔤   Bangla te bujhao", () -> aiAction("bn"), dk);
         drawerItem("🛡   Scam check", () -> aiAction("scam"), dk);
         drawerItem("🔎   Fact-check", () -> aiAction("fact"), dk);
+        drawerItem("🎬   Video summary", this::videoSummary, dk);
         drawerToggle("fbWordOn", "🔇   Word filter", dk, "0");
         drawerItem("🔇   Word filter list", this::showWordList, dk);
         drawerToggle("fbAiHide", "🧠   AI clickbait hide", dk, "0");

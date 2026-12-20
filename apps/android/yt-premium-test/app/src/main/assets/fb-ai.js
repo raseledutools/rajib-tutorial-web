@@ -132,3 +132,28 @@ window.__ytpPost = function (t, noSend) {
   })();
   return 'typed';
 };
+
+/* Video summary input: the biggest visible video's subtitle cues (if the player exposes any) + the post text around it. */
+window.__ytpGrabVideo = function () {
+  function txt(e) { return ((e && e.innerText) || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
+  var W = window.innerWidth, H = window.innerHeight, best = null, area = 0;
+  var vs = document.querySelectorAll('video');
+  for (var i = 0; i < vs.length; i++) {
+    var r = vs[i].getBoundingClientRect();
+    var w = Math.min(r.right, W) - Math.max(r.left, 0), h = Math.min(r.bottom, H) - Math.max(r.top, 0);
+    if (w > 100 && h > 80 && w * h > area) { area = w * h; best = vs[i]; }
+  }
+  var cues = [];
+  if (best) {
+    var tt = best.textTracks || [];
+    for (var a = 0; a < tt.length; a++) {
+      try {
+        if (tt[a].mode === 'disabled') tt[a].mode = 'hidden';
+        var cs = tt[a].cues;
+        if (cs) for (var b = 0; b < cs.length; b++) cues.push(String(cs[b].text || '').replace(/<[^>]+>/g, ''));
+      } catch (x) { }
+    }
+  }
+  var box = (best && best.closest('[role="article"],[data-tracking-duration-id]')) || document.querySelector('[role="article"]') || document.body;
+  return JSON.stringify({ has: !!best, cues: cues.join(' ').slice(0, 6000), post: txt(box).slice(0, 1500), url: location.href });
+};
