@@ -35,6 +35,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -70,6 +71,7 @@ public class FacebookActivity extends Activity {
     private static volatile FacebookActivity CUR;
     private FrameLayout drawerLayer;
     private LinearLayout drawerPanel;
+    private ScrollView drawerScroll;
     private boolean drawerOpen;
     private float gx, gy;
     private boolean gTrack;
@@ -91,7 +93,6 @@ public class FacebookActivity extends Activity {
     private ChatGptWeb ai;
     private FrameLayout aiLayer, popupLayer;
     private TextView aiDone;
-    private volatile boolean aiBusy;
     private String filterJs;
     private SharedPreferences sp;
 
@@ -105,7 +106,10 @@ public class FacebookActivity extends Activity {
         {"fbSaver", "Autoplay off & data saver", "0"},
         {"fbBlockTrackers", "Block trackers", "1"},
         {"fbDark", "Dark mode", "0"},
-        {"fbDl", "Video download button (⬇)", "1"}
+        {"fbDl", "Video download button (⬇)", "1"},
+        {"fbAi", "🤖 AI button (comment / reply / caption / chat)", "1"},
+        {"fbWordOn", "🔇 Word filter (hide posts with my words)", "0"},
+        {"fbAiHide", "🧠 AI clickbait / rage-bait hide (uses more ChatGPT)", "0"}
     };
 
     private static class Bridge {
@@ -121,6 +125,14 @@ public class FacebookActivity extends Activity {
         @JavascriptInterface public void aiLogin() {                        // long-press on 🤖: ChatGPT login
             final FacebookActivity a = CUR;
             if (a != null) a.runOnUiThread(a::showAiLogin);
+        }
+        @JavascriptInterface public void aiMenu() {                         // long-press on 🤖: tone / language / TL;DR / scam / fact-check
+            final FacebookActivity a = CUR;
+            if (a != null) a.runOnUiThread(a::showAiMenu);
+        }
+        @JavascriptInterface public void classify(final String json) {      // feed posts for the AI clickbait filter
+            final FacebookActivity a = CUR;
+            if (a != null) a.runOnUiThread(() -> a.classifyBatch(json));
         }
         @JavascriptInterface public void youtube() {                         // the YouTube button that replaces Marketplace
             final FacebookActivity a = CUR;
@@ -319,7 +331,8 @@ public class FacebookActivity extends Activity {
         if (web == null || filterJs == null || filterJs.isEmpty()) return;
         String cfg = "window.__ytpFbCfg={ads:" + opt("fbHideAds", "1") + ",reels:" + opt("fbHideReels", "1")
             + ",stories:" + opt("fbHideStories", "1") + ",suggested:" + opt("fbHideSuggested", "1")
-            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + ",dl:" + opt("fbDl", "1") + ",vads:" + opt("fbBlockVideoAds", "1") + "};";
+            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + ",dl:" + opt("fbDl", "1") + ",vads:" + opt("fbBlockVideoAds", "1")
+            + ",ai:" + opt("fbAi", "1") + ",wordsOn:" + opt("fbWordOn", "0") + ",words:" + wordsJson() + ",aiHide:" + opt("fbAiHide", "0") + "};";
         web.evaluateJavascript(cfg + filterJs, null);
     }
 
@@ -410,19 +423,238 @@ public class FacebookActivity extends Activity {
         Toast.makeText(this, "ChatGPT login save hoyeche. Ekhon post e 🤖 chapo", Toast.LENGTH_LONG).show();
     }
 
-    private void aiComment() {
-        if (aiBusy) return;
+    private final java.util.concurrent.atomic.AtomicBoolean aiLock = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private volatile long aiBadUntil;
+
+    private static final String[][] TONES = {
+        {"natural", "Natural (default)"}, {"funny", "Funny"}, {"formal", "Formal"},
+        {"short", "Short"}, {"support", "Supportive"}, {"question", "Ask a question"}
+    };
+    private static final String[][] LANGS = {
+        {"auto", "Auto (post er moto)"}, {"bn", "Bangla"}, {"en", "English"}, {"mix", "Bangla + English mix"}
+    };
+
+    private int dlg() {
+        return opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+    }
+
+    private void aiToast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }
+
+    private String styleLine() {
+        String t = sp.getString("fbTone", "natural"), l = sp.getString("fbLang", "auto");
+        StringBuilder s = new StringBuilder();
+        if (t.equals("funny")) s.append("Tone: light, witty and funny, never mean. ");
+        else if (t.equals("formal")) s.append("Tone: polite and formal. ");
+        else if (t.equals("short")) s.append("Tone: very short, 5-12 words. ");
+        else if (t.equals("support")) s.append("Tone: warm, encouraging and supportive. ");
+        else if (t.equals("question")) s.append("Tone: end with one genuine, relevant question. ");
+        if (l.equals("bn")) s.append("Language: Bangla script only. ");
+        else if (l.equals("en")) s.append("Language: English only. ");
+        else if (l.equals("mix")) s.append("Language: natural mix of Bangla and English. ");
+        if (s.length() > 0) s.insert(0, "\nStyle settings (these override any earlier length/language instruction): ");
+        return s.toString();
+    }
+
+    private void aiComment() { aiAction("auto"); }
+
+    /** act: auto (comment / reply / caption / chat reply by what is open), tldr, bn, bday, scam, fact */
+    private void aiAction(final String act) {
         if (web == null) return;
-        web.evaluateJavascript(readAsset("fb-ai.js") + ";window.__ytpGrab()", v -> {
-            try {
-                JSONObject o = new JSONObject(jsStr(v));
-                String post = o.optString("post").trim();
-                if (post.length() < 15) { Toast.makeText(this, "Post ta age khulo, tarpor 🤖 chapo", Toast.LENGTH_LONG).show(); return; }
-                runAi(buildPrompt(post, o.optJSONArray("comments"), o.optString("tail")));
-            } catch (Exception e) {
-                Toast.makeText(this, "Post porte parini, abar chesta koro", Toast.LENGTH_LONG).show();
-            }
+        if (aiLock.get()) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
+        web.evaluateJavascript(aiJs() + ";window.__ytpGrab()", v -> {
+            try { handleGrab(act, new JSONObject(jsStr(v))); }
+            catch (Exception e) { aiToast("Post porte parini, abar chesta koro"); }
         });
+    }
+
+    private static String chatText(JSONArray chat, String tail) {
+        StringBuilder sb = new StringBuilder();
+        if (chat != null && chat.length() > 0) {
+            for (int i = 0; i < chat.length(); i++) sb.append("- ").append(chat.optString(i).replace('\n', ' ')).append("\n");
+        } else if (tail != null) sb.append(tail);
+        return sb.toString().trim();
+    }
+
+    private static String pageText(String post, JSONArray comments, String tail) {
+        StringBuilder sb = new StringBuilder("POST:\n").append(post).append("\n");
+        if (comments != null && comments.length() > 0) {
+            sb.append("\nCOMMENTS:\n");
+            for (int i = 0; i < comments.length(); i++) sb.append(i + 1).append(". ").append(comments.optString(i).replace('\n', ' ')).append("\n");
+        } else if (tail != null && !tail.isEmpty()) sb.append("\nEND OF PAGE (comments may be in here, ignore menu text):\n").append(tail).append("\n");
+        return sb.toString().trim();
+    }
+
+    private void handleGrab(String act, JSONObject o) {
+        String mode = o.optString("mode", "comment");
+        String post = o.optString("post").trim();
+        String tail = o.optString("tail");
+        String target = o.optString("target").trim();
+        String boxText = o.optString("boxText").trim();
+        JSONArray comments = o.optJSONArray("comments");
+        JSONArray chat = o.optJSONArray("chat");
+        JSONArray links = o.optJSONArray("links");
+        boolean isChat = "chat".equals(mode);
+        String st = styleLine();
+
+        if ("auto".equals(act) && "compose".equals(mode)) {          // post caption writer: polish what is typed, or write from a topic
+            if (boxText.length() >= 3) runTask("Polish this Facebook post I wrote. Keep my meaning and my language, fix grammar, make it natural and engaging, no hashtags unless I used them. Reply with ONLY the post text.\n\n" + boxText + st, true, this::fillComment);
+            else askTopic(st);
+            return;
+        }
+        String content = isChat ? chatText(chat, tail) : pageText(post, comments, tail);
+        if (content.length() < 15) { aiToast("Age post / chat ta khulo, tarpor abar chapo"); return; }
+
+        switch (act) {
+            case "tldr":
+                runTask("Summarize the following in Bangla (Bangla script): 3-4 short bullet points, and the main opinions in the comments if there are any. Reply with ONLY the summary.\n\n" + content, false, r -> showResult("📝 TL;DR", r));
+                return;
+            case "bn":
+                runTask("Translate the following into simple Bangla (Bangla script) and explain what it means. If it is already Bangla, say so and give a one-line gist. Reply with ONLY the Bangla text.\n\n" + content, false, r -> showResult("🔤 Bangla te", r));
+                return;
+            case "scam": {
+                StringBuilder lk = new StringBuilder();
+                if (links != null) for (int i = 0; i < links.length(); i++) lk.append(links.optString(i)).append("\n");
+                runTask("Is the following likely a scam, phishing or fraud? You cannot open links, so judge from the text and the link patterns. Answer in Bangla: first line the verdict (Scam / Suspicious / Probably safe), then 2-4 short reasons, then what I should do.\n\n" + content
+                    + (lk.length() > 0 ? "\n\nLINKS:\n" + lk : ""), false, r -> showResult("🛡 Scam check", r));
+                return;
+            }
+            case "fact":
+                runTask("Fact-check the main claim(s) in the following. Answer in Bangla. For each claim: Sotti / Mithya / Mishro / Jachai kora jay ni, with a short reason. Say clearly when you are unsure or your information may be outdated.\n\n" + content, false,
+                    r -> showResult("🔎 Fact-check", r + "\n\n⚠ ChatGPT te browsing off thakle vul dite pare — jachai korun (nirbhorjogyo source dekhun)."));
+                return;
+            case "bday":
+                runTask("This is a friend's birthday post. Write a warm, personal birthday wish as a comment (1-3 sentences), using the person's first name if it appears in the post. Reply with ONLY the comment text.\n\n" + content + st, true, this::fillComment);
+                return;
+            default:
+                break;
+        }
+        if (isChat) {
+            runTask("Below are the last messages of a chat (oldest to newest; the last one is most likely from the other person). Suggest ONE reply I can send. Match the chat's language and tone, sound like a real person, 1-2 short sentences, no AI-sounding phrases. Reply with ONLY the message text.\n\n" + content + st, true, this::fillComment);
+            return;
+        }
+        if (post.length() < 15) { aiToast("Post ta age khulo, tarpor 🤖 chapo"); return; }
+        String p = buildPrompt(post, comments, tail);
+        if ("reply".equals(mode) && !target.isEmpty())
+            p += "\nIMPORTANT: this is a REPLY. I am replying to this specific comment, so write the reply to THAT comment (use the rest of the thread as context):\n\"" + target.replace('\n', ' ') + "\"";
+        runTask(p + st, true, this::fillComment);
+    }
+
+    private void askTopic(final String st) {
+        final EditText et = new EditText(this);
+        et.setHint("Ki niye post? (topic)");
+        et.setMinLines(2);
+        new AlertDialog.Builder(this, dlg()).setTitle("✍ Caption writer").setView(et)
+            .setPositiveButton("Likho", (d, w) -> {
+                String t = et.getText().toString().trim();
+                if (t.isEmpty()) return;
+                runTask("Write a Facebook post caption about this topic: " + t + "\nNatural, engaging, 1-3 sentences, at most one emoji, no hashtags. Reply with ONLY the caption." + st, true, this::fillComment);
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showResult(final String title, final String body) {
+        new AlertDialog.Builder(this, dlg()).setTitle(title).setMessage(body)
+            .setPositiveButton("Copy", (d, w) -> {
+                try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("ai", body)); } catch (Exception ignored) { }
+                Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("Close", null).show();
+    }
+
+    /** long-press on 🤖, or the sidebar: tone, language and the extra AI tools */
+    private void showAiMenu() {
+        String tn = "", ln = "";
+        for (String[] t : TONES) if (t[0].equals(sp.getString("fbTone", "natural"))) tn = t[1];
+        for (String[] l : LANGS) if (l[0].equals(sp.getString("fbLang", "auto"))) ln = l[1];
+        final String[] items = {"🎭 Tone: " + tn, "🌐 Language: " + ln, "📝 TL;DR (post / thread)", "🔤 Bangla te bujhao", "🎂 Birthday wish",
+                                "🛡 Scam check", "🔎 Fact-check", "🔑 ChatGPT login"};
+        new AlertDialog.Builder(this, dlg()).setTitle("🤖 AI").setItems(items, (d, w) -> {
+            switch (w) {
+                case 0: pickPref("🎭 Tone", TONES, "fbTone", "natural"); break;
+                case 1: pickPref("🌐 Language", LANGS, "fbLang", "auto"); break;
+                case 2: aiAction("tldr"); break;
+                case 3: aiAction("bn"); break;
+                case 4: aiAction("bday"); break;
+                case 5: aiAction("scam"); break;
+                case 6: aiAction("fact"); break;
+                default: showAiLogin();
+            }
+        }).show();
+    }
+
+    private void pickPref(String title, final String[][] opts, final String key, String def) {
+        String cur = sp.getString(key, def);
+        String[] names = new String[opts.length];
+        int idx = 0;
+        for (int i = 0; i < opts.length; i++) { names[i] = opts[i][1]; if (opts[i][0].equals(cur)) idx = i; }
+        new AlertDialog.Builder(this, dlg()).setTitle(title).setSingleChoiceItems(names, idx, (d, w) -> {
+            sp.edit().putString(key, opts[w][0]).apply();
+            d.dismiss();
+            Toast.makeText(this, "Save hoyeche: " + opts[w][1], Toast.LENGTH_SHORT).show();
+        }).show();
+    }
+
+    private void showWordList() {
+        final EditText et = new EditText(this);
+        et.setText(sp.getString("fbWords", ""));
+        et.setHint("Ek line e ekta shobdo (ba comma diye)");
+        et.setMinLines(4);
+        et.setGravity(Gravity.TOP);
+        new AlertDialog.Builder(this, dlg()).setTitle("🔇 Word filter list").setView(et)
+            .setPositiveButton("Save", (d, w) -> {
+                sp.edit().putString("fbWords", et.getText().toString()).putBoolean("fbWordOn", true).apply();
+                injectFilter();
+                if (web != null) web.reload();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private JSONArray wordsJson() {
+        JSONArray a = new JSONArray();
+        for (String w : sp.getString("fbWords", "").split("[,\\n]")) {
+            String t = w.trim().toLowerCase(Locale.ROOT);
+            if (t.length() >= 2) a.put(t);
+        }
+        return a;
+    }
+
+    /** classifies a few feed posts with the hidden ChatGPT and tells the page which ones to hide */
+    private void classifyBatch(String json) {
+        final JSONArray ids = new JSONArray();
+        StringBuilder sb = new StringBuilder();
+        try {
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject p = arr.getJSONObject(i);
+                ids.put(p.getInt("id"));
+                sb.append(p.getInt("id")).append(" | ").append(p.optString("t").replace('\n', ' ')).append("\n");
+            }
+        } catch (Exception e) { return; }
+        final String sent = ids.toString();
+        if (!opt("fbAiHide", "0") || android.os.SystemClock.uptimeMillis() < aiBadUntil || !aiLock.compareAndSet(false, true)) { aiDone("[]", sent, false); return; }
+        final String prompt = "Below are Facebook feed posts, one per line as: id | text. Return ONLY a JSON array with the ids of posts that are clickbait, rage-bait, outrage-farming or engagement-bait (like [2,5]). "
+            + "Return [] if none. Be conservative: normal news, personal posts, jokes and ordinary opinions are NOT clickbait.\n\n" + sb;
+        final ChatGptWeb a = ai();
+        new Thread(() -> {
+            ChatGptWeb.Alive alive = () -> !isFinishing();
+            String[] err = {""};
+            String pe = a.prepare("chatgpt", alive);
+            String reply = pe == null ? a.ask("chatgpt", prompt, err, alive) : null;
+            String hide = "[]";
+            boolean ok = reply != null && !reply.trim().isEmpty();
+            if (!ok) aiBadUntil = android.os.SystemClock.uptimeMillis() + 5 * 60 * 1000L;     // not logged in / failed: stop trying for 5 minutes
+            else {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[[0-9,\\s]*\\]").matcher(reply);
+                while (m.find()) hide = m.group();
+            }
+            final String h = hide;
+            final boolean okk = ok;
+            runOnUiThread(() -> { aiLock.set(false); aiDone(h, sent, okk); });
+        }).start();
+    }
+
+    private void aiDone(String hide, String sent, boolean ok) {
+        if (web != null) web.evaluateJavascript("window.__ytpAiDone&&window.__ytpAiDone(" + hide + "," + sent + "," + ok + ")", null);
     }
 
     private static String buildPrompt(String post, JSONArray comments, String tail) {
@@ -439,6 +671,7 @@ public class FacebookActivity extends Activity {
           .append("Language: a natural mix of Bangla and English, the way educated Bangladeshis really type on Facebook (English words dropped naturally into Bangla sentences). ")
           .append("Use Bangla script if the post is in Bangla script, Banglish (Bangla in English letters) if the post is in Banglish, and mostly English if the post is English. ")
           .append("Make it feel human: casual and a bit opinionated, react to the point or to what others said, no formal or textbook tone, no AI-sounding phrases, no bullet points, at most one emoji. ")
+          .append("If the post is a birthday post, write a personal birthday wish instead. ")
           .append("Be respectful: no hashtags, no links, no promotion, no personal attacks, no made-up facts. ")
           .append("Reply with ONLY the comment text, nothing else.");
         return sb.toString();
@@ -477,25 +710,27 @@ public class FacebookActivity extends Activity {
         if (web != null) web.evaluateJavascript("window.__ytpAiBusy&&window.__ytpAiBusy(" + busy + ")", null);
     }
 
-    private void runAi(final String prompt) {
-        aiBusy = true;
+    /** one AI job at a time. live = words stream into the open box; otherwise the result is handed to onOk (dialog) */
+    private void runTask(final String prompt, final boolean live, final java.util.function.Consumer<String> onOk) {
+        if (!aiLock.compareAndSet(false, true)) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
         aiBtn(true);                                           // the button itself shows the "buffering" ring
+        if (!live) Toast.makeText(this, "AI bhabche…", Toast.LENGTH_SHORT).show();
         final ChatGptWeb a = ai();
         new Thread(() -> {
             ChatGptWeb.Alive alive = () -> !isFinishing();
             String[] err = {""};
             String reply = null;
             String pe = a.prepare("chatgpt", alive);
-            if (pe == null) reply = a.ask("chatgpt", prompt, err, alive, p -> typePartial(p));
+            if (pe == null) reply = live ? a.ask("chatgpt", prompt, err, alive, p -> typePartial(p)) : a.ask("chatgpt", prompt, err, alive);
             else err[0] = pe;
-            final String r = reply == null ? null : tidy(reply);
+            final String r = reply == null ? null : (live ? tidy(reply) : reply.trim());
             final String e = err[0];
             runOnUiThread(() -> {
-                aiBusy = false;
+                aiLock.set(false);
                 aiBtn(false);
                 if (isFinishing()) return;
                 if (r == null || r.isEmpty()) aiError(e);
-                else fillComment(r);
+                else onOk.accept(r);
             });
         }).start();
     }
@@ -636,7 +871,9 @@ public class FacebookActivity extends Activity {
         drawerPanel = new LinearLayout(this);
         drawerPanel.setOrientation(LinearLayout.VERTICAL);
         drawerPanel.setPadding(0, Ui.dp(this, 36), 0, Ui.dp(this, 12));
-        drawerLayer.addView(drawerPanel, new FrameLayout.LayoutParams(Ui.dp(this, 290), -1, Gravity.START));
+        drawerScroll = new ScrollView(this);
+        drawerScroll.addView(drawerPanel, new ViewGroup.LayoutParams(-1, -2));
+        drawerLayer.addView(drawerScroll, new FrameLayout.LayoutParams(Ui.dp(this, 290), -1, Gravity.START));
         root.addView(drawerLayer, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -644,6 +881,7 @@ public class FacebookActivity extends Activity {
         boolean dk = opt("fbDark", "0");
         drawerPanel.removeAllViews();
         drawerPanel.setBackgroundColor(dk ? 0xFF242526 : Color.WHITE);
+        drawerScroll.setBackgroundColor(dk ? 0xFF242526 : Color.WHITE);
         TextView t = new TextView(this);
         t.setText("Facebook mode");
         t.setTextSize(18);
@@ -658,26 +896,37 @@ public class FacebookActivity extends Activity {
         drawerItem("▶   YouTube", this::switchToYouTube, dk);
         drawerItem("📲   Home shortcut: Facebook", () -> Shortcuts.pin(this, true), dk);
         drawerItem("📲   Home shortcut: YouTube", () -> Shortcuts.pin(this, false), dk);
-        drawerItem("🤖   ChatGPT login (for AI comment)", this::showAiLogin, dk);
+        drawerToggle("fbAi", "🤖   AI button", dk, "1");
+        drawerItem("🤖   AI menu (tone, language, tools)", this::showAiMenu, dk);
+        drawerItem("📝   TL;DR (open post / thread)", () -> aiAction("tldr"), dk);
+        drawerItem("🔤   Bangla te bujhao", () -> aiAction("bn"), dk);
+        drawerItem("🛡   Scam check", () -> aiAction("scam"), dk);
+        drawerItem("🔎   Fact-check", () -> aiAction("fact"), dk);
+        drawerToggle("fbWordOn", "🔇   Word filter", dk, "0");
+        drawerItem("🔇   Word filter list", this::showWordList, dk);
+        drawerToggle("fbAiHide", "🧠   AI clickbait hide", dk, "0");
+        drawerItem("🔑   ChatGPT login (for AI)", this::showAiLogin, dk);
         drawerItem("⚙   Settings", this::showSettings, dk);
     }
 
     /** a sidebar switch that stays open so the change is visible; turning it OFF reloads so the hidden posts come back */
-    private void drawerToggle(final String key, final String label, final boolean dk) {
+    private void drawerToggle(final String key, final String label, final boolean dk) { drawerToggle(key, label, dk, "1"); }
+
+    private void drawerToggle(final String key, final String label, final boolean dk, final String def) {
         final TextView it = new TextView(this);
         it.setTextSize(16);
         it.setPadding(Ui.dp(this, 22), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
         final Runnable paint = () -> {
-            boolean on = opt(key, "1");
+            boolean on = opt(key, def);
             it.setText(label + (on ? ": ON" : ": OFF"));
             it.setTextColor(on ? (dk ? 0xFF4CD964 : 0xFF1A9E3A) : (dk ? 0xFFE4E6EB : 0xFF050505));
         };
         paint.run();
         it.setOnClickListener(v -> {
-            sp.edit().putBoolean(key, !opt(key, "1")).apply();
+            sp.edit().putBoolean(key, !opt(key, def)).apply();
             paint.run();
             injectFilter();
-            if (!opt(key, "1") && web != null) web.reload();
+            if (!opt(key, def) && web != null && !key.equals("fbAi")) web.reload();
         });
         drawerPanel.addView(it, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -698,14 +947,14 @@ public class FacebookActivity extends Activity {
         drawerOpen = true;
         drawerLayer.setVisibility(View.VISIBLE);
         drawerLayer.bringToFront();
-        drawerPanel.setTranslationX(-Ui.dp(this, 290));
-        drawerPanel.animate().translationX(0).setDuration(180).start();
+        drawerScroll.setTranslationX(-Ui.dp(this, 290));
+        drawerScroll.animate().translationX(0).setDuration(180).start();
     }
 
     private void closeDrawer() {
         if (!drawerOpen) return;
         drawerOpen = false;
-        drawerPanel.animate().translationX(-Ui.dp(this, 290)).setDuration(150)
+        drawerScroll.animate().translationX(-Ui.dp(this, 290)).setDuration(150)
             .withEndAction(() -> { if (!drawerOpen) drawerLayer.setVisibility(View.GONE); }).start();
     }
 

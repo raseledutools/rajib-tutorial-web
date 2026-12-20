@@ -161,7 +161,7 @@
     b.addEventListener('touchstart', function (e) {
       e.preventDefault(); e.stopPropagation();               // keeps the keyboard and the comment box open
       longFired = false;
-      timer = setTimeout(function () { longFired = true; if (window.FbBridge && window.FbBridge.aiLogin) window.FbBridge.aiLogin(); }, 700);
+      timer = setTimeout(function () { longFired = true; if (window.FbBridge && window.FbBridge.aiMenu) window.FbBridge.aiMenu(); }, 700);
     }, { passive: false, capture: true });
     b.addEventListener('touchend', function (e) {
       e.preventDefault(); e.stopPropagation();
@@ -266,6 +266,37 @@
   }
   setInterval(function () { try { killVideoAds(); } catch (x) { } }, 500);
 
+  // ── AI clickbait / rage-bait hide: a few new feed posts at a time go to ChatGPT (hidden), the ones it flags are hidden ──
+  var clsBusy = false, clsLast = 0, clsSeq = 0, clsMap = {};
+  function classifyNow() {
+    var C = window.__ytpFbCfg || {};
+    if (!C.aiHide || !window.FbBridge || !window.FbBridge.classify || !onHome()) return;
+    var now = Date.now();
+    if (clsBusy && now - clsLast > 120000) clsBusy = false;
+    if (clsBusy || now - clsLast < 20000) return;
+    var posts = document.querySelectorAll('[role="article"]'), batch = [];
+    for (var i = 0; i < posts.length && batch.length < 6; i++) {
+      var a = posts[i];
+      if (a.getAttribute('data-ytp-hidden') || a.getAttribute('data-ytp-ai')) continue;
+      if (a.parentElement && a.parentElement.closest('[role="article"]')) continue;      // a comment, not a post
+      var r = a.getBoundingClientRect();
+      if (r.bottom < -600 || r.top > window.innerHeight * 3) continue;
+      var t = (a.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 260);
+      if (t.length < 25) continue;
+      var id = ++clsSeq; clsMap[id] = a; a.setAttribute('data-ytp-ai', '1');
+      batch.push({ id: id, t: t });
+    }
+    if (!batch.length) return;
+    clsBusy = true; clsLast = now;
+    window.FbBridge.classify(JSON.stringify(batch));
+  }
+  window.__ytpAiDone = function (hideIds, sentIds, ok) {
+    clsBusy = false; clsLast = Date.now();
+    (hideIds || []).forEach(function (id) { if (clsMap[id]) hide(clsMap[id]); });
+    (sentIds || []).forEach(function (id) { if (!ok && clsMap[id]) clsMap[id].removeAttribute('data-ytp-ai'); delete clsMap[id]; });
+  };
+  setInterval(function () { try { classifyNow(); } catch (x) { } }, 4000);
+
   function onHome() {
     var p = location.pathname;
     return p === '/' || p === '/home.php' || p === '';
@@ -292,6 +323,17 @@
           var head = (a.innerText || '').slice(0, 220);
           if (C.ads && (has(head, SPON) || isAdPost(a))) hide(a);
           else if (C.suggested && has(head, SUGG)) hide(a);
+        }
+      }
+      if (C.wordsOn && C.words && C.words.length) {          // own word filter (no AI): posts / comments that contain a listed word are hidden
+        var wp = document.querySelectorAll('[role="article"],[data-tracking-duration-id]');
+        for (var wi = 0; wi < wp.length; wi++) {
+          var wa = wp[wi];
+          if (wa.getAttribute('data-ytp-hidden')) continue;
+          var wt = (wa.innerText || '').slice(0, 700).toLowerCase();
+          for (var wk = 0; wk < C.words.length; wk++) {
+            if (C.words[wk] && wt.indexOf(C.words[wk]) !== -1) { hide(wa); break; }
+          }
         }
       }
       if ((C.reels || C.stories || C.suggested) && onHome()) {
