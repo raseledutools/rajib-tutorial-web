@@ -246,7 +246,7 @@ final class HomeScreen extends Screen {
         faq.setPadding(Ui.dp(a, 16), Ui.dp(a, 24), Ui.dp(a, 16), Ui.dp(a, 8));
         faq.addView(badge("Common Questions"), new LinearLayout.LayoutParams(WRAP, WRAP));
         faq.addView(Ui.tv(a, "FAQ", 20, Ui.TEXT, true), Ui.lpm(a, MATCH, WRAP, 0, 10, 0, 12));
-        for (String[] f : FAQ) faq.addView(faqItem(f[0], f[1]), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+        for (String[] f : Store.pageItems("faq", FAQ)) faq.addView(faqItem(f[0], f[1]), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
         root.addView(faq, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         // ── Footer ──

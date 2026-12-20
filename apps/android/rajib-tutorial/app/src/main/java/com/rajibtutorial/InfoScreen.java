@@ -8,6 +8,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 /** Static pages: About, Contact, FAQ, Terms, Privacy and Refund policy. */
 final class InfoScreen extends Screen {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -65,18 +69,43 @@ final class InfoScreen extends Screen {
 
         if (kind.equals("contact")) { contact(root); return sv; }
         if (kind.equals("faq")) { faq(root); return wrapWithWhatsApp(sv); }
-        String[][] pages = kind.equals("about") ? ABOUT : kind.equals("terms") ? TERMS : kind.equals("privacy") ? PRIVACY : REFUND;
+        String[][] def = kind.equals("about") ? ABOUT : kind.equals("terms") ? TERMS : kind.equals("privacy") ? PRIVACY : REFUND;
+        final List<String[]> cur = new ArrayList<>(Arrays.asList(Store.pageItems(kind, def)));
         root.addView(Ui.tv(a, title(kind), 20, Ui.ACCENT2, true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
-        for (String[] s : pages) {
+        View ab = adminBar(kind, cur, false);
+        if (ab != null) root.addView(ab, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        for (int i = 0; i < cur.size(); i++) {
+            final int idx = i;
+            String[] s = cur.get(i);
             LinearLayout c = Ui.card(a);
             c.setPadding(Ui.dp(a, 16), Ui.dp(a, 14), Ui.dp(a, 16), Ui.dp(a, 14));
             c.addView(Ui.tv(a, s[0], 15.5f, Ui.TEXT, true));
             TextView b = Ui.tv(a, s[1], 14, Ui.SUB, false);
             b.setLineSpacing(0, 1.3f);
             c.addView(b, Ui.lpm(a, MATCH, WRAP, 0, 6, 0, 0));
-            root.addView(c, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
+            root.addView(AdminEdit.wrap(a, c, () -> a.dialogs.infoSection(kind, cur, idx, false), () -> delSection(kind, cur, idx)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
         }
         return sv;
+    }
+
+    /** Admin: add a section, or put the built-in text back. */
+    private View adminBar(final String kind, final List<String[]> cur, final boolean faq) {
+        if (!Store.adminIn) return null;
+        final String add = faq ? "+ Add question" : "+ Add section";
+        if (Store.infoPages.containsKey(kind)) {
+            return AdminEdit.toolbar(a, "edit this page", new String[]{add, "↺ Reset to default"}, new Runnable[]{
+                () -> a.dialogs.infoSection(kind, cur, -1, faq),
+                () -> a.dialogs.confirm("Reset page?", "Your edits to this page will be removed and the original text comes back.", () -> a.dialogs.saveInfoPage(kind, null))});
+        }
+        return AdminEdit.toolbar(a, "edit this page", new String[]{add}, new Runnable[]{() -> a.dialogs.infoSection(kind, cur, -1, faq)});
+    }
+
+    private void delSection(final String kind, final List<String[]> cur, final int idx) {
+        a.dialogs.confirm("Delete?", "Remove this entry from the page?", () -> {
+            List<String[]> next = new ArrayList<>(cur);
+            next.remove(idx);
+            a.dialogs.saveInfoPage(kind, next);
+        });
     }
 
     private void contact(LinearLayout root) {
@@ -98,7 +127,13 @@ final class InfoScreen extends Screen {
     private void faq(LinearLayout root) {
         root.addView(Ui.tv(a, "Common questions", 20, Ui.ACCENT2, true), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 4));
         root.addView(Ui.tv(a, "Find the answer to any of your questions here.", 13, Ui.SUB, false), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
-        for (String[] f : HomeScreen.FAQ) root.addView(faqItem(f[0], f[1]), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+        final List<String[]> cur = new ArrayList<>(Arrays.asList(Store.pageItems("faq", HomeScreen.FAQ)));
+        View ab = adminBar("faq", cur, true);
+        if (ab != null) root.addView(ab, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        for (int i = 0; i < cur.size(); i++) {
+            final int idx = i;
+            root.addView(AdminEdit.wrap(a, faqItem(cur.get(i)[0], cur.get(i)[1]), () -> a.dialogs.infoSection("faq", cur, idx, true), () -> delSection("faq", cur, idx)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 8));
+        }
         root.addView(new View(a), new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 70)));
     }
 

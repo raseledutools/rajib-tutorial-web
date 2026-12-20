@@ -864,6 +864,47 @@ final class Dialogs {
         m.show();
     }
 
+    /** Save one admin-edited info page (items == null puts the built-in text back). */
+    void saveInfoPage(final String kind, final List<String[]> items) {
+        final Map<String, List<String[]>> all = new java.util.HashMap<>(Store.infoPages);
+        if (items == null) all.remove(kind); else all.put(kind, items);
+        final Map<String, Object> d = new LinkedHashMap<>();
+        d.put("isSettings", Boolean.TRUE);
+        for (Map.Entry<String, List<String[]>> e : all.entrySet()) {
+            List<Object> out = new ArrayList<>();
+            for (String[] s : e.getValue()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("h", s[0]);
+                m.put("b", s[1]);
+                out.add(m);
+            }
+            d.put(e.getKey(), out);
+        }
+        run(() -> { Fs.set(Store.INFO_DOC, d); return Boolean.TRUE; }, () -> {
+            Store.infoPages = all;
+            a.toast("Page saved");
+            a.reload();
+        });
+    }
+
+    /** Add (idx < 0) or edit one section of an info page (a question + answer for the FAQ). */
+    void infoSection(final String kind, final List<String[]> items, final int idx, boolean faq) {
+        final Ui.Modal m = new Ui.Modal(a, idx < 0 ? (faq ? "Add question" : "Add section") : (faq ? "Edit question" : "Edit section"), "Use • and new lines for lists.");
+        final Ui.Field h = Ui.field(a, faq ? "Question *" : "Heading *", faq ? "e.g. How do I buy a course?" : "e.g. ১. সাধারণ নিয়মাবলী", Ui.IN_TEXT);
+        final Ui.Field b = Ui.field(a, faq ? "Answer" : "Text", "", Ui.IN_MULTI);
+        if (idx >= 0) { h.et.setText(items.get(idx)[0]); b.et.setText(items.get(idx)[1]); }
+        m.add(h.root).add(b.root);
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            if (h.text().isEmpty()) { a.toast("Please fill in the heading"); return; }
+            List<String[]> next = new ArrayList<>(items);
+            String[] row = {h.text(), b.text()};
+            if (idx < 0) next.add(row); else next.set(idx, row);
+            m.dismiss();
+            saveInfoPage(kind, next);
+        });
+        m.show();
+    }
+
     /** One-step form for a Recent Held Question Bank paper (stored as a package of section "recent" holding one MCQ exam). */
     void recentPaper(final String editId) {
         final Store.Resource ep = editId == null ? null : Store.findResource(editId);

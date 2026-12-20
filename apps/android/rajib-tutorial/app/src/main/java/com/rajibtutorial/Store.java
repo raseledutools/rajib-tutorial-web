@@ -32,6 +32,15 @@ final class Store {
     private Store() {}
 
     static final String LIVE_DOC = "_live_settings";
+    /** Admin-edited static pages (About, Terms, Privacy, Refund, FAQ) are kept in this one document. */
+    static final String INFO_DOC = "_info_pages";
+    /** kind -> {heading, body} pairs. A kind that is missing shows the built-in text. */
+    static volatile Map<String, List<String[]>> infoPages = new java.util.HashMap<>();
+
+    static String[][] pageItems(String kind, String[][] fallback) {
+        List<String[]> l = infoPages.get(kind);
+        return l == null ? fallback : l.toArray(new String[0][]);
+    }
     static final String[] SEMESTERS = {
         "1st Semester", "2nd Semester", "3rd Semester", "4th Semester",
         "5th Semester", "6th Semester", "7th Semester", "8th Semester"
@@ -455,6 +464,22 @@ final class Store {
         async(() -> {
             Loaded r = new Loaded();
             for (Fs.Doc d : Fs.list()) {
+                if (INFO_DOC.equals(d.id)) {
+                    Map<String, List<String[]>> ip = new java.util.HashMap<>();
+                    for (String k : new String[]{"about", "terms", "privacy", "refund", "faq"}) {
+                        Object lo = d.data.get(k);
+                        if (!(lo instanceof List)) continue;
+                        List<String[]> items = new ArrayList<>();
+                        for (Object o : (List<Object>) lo) {
+                            if (!(o instanceof Map)) continue;
+                            Map<String, Object> im = (Map<String, Object>) o;
+                            items.add(new String[]{str(im, "h"), str(im, "b")});
+                        }
+                        ip.put(k, items);
+                    }
+                    infoPages = ip;
+                    continue;
+                }
                 if (LIVE_DOC.equals(d.id)) {
                     Object lo = d.data.get("live");
                     if (lo instanceof Map) {
