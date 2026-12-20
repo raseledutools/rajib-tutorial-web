@@ -114,9 +114,9 @@ public class FacebookActivity extends Activity {
 
     private static class Bridge {
         @JavascriptInterface public void atTop(boolean v) { atTop = v; }
-        @JavascriptInterface public void watched(final String url, final String title, final String thumb) {   // a video played 10+ seconds
+        @JavascriptInterface public void watched(final String url, final String title, final String author, final String thumb) {   // a video played 10+ seconds
             final FacebookActivity a = CUR;
-            if (a != null && url != null && url.startsWith("http")) a.addWatch(url, title, thumb);
+            if (a != null && url != null && url.startsWith("http")) WatchStore.add(a.getApplicationContext(), url, title, author, thumb);
         }
         @JavascriptInterface public void aiComment() {                      // 🤖 button inside the comment box
             final FacebookActivity a = CUR;
@@ -654,48 +654,11 @@ public class FacebookActivity extends Activity {
     }
 
     /** ChatGPT / Gemini / Claude: after switching, the new AI needs one login (and its page is loaded in the background) */
-    // ── 🕘 Watch history: videos played for 10+ seconds (newest first, max 300, same video moves to the top) ──
-    private synchronized void addWatch(String url, String title, String thumb) {
-        try {
-            JSONArray old = new JSONArray(sp.getString("fbWatch", "[]"));
-            JSONArray out = new JSONArray();
-            JSONObject e = new JSONObject().put("u", url).put("t", title == null ? "" : title).put("th", thumb == null ? "" : thumb).put("at", System.currentTimeMillis());
-            out.put(e);
-            for (int i = 0; i < old.length() && out.length() < 300; i++) {
-                JSONObject o = old.optJSONObject(i);
-                if (o != null && !url.equals(o.optString("u"))) out.put(o);
-            }
-            sp.edit().putString("fbWatch", out.toString()).apply();
-        } catch (Exception ignored) { }
-    }
-
-    private static String ago(long at) {
-        long m = Math.max(0, (System.currentTimeMillis() - at) / 60000);
-        if (m < 1) return "ekhon";
-        if (m < 60) return m + " min age";
-        if (m < 1440) return (m / 60) + " ghonta age";
-        return (m / 1440) + " din age";
-    }
+    // ── 🕘 Watch history: own screen (thumbnails, grouped by day); tapping a video comes back here and opens it ──
+    private static final int REQ_WATCH = 9411;
 
     private void showWatchHistory() {
-        JSONArray arr;
-        try { arr = new JSONArray(sp.getString("fbWatch", "[]")); } catch (Exception e) { arr = new JSONArray(); }
-        if (arr.length() == 0) { Toast.makeText(this, "Watch history khali. Video 10 second cholle ekhane jabe", Toast.LENGTH_LONG).show(); return; }
-        final int n = Math.min(arr.length(), 100);
-        final String[] labels = new String[n], urls = new String[n];
-        for (int i = 0; i < n; i++) {
-            JSONObject o = arr.optJSONObject(i);
-            String t = o == null ? "" : o.optString("t");
-            if (t.isEmpty()) t = "Facebook video";
-            labels[i] = "▶ " + t + "\n" + (o == null ? "" : ago(o.optLong("at")));
-            urls[i] = o == null ? "" : o.optString("u");
-        }
-        new AlertDialog.Builder(this, dlg()).setTitle("🕘 Watch history").setItems(labels, (d, w) -> {
-            if (web != null && !urls[w].isEmpty()) web.loadUrl(urls[w]);
-        }).setNeutralButton("Clear all", (d, w) -> {
-            sp.edit().remove("fbWatch").apply();
-            Toast.makeText(this, "History muche gese", Toast.LENGTH_SHORT).show();
-        }).setNegativeButton("Close", null).show();
+        startActivityForResult(new Intent(this, WatchHistoryActivity.class), REQ_WATCH);
     }
 
     private void pickProvider() {
@@ -1177,6 +1140,11 @@ public class FacebookActivity extends Activity {
         if (req == REQ_FILE) {
             if (chooser != null) chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             chooser = null;
+            return;
+        }
+        if (req == REQ_WATCH) {
+            String u = (res == RESULT_OK && data != null) ? data.getStringExtra("url") : null;
+            if (u != null && u.startsWith("http") && web != null) web.loadUrl(u);
             return;
         }
         super.onActivityResult(req, res, data);

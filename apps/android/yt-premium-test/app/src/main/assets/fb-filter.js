@@ -483,25 +483,61 @@
   setInterval(placeBtn, 400);
   window.addEventListener('scroll', placeBtn, true);
 
-  // ── 🕘 watch history: a video the person started and that played for 10+ seconds is logged (autoplay previews do not count) ──
-  document.addEventListener('play', function (e) {
-    var v = e.target;
-    if (!v || v.tagName !== 'VIDEO') return;
-    v.__ytpUser = (!v.muted) || !!v.__ytpOk || tappedNear(v);
-  }, true);
+  // ── 🕘 watch history: a video the person chose to watch and that really played for 10+ seconds ──
+  // "chose to watch" = unmuted, or tapped (in its post / on it), or opened on its own page (reel / watch / video link). Muted autoplay while scrolling never counts.
+  function onVideoPage() { return /\/(reel|reels|videos)\/|\/watch\/?\?.*v=|[?&]v=\d/.test(location.pathname + location.search); }
+  document.addEventListener('touchstart', function (e) { var t = e.touches && e.touches[0]; window.__ytpTapAt = t ? { x: t.clientX, y: t.clientY, el: e.target } : null; }, { capture: true, passive: true });
+  document.addEventListener('touchend', function () {
+    try {
+      var k = window.__ytpTapAt; window.__ytpTapAt = null;
+      if (!k) return;
+      var vs = document.querySelectorAll('video'), now = Date.now();
+      var box = k.el && k.el.closest ? k.el.closest('[role="article"],[data-tracking-duration-id]') : null;
+      for (var i = 0; i < vs.length; i++) {
+        var r = vs[i].getBoundingClientRect();
+        if ((box && box.contains(vs[i])) || (k.x >= r.left && k.x <= r.right && k.y >= r.top && k.y <= r.bottom)) vs[i].__ytpTapped = now;
+      }
+    } catch (x) { }
+  }, { capture: true, passive: true });
+  function wantsWatch(v) {
+    return !v.muted || !!v.__ytpOk || (v.__ytpTapped && Date.now() - v.__ytpTapped < 180000) || onVideoPage();
+  }
+  var JUNK = /^(follow|like|comment|share|send|reply|see more|see translation|sponsored|public|friends|reels|suggested for you|join|\d+[a-z]?|just now|\d+\s?(h|m|d|w|hr|min|hrs|mins|d)\b.*)$/i;
+  function lines(box) {
+    var raw = (box.innerText || '').split('\n'), out = [];
+    for (var i = 0; i < raw.length && out.length < 14; i++) {
+      var t = raw[i].replace(/\s+/g, ' ').trim();
+      if (t.length >= 2 && !JUNK.test(t)) out.push(t);
+    }
+    return out;
+  }
+  function bigImg(box) {
+    var best = '', area = 0, im = box.querySelectorAll('img');
+    for (var i = 0; i < im.length; i++) {
+      var r = im[i].getBoundingClientRect(), src = im[i].currentSrc || im[i].src || '';
+      if (!/^https?:/.test(src) || r.width * r.height <= area || r.width < 120) continue;
+      area = r.width * r.height; best = src;
+    }
+    return best;
+  }
+  function metaImg() { var m = document.querySelector('meta[property="og:image"]'); return m ? (m.content || '') : ''; }
   document.addEventListener('timeupdate', function (e) {
     try {
       var v = e.target;
-      if (!v || v.tagName !== 'VIDEO' || v.__ytpLogged || !v.__ytpUser || v.paused) return;
-      var now = v.currentTime || 0, d = now - (v.__ytpLast || now);
+      if (!v || v.tagName !== 'VIDEO' || v.__ytpLogged || v.paused || v.ended) return;
+      var now = v.currentTime || 0, d = now - (v.__ytpLast == null ? now : v.__ytpLast);
       v.__ytpLast = now;
-      if (d > 0 && d < 2) v.__ytpPlayed = (v.__ytpPlayed || 0) + d;      // real playing time only, seeking does not add up
-      if (v.__ytpPlayed < 10) return;
+      if (d > 0 && d < 2 && wantsWatch(v)) v.__ytpPlayed = (v.__ytpPlayed || 0) + d;      // real playing time only; seeking does not add up
+      if ((v.__ytpPlayed || 0) < 10) return;
       v.__ytpLogged = true;
       var url = videoUrl(v) || location.href;
       var box = v.closest('[role="article"],[data-tracking-duration-id]') || document.body;
-      var title = ((box.innerText || '').replace(/\s+/g, ' ').trim()).slice(0, 90) || document.title || 'Facebook video';
-      if (window.FbBridge && window.FbBridge.watched) window.FbBridge.watched(url, title, v.poster || '');
+      var ls = lines(box), author = ls[0] || '', title = '';
+      for (var i = 1; i < ls.length; i++) if (ls[i].length > title.length && ls[i].length <= 140) title = ls[i];
+      if (!title) title = (document.title || '').replace(/\s*\|\s*Facebook.*$/i, '') || 'Facebook video';
+      if (title === author) author = '';
+      var thumb = v.poster || bigImg(box) || (onVideoPage() ? metaImg() : '');
+      if (window.FbBridge && window.FbBridge.watched) window.FbBridge.watched(url, title.slice(0, 120), author.slice(0, 40), thumb);
     } catch (x) { }
   }, true);
 
