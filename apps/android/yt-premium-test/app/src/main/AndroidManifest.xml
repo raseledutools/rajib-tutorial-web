@@ -36,7 +36,7 @@
         android:hardwareAccelerated="true">
 
         <activity android:name=".AccountActivity" android:exported="false" />
-        <activity android:name=".FacebookActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".FacebookActivity" android:exported="false" android:taskAffinity="com.rajibtutorial.ytpremium.facebook" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AlapActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".chat.ServerActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name=".WidgetProvider" android:exported="true">

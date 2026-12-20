@@ -611,6 +611,8 @@ public class FacebookActivity extends Activity {
         drawerItem("🏠   Home", () -> { if (web != null) web.loadUrl(HOME); }, dk);
         drawerItem("📁   Saved videos", () -> startActivity(new Intent(this, SavedActivity.class)), dk);
         drawerItem("▶   YouTube", this::switchToYouTube, dk);
+        drawerItem("📲   Home shortcut: Facebook", () -> Shortcuts.pin(this, true), dk);
+        drawerItem("📲   Home shortcut: YouTube", () -> Shortcuts.pin(this, false), dk);
         drawerItem("🤖   ChatGPT login (for AI comment)", this::showAiLogin, dk);
         drawerItem("⚙   Settings", this::showSettings, dk);
     }
@@ -700,8 +702,11 @@ public class FacebookActivity extends Activity {
 
     private void switchToYouTube() {
         getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("fbMode", false).apply();
-        if (!MainActivity.ALIVE) startActivity(new Intent(this, MainActivity.class));
-        keepOnDestroy = true;                                  // keep the page alive so Facebook comes back instantly
+        Intent yi = new Intent(this, MainActivity.class);       // singleTask: reuses YouTube if it is open (also when Facebook was started from its own home shortcut)
+        yi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        yi.putExtra("ytp_open", "yt");
+        keepOnDestroy = true;
+        startActivity(yi);                                  // keep the page alive so Facebook comes back instantly
         finish();
     }
 

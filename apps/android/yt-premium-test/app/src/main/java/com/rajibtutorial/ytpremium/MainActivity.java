@@ -282,6 +282,7 @@ public class MainActivity extends Activity {
         String start = Kids.on(this) ? Kids.homeUrl(this) : HOME;
         Intent in = getIntent();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
+        honorOpenExtra(in);
         if (fbModeOn() && (in == null || in.getData() == null)) { needYtLoad = true; hideSkeleton(); openFacebook(); }   // Facebook mode: the app opens as Facebook
         else if (HOME.equals(start) && feedEnabled()) { feed.showHome(); hideSkeleton(); }   // native Home: the web page is loaded only when a web tab needs it (less data and CPU at start)
         else web.loadUrl(start);
@@ -398,7 +399,15 @@ public class MainActivity extends Activity {
 
     private void openFacebook() {
         fbStartedAt = System.currentTimeMillis();
-        startActivity(new Intent(this, FacebookActivity.class));
+        Intent i = new Intent(this, FacebookActivity.class);
+        if (FacebookActivity.ALIVE) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);   // already open (e.g. from its home shortcut): just bring it forward
+        startActivity(i);
+    }
+
+    /** a YouTube home shortcut asks for YouTube even if Facebook mode was the last choice */
+    private void honorOpenExtra(Intent in) {
+        if (in != null && "yt".equals(in.getStringExtra("ytp_open")))
+            getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("fbMode", false).apply();
     }
 
     private void enterFacebook() {
@@ -1783,8 +1792,8 @@ public class MainActivity extends Activity {
 
     // ── bottom tab bar (Home / Shorts / Subscriptions / You), like the native YouTube app ──
 
-    private static final String[] TAB_ICON = {"⌂", "▶", "✦", "⚙", "◉"};
-    private static final String[] TAB_NAME = {"Home", "Shorts", "Explore", "Settings", "You"};
+    private static final String[] TAB_ICON = {"⌂", "▶", "f", "⚙", "◉"};
+    private static final String[] TAB_NAME = {"Home", "Shorts", "Facebook", "Settings", "You"};
     private static final String[] TAB_URL = {HOME, HOME + "shorts", HOME, HOME + "feed/subscriptions", HOME + "feed/you"};
 
     private void buildNav() {
@@ -1822,9 +1831,9 @@ public class MainActivity extends Activity {
                     startActivity(new Intent(this, AccountActivity.class));
                     return;
                 }
-                if (idx == 2) {                                   // Explore tab = trending, music, gaming ...
+                if (idx == 2) {                                   // Facebook tab = switch to Facebook mode
                     if (drawer != null && drawer.getVisibility() == View.VISIBLE) closeDrawer();
-                    startActivity(new Intent(this, ExploreActivity.class));
+                    enterFacebook();
                     return;
                 }
                 if (idx == 3) {                                   // Settings tab = open / close the sidebar
@@ -2349,6 +2358,8 @@ public class MainActivity extends Activity {
         focusItem = drawerItem("🎯   Focus mode", v -> toggleFocus(), false);
         updateFocusItem();
         drawerItem("📘   Facebook mode", v -> enterFacebook(), true);
+        drawerItem("📲   Home shortcut: YouTube", v -> Shortcuts.pin(this, false), true);
+        drawerItem("📲   Home shortcut: Facebook", v -> Shortcuts.pin(this, true), true);
         drawerItem("🧒   Kids mode", v -> enterKids(), true);
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
@@ -2612,6 +2623,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent in) {
         super.onNewIntent(in);
         setIntent(in);
+        honorOpenExtra(in);
         Uri d = in == null ? null : in.getData();
         if (d != null && "https".equals(d.getScheme()) && d.getHost() != null
             && (d.getHost().endsWith("youtube.com") || d.getHost().equals("youtu.be"))) {
