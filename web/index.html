@@ -1748,6 +1748,34 @@ html[data-nh=dark] #viewHome .cx-meta,html[data-nh=dark] #viewHome .cx-desc,html
 html[data-nh=dark] #viewHome .footer,html[data-nh=dark] #viewHome .footer *{color:#B9A4AC}
 html[data-nh=dark] #viewHome .hm-ctab,html[data-nh=dark] #viewHome .rf-why{display:none}
 </style>
+<style id="nativeHome3">
+/* exact APK vector icons + native sizes / colours */
+#viewHome .nh-greet h1{font-size:22px;margin:18px 0 0}
+#viewHome .nh-greet p{margin:2px 0 14px}
+#viewHome .nh-sc{gap:14px 6px;margin-bottom:16px}
+#viewHome .nh-s{gap:6px}
+#viewHome .nh-tile{border-radius:24px;box-shadow:0 3px 6px rgba(0,0,0,.18)}
+#viewHome .nh-tile i{box-sizing:border-box;border:3px solid color-mix(in srgb,var(--c1) 35%,transparent);box-shadow:none;color:var(--c1)}
+#viewHome .nh-tile svg{width:25px;height:25px}
+#viewHome .nh-lic{color:#fff}#viewHome .nh-lic svg{width:20px;height:20px}
+#viewHome .nh-lbox{color:#fff}#viewHome .nh-lbox svg{width:22px;height:22px}
+#viewHome .nh-sh i{border-radius:11px;box-shadow:none;color:#fff;background:linear-gradient(135deg,var(--ic),color-mix(in srgb,var(--ic) 80%,transparent))}
+#viewHome .nh-sh i svg{width:22px;height:22px}
+@media(max-width:480px){#viewHome .nh-tile{width:66px;height:66px;border-radius:24px}#viewHome .nh-tile i{width:46px;height:46px}#viewHome .nh-s b{font-size:12.5px}#viewHome .nh-l{height:112px}}
+.topbar{background:rgba(255,255,255,.6)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.topbar::after{background:linear-gradient(90deg,#0E8A55,#1E5BC6,#F5A623)}
+.topbar .btn-hamburger{border:0!important;background:transparent!important;color:inherit}
+.topbar .btn-hamburger svg{width:24px;height:24px;stroke-width:1.8}
+.nh-ib svg{width:23px;height:23px}
+.nh-ib{width:38px;height:38px}
+.nh-bnav{background:rgba(255,255,255,.7);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:none;min-height:66px;align-items:center;padding-top:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.nh-bnav button{gap:2px}
+.nh-bnav button span{filter:none!important;width:54px;height:30px;padding:0;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.nh-bnav button span svg{width:22px;height:22px}
+html[data-nh=dark] .nh-bnav{background:rgba(30,22,32,.7)}
+html[data-nh=dark] body:has(#viewHome.active) .topbar{background:rgba(30,22,32,.6)!important}
+</style>
+
 <style id="catUI">
 /* Category chips, semester bar, new course cards, admin grouping */
 .c-job{--c1:#F59E0B;--c2:#EA580C}.c-duet{--c1:#8B5CF6;--c2:#4F46E5}.c-diploma{--c1:#0A8BFF;--c2:#0069D9}
@@ -2675,11 +2703,11 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
 </aside>
 <div class="sidebar-overlay" id="overlay" onclick="closeSidebar()"></div>
 <nav class="nh-bnav" id="nhBnav" aria-label="Main">
-  <button data-k="home" onclick="nhNav('home')"><span>🏠</span><b>Home</b></button>
-  <button data-k="courses" onclick="nhNav('courses')"><span>🎓</span><b>Courses</b></button>
-  <button data-k="exam" onclick="nhNav('exam')"><span>📝</span><b>Live Exam</b></button>
-  <button data-k="books" onclick="nhNav('books')"><span>📚</span><b>Books</b></button>
-  <button data-k="more" onclick="nhNav('more')"><span>☰</span><b>More</b></button>
+  <button data-k="home" onclick="nhNav('home')"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5l9 8h-2.5V20.5h-4.5v-6h-4v6H5.5V11.5H3z"/></svg></span><b>Home</b></button>
+  <button data-k="courses" onclick="nhNav('courses')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.8V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.2M21.5 9.5V15"/></svg></span><b>Courses</b></button>
+  <button data-k="exam" onclick="nhNav('exam')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5h7v3h-7zM7 6H5.5v15h13V6H17M9 14.5l2.2 2.2L15.5 12.3"/></svg></span><b>Live Exam</b></button>
+  <button data-k="books" onclick="nhNav('books')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v13H8a2.5 2.5 0 0 1-2.5-2.5zM5.5 17.5A2.5 2.5 0 0 1 8 15h10"/></svg></span><b>Books</b></button>
+  <button data-k="more" onclick="nhNav('more')"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h5v5h-5zM14.5 4.5h5v5h-5zM4.5 14.5h5v5h-5zM17 14v6M14 17h6"/></svg></span><b>More</b></button>
 </nav>
 <script>(function(){var a=document.querySelector(".sidebar-logo img"),b=document.getElementById("nhLogo");if(a&&b)b.src=a.src})()</script>
 <a class="nh-wa" href="https://wa.me/8801568255704" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a>
@@ -2690,11 +2718,11 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
   <header class="topbar">
     <div class="tb-left">
       <button class="btn-hamburger" onclick="openSidebar()" aria-label="Open menu">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <img class="nh-logo" id="nhLogo" alt="Rajib E-Face"/><span class="topbar-title" id="topbarTitle">Rajib E-Face</span>
     </div>
-    <div class="tb-right"><button class="nh-ib" onclick="openStudyTools()" aria-label="QR / Study tools" title="QR / Study tools">▦</button><button class="nh-ib" onclick="nhSearch()" aria-label="Search" title="Search">🔍</button><button class="nh-ib" id="nhTheme" onclick="nhToggleTheme()" aria-label="Theme" title="Light / Dark">🌙</button><button class="btn-bell" onclick="openInbox()" aria-label="Notifications" title="Notifications">🔔<span class="bell-dot hidden" id="bellDot"></span></button><button class="btn-feedback" id="btnFeedback" onclick="openFeedback()" aria-label="Feedback" title="Feedback দিন">💬<span>Feedback</span></button><div id="userArea"></div></div>
+    <div class="tb-right"><button class="nh-ib" onclick="openStudyTools()" aria-label="QR / Study tools" title="QR / Study tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM18 18h2v2h-2zM14 19v1M19 14v2"/></svg></button><button class="nh-ib" onclick="nhSearch()" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M16 16l4.5 4.5"/></svg></button><button class="nh-ib" id="nhTheme" onclick="nhToggleTheme()" aria-label="Theme" title="Light / Dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button><button class="btn-bell" onclick="openInbox()" aria-label="Notifications" title="Notifications">🔔<span class="bell-dot hidden" id="bellDot"></span></button><button class="btn-feedback" id="btnFeedback" onclick="openFeedback()" aria-label="Feedback" title="Feedback দিন">💬<span>Feedback</span></button><div id="userArea"></div></div>
   </header>
 
   <!-- HOME -->
@@ -2703,21 +2731,21 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
     <!-- NATIVE-STYLE HOME (same layout as the APK: greeting · 8 shortcuts · My Learning · banner · live) -->
     <div class="nh-greet"><h1>Hello</h1><p>Ready to learn something new?</p></div>
     <div class="nh-sc" id="nhShortcuts">
-      <button class="nh-s" style="--c1:#17915A;--c2:#22C55E" onclick="nhGo('job')"><span class="nh-tile"><i>💼</i></span><b>Job Care</b></button>
-      <button class="nh-s" style="--c1:#1D6FE0;--c2:#38BDF8" onclick="openRes('qbank')"><span class="nh-tile"><i>📖</i></span><b>Question<br>Bank (Non)</b></button>
-      <button class="nh-s" style="--c1:#E8622C;--c2:#FB923C" onclick="openLive('exam')"><span class="nh-tile"><i>📝</i></span><b>Live Exam</b></button>
-      <button class="nh-s" style="--c1:#7C4DDB;--c2:#A78BFA" onclick="openRes('circular')"><span class="nh-tile"><i>📢</i></span><b>Job<br>Circular</b></button>
-      <button class="nh-s" style="--c1:#0E9F8E;--c2:#2DD4BF" onclick="openAdm('','')"><span class="nh-tile"><i>🏫</i></span><b>DUET<br>Admission</b></button>
-      <button class="nh-s" style="--c1:#DB2777;--c2:#F472B6" onclick="openAcademic('',0)"><span class="nh-tile"><i>🎓</i></span><b>Academic</b></button>
-      <button class="nh-s" style="--c1:#15803D;--c2:#34A870" onclick="openBooksNav()"><span class="nh-tile"><i>📚</i></span><b>Book Store</b></button>
-      <button class="nh-s" style="--c1:#2563EB;--c2:#4FA3F7" onclick="document.getElementById('hmFaq').scrollIntoView({behavior:'smooth'})"><span class="nh-tile"><i>❓</i></span><b>FAQ</b></button>
+      <button class="nh-s" style="--c1:#17915A;--c2:#22C55E" onclick="nhGo('job')"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h17v11h-17zM9 8V5h6v3M3.5 13.5h17M11 13.5h2v2h-2z"/></svg></i></span><b>Job Care</b></button>
+      <button class="nh-s" style="--c1:#1D6FE0;--c2:#38BDF8" onclick="openRes('qbank')"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8.5l4 4V20.5H6zM14 3.5V8h4.5M9 12.5h6.5M9 16h6.5"/></svg></i></span><b>Question<br>Bank (Non)</b></button>
+      <button class="nh-s" style="--c1:#E8622C;--c2:#FB923C" onclick="openLive('exam')"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5h7v3h-7zM7 6H5.5v15h13V6H17M9 14.5l2.2 2.2L15.5 12.3"/></svg></i></span><b>Live Exam</b></button>
+      <button class="nh-s" style="--c1:#7C4DDB;--c2:#A78BFA" onclick="openRes('circular')"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10v4h3.5l6.5 4.5v-13L7 10zM16.5 9.2a4 4 0 0 1 0 5.6M19 7a7.4 7.4 0 0 1 0 10"/></svg></i></span><b>Job<br>Circular</b></button>
+      <button class="nh-s" style="--c1:#0E9F8E;--c2:#2DD4BF" onclick="openAdm('','')"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10L12 4l9.5 6M5 10.5v7M9.5 10.5v7M14.5 10.5v7M19 10.5v7M3 20h18"/></svg></i></span><b>DUET<br>Admission</b></button>
+      <button class="nh-s" style="--c1:#DB2777;--c2:#F472B6" onclick="openAcademic('',0)"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.8V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.2M21.5 9.5V15"/></svg></i></span><b>Academic</b></button>
+      <button class="nh-s" style="--c1:#15803D;--c2:#34A870" onclick="openBooksNav()"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5zM12 6.5v13"/></svg></i></span><b>Book Store</b></button>
+      <button class="nh-s" style="--c1:#2563EB;--c2:#4FA3F7" onclick="document.getElementById('hmFaq').scrollIntoView({behavior:'smooth'})"><span class="nh-tile"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.8v.4"/></svg></i></span><b>FAQ</b></button>
     </div>
-    <div class="nh-lh"><span class="nh-lic">🎒</span><h2>My Learning</h2><a onclick="nhGo('job')">See all ›</a></div>
+    <div class="nh-lh"><span class="nh-lic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H4zM9 21h6M12 16v5M10.5 8.5v4.5l4-2.2z"/></svg></span><h2>My Learning</h2><a onclick="nhGo('job')">See all ›</a></div>
     <div class="nh-ln">
-      <button class="nh-l" style="--c1:#7C4DDB;--c2:#B197FC" onclick="nhGo('job')"><span class="nh-lbox">▶</span><b>My<br>Course</b></button>
-      <button class="nh-l" style="--c1:#15803D;--c2:#34C77B" onclick="openBooksNav()"><span class="nh-lbox">📘</span><b>My<br>Book</b></button>
-      <button class="nh-l" style="--c1:#EA6A1F;--c2:#FDA04A" onclick="openLive('exam')"><span class="nh-lbox">📝</span><b>My<br>Exam</b></button>
-      <button class="nh-l" style="--c1:#1D6FE0;--c2:#4FB3F7" onclick="openQB()"><span class="nh-lbox">🎯</span><b>My<br>Progress</b></button>
+      <button class="nh-l" style="--c1:#7C4DDB;--c2:#B197FC" onclick="nhGo('job')"><span class="nh-lbox"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg></span><b>My<br>Course</b></button>
+      <button class="nh-l" style="--c1:#15803D;--c2:#34C77B" onclick="openBooksNav()"><span class="nh-lbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v13H8a2.5 2.5 0 0 1-2.5-2.5zM5.5 17.5A2.5 2.5 0 0 1 8 15h10"/></svg></span><b>My<br>Book</b></button>
+      <button class="nh-l" style="--c1:#EA6A1F;--c2:#FDA04A" onclick="openLive('exam')"><span class="nh-lbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5h7v3h-7zM7 6H5.5v15h13V6H17M9 14.5l2.2 2.2L15.5 12.3"/></svg></span><b>My<br>Exam</b></button>
+      <button class="nh-l" style="--c1:#1D6FE0;--c2:#4FB3F7" onclick="openQB()"><span class="nh-lbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2"/></svg></span><b>My<br>Progress</b></button>
     </div>
     <div class="nh-adwrap"><div class="hm-ad hidden" id="hmAd"></div></div>
     <button class="nh-live" id="btnLiveClass" onclick="openLive('class')">
@@ -9620,18 +9648,20 @@ async function toggleFlashlight() {
   const $$=id=>document.getElementById(id);
   const root=document.documentElement;
   const CATS_NH=[
-    {t:"Job Care",ico:"💼",cat:"job",s1:"#7A1F45",s2:"#B93A63",dk:true,c:["#17915A","#22C55E"]},
-    {t:"DUET Admission",ico:"🏛",cat:"duet",s1:"#FFF1F4",s2:"#FFF1F4",dk:false,soft:1,c:["#0E9F8E","#2DD4BF"]},
-    {t:"Academic Care",ico:"🎓",cat:"diploma",s1:"#8E3B2F",s2:"#C05F45",dk:true,c:["#DB2777","#F472B6"]}
+    {t:"Job Care",ico:"💼",ik:"job",col:"#17915A",cat:"job",s1:"#7A1F45",s2:"#B93A63",dk:true,c:["#17915A","#22C55E"]},
+    {t:"DUET Admission",ico:"🏛",ik:"duet",col:"#0E9F8E",cat:"duet",s1:"#FFF1F4",s2:"#FFF1F4",dk:false,soft:1,c:["#0E9F8E","#2DD4BF"]},
+    {t:"Academic Care",ico:"🎓",ik:"cap",col:"#DB2777",cat:"diploma",s1:"#8E3B2F",s2:"#C05F45",dk:true,c:["#DB2777","#F472B6"]}
   ];
   const RES_NH=[
-    {t:"Book Store",ico:"📕",type:"book",s1:"#FFEFE6",s2:"#FFEFE6",dk:false,soft:"#2D211C",c:["#15803D","#34A870"]},
-    {t:"E-Book",ico:"📱",type:"ebook",s1:"#151B54",s2:"#137C8C",dk:true,c:["#7C4DDB","#A78BFA"]},
-    {t:"Teacher Panel",ico:"👨‍🏫",type:"teacher",s1:"#F1EEF8",s2:"#F1EEF8",dk:false,soft:1,c:["#334155","#1E293B"]}
+    {t:"Book Store",ico:"📕",ik:"bookopen",col:"#15803D",type:"book",s1:"#FFEFE6",s2:"#FFEFE6",dk:false,soft:"#2D211C",c:["#15803D","#34A870"]},
+    {t:"E-Book",ico:"📱",ik:"book",col:"#7C4DDB",type:"ebook",s1:"#151B54",s2:"#137C8C",dk:true,c:["#7C4DDB","#A78BFA"]},
+    {t:"Teacher Panel",ico:"👨‍🏫",ik:"cap",col:"#2563EB",type:"teacher",s1:"#F1EEF8",s2:"#F1EEF8",dk:false,soft:1,c:["#334155","#1E293B"]}
   ];
+const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>', 'qr': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM18 18h2v2h-2zM14 19v1M19 14v2"/></svg>', 'search': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M16 16l4.5 4.5"/></svg>', 'moon': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>', 'sun': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>', 'job': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h17v11h-17zM9 8V5h6v3M3.5 13.5h17M11 13.5h2v2h-2z"/></svg>', 'qbank': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8.5l4 4V20.5H6zM14 3.5V8h4.5M9 12.5h6.5M9 16h6.5"/></svg>', 'exam': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5h7v3h-7zM7 6H5.5v15h13V6H17M9 14.5l2.2 2.2L15.5 12.3"/></svg>', 'campaign': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10v4h3.5l6.5 4.5v-13L7 10zM16.5 9.2a4 4 0 0 1 0 5.6M19 7a7.4 7.4 0 0 1 0 10"/></svg>', 'duet': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10L12 4l9.5 6M5 10.5v7M9.5 10.5v7M14.5 10.5v7M19 10.5v7M3 20h18"/></svg>', 'cap': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.8V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.2M21.5 9.5V15"/></svg>', 'bookopen': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5zM12 6.5v13"/></svg>', 'faq': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.8v.4"/></svg>', 'learn': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H4zM9 21h6M12 16v5M10.5 8.5v4.5l4-2.2z"/></svg>', 'book': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v13H8a2.5 2.5 0 0 1-2.5-2.5zM5.5 17.5A2.5 2.5 0 0 1 8 15h10"/></svg>', 'target': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2"/></svg>', 'apps': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h5v5h-5zM14.5 4.5h5v5h-5zM4.5 14.5h5v5h-5zM17 14v6M14 17h6"/></svg>', 'play': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>', 'home_f': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5l9 8h-2.5V20.5h-4.5v-6h-4v6H5.5V11.5H3z"/></svg>'};
+  const ic=n=>NHI[n]||"";
   const E=x=>String(x==null?"":x).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
   function panel(o,cards,seeAll){
-    return `<section class="nh-sec ${o.dk?"on-dark":""} ${o.soft?"soft":""}" style="--s1:${o.s1};--s2:${o.s2}"><div class="nh-sh"><i>${o.ico}</i><h3>${E(o.t)}</h3>${seeAll?`<a onclick="${seeAll}">See all ›</a>`:""}</div><div class="nh-row">${cards||'<div class="nh-soon">Coming soon.</div>'}</div></section>`;
+    return `<section class="nh-sec ${o.dk?"on-dark":""} ${o.soft?"soft":""}" style="--s1:${o.s1};--s2:${o.s2}"><div class="nh-sh"><i style="--ic:${o.col}">${ic(o.ik)}</i><h3>${E(o.t)}</h3>${seeAll?`<a onclick="${seeAll}">See all ›</a>`:""}</div><div class="nh-row">${cards||'<div class="nh-soon">Coming soon.</div>'}</div></section>`;
   }
   let nhSig="";
   window.nhRender=function(){
@@ -9660,7 +9690,7 @@ async function toggleFlashlight() {
   function applyTheme(m){
     const dk=m==="dark";
     if(dk)root.setAttribute("data-nh","dark");else root.removeAttribute("data-nh");
-    const b=$$("nhTheme");if(b)b.textContent=dk?"☀️":"🌙";
+    const b=$$("nhTheme");if(b)b.innerHTML=dk?ic("sun"):ic("moon");
   }
   window.nhToggleTheme=function(){
     const nm=root.getAttribute("data-nh")==="dark"?"light":"dark";
