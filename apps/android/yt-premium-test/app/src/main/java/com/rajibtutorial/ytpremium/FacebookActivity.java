@@ -109,7 +109,7 @@ public class FacebookActivity extends Activity {
         {"fbDl", "Video download button (⬇)", "1"},
         {"fbAi", "🤖 AI button (comment / reply / caption / chat)", "1"},
         {"fbWordOn", "🔇 Word filter (hide posts with my words)", "0"},
-        {"fbAiHide", "🧠 AI clickbait / rage-bait hide (uses more ChatGPT)", "0"}
+        {"fbAiHide", "🧠 AI clickbait / rage-bait hide (uses more AI)", "0"}
     };
 
     private static class Bridge {
@@ -391,13 +391,13 @@ public class FacebookActivity extends Activity {
 
     private void showAiLogin() {
         ChatGptWeb a = ai();
-        a.start(java.util.Collections.singletonList("chatgpt"));
-        a.show("chatgpt");
+        a.start(java.util.Collections.singletonList(AiProvider.id(sp)));
+        a.show(AiProvider.id(sp));
         aiLayer.bringToFront();
         popupLayer.bringToFront();
         if (aiDone == null) {
             aiDone = new TextView(this);
-            aiDone.setText("✓ ChatGPT login hoye gese");
+            aiDone.setText("✓ " + AiProvider.name(sp) + " login hoye gese");
             aiDone.setTextColor(Color.WHITE);
             aiDone.setTextSize(13);
             aiDone.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -420,7 +420,7 @@ public class FacebookActivity extends Activity {
         root.addView(aiLayer, 0, new FrameLayout.LayoutParams(-1, -1));        // back behind the Facebook page
         if (aiDone != null) { root.removeView(aiDone); aiDone = null; }
         ai.flush();
-        Toast.makeText(this, "ChatGPT login save hoyeche. Ekhon post e 🤖 chapo", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, AiProvider.name(sp) + " login save hoyeche. Ekhon post e 🤖 chapo", Toast.LENGTH_LONG).show();
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean aiLock = new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -520,7 +520,7 @@ public class FacebookActivity extends Activity {
             }
             case "fact":
                 runTask("Fact-check the main claim(s) in the following. Answer in Bangla. For each claim: Sotti / Mithya / Mishro / Jachai kora jay ni, with a short reason. Say clearly when you are unsure or your information may be outdated.\n\n" + content, false,
-                    r -> showResult("🔎 Fact-check", r + "\n\n⚠ ChatGPT te browsing off thakle vul dite pare — jachai korun (nirbhorjogyo source dekhun)."));
+                    r -> showResult("🔎 Fact-check", r + "\n\n⚠ " + AiProvider.name(sp) + " e browsing off thakle vul dite pare — jachai korun (nirbhorjogyo source dekhun)."));
                 return;
             case "bday":
                 runTask("This is a friend's birthday post. Write a warm, personal birthday wish as a comment (1-3 sentences), using the person's first name if it appears in the post. Reply with ONLY the comment text.\n\n" + content + st, true, this::fillComment);
@@ -632,7 +632,7 @@ public class FacebookActivity extends Activity {
         for (String[] t : TONES) if (t[0].equals(sp.getString("fbTone", "natural"))) tn = t[1];
         for (String[] l : LANGS) if (l[0].equals(sp.getString("fbLang", "auto"))) ln = l[1];
         final String[] items = {"🎭 Tone: " + tn, "🌐 Language: " + ln, "📝 TL;DR (post / thread)", "🔤 Bangla te bujhao", "🎂 Birthday wish",
-                                "🛡 Scam check", "🔎 Fact-check", "🎬 Video summary", "🔑 ChatGPT login"};
+                                "🛡 Scam check", "🔎 Fact-check", "🎬 Video summary", "🧩 AI provider: " + AiProvider.name(sp), "🔑 AI login (" + AiProvider.name(sp) + ")"};
         new AlertDialog.Builder(this, dlg()).setTitle("🤖 AI").setItems(items, (d, w) -> {
             switch (w) {
                 case 0: pickPref("🎭 Tone", TONES, "fbTone", "natural"); break;
@@ -643,8 +643,24 @@ public class FacebookActivity extends Activity {
                 case 5: aiAction("scam"); break;
                 case 6: aiAction("fact"); break;
                 case 7: videoSummary(); break;
+                case 8: pickProvider(); break;
                 default: showAiLogin();
             }
+        }).show();
+    }
+
+    /** ChatGPT / Gemini / Claude: after switching, the new AI needs one login (and its page is loaded in the background) */
+    private void pickProvider() {
+        String cur = AiProvider.id(sp);
+        String[] names = new String[AiProvider.ALL.length];
+        int idx = 0;
+        for (int i = 0; i < names.length; i++) { names[i] = AiProvider.ALL[i][1]; if (AiProvider.ALL[i][0].equals(cur)) idx = i; }
+        new AlertDialog.Builder(this, dlg()).setTitle("🧩 AI provider").setSingleChoiceItems(names, idx, (d, w) -> {
+            sp.edit().putString(AiProvider.KEY, AiProvider.ALL[w][0]).apply();
+            d.dismiss();
+            aiWarmed = false;
+            Toast.makeText(this, names[w] + " select kora hoyeche. Prothom bar login lagbe (🔑 AI login)", Toast.LENGTH_LONG).show();
+            warmAi();
         }).show();
     }
 
@@ -704,8 +720,8 @@ public class FacebookActivity extends Activity {
         new Thread(() -> {
             ChatGptWeb.Alive alive = () -> !isFinishing();
             String[] err = {""};
-            String pe = a.prepare("chatgpt", alive);
-            String reply = pe == null ? a.ask("chatgpt", prompt, err, alive) : null;
+            String pe = a.prepare(AiProvider.id(sp), alive);
+            String reply = pe == null ? a.ask(AiProvider.id(sp), prompt, err, alive) : null;
             String hide = "[]";
             boolean ok = reply != null && !reply.trim().isEmpty();
             if (!ok) aiBadUntil = android.os.SystemClock.uptimeMillis() + 5 * 60 * 1000L;     // not logged in / failed: stop trying for 5 minutes
@@ -756,7 +772,7 @@ public class FacebookActivity extends Activity {
     private void warmAi() {
         if (aiWarmed || isFinishing()) return;
         aiWarmed = true;
-        try { ai().start(java.util.Collections.singletonList("chatgpt")); } catch (Exception ignored) { }
+        try { ai().start(java.util.Collections.singletonList(AiProvider.id(sp))); } catch (Exception ignored) { }
     }
 
     private static String tidy(String r) {
@@ -790,9 +806,9 @@ public class FacebookActivity extends Activity {
             ChatGptWeb.Alive alive = () -> !isFinishing();
             String[] err = {""};
             String reply = null;
-            String pe = a.prepare("chatgpt", alive);
-            if (pe == null && imgB64 != null) pe = a.attachImage("chatgpt", imgB64, "image/jpeg", alive);
-            if (pe == null) reply = live ? a.ask("chatgpt", prompt, err, alive, p -> typePartial(p)) : a.ask("chatgpt", prompt, err, alive);
+            String pe = a.prepare(AiProvider.id(sp), alive);
+            if (pe == null && imgB64 != null) pe = a.attachImage(AiProvider.id(sp), imgB64, "image/jpeg", alive);
+            if (pe == null) reply = live ? a.ask(AiProvider.id(sp), prompt, err, alive, p -> typePartial(p)) : a.ask(AiProvider.id(sp), prompt, err, alive);
             else err[0] = pe;
             final String r = reply == null ? null : (live ? tidy(reply) : reply.trim());
             final String e = err[0];
@@ -808,9 +824,9 @@ public class FacebookActivity extends Activity {
 
     private void aiError(String msg) {
         new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("ChatGPT theke uttor ashe ni")
-            .setMessage((msg == null || msg.isEmpty() ? "Unknown error" : msg) + "\n\nProthom bar ChatGPT te login lagbe (🤖 button e long-press).")
-            .setPositiveButton("ChatGPT login", (d, w) -> showAiLogin())
+            .setTitle(AiProvider.name(sp) + " theke uttor ashe ni")
+            .setMessage((msg == null || msg.isEmpty() ? "Unknown error" : msg) + "\n\nProthom bar " + AiProvider.name(sp) + " e login lagbe (🤖 button e long-press).")
+            .setPositiveButton(AiProvider.name(sp) + " login", (d, w) -> showAiLogin())
             .setNegativeButton("Close", null)
             .show();
     }
@@ -980,7 +996,8 @@ public class FacebookActivity extends Activity {
         drawerToggle("fbWordOn", "🔇   Word filter", dk, "0");
         drawerItem("🔇   Word filter list", this::showWordList, dk);
         drawerToggle("fbAiHide", "🧠   AI clickbait hide", dk, "0");
-        drawerItem("🔑   ChatGPT login (for AI)", this::showAiLogin, dk);
+        drawerItem("🧩   AI provider: " + AiProvider.name(sp), this::pickProvider, dk);
+        drawerItem("🔑   AI login (" + AiProvider.name(sp) + ")", this::showAiLogin, dk);
         drawerItem("⚙   Settings", this::showSettings, dk);
     }
 
@@ -1119,7 +1136,7 @@ public class FacebookActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (drawerOpen) { closeDrawer(); return; }
-        if (aiDone != null) { if (ai != null && ai.onBack("chatgpt")) return; hideAiLogin(); return; }
+        if (aiDone != null) { if (ai != null && ai.onBack(AiProvider.id(sp))) return; hideAiLogin(); return; }
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         finishAffinity();                                      // Facebook mode stays the choice for the next launch

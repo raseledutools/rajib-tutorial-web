@@ -83,6 +83,17 @@ final class ChatGptWeb {
                 new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label=\"Send prompt\"]", "form button[type=\"submit\"]", "button[aria-label*=\"Send\"]"},
                 new String[]{"[data-message-author-role=\"assistant\"]", "article[data-turn=\"assistant\"]", "[data-testid^=\"conversation-turn-\"] .markdown", "div.markdown.prose"},
                 new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
+        // Gemini and Claude: same hidden-WebView technique. Selectors are best guesses (untested) - if a site changes its page, only these lists need fixing.
+        sites.add(new Site("gemini", "Gemini", "https://gemini.google.com/app",
+                new String[]{"rich-textarea div.ql-editor[contenteditable=\"true\"]", "div.ql-editor[contenteditable=\"true\"]", "div[contenteditable=\"true\"][role=\"textbox\"]"},
+                new String[]{"button.send-button", "button[aria-label*=\"Send\"]", "button[mattooltip*=\"Send\"]"},
+                new String[]{"model-response message-content", "message-content.model-response-text", ".model-response-text"},
+                new String[]{"button[aria-label*=\"Stop\"]", "button.stop"}));
+        sites.add(new Site("claude", "Claude", "https://claude.ai/new",
+                new String[]{"div.ProseMirror[contenteditable=\"true\"]", "div[contenteditable=\"true\"][role=\"textbox\"]", "textarea"},
+                new String[]{"button[aria-label=\"Send message\"]", "button[aria-label*=\"Send\"]"},
+                new String[]{"div.font-claude-response", "[data-is-streaming]", "div.font-claude-message"},
+                new String[]{"button[aria-label*=\"Stop\"]"}));
     }
 
     Site site(String id) {
@@ -265,10 +276,10 @@ final class ChatGptWeb {
         String low = info[0].toLowerCase(Locale.ROOT);
         if (low.contains("verify you are human") || low.contains("just a moment") || low.contains("checking your browser")
                 || low.contains("captcha") || low.contains("are you a robot") || low.contains("security check")) {
-            return s.name + " — সাইট verify চাইছে। 🤖 বাটন চেপে ধরে «ChatGPT লগইন» খুলুন, নিজে হাতে verify শেষ করে «✓ হয়ে গেছে» চাপুন, তারপর আবার চেষ্টা করুন।";
+            return s.name + " — সাইট verify চাইছে। 🤖 বাটন চেপে ধরে «AI লগইন» খুলুন, নিজে হাতে verify শেষ করে «✓ হয়ে গেছে» চাপুন, তারপর আবার চেষ্টা করুন।";
         }
         String shortInfo = info[0].length() > 140 ? info[0].substring(0, 140) : info[0];
-        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। 🤖 বাটন চেপে ধরে «ChatGPT লগইন» খুলে লগইন করুন। [" + shortInfo + "]";
+        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। 🤖 বাটন চেপে ধরে «AI লগইন» খুলে লগইন করুন। [" + shortInfo + "]";
     }
 
     /** Sends the prompt to the AI's page and returns its reply text, or null (error text in err[0]). */
@@ -328,7 +339,7 @@ final class ChatGptWeb {
             s.web.evaluateJavascript(js, v -> { res[0] = str(v); l.countDown(); });
         });
         try { l.await(10, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-        if (!"ok".equals(res[0])) return "ChatGPT te chhobi attach kora jayni [" + res[0] + "]";
+        if (!"ok".equals(res[0])) return s.name + " te chhobi attach kora jayni [" + res[0] + "]";
         long t0 = System.currentTimeMillis();
         while (alive.ok() && System.currentTimeMillis() - t0 < 25000) {
             sleep(700);
