@@ -1,0 +1,793 @@
+package com.rajibtutorial.ytpremium;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Talks to chatgpt.com through a hidden WebView — no API key, no server (same technique as Ras Clone's AI group chat).
+ * The person logs in once (see {@link #show}); {@link #prepare} and {@link #ask} block, so call them from a worker thread.
+ */
+final class ChatGptWeb {
+
+    private static final String TAG = "RasArenaWeb";
+    private static final long TIMEOUT_MS = 150 * 1000;
+
+    interface Alive {
+        boolean ok();
+    }
+
+    static final class Site {
+        final String id, name, home;
+        final JSONObject cfg = new JSONObject();
+        WebView web;
+        volatile boolean ready;
+        final Object lock = new Object();   // one question at a time per site
+        Job job;
+
+        Site(String id, String name, String home, String[] input, String[] send, String[] reply, String[] stop) {
+            this.id = id;
+            this.name = name;
+            this.home = home;
+            try {
+                cfg.put("input", new JSONArray(input)).put("send", new JSONArray(send))
+                        .put("reply", new JSONArray(reply)).put("stop", new JSONArray(stop));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static final class Job {
+        String prompt;
+        int before, attempts, stable, same, resends, retype, polls;
+        long created = System.currentTimeMillis(), started;
+        String last = "", diag = "", result, error;
+        boolean probedAfter;
+        final CountDownLatch done = new CountDownLatch(1);
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        java.util.function.Consumer<String> onPartial;   // the answer so far (not from the page-text fallback)
+    }
+
+    private final Activity act;
+    private final FrameLayout webLayer, popupLayer;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final List<Site> sites = new ArrayList<>();
+    private WebView popup;
+    private boolean polling;
+
+    ChatGptWeb(Activity act, FrameLayout webLayer, FrameLayout popupLayer) {
+        this.act = act;
+        this.webLayer = webLayer;
+        this.popupLayer = popupLayer;
+        sites.add(new Site("chatgpt", "ChatGPT", "https://chatgpt.com/",
+                new String[]{"#prompt-textarea", "div.ProseMirror[contenteditable=\"true\"]", "textarea"},
+                new String[]{"#composer-submit-button", "button[data-testid=\"send-button\"]", "button[aria-label=\"Send prompt\"]", "form button[type=\"submit\"]", "button[aria-label*=\"Send\"]"},
+                new String[]{"[data-message-author-role=\"assistant\"]", "article[data-turn=\"assistant\"]", "[data-testid^=\"conversation-turn-\"] .markdown", "div.markdown.prose"},
+                new String[]{"button[data-testid=\"stop-button\"]", "button[aria-label*=\"Stop\"]"}));
+    }
+
+    Site site(String id) {
+        for (Site s : sites) if (s.id.equals(id)) return s;
+        return null;
+    }
+
+    // ---------- pages ----------
+
+    /** Opens the page of an AI (kept alive behind the arena). Call on the UI thread. */
+    void ensureWeb(Site s) {
+        if (s.web != null) return;
+        s.web = makeWeb();
+        s.web.loadUrl(s.home);
+        webLayer.addView(s.web, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** Opens every switched-on AI page and keeps checking which ones are logged in. */
+    void start(List<String> onIds) {
+        for (Site s : sites) if (onIds.contains(s.id)) ensureWeb(s);
+        if (!polling) {
+            polling = true;
+            ui.postDelayed(this::poll, 4000);
+        }
+    }
+
+    private void poll() {
+        if (!polling) return;
+        for (final Site s : sites) {
+            if (s.web == null) continue;
+            s.web.evaluateJavascript("(function(c){for(var i=0;i<c.input.length;i++){if(document.querySelector(c.input[i]))return 'y';}return 'n';})("
+                    + s.cfg + ")", v -> s.ready = v != null && v.contains("y"));
+        }
+        ui.postDelayed(this::poll, 4000);
+    }
+
+    boolean isReady(String id) {
+        Site s = site(id);
+        return s != null && s.ready;
+    }
+
+    void show(String id) {
+        Site s = site(id);
+        if (s == null) return;
+        ensureWeb(s);
+        quietAll();
+        setQuiet(s.web, false);   // the person logs in here: the keyboard must work
+        s.web.bringToFront();
+    }
+
+    /** Back to the background: no page may bring up the keyboard any more. */
+    void quietAll() {
+        for (Site x : sites) setQuiet(x.web, true);
+    }
+
+    private static void setQuiet(WebView w, boolean q) {
+        if (w instanceof QuietWebView) ((QuietWebView) w).quiet = q;
+    }
+
+    void reload(String id) {
+        Site s = site(id);
+        if (s != null && s.web != null) s.web.reload();
+    }
+
+    /** Back button: closes a sign-in popup first. Returns true when it was used. */
+    boolean onBack(String shownId) {
+        if (popup != null) {
+            if (popup.canGoBack()) popup.goBack();
+            else closePopup();
+            return true;
+        }
+        Site s = shownId == null ? null : site(shownId);
+        if (s != null && s.web != null && s.web.canGoBack()) {
+            s.web.goBack();
+            return true;
+        }
+        return false;
+    }
+
+    void flush() {
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    void destroy() {
+        polling = false;
+        ui.removeCallbacksAndMessages(null);
+        closePopup();
+        for (Site s : sites) {
+            if (s.job != null) s.job.cancelled.set(true);
+            if (s.web != null) {
+                try {
+                    webLayer.removeView(s.web);
+                    s.web.destroy();
+                } catch (Throwable ignored) {
+                }
+                s.web = null;
+            }
+        }
+        flush();
+    }
+
+    // ---------- public blocking API ----------
+
+    /**
+     * Starts a fresh chat on the site and waits until its chat box is there (= logged in).
+     * Returns null when ready, or an error text.
+     */
+    String prepare(final String id, Alive alive) {
+        final Site s = site(id);
+        if (s == null) return "অজানা AI";
+        synchronized (s.lock) {
+            ui.post(() -> {
+                ensureWeb(s);
+                s.ready = false;
+                // mark the old document, so its chat box is never mistaken for the new page's
+                s.web.evaluateJavascript("window.__rcOld=1", v -> s.web.loadUrl(s.home));
+            });
+            int seen = 0;
+            long t0 = System.currentTimeMillis();
+            while (alive.ok() && System.currentTimeMillis() - t0 < 70000) {
+                sleep(500);
+                if (System.currentTimeMillis() - t0 < 2500) continue;
+                final CountDownLatch cl = new CountDownLatch(1);
+                final boolean[] found = {false};
+                ui.post(() -> {
+                    if (s.web == null) {
+                        cl.countDown();
+                        return;
+                    }
+                    s.web.evaluateJavascript("(function(c){if(window.__rcOld||document.readyState==='loading')return 'n';"
+                            + "for(var i=0;i<c.input.length;i++){if(document.querySelector(c.input[i]))return 'y';}return 'n';})("
+                            + s.cfg + ")", v -> {
+                        found[0] = v != null && v.contains("y");
+                        cl.countDown();
+                    });
+                });
+                try {
+                    cl.await(3, TimeUnit.SECONDS);
+                } catch (InterruptedException ignored) {
+                }
+                // twice in a row: the page has stopped redrawing itself
+                seen = found[0] ? seen + 1 : 0;
+                if (seen >= 2) {
+                    s.ready = true;
+                    return null;
+                }
+            }
+        }
+        final String[] info = {""};
+        final CountDownLatch il = new CountDownLatch(1);
+        ui.post(() -> {
+            if (s.web == null) {
+                il.countDown();
+                return;
+            }
+            s.web.evaluateJavascript("location.href.slice(0,70)+' | '+document.readyState+' | '"
+                    + "+((document.body&&document.body.innerText)||'').replace(/\\s+/g,' ').slice(0,600)", v -> {
+                info[0] = str(v);
+                il.countDown();
+            });
+        });
+        try {
+            il.await(3, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        String low = info[0].toLowerCase(Locale.ROOT);
+        if (low.contains("verify you are human") || low.contains("just a moment") || low.contains("checking your browser")
+                || low.contains("captcha") || low.contains("are you a robot") || low.contains("security check")) {
+            return s.name + " — সাইট verify চাইছে। 🤖 বাটন চেপে ধরে «ChatGPT লগইন» খুলুন, নিজে হাতে verify শেষ করে «✓ হয়ে গেছে» চাপুন, তারপর আবার চেষ্টা করুন।";
+        }
+        String shortInfo = info[0].length() > 140 ? info[0].substring(0, 140) : info[0];
+        return s.name + " — চ্যাট বক্স পাওয়া যায়নি। 🤖 বাটন চেপে ধরে «ChatGPT লগইন» খুলে লগইন করুন। [" + shortInfo + "]";
+    }
+
+    /** Sends the prompt to the AI's page and returns its reply text, or null (error text in err[0]). */
+    String ask(String id, String prompt, String[] err, Alive alive) {
+        return ask(id, prompt, err, alive, null);
+    }
+
+    String ask(String id, String prompt, String[] err, Alive alive, java.util.function.Consumer<String> partial) {
+        final Site s = site(id);
+        if (s == null) {
+            err[0] = "অজানা AI";
+            return null;
+        }
+        synchronized (s.lock) {
+            // a short, slightly random pause before each message, the way a person would take a moment
+            long pause = 1200 + (long) (Math.random() * 2800);
+            for (long w = 0; w < pause && alive.ok(); w += 250) sleep(250);
+            final Job j = new Job();
+            j.prompt = prompt;
+            j.onPartial = partial;
+            s.job = j;
+            ui.post(() -> {
+                ensureWeb(s);
+                trySend(s, j);
+            });
+            try {
+                while (!j.done.await(500, TimeUnit.MILLISECONDS)) {
+                    if (!alive.ok()) {
+                        j.cancelled.set(true);
+                        ui.post(() -> clickStop(s));
+                        err[0] = "বাতিল";
+                        s.job = null;
+                        return null;
+                    }
+                }
+            } catch (InterruptedException e) {
+                j.cancelled.set(true);
+            }
+            s.job = null;
+            if (j.result == null) err[0] = j.error == null ? s.name + " ব্যর্থ" : j.error;
+            return j.result;
+        }
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+        }
+    }
+
+    // ---------- driving the page (same technique as the AI group chat) ----------
+
+    private static final String JS_ALL = "function oc(h,n){if(!n)return 0;var c=0,i=-1;while((i=h.indexOf(n,i+1))>=0)c++;return c;}function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}";
+
+    /** fs(c): finds the visible, enabled send button (selectors first, then any send-like button near the input). tp(b): full pointer/mouse click sequence. */
+    private static final String JS_SEND = "function vis(x){return x&&x.getClientRects&&x.getClientRects().length>0&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';}"
+            + "function fs(c){for(var i=0;i<c.send.length;i++){var l=document.querySelectorAll(c.send[i]);for(var j=0;j<l.length;j++){var x=l[j];if(x.tagName!=='BUTTON'){var y=x.querySelector&&x.querySelector('button');if(y)x=y;}if(vis(x))return x;}}"
+            + "var e=null;for(var i=0;i<c.input.length&&!e;i++)e=document.querySelector(c.input[i]);var p=e;"
+            + "for(var d=0;p&&d<8;d++){p=p.parentElement;if(!p)break;var bs=p.querySelectorAll('button,[role=button]');var best=null;"
+            + "for(var k=0;k<bs.length;k++){var z=bs[k];var t=((z.getAttribute('aria-label')||'')+' '+String(z.className||'')+' '+(z.innerText||'')).toLowerCase();"
+            + "if(/stop|mic|voice|upload|attach|plus|menu|tool|থামা|মাইক/.test(t))continue;"
+            + "if(/send|submit|arrow_upward|পাঠ|প্রম্পট|প্রেরণ/.test(t)&&vis(z))best=z;}if(best)return best;}return ds(e);}"
+            // DeepSeek: the send button has no text or label - it is the right-most enabled icon button of the composer
+            + "function ds(e){if(!e||location.hostname.indexOf('deepseek')<0)return null;var p=e;"
+            + "for(var d=0;p&&d<6;d++){p=p.parentElement;if(!p)break;var bs=p.querySelectorAll('button,[role=button],.ds-icon-button');var best=null,bx=-1;"
+            + "for(var k=0;k<bs.length;k++){var z=bs[k];if(!vis(z)||(z.innerText||'').trim()||/disabled/i.test(String(z.getAttribute('class')||'')))continue;"
+            + "var x=z.getBoundingClientRect().right;if(x>bx){bx=x;best=z;}}if(best)return best;}return null;}"
+            + "function tp(b){try{b.scrollIntoView({block:'center'});}catch(x){}var r=b.getBoundingClientRect();"
+            + "var o={bubbles:true,cancelable:true,view:window,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0};"
+            + "['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function(n){try{var C=(n.indexOf('pointer')===0&&window.PointerEvent)?PointerEvent:MouseEvent;b.dispatchEvent(new C(n,o));}catch(x){}});}";
+
+    private void trySend(final Site s, final Job j) {
+        if (j.cancelled.get() || s.job != j) return;
+        if (s.web == null) {
+            finish(s, j, null, s.name + " পেজ খোলা নেই");
+            return;
+        }
+        String js = "(function(c,t,pt,k){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + JS_ALL + JS_SEND
+                + "var e=q(c.input);if(!e)return 'noinput';var n=all(c.reply).length;e.focus();"
+                + "var bt0=(document.body?document.body.innerText:'');if(window.__rcKey!==k){window.__rcKey=k;window.__rcTc=pt?oc(bt0,pt):0;}"
+                + "if(e.tagName==='TEXTAREA'){var s=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;"
+                + "s.call(e,t);e.dispatchEvent(new Event('input',{bubbles:true}));}"
+                + "else{var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
+                + "document.execCommand('delete',false,null);"
+                + "var pr=t.split('\\n');for(var k=0;k<pr.length;k++){if(k>0)document.execCommand('insertLineBreak');if(pr[k])document.execCommand('insertText',false,pr[k]);}"
+                + "if(!(e.innerText||'').trim()){try{var dt=new DataTransfer();dt.setData('text/plain',t);"
+                + "e.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));}catch(x){}}"
+                + "if(!(e.innerText||'').trim()){e.innerHTML='<p></p>';e.firstChild.textContent=t;"
+                + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}}"
+                + "if(!((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim())return 'noinsert:'+n;"
+                + "var tries=0;setTimeout(function go(){var b=fs(c);if(b){tp(b);return;}"
+                + "if(++tries<12){setTimeout(go,350);return;}"
+                + "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});},500);"
+                + "return 'ok:'+n;})(" + s.cfg + "," + JSONObject.quote(j.prompt) + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
+        s.web.evaluateJavascript(js, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            String r = str(v);
+            j.diag = "send=" + r;
+            if (r.startsWith("ok:")) {
+                j.before = Integer.parseInt(r.substring(3));
+                j.started = System.currentTimeMillis();
+                ui.postDelayed(() -> check(s, j), 1000);
+                ui.postDelayed(() -> verifySend(s, j), 4500);
+            } else if (r.startsWith("noinsert:") && j.attempts % 2 == 1) {
+                j.attempts++;
+                nativeType(s, j, Integer.parseInt(r.substring(9)));
+            } else if (++j.attempts < 25) {
+                ui.postDelayed(() -> trySend(s, j), 1000);
+            } else {
+                finish(s, j, null, s.name + "-এর পেজে লেখা বসানো যায়নি [" + j.diag + "]। 🤖 বাটন চেপে ধরে লগইন দেখুন।");
+            }
+        });
+    }
+
+    /** Last resort: type through the WebView's own input connection, like a keyboard. */
+    private void nativeType(final Site s, final Job j, final int before) {
+        String focus = "(function(c){for(var i=0;i<c.input.length;i++){var e=document.querySelector(c.input[i]);if(e){e.focus();return 'f';}}return 'n';})(" + s.cfg + ")";
+        s.web.evaluateJavascript(focus, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            try {
+                s.web.requestFocus();
+                android.view.inputmethod.InputConnection ic = s.web.onCreateInputConnection(new android.view.inputmethod.EditorInfo());
+                if (ic != null) ic.commitText(j.prompt, 1);
+            } catch (Exception ex) {
+                Log.e(TAG, "native type", ex);
+            }
+            ui.postDelayed(() -> nativeSend(s, j, before), 700);
+        });
+    }
+
+    private void nativeSend(final Site s, final Job j, final int before) {
+        if (s.job != j || j.cancelled.get()) return;
+        String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + JS_SEND
+                + "var e=q(c.input);var len=e?((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length:-1;"
+                + "if(len>0){var b=fs(c);if(b){tp(b);return 'clicked:'+len;}return 'nobtn:'+len;}"
+                + "return 'empty:'+len;})(" + s.cfg + ")";
+        s.web.evaluateJavascript(js, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            String r = str(v);
+            if (r.startsWith("clicked:") || r.startsWith("nobtn:")) {
+                if (r.startsWith("nobtn:")) nativeEnter(s, j);
+                j.before = before;
+                j.started = System.currentTimeMillis();
+                ui.postDelayed(() -> check(s, j), 1000);
+                ui.postDelayed(() -> verifySend(s, j), 4500);
+            } else if (j.attempts < 25) {
+                ui.postDelayed(() -> trySend(s, j), 1000);
+            } else {
+                finish(s, j, null, s.name + "-এ লেখা বসানো যায়নি (নেটিভ টাইপিংও কাজ করেনি) [" + r + "]");
+            }
+        });
+    }
+
+    private void nativeEnter(final Site s, final Job j) {
+        String focus = "(function(c){for(var i=0;i<c.input.length;i++){var e=document.querySelector(c.input[i]);if(e){e.focus();return 'f';}}return 'n';})(" + s.cfg + ")";
+        s.web.evaluateJavascript(focus, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            s.web.requestFocus();
+            s.web.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER));
+            s.web.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER));
+        });
+    }
+
+    /** Real touch on the send button (trusted event), for pages that ignore script clicks. */
+    private void nativeTap(final Site s, final Job j) {
+        String js = "(function(c){" + JS_SEND + "var b=fs(c);if(!b)return '';try{b.scrollIntoView({block:'center'});}catch(x){}"
+                + "var r=b.getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2,d:window.devicePixelRatio||1});})(" + s.cfg + ")";
+        s.web.evaluateJavascript(js, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            try {
+                String r = str(v);
+                if (r == null || r.isEmpty()) {
+                    nativeEnter(s, j);
+                    return;
+                }
+                JSONObject o = new JSONObject(r);
+                final float x = (float) (o.getDouble("x") * o.getDouble("d"));
+                final float y = (float) (o.getDouble("y") * o.getDouble("d"));
+                final long t = android.os.SystemClock.uptimeMillis();
+                android.view.MotionEvent dn = android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
+                dn.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                s.web.dispatchTouchEvent(dn);
+                dn.recycle();
+                ui.postDelayed(() -> {
+                    android.view.MotionEvent up = android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, y, 0);
+                    up.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                    s.web.dispatchTouchEvent(up);
+                    up.recycle();
+                }, 80);
+            } catch (Exception ex) {
+                Log.e(TAG, "native tap", ex);
+            }
+        });
+    }
+
+    /** The text was typed but the AI never started answering: press send again. */
+    private void verifySend(final Site s, final Job j) {
+        if (s.job != j || j.cancelled.get() || !j.last.isEmpty()) return;
+        String js = "(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + JS_ALL
+                + "var e=q(c.input);var len=-1;if(e){len=((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim().length;}"
+                + "return JSON.stringify({len:len,n:all(c.reply).length,busy:!!q(c.stop)});})(" + s.cfg + ")";
+        s.web.evaluateJavascript(js, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            try {
+                JSONObject o = new JSONObject(str(v));
+                boolean stuck = o.optInt("len") > 0 && !o.optBoolean("busy") && o.optInt("n") <= j.before;
+                if (!stuck) return;
+                if (j.resends >= 6) {
+                    finish(s, j, null, s.name + "-এ মেসেজ পাঠানো যায়নি (সেন্ড বাটন কাজ করেনি)");
+                    return;
+                }
+                j.resends++;
+                if (j.resends == 2 || j.resends == 4) {
+                    nativeTap(s, j);
+                } else if (j.resends == 3) {
+                    nativeEnter(s, j);
+                } else {
+                    s.web.evaluateJavascript("(function(c){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                            + JS_SEND
+                            + "var e=q(c.input);var b=fs(c);"
+                            + "if(b){tp(b);return 'clicked';}"
+                            + "if(e){e.focus();['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});return 'enter';}"
+                            + "return 'none';})(" + s.cfg + ")", null);
+                }
+                ui.postDelayed(() -> verifySend(s, j), 4000);
+            } catch (Exception e) {
+                Log.e(TAG, "verify " + s.id, e);
+            }
+        });
+    }
+
+    private void check(final Site s, final Job j) {
+        if (s.job != j || j.cancelled.get()) return;
+        String js = "(function(c,pt,k){function q(l){for(var i=0;i<l.length;i++){var e=document.querySelector(l[i]);if(e)return e;}return null;}"
+                + JS_ALL
+                + "var r=all(c.reply);var last=r.length?r[r.length-1]:null;"
+                + "var bt=(document.body?document.body.innerText:'');var ix=pt?bt.lastIndexOf(pt):-1;var fb=ix>=0?bt.slice(ix+pt.length,ix+pt.length+20000):'';"
+                + "if(fb){var ui={};document.querySelectorAll('button,[role=button],[role=menu],[role=menuitem],nav,aside,header,footer,fieldset,bard-sidenav,input-area-v2,model-selector,bard-mode-switcher').forEach(function(u){"
+                + "(u.innerText||'').split(String.fromCharCode(10)).forEach(function(l){l=l.trim();if(l&&l.length<80)ui[l]=1;});});"
+                + "fb=fb.split(String.fromCharCode(10)).filter(function(l){return !ui[l.trim()];}).join(String.fromCharCode(10));}"
+                + "var tcd=pt?oc(bt,pt)-(window.__rcKey===k?window.__rcTc:0):0;"
+                // DeepSeek still reasoning: no page-text fallback, or the reasoning gets taken as the answer
+                + "if(!r.length&&document.querySelector('.ds-think-content')){fb='';tcd=0;}"
+                + "return JSON.stringify({fb:fb,tcd:tcd,n:r.length,text:last?(last.innerText||last.textContent||'').trim():'',busy:!!q(c.stop),"
+                + "roles:document.querySelectorAll('[data-message-author-role]').length,art:document.querySelectorAll('article').length});})("
+                + s.cfg + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
+        s.web.evaluateJavascript(js, v -> {
+            if (s.job != j || j.cancelled.get()) return;
+            try {
+                JSONObject o = new JSONObject(str(v));
+                int n = o.optInt("n");
+                String text = cleanReply(o.optString("text"));
+                boolean viaFb = false;
+                if ((n <= j.before || text.isEmpty()) && o.optInt("tcd") > 0) {
+                    String fbt = cleanFallback(o.optString("fb"));
+                    if (fbt.length() >= 30) {   // shorter than this is a label, not an answer
+                        text = fbt;
+                        viaFb = true;
+                    }
+                }
+                boolean busy = o.optBoolean("busy");
+                j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length()
+                        + ", roles=" + o.optInt("roles") + ", art=" + o.optInt("art") + ", tcd=" + o.optInt("tcd");
+                if ((n > j.before || viaFb) && !text.isEmpty()) {
+                    if (text.equals(j.last)) j.same++;
+                    else j.same = 0;
+                    if (!busy && text.equals(j.last)) j.stable++;
+                    else j.stable = 0;
+                    j.last = text;
+                    if (!viaFb && j.onPartial != null) {
+                        try { j.onPartial.accept(text); } catch (Throwable ignored) { }
+                    }
+                    // a "stop" button that never goes away must not block the reply forever
+                    if (j.stable >= (viaFb ? 14 : 4) || j.same >= 28) {
+                        finish(s, j, text, null);
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "check " + s.id, e);
+            }
+            long age = System.currentTimeMillis() - j.started;
+            if (j.last.isEmpty() && age > 25000 && j.retype < 2 && j.diag.startsWith("n=0")
+                    && j.diag.contains("busy=false") && j.diag.contains("roles=0") && j.diag.contains("art=0")) {
+                j.retype++;
+                j.attempts = 1;
+                trySend(s, j);
+                ui.postDelayed(() -> nativeEnter(s, j), 3500);
+                return;
+            }
+            if (j.last.isEmpty() && age > 75000 && j.diag.startsWith("n=0")) {
+                finish(s, j, null, s.name + " — পাঠানোর ৭৫ সেকেন্ড পরও উত্তর শুরু হয়নি [" + j.diag + "]");
+                return;
+            }
+            if (age > TIMEOUT_MS) {
+                finish(s, j, j.last.isEmpty() ? null : j.last, s.name + " সময়মতো উত্তর দেয়নি [" + j.diag + "]");
+            } else {
+                ui.postDelayed(() -> check(s, j), 500);
+            }
+        });
+    }
+
+    private void finish(Site s, Job j, String text, String error) {
+        if (j.done.getCount() == 0) return;
+        j.result = text;
+        j.error = text != null ? null : error;
+        j.done.countDown();
+    }
+
+    private void clickStop(Site s) {
+        if (s.web == null) return;
+        s.web.evaluateJavascript("(function(c){for(var i=0;i<c.stop.length;i++){var e=document.querySelector(c.stop[i]);"
+                + "if(e&&e.click){e.click();return 'x';}}return '';})(" + s.cfg + ")", null);
+    }
+
+    // ---------- text helpers ----------
+
+    private static String promptTail(String p) {
+        if (p == null) return "";
+        String[] ls = p.split("\n");
+        for (int i = ls.length - 1; i >= 0; i--) {
+            String x = ls[i].trim();
+            if (!x.isEmpty()) {
+                x = x.length() > 40 ? x.substring(x.length() - 40) : x;
+                return x.length() < 4 ? "" : x;
+            }
+        }
+        return "";
+    }
+
+    private static String cleanFallback(String fb) {
+        if (fb == null) return "";
+        String low = fb.toLowerCase(Locale.ROOT);
+        int cut = low.indexOf("can make mistakes");
+        if (cut < 0) cut = fb.indexOf("ভুল করতে পারে");
+        if (cut >= 0) cut = fb.lastIndexOf('\n', cut) + 1;   // drop the whole footer line
+        if (cut >= 0) fb = fb.substring(0, cut).replaceAll("(?i)\\s*chatgpt\\s*$", "");
+        StringBuilder sb = new StringBuilder();
+        for (String ln : fb.split("\n")) {
+            String x = ln.trim();
+            if (x.matches("(?i)(ask anything|message chatgpt|attach|search|voice|upgrade|copy|share|edit message|good response|bad response|read aloud|more actions|try again|regenerate|switch model|thinking|chatgpt is typing|stop streaming)")) continue;
+            if (x.matches("(?i)((claude|gemini)\\s*)?(sonnet|opus|haiku|fable)(\\s*[0-9.]+)?(\\s*(extended|thinking|adaptive))?")) continue;
+            if (x.matches("(?i)(gemini\\s*)?([0-9.]+\\s*)?(flash|pro|flash-lite|fast|thinking|auto|deep ?think)(\\s*[0-9.]+)?")) continue;
+            if (x.matches("(?i)(extended|adaptive|tools|chats?|new chat|recent|deep research|canvas|show thinking|analyzing|just a (sec|moment).*)")) continue;
+            sb.append(ln).append("\n");
+        }
+        return cleanReply(sb.toString());
+    }
+
+    private static String cleanReply(String t) {
+        if (t == null) return "";
+        t = t.replace("\r", "").replaceAll("[\\p{Co}\\uFFFC\\uFFFD\\u200B\\u2060\\uFEFF]", "")
+                .replaceFirst("(?is)^\\s*(claude responded|gemini said|chatgpt said)\\s*:?\\s*", "");
+        StringBuilder sb = new StringBuilder();
+        for (String ln : t.split("\n", -1)) {
+            String x = ln.trim();
+            if (!x.isEmpty() && x.matches("[\\p{Co}\\p{Cn}\\p{Cf}\\uFFFC\\uFFFD\\s]*")) continue;
+            if (x.matches("(?i)(just now|\\d+\\s*(seconds?|minutes?|hours?) ago|\\d{1,2}:\\d{2}\\s*(am|pm)?)")) continue;
+            if (x.matches("(?i)(www\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+(\\s*\\+\\d+)?") || x.matches("(?i)searched the web|\\+\\d+")) continue;
+            sb.append(ln).append("\n");
+        }
+        t = sb.toString().replaceAll("\n{3,}", "\n\n").trim();
+        // Claude shows a cut-off preview ("…") before the full text: keep only the full text
+        String[] ps = t.split("\n\n+");
+        if (ps.length >= 2) {
+            String base = ps[0].trim().replaceAll("(…|\\.\\.\\.)$", "").trim();
+            if (base.length() >= 8) {
+                for (int k = 1; k < ps.length && k <= 4; k++) {
+                    if (ps[k].trim().startsWith(base)) {
+                        StringBuilder out = new StringBuilder();
+                        for (int m = k; m < ps.length; m++) out.append(out.length() == 0 ? "" : "\n\n").append(ps[m].trim());
+                        t = out.toString();
+                        break;
+                    }
+                }
+            }
+        }
+        return t;
+    }
+
+    private static String str(String jsValue) {
+        try {
+            Object o = new JSONTokener(jsValue).nextValue();
+            return o == null || o == JSONObject.NULL ? "" : String.valueOf(o);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    // ---------- WebView setup (same as the group chat, so the same logins work) ----------
+
+    private void configure(WebView w) {
+        WebSettings st = w.getSettings();
+        st.setJavaScriptEnabled(true);
+        st.setDomStorageEnabled(true);
+        st.setDatabaseEnabled(true);
+        st.setLoadWithOverviewMode(true);
+        st.setUseWideViewPort(true);
+        st.setMediaPlaybackRequiresUserGesture(false);
+        st.setSupportZoom(false);
+        st.setAllowFileAccess(false);
+        st.setSupportMultipleWindows(true);
+        st.setJavaScriptCanOpenWindowsAutomatically(true);
+        st.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        if (android.os.Build.VERSION.SDK_INT >= 23) st.setOffscreenPreRaster(true);
+        st.setUserAgentString(WebSettings.getDefaultUserAgent(act)
+                .replace("; wv", "")
+                .replaceAll(" Version/\\d+\\.\\d+", ""));
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(w, true);
+    }
+
+    private WebViewClient makeClient() {
+        return new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                super.onPageStarted(view, url, icon);
+                view.evaluateJavascript("try{Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});"
+                        + "Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});"
+                        + "document.hasFocus=function(){return true;};}catch(e){}", null);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail d) {
+                if (view == popup) {
+                    closePopup();
+                    return true;
+                }
+                for (Site s : sites) {
+                    if (s.web != view) continue;
+                    webLayer.removeView(view);
+                    try {
+                        view.destroy();
+                    } catch (Throwable ignored) {
+                    }
+                    s.web = null;
+                    s.ready = false;
+                    ensureWeb(s);
+                    final Job j = s.job;
+                    if (j != null) {
+                        j.attempts = 0;
+                        j.retype = 0;
+                        j.last = "";
+                        ui.postDelayed(() -> { if (s.job == j) trySend(s, j); }, 8000);
+                    }
+                    return true;
+                }
+                return true;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest req) {
+                android.net.Uri uri = req.getUrl();
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme();
+                if (scheme.equals("http") || scheme.equals("https")) return false;
+                try {
+                    act.startActivity(scheme.equals("intent")
+                            ? android.content.Intent.parseUri(uri.toString(), android.content.Intent.URI_INTENT_SCHEME)
+                            : new android.content.Intent(android.content.Intent.ACTION_VIEW, uri));
+                } catch (Throwable t) {
+                    Log.e(TAG, "link not opened: " + uri, t);
+                }
+                return true;
+            }
+        };
+    }
+
+    /**
+     * The AI pages work hidden behind the arena, and they focus their own chat box (autofocus, and our own e.focus() before typing).
+     * A WebView that says "I am not a text editor" never makes the keyboard appear. Only the page the person opened to log in
+     * (see {@link #show}) is allowed to use the keyboard.
+     */
+    private static final class QuietWebView extends WebView {
+        volatile boolean quiet = true;
+
+        QuietWebView(android.content.Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean onCheckIsTextEditor() {
+            return !quiet && super.onCheckIsTextEditor();
+        }
+    }
+
+    private WebView makeWeb() {
+        WebView w = new QuietWebView(act);
+        configure(w);
+        w.setWebViewClient(makeClient());
+        w.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message msg) {
+                closePopup();
+                WebView pw = new WebView(act);
+                configure(pw);
+                pw.setBackgroundColor(Color.WHITE);
+                pw.setWebViewClient(makeClient());
+                pw.setWebChromeClient(new WebChromeClient() {
+                    @Override
+                    public void onCloseWindow(WebView window) {
+                        closePopup();
+                    }
+                });
+                popup = pw;
+                popupLayer.setVisibility(android.view.View.VISIBLE);
+                popupLayer.addView(pw, new FrameLayout.LayoutParams(-1, -1));
+                WebView.WebViewTransport t = (WebView.WebViewTransport) msg.obj;
+                t.setWebView(pw);
+                msg.sendToTarget();
+                return true;
+            }
+        });
+        return w;
+    }
+
+    void closePopup() {
+        if (popup == null) return;
+        WebView p = popup;
+        popup = null;
+        popupLayer.removeView(p);
+        popupLayer.setVisibility(android.view.View.GONE);
+        try {
+            p.destroy();
+        } catch (Throwable ignored) {
+        }
+        flush();
+    }
+}

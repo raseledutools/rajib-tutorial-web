@@ -18,6 +18,10 @@ import android.webkit.WebResourceResponse;
 import androidx.core.content.FileProvider;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONTokener;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.widget.LinearLayout;
@@ -79,6 +83,12 @@ public class FacebookActivity extends Activity {
     };
     private static final long KEEP_MS = 10 * 60 * 1000L;
     private static final int REQ_STORAGE = 7702;
+
+    // ChatGPT runs hidden behind the Facebook page (same technique as Ras Clone's AI group chat)
+    private ChatGptWeb ai;
+    private FrameLayout aiLayer, popupLayer;
+    private TextView aiDone;
+    private volatile boolean aiBusy;
     private String filterJs;
     private SharedPreferences sp;
 
@@ -96,7 +106,8 @@ public class FacebookActivity extends Activity {
         {"fbSaver", "Autoplay off & data saver", "0"},
         {"fbBlockTrackers", "Block trackers", "1"},
         {"fbDark", "Dark mode", "0"},
-        {"fbDl", "Video download button (⬇)", "1"}
+        {"fbDl", "Video download button (⬇)", "1"},
+        {"fbAiAsk", "AI comment: show it first, post only after I tap Post", "1"}
     };
 
     private static class Bridge {
@@ -281,6 +292,17 @@ public class FacebookActivity extends Activity {
         lp.setMargins(Ui.dp(this, 12), 0, 0, Ui.dp(this, 54 + 14));   // sits above the tab bar
         root.addView(yt, lp);
 
+        TextView aib = new TextView(this);                     // 🤖 AI comment (long-press: ChatGPT login)
+        aib.setText("🤖");
+        aib.setTextSize(20);
+        aib.setGravity(Gravity.CENTER);
+        aib.setBackground(Ui.round(this, 0xE61877F2, 22));
+        aib.setOnClickListener(v -> aiComment());
+        aib.setOnLongClickListener(v -> { showAiLogin(); return true; });
+        FrameLayout.LayoutParams al = new FrameLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44), Gravity.BOTTOM | Gravity.END);
+        al.setMargins(0, 0, Ui.dp(this, 12), Ui.dp(this, 54 + 14));
+        root.addView(aib, al);
+
         applyTheme();
         if (reused) { web.onResume(); markTab(web.getUrl()); }
         else if (b != null) web.restoreState(b);
@@ -336,6 +358,155 @@ public class FacebookActivity extends Activity {
         Notifs.init(app);
         YtSaver.restore(app);
         ShareSaveActivity.begin(app, u);
+    }
+
+    // ── 🤖 AI comment: reads the open post + the last 10 comments, ChatGPT (hidden) writes a comment ──
+    private static String jsStr(String v) {
+        try {
+            Object o = new JSONTokener(v).nextValue();
+            return o == null || o == JSONObject.NULL ? "" : String.valueOf(o);
+        } catch (Exception e) { return ""; }
+    }
+
+    private ChatGptWeb ai() {
+        if (ai == null) {
+            aiLayer = new FrameLayout(this);
+            root.addView(aiLayer, 0, new FrameLayout.LayoutParams(-1, -1));   // behind the Facebook page, so it works in the background
+            popupLayer = new FrameLayout(this);
+            popupLayer.setVisibility(View.GONE);
+            root.addView(popupLayer, new FrameLayout.LayoutParams(-1, -1));
+            ai = new ChatGptWeb(this, aiLayer, popupLayer);
+        }
+        return ai;
+    }
+
+    private void showAiLogin() {
+        ChatGptWeb a = ai();
+        a.start(java.util.Collections.singletonList("chatgpt"));
+        a.show("chatgpt");
+        aiLayer.bringToFront();
+        popupLayer.bringToFront();
+        if (aiDone == null) {
+            aiDone = new TextView(this);
+            aiDone.setText("✓ ChatGPT login hoye gese");
+            aiDone.setTextColor(Color.WHITE);
+            aiDone.setTextSize(13);
+            aiDone.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            aiDone.setGravity(Gravity.CENTER);
+            aiDone.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+            aiDone.setBackground(Ui.round(this, 0xF01877F2, 18));
+            aiDone.setOnClickListener(v -> hideAiLogin());
+            FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(-2, Ui.dp(this, 36), Gravity.TOP | Gravity.END);
+            l.setMargins(0, Ui.dp(this, 10), Ui.dp(this, 10), 0);
+            root.addView(aiDone, l);
+        }
+        aiDone.bringToFront();
+    }
+
+    private void hideAiLogin() {
+        if (ai == null) return;
+        ai.quietAll();
+        ai.closePopup();
+        root.removeView(aiLayer);
+        root.addView(aiLayer, 0, new FrameLayout.LayoutParams(-1, -1));        // back behind the Facebook page
+        if (aiDone != null) { root.removeView(aiDone); aiDone = null; }
+        ai.flush();
+        Toast.makeText(this, "ChatGPT login save hoyeche. Ekhon post e 🤖 chapo", Toast.LENGTH_LONG).show();
+    }
+
+    private void aiComment() {
+        if (aiBusy) { Toast.makeText(this, "AI ekhono kaj korche…", Toast.LENGTH_SHORT).show(); return; }
+        if (web == null) return;
+        web.evaluateJavascript(readAsset("fb-ai.js") + ";window.__ytpGrab()", v -> {
+            try {
+                JSONObject o = new JSONObject(jsStr(v));
+                String post = o.optString("post").trim();
+                if (post.length() < 15) { Toast.makeText(this, "Age ekta post khulo (post e tap koro), tarpor 🤖 chapo", Toast.LENGTH_LONG).show(); return; }
+                runAi(buildPrompt(post, o.optJSONArray("comments"), o.optString("tail")));
+            } catch (Exception e) {
+                Toast.makeText(this, "Post porte parini — post e tap kore khule abar chesta koro", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private static String buildPrompt(String post, JSONArray comments, String tail) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("I want to leave a comment on a Facebook post. Below is the post and the last comments under it.\n\nPOST:\n").append(post).append("\n\n");
+        if (comments != null && comments.length() > 0) {
+            sb.append("LAST COMMENTS (oldest to newest):\n");
+            for (int i = 0; i < comments.length(); i++) sb.append(i + 1).append(". ").append(comments.optString(i).replace('\n', ' ')).append("\n");
+        } else if (tail != null && !tail.isEmpty()) {
+            sb.append("END OF THE PAGE (the comments are somewhere in here, ignore buttons and menu text):\n").append(tail).append("\n");
+        }
+        sb.append("\nTask: read the whole post, analyse what the last comments say (tone, opinions, questions), then write ONE short, natural, friendly comment ")
+          .append("(1-2 sentences) that fits the conversation and adds something. Write it in the same language and script as the post ")
+          .append("(Bangla stays Bangla, Banglish stays Banglish). Be respectful: no hashtags, no links, no promotion, no personal attacks, no made-up facts. ")
+          .append("Reply with ONLY the comment text, nothing else.");
+        return sb.toString();
+    }
+
+    private void runAi(final String prompt) {
+        aiBusy = true;
+        final ChatGptWeb a = ai();
+        final boolean[] cancel = {false};
+        final AlertDialog pd = new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setMessage("🤖 ChatGPT post ar last 10 comment porche…")
+            .setCancelable(false)
+            .setNegativeButton("Cancel", (d, w) -> cancel[0] = true)
+            .show();
+        new Thread(() -> {
+            ChatGptWeb.Alive alive = () -> !cancel[0] && !isFinishing();
+            String[] err = {""};
+            String reply = null;
+            String pe = a.prepare("chatgpt", alive);
+            if (pe == null) reply = a.ask("chatgpt", prompt, err, alive);
+            else err[0] = pe;
+            final String r = reply == null ? null : reply.trim().replaceAll("^[\"“”']+|[\"“”']+$", "").trim();
+            final String e = err[0];
+            runOnUiThread(() -> {
+                try { pd.dismiss(); } catch (Exception ignored) { }
+                aiBusy = false;
+                if (cancel[0]) return;
+                if (r == null || r.isEmpty()) aiError(e);
+                else aiReply(r);
+            });
+        }).start();
+    }
+
+    private void aiError(String msg) {
+        new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("ChatGPT theke uttor ashe ni")
+            .setMessage((msg == null || msg.isEmpty() ? "Unknown error" : msg) + "\n\nProthom bar ChatGPT te login lagbe.")
+            .setPositiveButton("ChatGPT login", (d, w) -> showAiLogin())
+            .setNegativeButton("Close", null)
+            .show();
+    }
+
+    private void aiReply(final String text) {
+        if (!opt("fbAiAsk", "1")) { postComment(text); return; }
+        final EditText et = new EditText(this);
+        et.setText(text);
+        et.setMinLines(3);
+        et.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 12));
+        new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("🤖 AI comment")
+            .setView(et)
+            .setPositiveButton("Post", (d, w) -> postComment(et.getText().toString().trim()))
+            .setNeutralButton("Abar likho", (d, w) -> aiComment())
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void postComment(String text) {
+        if (text == null || text.isEmpty() || web == null) return;
+        try {                                                  // copy too, in case the comment box cannot be found
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("comment", text));
+        } catch (Exception ignored) { }
+        web.evaluateJavascript(readAsset("fb-ai.js") + ";window.__ytpPost(" + JSONObject.quote(text) + ")", v -> {
+            String r = jsStr(v);
+            if ("typed".equals(r)) Toast.makeText(this, "Comment pathano hoyeche (feed e dekho)", Toast.LENGTH_LONG).show();
+            else Toast.makeText(this, "Comment box paini. Post e comment icon chepe box khule, comment ta paste koro (copy kora ache)", Toast.LENGTH_LONG).show();
+        });
     }
 
     private void hideSkeleton() {
@@ -553,6 +724,7 @@ public class FacebookActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (aiDone != null) { if (ai != null && ai.onBack("chatgpt")) return; hideAiLogin(); return; }
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         finishAffinity();                                      // Facebook mode stays the choice for the next launch
@@ -567,6 +739,7 @@ public class FacebookActivity extends Activity {
     protected void onDestroy() {
         ALIVE = false;
         if (CUR == this) CUR = null;
+        if (ai != null) { ai.destroy(); ai = null; }
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
             if (keepOnDestroy && KEPT == null) {

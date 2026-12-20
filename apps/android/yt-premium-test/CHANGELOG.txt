@@ -1,3 +1,4 @@
+• Facebook mode: 🤖 AI comment button - reads the open post and its last 10 comments, ChatGPT (runs hidden in the background, no API key; log in once by long-pressing 🤖) writes a comment, you check it and tap Post. Switch "AI comment: show it first" in ⚙
 • Facebook mode: a ⬇ button appears on the video on screen; tap it to save the video offline (Library), same as YouTube. Switch in ⚙ → "Video download button"
 • Facebook mode: Dark mode switch, long-press a photo to Save to gallery or Share, trackers/ad pixels blocked (switch in ⚙), loading skeleton instead of a white screen, and the Facebook page stays alive when you switch to YouTube so it comes back instantly
 • Facebook mode: native bottom tab bar (Home, Friends, Watch, Alerts, Menu) and a ⚙ settings button; pull down to refresh
