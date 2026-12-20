@@ -546,5 +546,38 @@
     } catch (x) { }
   }, true);
 
+  // ── 🎧 background audio: the page must not think it is hidden (it would pause the video), and the app is told when a video plays / pauses ──
+  (function () {
+    function cfg() { return window.__ytpFbCfg || {}; }
+    try {
+      var dh = Object.getOwnPropertyDescriptor(Document.prototype, 'hidden'), dv = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+      Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return cfg().bgAudio ? false : (dh && dh.get ? dh.get.call(document) : false); } });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return cfg().bgAudio ? 'visible' : (dv && dv.get ? dv.get.call(document) : 'visible'); } });
+    } catch (e) { }
+    ['visibilitychange', 'webkitvisibilitychange'].forEach(function (n) {
+      document.addEventListener(n, function (e) { if (cfg().bgAudio) e.stopImmediatePropagation(); }, true);
+    });
+    function titleOf(v) {
+      try {
+        var box = v.closest('[role="article"],[data-tracking-duration-id]') || document.body, raw = (box.innerText || '').split('\n'), best = '';
+        for (var i = 0; i < raw.length && i < 14; i++) { var t = raw[i].replace(/\s+/g, ' ').trim(); if (t.length > best.length && t.length <= 90) best = t; }
+        return best || (document.title || '').replace(/\s*\|\s*Facebook.*$/i, '') || 'Facebook video';
+      } catch (e) { return 'Facebook video'; }
+    }
+    function tell(v, playing) {
+      try { if (cfg().bgAudio && window.FbBridge && window.FbBridge.bgState) window.FbBridge.bgState(playing, playing ? titleOf(v) : ''); } catch (e) { }
+    }
+    document.addEventListener('playing', function (e) {
+      var v = e.target;
+      if (!v || v.tagName !== 'VIDEO' || v.muted) return;               // muted feed autoplay is not "listening"
+      window.__ytpBgVid = v; tell(v, true);
+    }, true);
+    function stopped(e) { var v = e.target; if (v && v === window.__ytpBgVid) tell(v, false); }
+    document.addEventListener('pause', stopped, true);
+    document.addEventListener('ended', stopped, true);
+    window.__ytpBgToggle = function () { var v = window.__ytpBgVid; if (!v) return; if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () { }); } else v.pause(); };
+    window.__ytpBgPause = function () { var v = window.__ytpBgVid; if (v && !v.paused) v.pause(); };
+  })();
+
   run();
 })();

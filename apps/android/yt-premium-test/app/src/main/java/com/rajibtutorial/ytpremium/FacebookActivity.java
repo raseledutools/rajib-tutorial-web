@@ -109,11 +109,16 @@ public class FacebookActivity extends Activity {
         {"fbDl", "Video download button (⬇)", "1"},
         {"fbAi", "🤖 AI button (comment / reply / caption / chat)", "1"},
         {"fbWordOn", "🔇 Word filter (hide posts with my words)", "0"},
+        {"fbBgAudio", "🎧 Background audio (video sound keeps playing when you leave / lock)", "1"},
         {"fbAiHide", "🧠 AI clickbait / rage-bait hide (uses more AI)", "0"}
     };
 
     private static class Bridge {
         @JavascriptInterface public void atTop(boolean v) { atTop = v; }
+        @JavascriptInterface public void bgState(final boolean playing, final String title) {   // a Facebook video started / paused
+            final FacebookActivity a = CUR;
+            if (a != null) a.runOnUiThread(() -> a.onBgState(playing, title));
+        }
         @JavascriptInterface public void watched(final String url, final String title, final String author, final String thumb) {   // a video played 10+ seconds
             final FacebookActivity a = CUR;
             if (a != null && url != null && url.startsWith("http")) WatchStore.add(a.getApplicationContext(), url, title, author, thumb);
@@ -338,7 +343,7 @@ public class FacebookActivity extends Activity {
         String cfg = "window.__ytpFbCfg={ads:" + opt("fbHideAds", "1") + ",reels:" + opt("fbHideReels", "1")
             + ",stories:" + opt("fbHideStories", "1") + ",suggested:" + opt("fbHideSuggested", "1")
             + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + ",dl:" + opt("fbDl", "1") + ",vads:" + opt("fbBlockVideoAds", "1")
-            + ",ai:" + opt("fbAi", "1") + ",wordsOn:" + opt("fbWordOn", "0") + ",words:" + wordsJson() + ",aiHide:" + opt("fbAiHide", "0") + "};";
+            + ",bgAudio:" + opt("fbBgAudio", "1") + ",ai:" + opt("fbAi", "1") + ",wordsOn:" + opt("fbWordOn", "0") + ",words:" + wordsJson() + ",aiHide:" + opt("fbAiHide", "0") + "};";
         web.evaluateJavascript(cfg + filterJs, null);
     }
 
@@ -656,6 +661,33 @@ public class FacebookActivity extends Activity {
     }
 
     /** ChatGPT / Gemini / Claude: after switching, the new AI needs one login (and its page is loaded in the background) */
+    // ── 🎧 Background audio ──
+    private volatile boolean bgPlaying;
+
+    private void onBgState(boolean playing, String title) {
+        bgPlaying = playing;
+        if (!opt("fbBgAudio", "1")) return;
+        if (playing || FbAudioService.running) FbAudioService.update(getApplicationContext(), title, playing);
+    }
+
+    static void bgToggle() {
+        final FacebookActivity a = CUR;
+        if (a != null) a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.__ytpBgToggle&&window.__ytpBgToggle()", null); });
+    }
+
+    static void bgPause() {
+        final FacebookActivity a = CUR;
+        if (a != null) a.runOnUiThread(() -> { if (a.web != null) a.web.evaluateJavascript("window.__ytpBgPause&&window.__ytpBgPause()", null); });
+    }
+
+    private void toggleBgAudio() {
+        boolean now = !opt("fbBgAudio", "1");
+        sp.edit().putBoolean("fbBgAudio", now).apply();
+        if (!now) { bgPlaying = false; FbAudioService.stop(getApplicationContext()); }
+        injectFilter();
+        Toast.makeText(this, now ? "Background audio ON: video chalale lock korleo sound cholbe" : "Background audio OFF", Toast.LENGTH_LONG).show();
+    }
+
     // ── 🕘 Watch history: own screen (thumbnails, grouped by day); tapping a video comes back here and opens it ──
     private static final int REQ_WATCH = 9411;
 
@@ -994,6 +1026,7 @@ public class FacebookActivity extends Activity {
         drawerToggle("fbHideAds", "🚫   Block ads (posts)", dk);
         drawerToggle("fbBlockVideoAds", "🚫   Block video ads", dk);
         drawerItem("🕘   Watch history", this::showWatchHistory, dk);
+        drawerItem("🎧   Background audio: " + (opt("fbBgAudio", "1") ? "ON" : "OFF"), this::toggleBgAudio, dk);
         drawerItem("📁   Saved videos", () -> startActivity(new Intent(this, SavedActivity.class)), dk);
         drawerItem("▶   YouTube", this::switchToYouTube, dk);
         drawerItem("✈   Telegram", () -> openWebApp("Telegram", "https://web.telegram.org/k/", false, "telegram.org,t.me"), dk);
@@ -1162,7 +1195,12 @@ public class FacebookActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
-    @Override protected void onPause() { if (web != null) web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
+    @Override protected void onPause() {
+        // a video is playing and Background audio is ON: leave the page running, the foreground service keeps it alive (also with the screen locked)
+        if (web != null && !(opt("fbBgAudio", "1") && bgPlaying)) web.onPause();
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
     @Override protected void onStop() { CookieManager.getInstance().flush(); super.onStop(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
 
@@ -1170,6 +1208,8 @@ public class FacebookActivity extends Activity {
     protected void onDestroy() {
         ALIVE = false;
         if (CUR == this) CUR = null;
+        bgPlaying = false;
+        FbAudioService.stop(getApplicationContext());
         if (ai != null) { ai.destroy(); ai = null; }
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
