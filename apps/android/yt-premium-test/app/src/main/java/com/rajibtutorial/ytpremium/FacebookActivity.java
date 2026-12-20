@@ -114,6 +114,10 @@ public class FacebookActivity extends Activity {
             final FacebookActivity a = CUR;
             if (a != null) a.runOnUiThread(a::aiComment);
         }
+        @JavascriptInterface public void aiWarm() {                         // a comment box is open: get ChatGPT ready in the background
+            final FacebookActivity a = CUR;
+            if (a != null) a.runOnUiThread(a::warmAi);
+        }
         @JavascriptInterface public void aiLogin() {                        // long-press on 🤖: ChatGPT login
             final FacebookActivity a = CUR;
             if (a != null) a.runOnUiThread(a::showAiLogin);
@@ -440,6 +444,35 @@ public class FacebookActivity extends Activity {
         return sb.toString();
     }
 
+    private boolean aiWarmed;
+    private String aiJsCache;
+    private long aiPartialAt;
+
+    private String aiJs() {
+        if (aiJsCache == null) aiJsCache = readAsset("fb-ai.js");
+        return aiJsCache;
+    }
+
+    /** loads the hidden ChatGPT page once, so the first AI comment does not wait for it */
+    private void warmAi() {
+        if (aiWarmed || isFinishing()) return;
+        aiWarmed = true;
+        try { ai().start(java.util.Collections.singletonList("chatgpt")); } catch (Exception ignored) { }
+    }
+
+    private static String tidy(String r) {
+        return r == null ? "" : r.trim().replaceAll("^[\"“”']+|[\"“”']+$", "").trim();
+    }
+
+    /** words appear in the comment box while ChatGPT is still writing */
+    private void typePartial(String text) {
+        String c = tidy(text);
+        long now = android.os.SystemClock.uptimeMillis();
+        if (c.isEmpty() || web == null || now - aiPartialAt < 350) return;
+        aiPartialAt = now;
+        web.evaluateJavascript(aiJs() + ";window.__ytpPost(" + JSONObject.quote(c) + ", true)", null);
+    }
+
     private void aiBtn(boolean busy) {
         if (web != null) web.evaluateJavascript("window.__ytpAiBusy&&window.__ytpAiBusy(" + busy + ")", null);
     }
@@ -453,9 +486,9 @@ public class FacebookActivity extends Activity {
             String[] err = {""};
             String reply = null;
             String pe = a.prepare("chatgpt", alive);
-            if (pe == null) reply = a.ask("chatgpt", prompt, err, alive);
+            if (pe == null) reply = a.ask("chatgpt", prompt, err, alive, p -> typePartial(p));
             else err[0] = pe;
-            final String r = reply == null ? null : reply.trim().replaceAll("^[\"“”']+|[\"“”']+$", "").trim();
+            final String r = reply == null ? null : tidy(reply);
             final String e = err[0];
             runOnUiThread(() -> {
                 aiBusy = false;

@@ -180,6 +180,7 @@
     var box = C.ai === false ? null : commentBox();
     if (!box) { if (b) b.style.display = 'none'; return; }
     if (!b) b = makeAiBtn();
+    if (!window.__ytpWarm && window.FbBridge && window.FbBridge.aiWarm) { window.__ytpWarm = 1; window.FbBridge.aiWarm(); }
     var r = box.getBoundingClientRect(), W = window.innerWidth;
     if (!box.getAttribute('data-ytp-pad')) {                 // room for the button, so long comments never run under it
       box.setAttribute('data-ytp-pad', '1');

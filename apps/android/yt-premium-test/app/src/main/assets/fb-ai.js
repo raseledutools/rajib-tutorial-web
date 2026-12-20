@@ -3,14 +3,14 @@ window.__ytpGrab = function () {
   function txt(e) { return ((e && e.innerText) || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
   function vis(e) { return e && e.getClientRects && e.getClientRects().length > 0; }
   var art = document.querySelector('[role="article"]') || document.querySelector('main') || document.body;
-  var post = txt(art).slice(0, 3000);
+  var post = txt(art).slice(0, 1800);
   var sel = '[data-sigil="comment-body"],[data-commentid],[aria-label^="Comment by"],[aria-label^="Reply by"],[aria-label^="কমেন্ট"]';
   var list = [], seen = {};
   var nodes = document.querySelectorAll(sel);
   for (var i = 0; i < nodes.length; i++) {
     var t = txt(nodes[i]);
     if (t.length < 2 || t.length > 1200 || seen[t]) continue;
-    seen[t] = 1; list.push(t);
+    seen[t] = 1; list.push(t.slice(0, 300));
   }
   var comments = list.slice(-10);
   var body = txt(document.body);
@@ -29,7 +29,7 @@ window.__ytpPost = function (t, noSend) {
     for (var j = l.length - 1; j >= 0; j--) { if (vis(l[j])) { e = l[j]; break; } }
   }
   if (!e) return 'nobox';
-  try { e.scrollIntoView({ block: 'center' }); } catch (x) { }
+  try { var rr = e.getBoundingClientRect(); if (rr.top < 0 || rr.bottom > window.innerHeight) e.scrollIntoView({ block: 'center' }); } catch (x) { }
   e.focus();
   if (e.tagName === 'TEXTAREA') {
     var set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;

@@ -197,6 +197,17 @@ final class ChatGptWeb {
         final Site s = site(id);
         if (s == null) return "অজানা AI";
         synchronized (s.lock) {
+            if (s.web != null && s.ready) {                       // page is already open and logged in: new chat inside the page, no reload
+                final CountDownLatch fl = new CountDownLatch(1);
+                final boolean[] ok = {false};
+                ui.post(() -> {
+                    if (s.web == null) { fl.countDown(); return; }
+                    s.web.evaluateJavascript("(function(){var b=document.querySelector('[data-testid=\"create-new-chat-button\"],a[aria-label=\"New chat\"],a[href=\"/\"]');"
+                            + "if(b&&b.click)b.click();return 'y';})()", v -> { ok[0] = v != null && v.contains("y"); fl.countDown(); });
+                });
+                try { fl.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+                if (ok[0]) { sleep(250); return null; }
+            }
             ui.post(() -> {
                 ensureWeb(s);
                 s.ready = false;
@@ -273,7 +284,7 @@ final class ChatGptWeb {
         }
         synchronized (s.lock) {
             // a short, slightly random pause before each message, the way a person would take a moment
-            long pause = 1200 + (long) (Math.random() * 2800);
+            long pause = 100;
             for (long w = 0; w < pause && alive.ok(); w += 250) sleep(250);
             final Job j = new Job();
             j.prompt = prompt;
@@ -351,8 +362,8 @@ final class ChatGptWeb {
                 + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:t}));}}"
                 + "if(!((e.tagName==='TEXTAREA'?e.value:(e.innerText||''))+'').trim())return 'noinsert:'+n;"
                 + "var tries=0;setTimeout(function go(){var b=fs(c);if(b){tp(b);return;}"
-                + "if(++tries<12){setTimeout(go,350);return;}"
-                + "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});},500);"
+                + "if(++tries<24){setTimeout(go,170);return;}"
+                + "['keydown','keypress','keyup'].forEach(function(k){e.dispatchEvent(new KeyboardEvent(k,{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));});},150);"
                 + "return 'ok:'+n;})(" + s.cfg + "," + JSONObject.quote(j.prompt) + "," + JSONObject.quote(promptTail(j.prompt)) + "," + j.created + ")";
         s.web.evaluateJavascript(js, v -> {
             if (s.job != j || j.cancelled.get()) return;
@@ -361,7 +372,7 @@ final class ChatGptWeb {
             if (r.startsWith("ok:")) {
                 j.before = Integer.parseInt(r.substring(3));
                 j.started = System.currentTimeMillis();
-                ui.postDelayed(() -> check(s, j), 1000);
+                ui.postDelayed(() -> check(s, j), 400);
                 ui.postDelayed(() -> verifySend(s, j), 4500);
             } else if (r.startsWith("noinsert:") && j.attempts % 2 == 1) {
                 j.attempts++;
@@ -404,7 +415,7 @@ final class ChatGptWeb {
                 if (r.startsWith("nobtn:")) nativeEnter(s, j);
                 j.before = before;
                 j.started = System.currentTimeMillis();
-                ui.postDelayed(() -> check(s, j), 1000);
+                ui.postDelayed(() -> check(s, j), 400);
                 ui.postDelayed(() -> verifySend(s, j), 4500);
             } else if (j.attempts < 25) {
                 ui.postDelayed(() -> trySend(s, j), 1000);
@@ -535,7 +546,7 @@ final class ChatGptWeb {
                         try { j.onPartial.accept(text); } catch (Throwable ignored) { }
                     }
                     // a "stop" button that never goes away must not block the reply forever
-                    if (j.stable >= (viaFb ? 14 : 4) || j.same >= 28) {
+                    if (j.stable >= (viaFb ? 28 : 4) || j.same >= 56) {
                         finish(s, j, text, null);
                         return;
                     }
@@ -559,7 +570,7 @@ final class ChatGptWeb {
             if (age > TIMEOUT_MS) {
                 finish(s, j, j.last.isEmpty() ? null : j.last, s.name + " সময়মতো উত্তর দেয়নি [" + j.diag + "]");
             } else {
-                ui.postDelayed(() -> check(s, j), 500);
+                ui.postDelayed(() -> check(s, j), 250);
             }
         });
     }
