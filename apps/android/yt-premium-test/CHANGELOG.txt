@@ -1,3 +1,6 @@
+• Facebook mode: native bottom tab bar (Home, Friends, Watch, Alerts, Menu) and a ⚙ settings button; pull down to refresh
+• Facebook mode: switches to hide Sponsored posts, Reels, Stories and "Suggested for you / People you may know"; "Autoplay off & data saver" switch
+• Facebook mode: the Facebook login is kept on disk, so it survives an app update
 • Native mode: 5 new sidebar switches - Clean feed (no adult), News feed only, Hide feed, Black & white, Only video
 • Native mode: tap the channel name (feed row, or under the title on the watch screen) to open the channel
 • Search: a slow or failed search is retried automatically, gives up sooner, shows "Slow network… tap to try again" and tapping restarts it

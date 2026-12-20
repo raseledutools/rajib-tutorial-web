@@ -1,14 +1,20 @@
 package com.rajibtutorial.ytpremium;
 
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.widget.LinearLayout;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -20,7 +26,11 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Facebook mode: the whole app becomes Facebook (m.facebook.com in a full-screen WebView).
@@ -37,6 +47,29 @@ public class FacebookActivity extends Activity {
     private WebChromeClient.CustomViewCallback customCb;
     private ValueCallback<Uri[]> chooser;
     private WebChromeClient chrome;
+    private SwipeRefreshLayout swipe;
+    private TextView[] tabs;
+    private volatile boolean atTop = true;
+    private String filterJs;
+    private SharedPreferences sp;
+
+    private static final String[] TAB_URL = {
+        "https://m.facebook.com/", "https://m.facebook.com/friends/", "https://m.facebook.com/watch/",
+        "https://m.facebook.com/notifications/", "https://m.facebook.com/bookmarks/"
+    };
+    private static final String[] TAB_LABEL = {"🏠\nHome", "👥\nFriends", "🎬\nWatch", "🔔\nAlerts", "☰\nMenu"};
+    // setting key, label, default
+    private static final String[][] OPTS = {
+        {"fbHideAds", "Hide Sponsored posts", "1"},
+        {"fbHideReels", "Hide Reels", "1"},
+        {"fbHideStories", "Hide Stories", "1"},
+        {"fbHideSuggested", "Hide \"Suggested for you\" / \"People you may know\"", "1"},
+        {"fbSaver", "Autoplay off & data saver", "0"}
+    };
+
+    private class Bridge {
+        @JavascriptInterface public void atTop(boolean v) { atTop = v; }
+    }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -61,7 +94,18 @@ public class FacebookActivity extends Activity {
 
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        filterJs = readAsset("fb-filter.js");
+
+        LinearLayout col = new LinearLayout(this);              // [ pull-to-refresh + web ] over [ tab bar ]
+        col.setOrientation(LinearLayout.VERTICAL);
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        swipe = new SwipeRefreshLayout(this);
+        swipe.addView(web, new ViewGroup.LayoutParams(-1, -1));
+        swipe.setOnRefreshListener(() -> web.reload());
+        swipe.setOnChildScrollUpCallback((parent, child) -> !atTop || web.getScrollY() > 0);
+        col.addView(swipe, new LinearLayout.LayoutParams(-1, 0, 1f));
+        col.addView(buildTabBar(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 54)));
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -75,7 +119,28 @@ public class FacebookActivity extends Activity {
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
 
+        web.addJavascriptInterface(new Bridge(), "FbBridge");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                atTop = true;
+                injectFilter();
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                CookieManager.getInstance().flush();           // keep the Facebook login on disk (survives app update / process kill)
+                swipe.setRefreshing(false);
+                injectFilter();
+                markTab(url);
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) {
+                atTop = true;
+                markTab(url);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -132,14 +197,117 @@ public class FacebookActivity extends Activity {
         yt.setBackground(Ui.round(this, 0xE6CC0000, 18));
         yt.setOnClickListener(v -> switchToYouTube());
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, Ui.dp(this, 36), Gravity.BOTTOM | Gravity.START);
-        lp.setMargins(Ui.dp(this, 12), 0, 0, Ui.dp(this, 14));
+        lp.setMargins(Ui.dp(this, 12), 0, 0, Ui.dp(this, 54 + 14));   // sits above the tab bar
         root.addView(yt, lp);
 
         if (b != null) web.restoreState(b);
         else {
             Uri d = getIntent() == null ? null : getIntent().getData();
-            web.loadUrl(d != null && isFacebookHost(d.getHost()) ? d.toString() : HOME);
+            String start = d != null && isFacebookHost(d.getHost()) ? d.toString() : HOME;
+            Map<String, String> h = new HashMap<>();
+            if (opt("fbSaver", "0")) h.put("Save-Data", "on");
+            web.loadUrl(start, h);
         }
+    }
+
+    private String readAsset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            return o.toString("UTF-8");
+        } catch (Exception e) { return ""; }
+    }
+
+    private boolean opt(String key, String def) { return sp.getBoolean(key, "1".equals(def)); }
+
+    private void injectFilter() {
+        if (web == null || filterJs == null || filterJs.isEmpty()) return;
+        String cfg = "window.__ytpFbCfg={ads:" + opt("fbHideAds", "1") + ",reels:" + opt("fbHideReels", "1")
+            + ",stories:" + opt("fbHideStories", "1") + ",suggested:" + opt("fbHideSuggested", "1")
+            + ",saver:" + opt("fbSaver", "0") + "};";
+        web.evaluateJavascript(cfg + filterJs, null);
+    }
+
+    private View buildTabBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(Color.WHITE);
+        bar.setElevation(Ui.dp(this, 6));
+        tabs = new TextView[TAB_URL.length];
+        for (int i = 0; i < TAB_URL.length; i++) {
+            final int idx = i;
+            TextView t = new TextView(this);
+            t.setText(TAB_LABEL[i]);
+            t.setTextSize(11);
+            t.setGravity(Gravity.CENTER);
+            t.setTextColor(0xFF65676B);
+            t.setOnClickListener(v -> openTab(idx));
+            tabs[i] = t;
+            bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
+        }
+        TextView gear = new TextView(this);                    // settings: the hide / data-saver switches
+        gear.setText("⚙");
+        gear.setTextSize(20);
+        gear.setGravity(Gravity.CENTER);
+        gear.setTextColor(0xFF65676B);
+        gear.setOnClickListener(v -> showSettings());
+        bar.addView(gear, new LinearLayout.LayoutParams(0, -1, 0.6f));
+        markTabIndex(0);
+        return bar;
+    }
+
+    private void openTab(int idx) {
+        if (web == null) return;
+        String cur = web.getUrl();
+        if (cur != null && idx == tabIndexFor(cur)) {          // tapping the current tab: back to top, then refresh
+            web.scrollTo(0, 0);
+            web.evaluateJavascript("window.scrollTo(0,0)", null);
+            if (atTop) web.reload();
+            return;
+        }
+        markTabIndex(idx);
+        Map<String, String> h = new HashMap<>();
+        if (opt("fbSaver", "0")) h.put("Save-Data", "on");
+        web.loadUrl(TAB_URL[idx], h);
+    }
+
+    private static int tabIndexFor(String url) {
+        String p = Uri.parse(url).getPath();
+        if (p == null || p.isEmpty() || p.equals("/") || p.startsWith("/home.php")) return 0;
+        if (p.startsWith("/friends")) return 1;
+        if (p.startsWith("/watch") || p.startsWith("/reel")) return 2;
+        if (p.startsWith("/notifications")) return 3;
+        if (p.startsWith("/bookmarks") || p.startsWith("/menu")) return 4;
+        return -1;
+    }
+
+    private void markTab(String url) { if (url != null) markTabIndex(tabIndexFor(url)); }
+
+    private void markTabIndex(int idx) {
+        if (tabs == null) return;
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setTextColor(i == idx ? 0xFF1877F2 : 0xFF65676B);
+            tabs[i].setTypeface(null, i == idx ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
+    }
+
+    private void showSettings() {
+        final boolean[] on = new boolean[OPTS.length];
+        String[] names = new String[OPTS.length];
+        for (int i = 0; i < OPTS.length; i++) { on[i] = opt(OPTS[i][0], OPTS[i][2]); names[i] = OPTS[i][1]; }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Facebook mode")
+            .setMultiChoiceItems(names, on, (d, which, checked) -> on[which] = checked)
+            .setPositiveButton("Apply", (d, w) -> {
+                SharedPreferences.Editor e = sp.edit();
+                for (int i = 0; i < OPTS.length; i++) e.putBoolean(OPTS[i][0], on[i]);
+                e.apply();
+                if (web != null) web.reload();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     static boolean isFacebookHost(String host) {
@@ -173,13 +341,14 @@ public class FacebookActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
-    @Override protected void onPause() { if (web != null) web.onPause(); super.onPause(); }
+    @Override protected void onPause() { if (web != null) web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
+    @Override protected void onStop() { CookieManager.getInstance().flush(); super.onStop(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
 
     @Override
     protected void onDestroy() {
         ALIVE = false;
-        if (web != null) { web.stopLoading(); root.removeView(web); web.destroy(); web = null; }
+        if (web != null) { web.stopLoading(); if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web); web.destroy(); web = null; }
         super.onDestroy();
     }
 }
