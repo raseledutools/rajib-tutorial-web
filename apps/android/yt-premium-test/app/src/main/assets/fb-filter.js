@@ -463,5 +463,27 @@
   setInterval(placeBtn, 400);
   window.addEventListener('scroll', placeBtn, true);
 
+  // ── 🕘 watch history: a video the person started and that played for 10+ seconds is logged (autoplay previews do not count) ──
+  document.addEventListener('play', function (e) {
+    var v = e.target;
+    if (!v || v.tagName !== 'VIDEO') return;
+    v.__ytpUser = (!v.muted) || (Date.now() - (window.__ytpTouch || 0) < 1500);
+  }, true);
+  document.addEventListener('timeupdate', function (e) {
+    try {
+      var v = e.target;
+      if (!v || v.tagName !== 'VIDEO' || v.__ytpLogged || !v.__ytpUser || v.paused) return;
+      var now = v.currentTime || 0, d = now - (v.__ytpLast || now);
+      v.__ytpLast = now;
+      if (d > 0 && d < 2) v.__ytpPlayed = (v.__ytpPlayed || 0) + d;      // real playing time only, seeking does not add up
+      if (v.__ytpPlayed < 10) return;
+      v.__ytpLogged = true;
+      var url = videoUrl(v) || location.href;
+      var box = v.closest('[role="article"],[data-tracking-duration-id]') || document.body;
+      var title = ((box.innerText || '').replace(/\s+/g, ' ').trim()).slice(0, 90) || document.title || 'Facebook video';
+      if (window.FbBridge && window.FbBridge.watched) window.FbBridge.watched(url, title, v.poster || '');
+    } catch (x) { }
+  }, true);
+
   run();
 })();
