@@ -966,6 +966,8 @@ public class FacebookActivity extends Activity {
         drawerToggle("fbBlockVideoAds", "🚫   Block video ads", dk);
         drawerItem("📁   Saved videos", () -> startActivity(new Intent(this, SavedActivity.class)), dk);
         drawerItem("▶   YouTube", this::switchToYouTube, dk);
+        drawerItem("✈   Telegram", () -> openWebApp("Telegram", "https://web.telegram.org/k/", false, "telegram.org,t.me"), dk);
+        drawerItem("💬   WhatsApp", () -> openWebApp("WhatsApp", "https://web.whatsapp.com/", true, "whatsapp.com,whatsapp.net"), dk);
         drawerItem("📲   Home shortcut: Facebook", () -> Shortcuts.pin(this, true), dk);
         drawerItem("📲   Home shortcut: YouTube", () -> Shortcuts.pin(this, false), dk);
         drawerToggle("fbAi", "🤖   AI button", dk, "1");
@@ -1085,6 +1087,13 @@ public class FacebookActivity extends Activity {
         return h.equals("facebook.com") || h.endsWith(".facebook.com") || h.equals("fb.com") || h.endsWith(".fb.com")
             || h.equals("fb.me") || h.equals("m.me") || h.endsWith(".fbcdn.net") || h.endsWith(".fbsbx.com")
             || h.equals("messenger.com") || h.endsWith(".messenger.com") || h.endsWith(".facebook.net");
+    }
+
+    /** web version of another app in its own full-screen WebView (login is kept in the WebView) */
+    private void openWebApp(String title, String url, boolean desktop, String hosts) {
+        Intent i = new Intent(this, WebAppActivity.class);
+        i.putExtra("title", title).putExtra("url", url).putExtra("desktop", desktop).putExtra("hosts", hosts);
+        startActivity(i);
     }
 
     private void switchToYouTube() {
