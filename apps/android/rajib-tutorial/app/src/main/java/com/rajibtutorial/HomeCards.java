@@ -107,6 +107,6 @@ final class HomeCards {
         box.addView(row, Ui.lpm(a, MATCH, WRAP, 10, 0, 8, 8));
         Ui.pressFx(box);
         box.setOnClickListener(v -> a.openCourse(c.id));
-        return box;
+        return AdminEdit.wrap(a, box, () -> a.dialogs.course(c.id), () -> a.dialogs.confirmDelCourse(c.id));
     }
 }

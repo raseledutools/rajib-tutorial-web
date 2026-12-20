@@ -87,6 +87,7 @@ final class RecentQbDetailScreen extends Screen {
         if (!sub.isEmpty()) ht.addView(Ui.tv(a, sub, 12.5f, muted, false));
         head.addView(ht, Ui.lpm(a, 0, WRAP, 12, 0, 0, 0));
         ((LinearLayout.LayoutParams) ht.getLayoutParams()).weight = 1f;
+        if (Store.adminIn && res != null) head.addView(AdminEdit.round(a, "✎", 0xFF2563EB, () -> a.dialogs.recentPaper(pkgId)), Ui.lpm(a, Ui.dp(a, 36), Ui.dp(a, 36), 8, 0, 0, 0));
         page.addView(head, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         if (res == null || qs.isEmpty()) {

@@ -70,7 +70,11 @@ final class PackageDetailScreen extends Screen {
         }
         if (!p.note.isEmpty()) root.addView(Ui.tv(a, p.note, 14, 0xFF4B5563, false), Ui.lpm(a, MATCH, WRAP, 0, 12, 0, 0));
 
-        root.addView(Ui.tv(a, "Exams in this package (" + p.exams.size() + ")", 20, 0xFF1F2430, true), Ui.lpm(a, MATCH, WRAP, 0, 22, 0, 12));
+        View adminBar = AdminEdit.toolbar(a, "this package",
+            new String[]{"✎ Edit package", "+ Add exam", "🗑 Delete package"},
+            new Runnable[]{() -> a.dialogs.examPackage(p.id), () -> a.dialogs.exam(p.id, -1), () -> a.dialogs.confirmDelPackage(p.id)});
+        if (adminBar != null) root.addView(adminBar, Ui.lpm(a, MATCH, WRAP, 0, 16, 0, 0));
+        root.addView(Ui.tv(a, "Exams in this package ( + p.exams.size() + ")", 20, 0xFF1F2430, true), Ui.lpm(a, MATCH, WRAP, 0, 22, 0, 12));
         if (p.exams.isEmpty()) root.addView(Ui.tv(a, "No exams in this package yet.", 14, Ui.SUB, false));
         for (final Store.XExam x : p.exams) {
             LinearLayout row = new LinearLayout(a);
@@ -93,7 +97,8 @@ final class PackageDetailScreen extends Screen {
             row.addView(mid, Ui.lpm(a, 0, WRAP, 18, 0, 0, 0));
             ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;
             row.setOnClickListener(v -> a.openExamDetail(p.id, x.id));
-            root.addView(row, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 6));
+            final int xi = AdminEdit.examIdx(p.id, x.id);
+            root.addView(AdminEdit.wrap(a, row, () -> a.dialogs.exam(p.id, xi), () -> a.dialogs.confirmDelExam(p.id, xi)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 6));
         }
 
         // Buy now bar

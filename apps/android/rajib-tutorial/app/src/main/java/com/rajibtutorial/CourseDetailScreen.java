@@ -247,6 +247,10 @@ final class CourseDetailScreen extends Screen {
 
     private void materials() {
         java.util.LinkedHashMap<String, java.util.List<Store.Video>> folders = folders(c);
+        View adminBar = AdminEdit.toolbar(a, "this course",
+            new String[]{"+ Add lesson", "✎ Edit course", "🗑 Delete course"},
+            new Runnable[]{() -> LessonDialog.show(a, c, null, ""), () -> a.dialogs.course(c.id), () -> a.dialogs.confirmDelCourse(c.id)});
+        if (adminBar != null) body.addView(adminBar, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
         if (folders.isEmpty()) { empty("📂", "No lessons yet"); return; }
         body.addView(Ui.tv(a, "Materials", 19, ink, true), Ui.lpm(a, MATCH, WRAP, 2, 8, 0, 12));
         for (final java.util.Map.Entry<String, java.util.List<Store.Video>> f : folders.entrySet()) {
@@ -330,7 +334,7 @@ final class CourseDetailScreen extends Screen {
             else if (v.url.isEmpty()) a.toast(v.type.equals("live") ? "Class link will be added before it starts" : "No link added yet");
             else FileViewer.open(a, v.url, v.title);
         });
-        return row;
+        return AdminEdit.wrap(a, row, () -> LessonDialog.show(a, c, v, v.section), () -> LessonDialog.delete(a, c, v));
     }
 
     private int count(String type) {

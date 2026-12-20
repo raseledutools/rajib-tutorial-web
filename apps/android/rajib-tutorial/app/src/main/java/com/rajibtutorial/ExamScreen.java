@@ -127,6 +127,11 @@ final class ExamScreen extends Screen {
         }
         root.addView(top, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
+        View adminBar = AdminEdit.toolbar(a, "edit anything right here",
+            new String[]{"+ Package", "+ Question paper", "⚙ Live settings"},
+            new Runnable[]{() -> a.dialogs.examPackage(null), () -> a.dialogs.recentPaper(null), () -> a.dialogs.liveSettings()});
+        if (adminBar != null) root.addView(adminBar, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+
         // exam sections (top of the page, where the big banner used to be)
         LinearLayout secs = new LinearLayout(a);
         secs.addView(sectionBtn("🏛", "Departmental", "Section", 0xFF6D5BD0, 0xFF2563EB, Store.SEC_DEPT), sectionLp(0, 6));
@@ -268,6 +273,14 @@ final class ExamScreen extends Screen {
             try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(e.url))); }
             catch (Exception ex) { a.toast("Could not open the link"); }
         });
-        return card;
+        return AdminEdit.wrap(a, card, () -> adminExam(e, false), () -> adminExam(e, true));
+    }
+
+    /** Admin: edit / delete the exam behind a card (link exams live in the Live settings). */
+    private void adminExam(ExamData.Exam e, boolean delete) {
+        int i = e.pkgId.isEmpty() ? -1 : AdminEdit.examIdx(e.pkgId, e.id);
+        if (i < 0) { a.dialogs.liveSettings(); return; }
+        if (delete) a.dialogs.confirmDelExam(e.pkgId, i);
+        else a.dialogs.exam(e.pkgId, i);
     }
 }

@@ -94,6 +94,7 @@ final class RecentQbScreen extends Screen {
         head.addView(ht, Ui.lpm(a, WRAP, WRAP, 14, 0, 0, 0));
         root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 16));
 
+        if (Store.adminIn) root.addView(AdminEdit.addBtn(a, "+ New question paper", () -> a.dialogs.recentPaper(null)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
         List<Store.Resource> all = entries();
         if (year.isEmpty()) years(root, all, ink, muted);
         else list(root, all, dk, ink, muted);
@@ -181,6 +182,6 @@ final class RecentQbScreen extends Screen {
             if (examOf(r) == null) { a.toast("Questions not added yet"); return; }
             a.openRecentQbDetail(r.id);
         });
-        return card;
+        return AdminEdit.wrap(a, card, () -> a.dialogs.recentPaper(r.id), () -> a.dialogs.confirmDelPackage(r.id));
     }
 }

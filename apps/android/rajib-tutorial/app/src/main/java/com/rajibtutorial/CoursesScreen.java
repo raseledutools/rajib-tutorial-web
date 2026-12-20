@@ -105,6 +105,7 @@ final class CoursesScreen extends Screen {
         Ui.pressFx(buy);
         buy.setOnClickListener(v -> a.dialogs.pay());
         root.addView(buy, Ui.lpm(a, MATCH, Ui.dp(a, 50), 0, 0, 0, 14));
+        if (Store.adminIn) root.addView(AdminEdit.addBtn(a, "+ Add new course", () -> a.dialogs.course(null)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
 
         List<Store.Course> list = new ArrayList<>();
         for (Store.Course c : Store.courses)

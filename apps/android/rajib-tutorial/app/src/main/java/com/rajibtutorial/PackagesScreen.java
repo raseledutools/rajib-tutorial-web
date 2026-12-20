@@ -57,11 +57,15 @@ final class PackagesScreen extends Screen {
         root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 16));
 
         List<ExamData.Pkg> pkgs = ExamData.packages(section);
+        if (Store.adminIn) root.addView(AdminEdit.addBtn(a, "+ Add exam package", () -> a.dialogs.examPackage(null)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
         if (pkgs.isEmpty()) {
             root.addView(Ui.tv(a, section.isEmpty() ? "No packages available yet." : "No exam courses in this section yet.", 14, muted, false), Ui.lpm(a, MATCH, WRAP, 4, 20, 0, 0));
             return sv;
         }
-        for (int i = 0; i < pkgs.size(); i++) root.addView(card(pkgs.get(i), i), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
+        for (int i = 0; i < pkgs.size(); i++) {
+            final String pid = pkgs.get(i).id;
+            root.addView(AdminEdit.wrap(a, card(pkgs.get(i), i), () -> a.dialogs.examPackage(pid), () -> a.dialogs.confirmDelPackage(pid)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
+        }
         return sv;
     }
 
