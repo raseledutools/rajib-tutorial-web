@@ -1,3 +1,4 @@
+• Facebook mode: Dark mode switch, long-press a photo to Save to gallery or Share, trackers/ad pixels blocked (switch in ⚙), loading skeleton instead of a white screen, and the Facebook page stays alive when you switch to YouTube so it comes back instantly
 • Facebook mode: native bottom tab bar (Home, Friends, Watch, Alerts, Menu) and a ⚙ settings button; pull down to refresh
 • Facebook mode: switches to hide Sponsored posts, Reels, Stories and "Suggested for you / People you may know"; "Autoplay off & data saver" switch
 • Facebook mode: the Facebook login is kept on disk, so it survives an app update

@@ -27,6 +27,12 @@ final class SkeletonView extends View {
         });
     }
 
+    /** Light look for Facebook mode (white page), dark look for YouTube. */
+    void setLook(boolean dark) {
+        setBackgroundColor(dark ? 0xFF18191A : 0xFFF0F2F5);
+        p.setColor(dark ? 0xFF2F3031 : 0xFFD8DADF);
+    }
+
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); anim.start(); }
 
     @Override protected void onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow(); }

@@ -39,6 +39,15 @@
   function run() {
     var C = window.__ytpFbCfg || {};
     try {
+      var st = document.getElementById('ytp-dark');
+      if (C.dark) {
+        if (!st) {
+          st = document.createElement('style'); st.id = 'ytp-dark';
+          st.textContent = 'html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}' +
+            'img,video,canvas,picture{filter:invert(1) hue-rotate(180deg)!important}';
+          (document.head || document.documentElement).appendChild(st);
+        }
+      } else if (st) st.remove();
       if (C.ads || C.suggested) {
         var posts = document.querySelectorAll('[role="article"],[data-tracking-duration-id]');
         for (var i = 0; i < posts.length; i++) {

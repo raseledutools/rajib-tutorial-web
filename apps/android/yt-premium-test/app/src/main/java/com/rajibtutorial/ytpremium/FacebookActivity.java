@@ -3,12 +3,19 @@ package com.rajibtutorial.ytpremium;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.MutableContextWrapper;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.webkit.WebResourceResponse;
+import androidx.core.content.FileProvider;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -26,7 +33,13 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Locale;
@@ -49,7 +62,22 @@ public class FacebookActivity extends Activity {
     private WebChromeClient chrome;
     private SwipeRefreshLayout swipe;
     private TextView[] tabs;
-    private volatile boolean atTop = true;
+    private static volatile boolean atTop = true;
+    private LinearLayout bar;
+    private TextView gear;
+    private SkeletonView skel;
+    private boolean keepOnDestroy;
+    private MutableContextWrapper ctxWrap;
+
+    // The Facebook WebView is kept alive while YouTube is on screen, so coming back is instant
+    private static WebView KEPT;
+    private static MutableContextWrapper KEPT_CTX;
+    private static final Handler H = new Handler(Looper.getMainLooper());
+    private static final Runnable KILL = () -> {
+        if (KEPT != null) { KEPT.destroy(); KEPT = null; KEPT_CTX = null; }
+    };
+    private static final long KEEP_MS = 10 * 60 * 1000L;
+    private static final int REQ_STORAGE = 7702;
     private String filterJs;
     private SharedPreferences sp;
 
@@ -64,10 +92,12 @@ public class FacebookActivity extends Activity {
         {"fbHideReels", "Hide Reels", "1"},
         {"fbHideStories", "Hide Stories", "1"},
         {"fbHideSuggested", "Hide \"Suggested for you\" / \"People you may know\"", "1"},
-        {"fbSaver", "Autoplay off & data saver", "0"}
+        {"fbSaver", "Autoplay off & data saver", "0"},
+        {"fbBlockTrackers", "Block trackers", "1"},
+        {"fbDark", "Dark mode", "0"}
     };
 
-    private class Bridge {
+    private static class Bridge {
         @JavascriptInterface public void atTop(boolean v) { atTop = v; }
     }
 
@@ -92,7 +122,19 @@ public class FacebookActivity extends Activity {
             else if (Build.VERSION.SDK_INT >= 23) root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         } catch (Exception ignored) { }
 
-        web = new WebView(this);
+        final boolean reused = KEPT != null;
+        if (reused) {
+            H.removeCallbacks(KILL);
+            web = KEPT;
+            ctxWrap = KEPT_CTX;
+            KEPT = null;
+            KEPT_CTX = null;
+            ctxWrap.setBaseContext(this);
+            if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+        } else {
+            ctxWrap = new MutableContextWrapper(this);
+            web = new WebView(ctxWrap);
+        }
         web.setBackgroundColor(Color.WHITE);
         sp = getSharedPreferences("ytp", MODE_PRIVATE);
         filterJs = readAsset("fb-filter.js");
@@ -106,6 +148,13 @@ public class FacebookActivity extends Activity {
         swipe.setOnChildScrollUpCallback((parent, child) -> !atTop || web.getScrollY() > 0);
         col.addView(swipe, new LinearLayout.LayoutParams(-1, 0, 1f));
         col.addView(buildTabBar(), new LinearLayout.LayoutParams(-1, Ui.dp(this, 54)));
+        if (!reused) {                                          // placeholder cards instead of a white screen on the first load
+            skel = new SkeletonView(this);
+            skel.setLook(opt("fbDark", "0"));
+            FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, -1);
+            sl.bottomMargin = Ui.dp(this, 54);
+            root.addView(skel, sl);
+        }
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -114,6 +163,7 @@ public class FacebookActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setSupportZoom(false);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setUserAgentString(WebSettings.getDefaultUserAgent(this).replace("; wv", "").replaceAll("\\s+Version/[0-9.]+", ""));
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -121,6 +171,13 @@ public class FacebookActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "FbBridge");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (sp.getBoolean("fbBlockTrackers", true) && isTracker(r.getUrl()))
+                    return new WebResourceResponse("text/plain", "UTF-8", 204, "No Content", new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+                return null;
+            }
+
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 atTop = true;
@@ -131,6 +188,7 @@ public class FacebookActivity extends Activity {
             public void onPageFinished(WebView v, String url) {
                 CookieManager.getInstance().flush();           // keep the Facebook login on disk (survives app update / process kill)
                 swipe.setRefreshing(false);
+                hideSkeleton();
                 injectFilter();
                 markTab(url);
             }
@@ -153,6 +211,11 @@ public class FacebookActivity extends Activity {
         });
 
         chrome = new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView v, int progress) {
+                if (progress >= 60) hideSkeleton();
+            }
+
             @Override
             public void onShowCustomView(View view, CustomViewCallback cb) {
                 if (customView != null) { cb.onCustomViewHidden(); return; }
@@ -186,6 +249,17 @@ public class FacebookActivity extends Activity {
             }
         };
         web.setWebChromeClient(chrome);
+        web.setOnLongClickListener(v -> {                      // long-press a photo: save to gallery / share
+            WebView.HitTestResult hr = web.getHitTestResult();
+            int t = hr.getType();
+            String u = hr.getExtra();
+            if ((t == WebView.HitTestResult.IMAGE_TYPE || t == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE)
+                && u != null && (u.startsWith("http://") || u.startsWith("https://"))) {
+                imageDialog(u);
+                return true;
+            }
+            return false;
+        });
 
         TextView yt = new TextView(this);                      // back to YouTube
         yt.setText("▶ YouTube");
@@ -200,7 +274,9 @@ public class FacebookActivity extends Activity {
         lp.setMargins(Ui.dp(this, 12), 0, 0, Ui.dp(this, 54 + 14));   // sits above the tab bar
         root.addView(yt, lp);
 
-        if (b != null) web.restoreState(b);
+        applyTheme();
+        if (reused) { web.onResume(); markTab(web.getUrl()); }
+        else if (b != null) web.restoreState(b);
         else {
             Uri d = getIntent() == null ? null : getIntent().getData();
             String start = d != null && isFacebookHost(d.getHost()) ? d.toString() : HOME;
@@ -226,12 +302,131 @@ public class FacebookActivity extends Activity {
         if (web == null || filterJs == null || filterJs.isEmpty()) return;
         String cfg = "window.__ytpFbCfg={ads:" + opt("fbHideAds", "1") + ",reels:" + opt("fbHideReels", "1")
             + ",stories:" + opt("fbHideStories", "1") + ",suggested:" + opt("fbHideSuggested", "1")
-            + ",saver:" + opt("fbSaver", "0") + "};";
+            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + "};";
         web.evaluateJavascript(cfg + filterJs, null);
     }
 
+    static boolean isTracker(Uri u) {
+        String h = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
+        String p = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
+        if (h.equals("pixel.facebook.com")) return true;
+        if (h.equals("connect.facebook.net") && p.contains("fbevents")) return true;
+        if ((h.equals("www.facebook.com") || h.equals("m.facebook.com") || h.equals("web.facebook.com")) && (p.equals("/tr") || p.equals("/tr/"))) return true;
+        String[] bad = {"google-analytics.com", "googletagmanager.com", "doubleclick.net", "googlesyndication.com",
+                        "googleadservices.com", "scorecardresearch.com", "hotjar.com"};
+        for (String b : bad) if (h.equals(b) || h.endsWith("." + b)) return true;
+        return false;
+    }
+
+    private void hideSkeleton() {
+        if (skel != null) { root.removeView(skel); skel = null; }
+    }
+
+    private void applyTheme() {
+        boolean dk = opt("fbDark", "0");
+        int bg = dk ? 0xFF18191A : Color.WHITE;
+        root.setBackgroundColor(bg);
+        if (web != null) web.setBackgroundColor(bg);
+        if (bar != null) bar.setBackgroundColor(dk ? 0xFF242526 : Color.WHITE);
+        if (gear != null) gear.setTextColor(dk ? 0xFFB0B3B8 : 0xFF65676B);
+        try {
+            getWindow().setStatusBarColor(bg);
+            getWindow().setNavigationBarColor(dk ? 0xFF242526 : Color.WHITE);
+            int f = dk ? 0 : (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            root.setSystemUiVisibility(f);
+        } catch (Exception ignored) { }
+        if (skel != null) skel.setLook(dk);
+        markTab(web == null ? null : web.getUrl());
+    }
+
+    // ── long-press photo: save / share ──
+    private void imageDialog(final String url) {
+        new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setItems(new String[]{"Save to gallery", "Share"}, (d, which) -> {
+                if (which == 0) {
+                    if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT < 29
+                        && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+                        Toast.makeText(this, "Allow storage, then long-press the photo again", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    fetchImage(url, false);
+                } else fetchImage(url, true);
+            })
+            .show();
+    }
+
+    private void toast(final String m) { runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show()); }
+
+    private void fetchImage(final String url, final boolean share) {
+        final String ua = web.getSettings().getUserAgentString();
+        final String cookie = CookieManager.getInstance().getCookie(url);
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setRequestProperty("User-Agent", ua);
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(20000);
+                String ct = c.getContentType() == null ? "image/jpeg" : c.getContentType().toLowerCase(Locale.ROOT);
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        bo.write(buf, 0, n);
+                        if (bo.size() > 25 * 1024 * 1024) throw new Exception("too big");
+                    }
+                }
+                String ext = ct.contains("png") ? "png" : ct.contains("webp") ? "webp" : ct.contains("gif") ? "gif" : "jpg";
+                String mime = ext.equals("jpg") ? "image/jpeg" : "image/" + ext;
+                String name = "FB_" + System.currentTimeMillis() + "." + ext;
+                byte[] data = bo.toByteArray();
+                if (share) {
+                    File dir = new File(getCacheDir(), "fbshare");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    File f = new File(dir, name);
+                    try (OutputStream o = new FileOutputStream(f)) { o.write(data); }
+                    final android.net.Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+                    final String mm = mime;
+                    runOnUiThread(() -> {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType(mm);
+                        i.putExtra(Intent.EXTRA_STREAM, uri);
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(i, "Share photo"));
+                    });
+                } else if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/YT Premium");
+                    v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    android.net.Uri u = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (u == null) throw new Exception("insert failed");
+                    try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(data); }
+                    v.clear();
+                    v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContentResolver().update(u, v, null, null);
+                    toast("Saved to Pictures/YT Premium");
+                } else {
+                    File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "YT Premium");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    File f = new File(dir, name);
+                    try (OutputStream o = new FileOutputStream(f)) { o.write(data); }
+                    android.media.MediaScannerConnection.scanFile(this, new String[]{f.getPath()}, new String[]{mime}, null);
+                    toast("Saved to Pictures/YT Premium");
+                }
+            } catch (Exception e) {
+                toast("Could not save the photo");
+            }
+        }).start();
+    }
+
     private View buildTabBar() {
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(Color.WHITE);
         bar.setElevation(Ui.dp(this, 6));
@@ -247,7 +442,7 @@ public class FacebookActivity extends Activity {
             tabs[i] = t;
             bar.addView(t, new LinearLayout.LayoutParams(0, -1, 1f));
         }
-        TextView gear = new TextView(this);                    // settings: the hide / data-saver switches
+        gear = new TextView(this);                    // settings: the hide / data-saver switches
         gear.setText("⚙");
         gear.setTextSize(20);
         gear.setGravity(Gravity.CENTER);
@@ -288,7 +483,8 @@ public class FacebookActivity extends Activity {
     private void markTabIndex(int idx) {
         if (tabs == null) return;
         for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setTextColor(i == idx ? 0xFF1877F2 : 0xFF65676B);
+            boolean dk = opt("fbDark", "0");
+            tabs[i].setTextColor(i == idx ? (dk ? 0xFF4599FF : 0xFF1877F2) : (dk ? 0xFFB0B3B8 : 0xFF65676B));
             tabs[i].setTypeface(null, i == idx ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
     }
@@ -297,13 +493,14 @@ public class FacebookActivity extends Activity {
         final boolean[] on = new boolean[OPTS.length];
         String[] names = new String[OPTS.length];
         for (int i = 0; i < OPTS.length; i++) { on[i] = opt(OPTS[i][0], OPTS[i][2]); names[i] = OPTS[i][1]; }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+        new AlertDialog.Builder(this, opt("fbDark", "0") ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setTitle("Facebook mode")
             .setMultiChoiceItems(names, on, (d, which, checked) -> on[which] = checked)
             .setPositiveButton("Apply", (d, w) -> {
                 SharedPreferences.Editor e = sp.edit();
                 for (int i = 0; i < OPTS.length; i++) e.putBoolean(OPTS[i][0], on[i]);
                 e.apply();
+                applyTheme();
                 if (web != null) web.reload();
             })
             .setNegativeButton("Cancel", null)
@@ -320,6 +517,7 @@ public class FacebookActivity extends Activity {
     private void switchToYouTube() {
         getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("fbMode", false).apply();
         if (!MainActivity.ALIVE) startActivity(new Intent(this, MainActivity.class));
+        keepOnDestroy = true;                                  // keep the page alive so Facebook comes back instantly
         finish();
     }
 
@@ -348,7 +546,24 @@ public class FacebookActivity extends Activity {
     @Override
     protected void onDestroy() {
         ALIVE = false;
-        if (web != null) { web.stopLoading(); if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web); web.destroy(); web = null; }
+        if (web != null) {
+            if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
+            if (keepOnDestroy && KEPT == null) {
+                web.setWebViewClient(new WebViewClient());     // drop references to this Activity
+                web.setWebChromeClient(new WebChromeClient());
+                web.setOnLongClickListener(null);
+                web.onPause();
+                ctxWrap.setBaseContext(getApplicationContext());
+                KEPT = web;
+                KEPT_CTX = ctxWrap;
+                H.removeCallbacks(KILL);
+                H.postDelayed(KILL, KEEP_MS);                  // free the memory if Facebook is not reopened soon
+            } else {
+                web.stopLoading();
+                web.destroy();
+            }
+            web = null;
+        }
         super.onDestroy();
     }
 }
