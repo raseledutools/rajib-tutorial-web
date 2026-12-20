@@ -3,6 +3,7 @@ const { app, BrowserWindow, Menu, Tray, nativeImage, session, shell, clipboard, 
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
 const { Readable } = require('stream');
 const vidstore = require('./vidstore');
 const focus = require('./focus');
@@ -674,6 +675,19 @@ ipcMain.handle('settings:clearCache', async (e) => {
   try { await session.defaultSession.clearCache(); await session.fromPartition(EXT_PARTITION).clearCache(); } catch (_) { return false; }
   return true;
 });
+
+// IPC: sidebar "Wi-Fi Name" button → name (SSID) of the Wi-Fi this PC is connected to. Main window only, read-only
+// (netsh wlan show interfaces). chcp 65001 so non-Latin SSIDs (e.g. Bangla) come back as proper UTF-8.
+ipcMain.handle('wifi:name', (e) => new Promise((resolve) => {
+  if (!trusted(e)) return resolve(null);
+  if (process.platform !== 'win32') return resolve({ ssid: null, reason: 'unsupported' });
+  execFile('cmd.exe', ['/d', '/s', '/c', 'chcp 65001>nul & netsh wlan show interfaces'],
+    { windowsHide: true, timeout: 4000, encoding: 'utf8' }, (err, out) => {
+      if (err) return resolve({ ssid: null, reason: 'unavailable' });
+      const m = /^\s*SSID\s*:\s*(.+?)\s*$/m.exec(String(out || ''));
+      resolve({ ssid: m ? m[1] : null, reason: m ? '' : 'disconnected' });
+    });
+}));
 
 // IPC: website calls window.ElectronShell.openUrl(url) → openChild()
 ipcMain.on('shell:openUrl', (_e, url) => {

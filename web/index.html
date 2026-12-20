@@ -2756,6 +2756,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
     <div class="nav-item" id="navStudy" onclick="openStudyTools()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Study Tools</span></div>
     <div class="nav-item" id="navGithub" onclick="openGithub()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg><span>GitHub</span></div>
     <div class="nav-item" id="navSettings"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Settings</span></div>
+    <div class="nav-item" id="navWifi" style="display:none"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></svg><span id="navWifiT">Wi-Fi Name</span></div>
     <div class="sb-theme"><b>Theme</b><div><button data-m="system" onclick="nhSetTheme('system')">System</button><button data-m="light" onclick="nhSetTheme('light')">Light</button><button data-m="dark" onclick="nhSetTheme('dark')">Dark</button></div></div>
     <div class="nav-label">Courses</div>
     <div id="sidebarCourses"><div style="padding:6px 12px;font-size:12px;color:var(--sub)">Loading…</div></div>
@@ -10093,6 +10094,21 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     nav.style.display='';
     nav.onclick=()=>{try{closeSidebar()}catch(e){}open()};
   }
+})();
+</script>
+<script>
+/* Sidebar "Wi-Fi Name" button: exe only (window.ElectronShell.wifi). Shows the Wi-Fi this PC is connected to; click = refresh. */
+(function(){
+  const sh=window.ElectronShell;if(!(sh&&sh.isElectron&&sh.wifi))return;
+  const nav=document.getElementById('navWifi'),lab=document.getElementById('navWifiT');if(!nav||!lab)return;
+  nav.style.display='';
+  const refresh=toast=>sh.wifi.name().then(r=>{
+    const s=r&&r.ssid;
+    lab.textContent=s?('Wi-Fi: '+s):'Wi-Fi Name';
+    if(toast)showToast(s?('Connected Wi-Fi: '+s):'Wi-Fi connected নেই');
+  }).catch(()=>{if(toast)showToast('Wi-Fi নাম পাওয়া যায়নি')});
+  nav.onclick=()=>refresh(true);
+  refresh(false);
 })();
 </script>
 <script src="study-tools.js"></script>

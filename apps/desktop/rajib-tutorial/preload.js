@@ -138,6 +138,9 @@ contextBridge.exposeInMainWorld('ElectronShell', {
     testNotify: () => ipcRenderer.invoke('settings:testNotify'),
     checkUpdate: () => ipcRenderer.send('update:check'),
   },
+  wifi: {   // sidebar "Wi-Fi Name" button
+    name: () => ipcRenderer.invoke('wifi:name'),
+  },
   focus: {
     open: () => ipcRenderer.send('focus:open'),
     isOn: () => focusOn,
