@@ -2949,6 +2949,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
 
   <!-- LIVE CLASS / LIVE EXAM -->
   <div class="view" id="viewCoursesTab"><div class="ct" id="ctRoot"></div></div>
+  <div class="view" id="viewBooksTab"><div class="bk" id="bkRoot"></div></div>
   <div class="view" id="viewLive"></div>
 
   <!-- ACADEMIC: Department → Semester 1–8 → Courses -->
@@ -9833,6 +9834,46 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   setInterval(()=>{try{nhRender()}catch(e){}},4000);
 })();
 
+
+/* ===== Books tab (APK BooksScreen) ===== */
+(function(){
+  var ebook=false,sig="";
+  var COV=[["#0E7C86","#1FB5A8"],["#D97757","#F2A97A"],["#6D4AF0","#9B82F7"],["#17915A","#5AA717"],["#E5486F","#F08A7A"],["#2563EB","#60A5FA"]];
+  function E(x){return esc(x)}
+  function render(){
+    var root=document.getElementById("bkRoot");if(!root)return;
+    var type=ebook?"ebook":"book";
+    var items=resources.filter(function(r){return r.type===type});
+    var h='<div class="bk-ban"><span class="bk-pill">\uD83D\uDCDA  Rajib Book Store</span><h1>'+(ebook?"E-Books":"Books")+'</h1><p>'+(ebook?"Read anytime, right on your phone":"Quality books for your learning")+'</p></div>'+
+      '<div class="bk-tabs"><button class="bk-tab'+(ebook?'':' on')+'" onclick="bkTab(false)">\uD83D\uDCD6  Physical Books</button><button class="bk-tab'+(ebook?' on':'')+'" onclick="bkTab(true)">\uD83D\uDCF1  E-Books</button>'+
+      (adminIn?'<button class="bk-add" onclick="bkAdd()">+ Add</button>':'')+'</div>';
+    if(!items.length)h+='<div class="bk-empty">'+(adminIn?"Nothing here yet. Tap \u201C+ Add\u201D to add the first book.":"No books yet. Please check back soon.")+'</div>';
+    else h+='<div class="bk-grid">'+items.map(function(r,i){
+      var c=COV[i%COV.length],img=r.image&&safeUrl(r.image)?'<img src="'+E(safeUrl(r.image))+'" alt="" loading="lazy" onerror="this.remove()"/>':"";
+      var info=[r.author,r.price?"\u09F3"+String(r.price).replace(/^\u09F3/,""):""].filter(Boolean).join(" \u00B7 ");
+      return '<div class="bk-card" onclick="openResLink(\''+E(r.id)+'\')"><div class="bk-cov" style="background:linear-gradient(135deg,'+c[0]+','+c[1]+')"><em>'+(ebook?"\uD83D\uDCF1":"\uD83D\uDCD8")+'</em><b>'+E(r.title||"")+'</b>'+img+'</div>'+
+        '<div class="bk-in"><div class="bk-t">'+E(r.title||"Untitled")+'</div>'+(info?'<div class="bk-i">'+E(info)+'</div>':"")+
+        (adminIn?'<div class="bk-act"><button onclick="event.stopPropagation();bkEdit(\''+E(r.id)+'\')">Edit</button><button class="del" onclick="event.stopPropagation();confirmDelRes(\''+E(r.id)+'\')">Delete</button></div>':"")+'</div></div>'}).join("")+'</div>';
+    root.innerHTML=h;sig=type+"|"+items.length+"|"+(adminIn?1:0);
+  }
+  window.bkTab=function(e){ebook=e;render()};
+  window.bkAdd=function(){resType=ebook?"ebook":"book";openResModal()};
+  window.bkEdit=function(id){var r=resources.find(function(x){return x.id===id});if(r)resType=r.type;openResModal(id)};
+  window.openBooksTab=function(e){
+    if(typeof e==="boolean")ebook=e;
+    goView("viewBooksTab");render();
+    var tt=document.getElementById("topbarTitle");if(tt)tt.textContent="Books";
+    document.querySelectorAll("#nhBnav button").forEach(function(b){b.classList.toggle("on",b.dataset.k==="books")});
+    if(typeof closeSidebar==="function")closeSidebar();
+  };
+  window.openBooksNav=function(){openBooksTab()};
+  setInterval(function(){
+    var v=document.getElementById("viewBooksTab");if(!v||!v.classList.contains("active"))return;
+    var t=ebook?"ebook":"book",n=resources.filter(function(r){return r.type===t}).length;
+    if(sig!==t+"|"+n+"|"+(adminIn?1:0))render();
+  },1500);
+})();
+
 /* ===== Courses tab (APK CoursesScreen) ===== */
 (function(){
   var cat="job",sub="",sig="";
@@ -10260,15 +10301,45 @@ html[data-nh=dark] #viewHome .nh-nm,html[data-nh=dark] #viewHome .nh-pr b{color:
 </style>
 <style id="nativeHome7">
 /* APK inner screens: green-blue app bar (Glass.bar), white title/icons, 1px line; teal accent */
-html body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar{height:52px!important;background:linear-gradient(90deg,#0E8A55,#1E5BC6)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:#fff!important}
-body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar::after{height:1px!important;background:linear-gradient(90deg,#0E8A55,#1E5BC6)!important}
-body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-hamburger,body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .nh-ib,body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-bell,body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .topbar-title,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-hamburger,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .nh-ib,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .topbar-title{color:#fff!important;-webkit-text-fill-color:#fff!important}
-body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .topbar-title{font-size:17px;font-weight:800}
-body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-bell{background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:9px!important}
+html body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar{height:52px!important;background:linear-gradient(90deg,#0E8A55,#1E5BC6)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:#fff!important}
+body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar::after{height:1px!important;background:linear-gradient(90deg,#0E8A55,#1E5BC6)!important}
+body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-hamburger,body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .nh-ib,body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-bell,body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .topbar-title,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-hamburger,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .nh-ib,html[data-nh=dark] body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .topbar-title{color:#fff!important;-webkit-text-fill-color:#fff!important}
+body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .topbar-title{font-size:17px;font-weight:800}
+body:has(:is(#viewStudy,#viewMore,#viewInfo,#viewInbox,#viewMembers,#viewQB,#viewFeedback,#viewOffline,#viewLive,#viewCoursesTab,#viewBooksTab,#viewCourse,#viewManage,#viewServer).active) .topbar .btn-bell{background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:9px!important}
 /* More / Info screens use the teal accent in the APK */
 #viewMore .in-h,#viewInfo .in-h,#viewMore .in-q span,#viewInfo .in-q span{color:#00808C}
 #viewMore .in-btn,#viewInfo .in-btn,#viewMore .mr-seg button.on,#viewInfo .mr-seg button.on{background:#0EA5B0}
 #viewMore .in-q i,#viewInfo .in-q i{background:linear-gradient(135deg,#00808C,#0EA5B0)}
+</style>
+<style id="booksTabCss">
+/* Books tab = APK BooksScreen */
+.bk{--bk-ink:#1E1B18;--bk-sub:#6C665F;--bk-bg:#fff;--bk-line:#E3E6EA;max-width:880px;margin:0 auto;padding:14px 16px 96px;color:var(--bk-ink)}
+html[data-nh=dark] .bk{--bk-ink:#F6EAEE;--bk-sub:#B9A4AC;--bk-bg:#211A26;--bk-line:#33283A}
+html[data-nh=dark] #viewBooksTab{background:#17121A}
+.bk button{font-family:inherit;cursor:pointer}
+.bk-ban{border-radius:18px;padding:16px 18px;color:#fff;background:linear-gradient(135deg,#00808C,#0EA5B0);margin-bottom:12px}
+.bk-pill{display:inline-block;font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:20px;background:rgba(255,255,255,.25)}
+.bk-ban h1{margin:8px 0 0;font-size:24px;font-weight:800;color:#fff}
+.bk-ban p{margin:2px 0 0;font-size:13px;color:rgba(255,255,255,.9)}
+.bk-tabs{display:flex;gap:8px;margin-bottom:12px;align-items:center}
+.bk-tab{flex:1;border-radius:22px;padding:10px 14px;font-size:13.5px;font-weight:700;border:1px solid var(--bk-line);background:var(--bk-bg);color:var(--bk-ink)}
+.bk-tab.on{background:linear-gradient(135deg,#00808C,#0EA5B0);color:#fff;border-color:transparent}
+.bk-add{border-radius:14px;padding:9px 14px;font-size:13px;font-weight:700;border:1px solid var(--bk-line);background:var(--bk-bg);color:#0EA5B0}
+.bk-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:700px){.bk-grid{grid-template-columns:repeat(4,1fr)}}
+.bk-card{border-radius:16px;background:var(--bk-bg);border:1px solid var(--bk-line);padding:6px 6px 10px;cursor:pointer;overflow:hidden}
+.bk-cov{position:relative;height:140px;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+.bk-cov em{font-style:normal;font-size:34px}
+.bk-cov b{position:absolute;left:0;right:0;bottom:0;padding:0 8px 8px;text-align:center;font-size:12px;font-weight:800;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bk-cov img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bk-in{padding:8px 6px 0}
+.bk-t{font-size:13.5px;font-weight:800;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bk-i{margin-top:3px;font-size:12.5px;font-weight:700;color:#00808C}
+html[data-nh=dark] .bk-i{color:#4FD1DB}
+.bk-act{display:flex;gap:6px;margin-top:8px}
+.bk-act button{border:1px solid var(--bk-line);background:transparent;color:var(--bk-ink);border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700}
+.bk-act .del{color:#E11D48}
+.bk-empty{text-align:center;color:var(--bk-sub);font-size:13.5px;padding:28px 0 12px}
 </style>
 </body>
 </html>
