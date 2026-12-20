@@ -352,7 +352,7 @@
         var vs = document.querySelectorAll('video');
         for (var k = 0; k < vs.length; k++) {
           var v = vs[k];
-          v.autoplay = false; v.removeAttribute('autoplay'); v.preload = 'none';
+          if (!v.__ytpOk) { v.autoplay = false; v.removeAttribute('autoplay'); v.preload = 'none'; }
         }
         var im = document.querySelectorAll('img:not([loading])');
         for (var m = 0; m < im.length; m++) im[m].loading = 'lazy';
@@ -365,11 +365,31 @@
   function later() { if (timer) return; timer = setTimeout(function () { timer = null; run(); }, 350); }
   new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });
 
-  // autoplay off: a video may only start within 1.5s of a real touch
-  document.addEventListener('touchstart', function () { window.__ytpTouch = Date.now(); }, true);
+  // autoplay off: only a video the person TAPPED may play. A tap = short touch that did not move (scrolling does not count).
+  // Once a video is tapped it stays allowed, so a slow load, buffering or resume never pauses it again (that felt like "click twice").
+  window.__ytpTouch = 0;
+  var tp = null;
+  document.addEventListener('touchstart', function (e) {
+    var t = e.touches && e.touches[0];
+    tp = t ? { x: t.clientX, y: t.clientY, at: Date.now(), el: e.target } : null;
+    window.__ytpTouch = Date.now();
+  }, { capture: true, passive: true });
+  document.addEventListener('touchend', function () {
+    if (tp && Date.now() - tp.at < 500) window.__ytpTap = { at: Date.now(), el: tp.el };
+    tp = null;
+  }, { capture: true, passive: true });
+  function tappedNear(v) {
+    var k = window.__ytpTap;
+    if (!k || Date.now() - k.at > 8000) return false;
+    var box = v.closest('[role="article"],[data-tracking-duration-id]') || v.parentElement;
+    return !!(k.el && (v.contains(k.el) || k.el.contains(v) || (box && box.contains(k.el))));
+  }
   document.addEventListener('play', function (e) {
-    var C = window.__ytpFbCfg || {};
-    if (C.saver && e.target && e.target.tagName === 'VIDEO' && Date.now() - (window.__ytpTouch || 0) > 1500) e.target.pause();
+    var C = window.__ytpFbCfg || {}, v = e.target;
+    if (!C.saver || !v || v.tagName !== 'VIDEO') return;
+    if (v.__ytpOk) return;
+    if (tappedNear(v) || Date.now() - (window.__ytpTouch || 0) < 600) { v.__ytpOk = true; v.preload = 'auto'; return; }
+    v.pause();
   }, true);
 
   // tells the native pull-to-refresh whether the page is at the top.
@@ -467,7 +487,7 @@
   document.addEventListener('play', function (e) {
     var v = e.target;
     if (!v || v.tagName !== 'VIDEO') return;
-    v.__ytpUser = (!v.muted) || (Date.now() - (window.__ytpTouch || 0) < 1500);
+    v.__ytpUser = (!v.muted) || !!v.__ytpOk || tappedNear(v);
   }, true);
   document.addEventListener('timeupdate', function (e) {
     try {
