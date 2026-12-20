@@ -2514,8 +2514,14 @@ body:has(#viewHome.active) .topbar .tb-right .btn-bell,body:has(#viewHome.active
 aside#sidebar .sidebar-top{height:auto!important;box-sizing:border-box;border-bottom:0!important}
 aside#sidebar .sidebar-logo{background:#fff!important;width:170px;height:70px}
 aside#sidebar .sidebar-logo img.ref-logo{width:100%;height:100%;object-fit:contain}
+@media(max-width:520px){
+body:not(:has(#viewHome.active)) .topbar .tb-right .nh-ib[aria-label^="QR"],body:not(:has(#viewHome.active)) .topbar #nhTheme{display:none!important}
+.topbar .tb-right .btn-premium,.topbar .tb-right .btn-login{padding:5px 10px!important;font-size:11.5px!important}
+.topbar .topbar-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+}
 html[data-nh=dark] body .topbar{background:rgba(30,22,32,.6)!important;color:#F6EAEE!important}
 html[data-nh=dark] .topbar .btn-hamburger,html[data-nh=dark] .topbar .nh-ib{color:#F6EAEE!important}
+html[data-nh=dark] .topbar .topbar-title{color:#F6EAEE!important;-webkit-text-fill-color:#F6EAEE!important}
 html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-l{display:none!important}
 html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!important}
 </style>
@@ -2941,6 +2947,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
   </div>
 
   <!-- LIVE CLASS / LIVE EXAM -->
+  <div class="view" id="viewCoursesTab"><div class="ct" id="ctRoot"></div></div>
   <div class="view" id="viewLive"></div>
 
   <!-- ACADEMIC: Department → Semester 1–8 → Courses -->
@@ -9831,6 +9838,54 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   setInterval(()=>{try{nhRender()}catch(e){}},4000);
 })();
 
+/* ===== Courses tab (APK CoursesScreen) ===== */
+(function(){
+  var cat="job",sub="",sig="";
+  var TABS=[["job","Job Care"],["duet","Admission<br>Care"],["diploma","Academic<br>Care"]];
+  function favs(){try{return JSON.parse(localStorage.getItem("rf_fav")||"{}")}catch(e){return{}}}
+  function setFav(id,on){var f=favs();if(on)f[id]=1;else delete f[id];try{localStorage.setItem("rf_fav",JSON.stringify(f))}catch(e){}}
+  function E(x){return typeof esc==="function"?esc(x):String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+  function price(n){return n>0?(typeof priceLabel==="function"?priceLabel(n):"\u09F3"+n):"Free"}
+  function render(){
+    var root=document.getElementById("ctRoot");if(!root)return;
+    var list=(typeof courses!=="undefined"?courses:[]).filter(function(c){return c.category===cat});
+    var subs=[];list.forEach(function(c){if(c.subject&&subs.indexOf(c.subject)<0)subs.push(c.subject)});
+    if(sub&&subs.indexOf(sub)<0)sub="";
+    var shown=list.filter(function(c){return !sub||c.subject===sub});
+    var f=favs();
+    var h='<div class="ct-head"><div><div class="ct-k">EXPLORE &amp; LEARN</div><h1 class="ct-h">Courses</h1><div class="ct-s">Learn new skills and boost your future</div></div>'+
+      '<button class="ct-ic" onclick="nhSearch()" aria-label="Search">\uD83D\uDD0D</button><button class="ct-ic" onclick="document.getElementById(\'ctSel\').focus()" aria-label="Filter">\u2630</button></div>'+
+      '<div class="ct-tabs">'+TABS.map(function(t){return '<button class="ct-tab'+(t[0]===cat?' on':'')+'" onclick="ctCat(\''+t[0]+'\')">'+t[1]+'</button>'}).join("")+'</div>'+
+      '<div class="ct-row"><button class="ct-all'+(sub?'':' on')+'" onclick="ctSub(\'\')">All</button>'+
+      '<select class="ct-sel" id="ctSel" onchange="ctSub(this.value)"><option value="">Select subject</option>'+subs.map(function(x){return '<option value="'+E(x)+'"'+(x===sub?' selected':'')+'>'+E(x)+'</option>'}).join("")+'</select></div>'+
+      '<button class="ct-buy" onclick="openPriceList()">\uD83D\uDECD  Buy all courses</button>';
+    if(!shown.length)h+='<div class="ct-empty">'+(window._rtLoaded?'No courses here yet.':'Loading\u2026')+'</div>';
+    else h+='<div class="ct-grid">'+shown.map(function(c){
+      var t=c.courseName||c.title;
+      return '<article class="ct-card" onclick="openCourse(\''+E(c.id)+'\')"><div class="ct-cov">'+E(t)+'</div><div class="ct-nm">'+E(t)+'</div>'+
+        '<div class="ct-pr"><span>'+price(c.price)+'</span><button class="ct-bm'+(f[c.id]?' on':'')+'" onclick="event.stopPropagation();ctFav(this,\''+E(c.id)+'\')" aria-label="Bookmark">\uD83D\uDD16</button></div></article>'}).join("")+'</div>';
+    root.innerHTML=h;
+    sig=cat+"|"+sub+"|"+list.length+"|"+(window._rtLoaded?1:0);
+  }
+  window.ctCat=function(c){cat=c;sub="";render()};
+  window.ctSub=function(v){sub=v;render()};
+  window.ctFav=function(b,id){var on=!b.classList.contains("on");b.classList.toggle("on",on);setFav(id,on)};
+  window.openCoursesTab=function(c){
+    if(c==="job"||c==="duet"||c==="diploma"){cat=c;sub=""}
+    goView("viewCoursesTab");render();
+    document.querySelectorAll("#nhBnav button").forEach(function(b){b.classList.toggle("on",b.dataset.k==="courses")});
+    closeSidebar&&closeSidebar();
+  };
+  var oldNav=window.nhNav;
+  window.nhNav=function(k){if(k==="courses")return openCoursesTab();return oldNav.apply(this,arguments)};
+  window.nhGo=function(c){openCoursesTab(c||"job")};
+  setInterval(function(){
+    var v=document.getElementById("viewCoursesTab");if(!v||!v.classList.contains("active"))return;
+    var n=(typeof courses!=="undefined"?courses:[]).filter(function(c){return c.category===cat}).length;
+    if(sig!==cat+"|"+sub+"|"+n+"|"+(window._rtLoaded?1:0))render();
+  },1500);
+})();
+
 /* ===== APK-native sidebar, More page and Info pages ===== */
 (function(){
   const E=x=>String(x==null?"":x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -10065,5 +10120,37 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   setInterval(function(){if(on)apply()},400);
 })();
 </script>
+<style id="coursesTabCss">
+/* Courses tab = APK CoursesScreen */
+#viewHome .hm-sec:has(#coursesAnchor){display:none}
+.ct{--ct-ink:#2A1B20;--ct-mut:#8A737B;--ct-line:rgba(229,72,111,.2);--ct-bg:#fff;max-width:880px;margin:0 auto;padding:14px 16px 96px;color:var(--ct-ink)}
+html[data-nh=dark] .ct{--ct-ink:#F6EAEE;--ct-mut:#B9A4AC;--ct-line:rgba(255,255,255,.2);--ct-bg:#17121A}
+html[data-nh=dark] #viewCoursesTab{background:#17121A}
+.ct button{font-family:inherit;cursor:pointer}
+.ct-head{display:flex;align-items:flex-start}
+.ct-head>div{flex:1}
+.ct-k{font-size:11px;font-weight:700;color:var(--ct-mut);letter-spacing:.04em}
+.ct-h{font-size:24px;font-weight:800;margin:0}
+.ct-s{font-size:13px;color:var(--ct-mut)}
+.ct-ic{width:40px;height:40px;border:0;background:none;font-size:18px;color:var(--ct-ink)}
+.ct-tabs{display:flex;gap:8px;margin:14px 0 12px}
+.ct-tab{flex:1;height:60px;border-radius:14px;border:1px solid var(--ct-line);background:var(--ct-bg);color:var(--ct-ink);font-size:12.5px;font-weight:700;line-height:1.25}
+.ct-tab.on{background:linear-gradient(135deg,#E5486F,#D97757);color:#fff;border-color:transparent}
+.ct-row{display:flex;gap:10px;margin-bottom:12px}
+.ct-all{width:56px;height:42px;border-radius:12px;border:1px solid var(--ct-line);background:var(--ct-bg);color:var(--ct-ink);font-size:14px;font-weight:700}
+.ct-all.on{background:linear-gradient(135deg,#E5486F,#D97757);color:#fff;border-color:transparent}
+.ct-sel{flex:1;height:42px;border-radius:12px;border:1px solid var(--ct-line);background:var(--ct-bg);color:var(--ct-ink);font-size:14px;padding:0 12px;font-family:inherit}
+.ct-buy{display:block;width:100%;height:50px;border-radius:26px;border:0;background:linear-gradient(135deg,#E5486F,#D97757);color:#fff;font-size:15px;font-weight:700;margin-bottom:14px}
+.ct-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 10px}
+@media(min-width:700px){.ct-grid{grid-template-columns:repeat(3,1fr)}}
+.ct-card{border-radius:16px;border:1px solid rgba(136,136,136,.14);background:var(--ct-bg);overflow:hidden;cursor:pointer;text-align:left}
+.ct-cov{height:100px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;color:#fff;font-size:14px;font-weight:800;line-height:1.25;background:linear-gradient(135deg,#E5486F,#D97757);overflow:hidden}
+.ct-nm{font-size:14px;font-weight:800;margin:8px 10px 4px;min-height:2.6em;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ct-pr{display:flex;align-items:center;margin:0 8px 8px 10px;font-size:14px;font-weight:800}
+.ct-pr span{flex:1}
+.ct-bm{border:0;background:none;font-size:15px;opacity:.3;padding:4px 4px 4px 6px}
+.ct-bm.on{opacity:1}
+.ct-empty{text-align:center;color:var(--ct-mut);font-size:14px;padding:30px 0}
+</style>
 </body>
 </html>
