@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
     private WebChromeClient chrome;
     private LinearLayout bar;
     private String pageJs = "";
+    private String natJs = "";
     private AlertDialog dlDialog;
     private boolean updateShown;
 
@@ -144,6 +145,7 @@ public class MainActivity extends Activity {
         Notifs.init(this);
         YtSaver.restore(getApplicationContext());       // the download queue of the last run carries on
         pageJs = readAsset("ytp.js");
+        natJs = readAsset("ytp-natural.js");
         adsJs = readAsset("ytp-ads.js");
         AD_ON = getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("adBlock", true);
         SettingsActivity.apply(this);
@@ -335,6 +337,7 @@ public class MainActivity extends Activity {
     private void inject() {
         if (!docStartAds && !adsJs.isEmpty()) web.evaluateJavascript(adsJs, null);   // fallback on WebViews without document-start scripts
         if (!pageJs.isEmpty()) web.evaluateJavascript(pageJs, null);
+        if (!natJs.isEmpty()) web.evaluateJavascript(natJs, null);
         web.evaluateJavascript(filterJs(), null);
     }
 
@@ -389,6 +392,7 @@ public class MainActivity extends Activity {
     }
 
     private void toggleNaturalShorts() {
+        if (natGate(this::toggleNaturalShorts)) return;
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         boolean now = !sp.getBoolean("naturalHideShorts", false);
         sp.edit().putBoolean("naturalHideShorts", now).apply();
@@ -403,32 +407,39 @@ public class MainActivity extends Activity {
         {"naturalGray", "Black & white", "Natural · Black & white ON"},
         {"naturalNoCmts", "No comments / related", "Natural · comments and related videos hidden"},
         {"naturalNoShelves", "No extra shelves", "Natural · extra shelves (Posts, Mixes, news, shelves) hidden"},
+        {"naturalNoPreview", "No autoplay preview", "Natural · feed videos no longer autoplay a preview"},
+        {"naturalCardBtns", "Card buttons ⬇ 🚫", "Natural · each video card has ⬇ Save and 🚫 Hide channel"},
     };
     private final java.util.HashMap<String, TextView> natItems = new java.util.HashMap<>();
-    private TextView natMuteItem, natSchedItem, natLimitItem;
+    private TextView natMuteItem, natSchedItem, natLimitItem, natAllowItem, natTopicItem, natPinItem;
+    private long natUnlockUntil;
 
     private void updateNatItems() {
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         for (String[] m : NAT) {
             TextView t = natItems.get(m[0]);
-            if (t != null) Ui.state(t, "🌿   Natural · " + m[1] + (sp.getBoolean(m[0], false) ? ": ON" : ": OFF"));
+            if (t != null) Ui.state(t, "🌿   Natural · " + m[1] + (sp.getBoolean(m[0], m[0].equals("naturalCardBtns")) ? ": ON" : ": OFF"));
         }
         if (natMuteItem != null) { int n = muteWords().size(); Ui.state(natMuteItem, "🌿   Natural · Mute words" + (n > 0 ? ": " + n : ": none")); }
         if (natSchedItem != null) {
             boolean on = sp.getBoolean("naturalSchedOn", false);
             Ui.state(natSchedItem, "🌿   Natural · Schedule" + (on ? ": " + hhmm(sp.getInt("naturalSchedStart", 1320)) + "–" + hhmm(sp.getInt("naturalSchedEnd", 360)) : ": OFF"));
         }
+        if (natAllowItem != null) { int n = allowWords().size(); Ui.state(natAllowItem, "🌿   Natural · Allowlist" + (sp.getBoolean("naturalAllowOn", false) && n > 0 ? ": ON (" + n + ")" : ": OFF")); }
+        if (natTopicItem != null) { int n = topicList().size(); Ui.state(natTopicItem, "🌿   Natural · Topic chips" + (n > 0 ? ": " + n : ": none")); }
+        if (natPinItem != null) Ui.state(natPinItem, "🌿   Natural · PIN lock" + (sp.getBoolean("naturalPinLock", false) ? ": ON" : ": OFF"));
         if (natLimitItem != null) { int m = sp.getInt("naturalLimitMin", 0); Ui.state(natLimitItem, "🌿   Natural · Daily limit" + (m > 0 ? ": " + m + " min" : ": OFF")); }
     }
 
     private static String hhmm(int m) { return String.format(Locale.US, "%02d:%02d", m / 60, m % 60); }
 
-    private void toggleNat(String key, String msg) {
+    private void toggleNat(final String key, final String msg) {
+        if (natGate(() -> toggleNat(key, msg))) return;
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
-        boolean now = !sp.getBoolean(key, false);
+        boolean now = !sp.getBoolean(key, key.equals("naturalCardBtns"));
         sp.edit().putBoolean(key, now).apply();
         updateNatItems();
-        applyNatChange(key.equals("naturalClean"));
+        applyNatChange(key.equals("naturalClean") || key.equals("naturalCardBtns"));
         Toast.makeText(this, now ? msg : "OFF", Toast.LENGTH_SHORT).show();
     }
 
@@ -439,12 +450,15 @@ public class MainActivity extends Activity {
         if (reload && naturalOn()) web.reload();
     }
 
-    private java.util.List<String> muteWords() {
+    private java.util.List<String> wordList(String key, boolean lower) {
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
-        String raw = getSharedPreferences("ytp", MODE_PRIVATE).getString("naturalMute", "");
-        for (String w : raw.split("[\\n,]")) { w = w.trim().toLowerCase(Locale.ROOT); if (!w.isEmpty()) out.add(w); }
+        String raw = getSharedPreferences("ytp", MODE_PRIVATE).getString(key, "");
+        for (String w : raw.split("[\\n,]")) { w = w.trim(); if (lower) w = w.toLowerCase(Locale.ROOT); if (!w.isEmpty()) out.add(w); }
         return out;
     }
+    private java.util.List<String> muteWords() { return wordList("naturalMute", true); }
+    private java.util.List<String> allowWords() { return wordList("naturalAllow", true); }
+    private java.util.List<String> topicList() { return wordList("naturalTopics", false); }
 
     /** called from the page (Bridge.nblock) for each video card of the real feed */
     private boolean naturalBlocked(String text) {
@@ -452,6 +466,10 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         if (sp.getBoolean("naturalClean", false) && NativeFeed.isBlocked(this, text, "")) return true;
         String low = text.toLowerCase(Locale.ROOT);
+        if (sp.getBoolean("naturalAllowOn", false)) {                 // Allowlist: only these channels are shown
+            java.util.List<String> al = allowWords();
+            if (!al.isEmpty()) { boolean ok = false; for (String w : al) if (low.contains(w)) { ok = true; break; } if (!ok) return true; }
+        }
         for (String w : muteWords()) if (low.contains(w)) return true;
         return false;
     }
@@ -470,6 +488,7 @@ public class MainActivity extends Activity {
     }
 
     private void showMuteDialog() {
+        if (natGate(this::showMuteDialog)) return;
         final android.widget.EditText et = new android.widget.EditText(this);
         et.setHint("word or channel, one per line");
         et.setMinLines(4);
@@ -495,6 +514,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSchedDialog() {
+        if (natGate(this::showSchedDialog)) return;
         final android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         new AlertDialog.Builder(this)
             .setTitle("Natural feed · Schedule")
@@ -518,6 +538,7 @@ public class MainActivity extends Activity {
     }
 
     private void showNatLimitDialog() {
+        if (natGate(this::showNatLimitDialog)) return;
         final android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         final int[] mins = {0, 15, 30, 45, 60, 90, 120};
         String[] names = new String[mins.length];
@@ -530,17 +551,128 @@ public class MainActivity extends Activity {
             .show();
     }
 
-    /** a light scanner (runs inside the page): each video card's text goes to the app, which says whether to hide it */
-    private static String natScanJs(boolean on) {
-        return "(function(){window.__ytpNatOn=" + on + ";if(window.__ytpNat)return;window.__ytpNat=1;"
-            + "var SEL='ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-media-item';"
-            + "setInterval(function(){if(!window.__ytpNatOn||!window.YTP||!YTP.nblock)return;"
-            + "var a=document.querySelectorAll(SEL);for(var i=0;i<a.length;i++){var e=a[i];if(e.getAttribute('data-ytpn'))continue;"
-            + "var t=(e.innerText||'').trim();if(t.length<3)continue;e.setAttribute('data-ytpn','1');"
-            + "try{if(YTP.nblock(t.slice(0,300).split('\\n').join(' | ')))e.style.display='none';}catch(x){}}},900);})();";
+    /** what the page script (ytp-natural.js) should do right now */
+    private String natFlagsJs() {
+        android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean on = naturalOn();
+        boolean allow = p.getBoolean("naturalAllowOn", false) && !allowWords().isEmpty();
+        boolean f = on && (p.getBoolean("naturalClean", false) || !muteWords().isEmpty() || allow);
+        boolean bt = on && p.getBoolean("naturalCardBtns", true);
+        boolean np = on && p.getBoolean("naturalNoPreview", false);
+        org.json.JSONArray t = new org.json.JSONArray();
+        if (on) for (String w : topicList()) t.put(w);
+        return "window.__ytpN={f:" + f + ",b:" + bt + ",np:" + np + ",t:" + t + "};";
+    }
+
+    // ── PIN lock for the Natural feed switches (3 minutes stay open after a correct PIN) ──
+    private boolean natPinNeeded() {
+        return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("naturalPinLock", false) && PinLock.has(this)
+            && android.os.SystemClock.elapsedRealtime() >= natUnlockUntil;
+    }
+
+    /** true = the PIN is being asked; the action runs again after a correct PIN */
+    private boolean natGate(final Runnable again) {
+        if (!natPinNeeded()) return false;
+        PinLock.ask(this, () -> { natUnlockUntil = android.os.SystemClock.elapsedRealtime() + 3 * 60 * 1000L; again.run(); });
+        return true;
+    }
+
+    private void toggleNatPin() {
+        final android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        if (!sp.getBoolean("naturalPinLock", false)) {
+            Runnable on = () -> { sp.edit().putBoolean("naturalPinLock", true).apply(); natUnlockUntil = 0; updateNatItems(); Toast.makeText(this, "Natural feed settings need the PIN now", Toast.LENGTH_SHORT).show(); };
+            if (PinLock.has(this)) on.run(); else PinLock.askNew(this, on);
+        } else {
+            PinLock.ask(this, () -> { sp.edit().putBoolean("naturalPinLock", false).apply(); updateNatItems(); Toast.makeText(this, "Natural PIN lock OFF", Toast.LENGTH_SHORT).show(); });
+        }
+    }
+
+    private void showAllowDialog() {
+        if (natGate(this::showAllowDialog)) return;
+        final android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("channel name, one per line");
+        et.setMinLines(4);
+        et.setGravity(Gravity.TOP);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        et.setTextColor(Color.WHITE);
+        et.setHintTextColor(0xFF888888);
+        et.setText(sp.getString("naturalAllow", ""));
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new FrameLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this)
+            .setTitle("Natural feed · Allowlist")
+            .setMessage("Only videos whose title or channel text has one of these names are shown. Everything else is hidden (Home, Search and related).")
+            .setView(box)
+            .setPositiveButton("Save & ON", (d, w) -> {
+                sp.edit().putString("naturalAllow", et.getText().toString()).putBoolean("naturalAllowOn", !et.getText().toString().trim().isEmpty()).apply();
+                updateNatItems();
+                applyNatChange(true);
+                Toast.makeText(this, allowWords().isEmpty() ? "Add at least one channel" : "Allowlist ON", Toast.LENGTH_SHORT).show();
+            })
+            .setNeutralButton("Turn OFF", (d, w) -> { sp.edit().putBoolean("naturalAllowOn", false).apply(); updateNatItems(); applyNatChange(true); })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void showTopicsDialog() {
+        if (natGate(this::showTopicsDialog)) return;
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("Bangla News\nStudy\nTech");
+        et.setMinLines(4);
+        et.setGravity(Gravity.TOP);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        et.setTextColor(Color.WHITE);
+        et.setHintTextColor(0xFF888888);
+        et.setText(getSharedPreferences("ytp", MODE_PRIVATE).getString("naturalTopics", ""));
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new FrameLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this)
+            .setTitle("Natural feed · Topic chips")
+            .setMessage("One topic per line. They appear as chips on top of Home; tap one to see that topic. Empty = no chips.")
+            .setView(box)
+            .setPositiveButton("Save", (d, w) -> {
+                getSharedPreferences("ytp", MODE_PRIVATE).edit().putString("naturalTopics", et.getText().toString()).apply();
+                updateNatItems();
+                applyNatChange(false);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /** the 🚫 button on a video card: confirm (and fix) the channel name, then it goes to Mute words */
+    private void showMuteChannelDialog(final String ch) {
+        if (natGate(() -> showMuteChannelDialog(ch))) return;
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setText(ch == null ? "" : ch);
+        et.setSingleLine(true);
+        et.setTextColor(Color.WHITE);
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new FrameLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this)
+            .setTitle("Hide this channel?")
+            .setMessage("Check the name — it is added to Natural · Mute words.")
+            .setView(box)
+            .setPositiveButton("Hide", (d, w) -> {
+                String name = et.getText().toString().trim();
+                if (name.isEmpty()) return;
+                android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+                String cur = sp.getString("naturalMute", "");
+                sp.edit().putString("naturalMute", cur.trim().isEmpty() ? name : cur.trim() + "\n" + name).apply();
+                updateNatItems();
+                web.evaluateJavascript(filterJs(), null);
+                web.evaluateJavascript("Array.prototype.forEach.call(document.querySelectorAll('[data-ytpn]'),function(e){e.removeAttribute('data-ytpn')});", null);   // scan the cards on screen again
+                Toast.makeText(this, "Hidden: " + name, Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     private void toggleNatural() {
+        if (natGate(this::toggleNatural)) return;
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         boolean now = !sp.getBoolean("naturalFeed", false);
         sp.edit().putBoolean("naturalFeed", now).apply();
@@ -648,7 +780,7 @@ public class MainActivity extends Activity {
         }
         return "(function(){var s=document.getElementById('ytp-filter');if(!s){s=document.createElement('style');s.id='ytp-filter';"
             + "(document.head||document.documentElement).appendChild(s);}s.textContent=" + org.json.JSONObject.quote(css.toString()) + ";})();"
-            + natScanJs(naturalOn() && (p.getBoolean("naturalClean", false) || !muteWords().isEmpty()));
+            + natFlagsJs();
     }
 
     private boolean shortsBlocked(final WebView v, String url) {
@@ -703,6 +835,16 @@ public class MainActivity extends Activity {
         /** Natural feed: true = hide this video card (Clean feed / Mute words) */
         @JavascriptInterface
         public boolean nblock(String text) { return naturalBlocked(text); }
+
+        /** Natural feed card buttons: "save" = the app's Save flow, "mute" = hide that channel */
+        @JavascriptInterface
+        public void cardAct(final String kind, final String id, final String title, final String ch) {
+            runOnUiThread(() -> {
+                if (!trusted()) return;
+                if ("save".equals(kind)) { if (idOk(id)) doSave(id, title); }
+                else if ("mute".equals(kind)) showMuteChannelDialog(ch);
+            });
+        }
 
         /** finger down on a video link: remember its title for the native screen, and get the stream ready right away */
         @JavascriptInterface
@@ -2156,6 +2298,9 @@ public class MainActivity extends Activity {
         natMuteItem = drawerItem("🌿   Natural · Mute words", v -> showMuteDialog(), false);
         natSchedItem = drawerItem("🌿   Natural · Schedule: OFF", v -> showSchedDialog(), false);
         natLimitItem = drawerItem("🌿   Natural · Daily limit: OFF", v -> showNatLimitDialog(), false);
+        natAllowItem = drawerItem("🌿   Natural · Allowlist: OFF", v -> showAllowDialog(), false);
+        natTopicItem = drawerItem("🌿   Natural · Topic chips: none", v -> showTopicsDialog(), false);
+        natPinItem = drawerItem("🌿   Natural · PIN lock: OFF", v -> toggleNatPin(), false);
         updateNatItems();
         shortsItem = drawerItem("🎞   Hide Shorts / Reels: OFF", v -> toggleShorts(), false);
         updateShortsItem();
