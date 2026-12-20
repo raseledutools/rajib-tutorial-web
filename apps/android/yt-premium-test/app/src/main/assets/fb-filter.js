@@ -102,5 +102,70 @@
     } catch (x) { }
   }, true);
 
+  // ── ⬇ download button over the video that is on screen (saves through the app's offline Library) ──
+  var btn = null, curVid = null, busy = false;
+  function ensureBtn() {
+    if (btn && btn.isConnected) return btn;
+    btn = document.createElement('div');
+    btn.id = 'ytp-dl';
+    btn.textContent = '⬇';
+    btn.style.cssText = 'position:fixed;z-index:2147483647;width:44px;height:44px;border-radius:22px;background:rgba(0,0,0,.72);' +
+      'color:#fff;font:700 22px/44px sans-serif;text-align:center;display:none;box-shadow:0 2px 8px rgba(0,0,0,.45)';
+    btn.addEventListener('click', onDl, true);
+    document.documentElement.appendChild(btn);
+    return btn;
+  }
+  function pickVideo() {
+    var W = window.innerWidth, H = window.innerHeight, best = null, area = 0;
+    var vs = document.querySelectorAll('video,[data-video-id]');
+    for (var i = 0; i < vs.length; i++) {
+      var r = vs[i].getBoundingClientRect();
+      var w = Math.min(r.right, W) - Math.max(r.left, 0), h = Math.min(r.bottom, H) - Math.max(r.top, 0);
+      if (w > 100 && h > 80 && w * h > area) { area = w * h; best = vs[i]; }
+    }
+    return best;
+  }
+  function placeBtn() {
+    var C = window.__ytpFbCfg || {};
+    var b = ensureBtn();
+    curVid = C.dl ? pickVideo() : null;
+    if (!curVid) { b.style.display = 'none'; return; }
+    var r = curVid.getBoundingClientRect(), W = window.innerWidth;
+    b.style.left = (Math.min(r.right, W) - 54) + 'px';
+    b.style.top = (Math.max(r.top, 0) + 10) + 'px';
+    b.style.filter = C.dark ? 'invert(1) hue-rotate(180deg)' : '';
+    b.style.display = 'block';
+  }
+  function videoUrl(v) {
+    var path = location.pathname + location.search;
+    var single = /\/(reel|reels|videos)\/|\/watch\/?\?.*v=|[?&]v=\d/.test(path);
+    var box = v.closest('[role="article"],[data-tracking-duration-id]');
+    var id = v.getAttribute && v.getAttribute('data-video-id');
+    if (!id) { var up = v.closest('[data-video-id]'); if (up) id = up.getAttribute('data-video-id'); }
+    if (id && /^\d{6,}$/.test(id)) return 'https://m.facebook.com/watch/?v=' + id;
+    if (box) {
+      var sels = ['a[href*="/videos/"]', 'a[href*="/reel/"]', 'a[href*="watch/?v="]', 'a[href*="video_id="]',
+                  'a[href*="story.php"]', 'a[href*="/posts/"]', 'a[href*="permalink"]'];
+      for (var i = 0; i < sels.length; i++) {
+        var a = box.querySelector(sels[i]);
+        if (a && a.href) return a.href;
+      }
+      var m = (box.innerHTML || '').match(/(?:video_id|videoID|videoId)["'=:\s]+(\d{6,})/);
+      if (m) return 'https://m.facebook.com/watch/?v=' + m[1];
+    }
+    return single ? location.href : '';
+  }
+  function onDl(e) {
+    e.preventDefault(); e.stopPropagation();
+    if (busy) return;
+    var v = curVid || pickVideo();
+    var url = v ? videoUrl(v) : '';
+    busy = true; btn.textContent = '…';
+    setTimeout(function () { busy = false; if (btn) btn.textContent = '⬇'; }, 1500);
+    if (window.FbBridge && window.FbBridge.download) window.FbBridge.download(url || '');
+  }
+  setInterval(placeBtn, 400);
+  window.addEventListener('scroll', placeBtn, true);
+
   run();
 })();

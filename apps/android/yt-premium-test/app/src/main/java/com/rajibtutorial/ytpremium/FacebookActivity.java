@@ -63,6 +63,7 @@ public class FacebookActivity extends Activity {
     private SwipeRefreshLayout swipe;
     private TextView[] tabs;
     private static volatile boolean atTop = true;
+    private static volatile FacebookActivity CUR;
     private LinearLayout bar;
     private TextView gear;
     private SkeletonView skel;
@@ -94,11 +95,16 @@ public class FacebookActivity extends Activity {
         {"fbHideSuggested", "Hide \"Suggested for you\" / \"People you may know\"", "1"},
         {"fbSaver", "Autoplay off & data saver", "0"},
         {"fbBlockTrackers", "Block trackers", "1"},
-        {"fbDark", "Dark mode", "0"}
+        {"fbDark", "Dark mode", "0"},
+        {"fbDl", "Video download button (⬇)", "1"}
     };
 
     private static class Bridge {
         @JavascriptInterface public void atTop(boolean v) { atTop = v; }
+        @JavascriptInterface public void download(final String url) {       // the ⬇ button over a video
+            final FacebookActivity a = CUR;
+            if (a != null) a.runOnUiThread(() -> a.saveVideo(url));
+        }
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -112,6 +118,7 @@ public class FacebookActivity extends Activity {
             return;
         }
         ALIVE = true;
+        CUR = this;
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
         setContentView(root);
@@ -302,7 +309,7 @@ public class FacebookActivity extends Activity {
         if (web == null || filterJs == null || filterJs.isEmpty()) return;
         String cfg = "window.__ytpFbCfg={ads:" + opt("fbHideAds", "1") + ",reels:" + opt("fbHideReels", "1")
             + ",stories:" + opt("fbHideStories", "1") + ",suggested:" + opt("fbHideSuggested", "1")
-            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + "};";
+            + ",saver:" + opt("fbSaver", "0") + ",dark:" + opt("fbDark", "0") + ",dl:" + opt("fbDl", "1") + "};";
         web.evaluateJavascript(cfg + filterJs, null);
     }
 
@@ -316,6 +323,19 @@ public class FacebookActivity extends Activity {
                         "googleadservices.com", "scorecardresearch.com", "hotjar.com"};
         for (String b : bad) if (h.equals(b) || h.endsWith("." + b)) return true;
         return false;
+    }
+
+    /** ⬇ over a video: hands the link to the same offline saver as Share -> Save offline */
+    private void saveVideo(String raw) {
+        String u = ExternalResolver.firstUrl(raw == null ? "" : raw);
+        if (u == null || !ExternalResolver.looksSavable(u)) {
+            Toast.makeText(this, "Open the video (tap it) first, then tap ⬇", Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.content.Context app = getApplicationContext();
+        Notifs.init(app);
+        YtSaver.restore(app);
+        ShareSaveActivity.begin(app, u);
     }
 
     private void hideSkeleton() {
@@ -546,6 +566,7 @@ public class FacebookActivity extends Activity {
     @Override
     protected void onDestroy() {
         ALIVE = false;
+        if (CUR == this) CUR = null;
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
             if (keepOnDestroy && KEPT == null) {
