@@ -6190,10 +6190,7 @@ function lxRenderPage(){
   const loggedIn=!!(session&&session.mobile)||adminIn;
   v.innerHTML=`<div class="lxd">
     <div class="lxd-top"><h1>Live Exam</h1><button class="lxd-sw" onclick="openLive('class')">Live Class</button></div>
-    <section class="lxd-hero"><span class="lxd-art">📚</span>
-      <span class="lxd-chip lxd-live">●&nbsp; LIVE</span>
-      <h2>Rajib E-Face Live Exam</h2><p class="y">Practice. Improve. Get ready.</p><hr><p class="w">Regular practice is the key to success</p>
-    </section>
+    <button class="lxd-wide" onclick="openRes('recent')"><span>🗂</span><div><b>Recent Held Question Bank</b><small>2026 · 2025 · 2024 — past exam questions, practice &amp; read</small></div><i>›</i></button>
     <div class="lxd-pk"><div class="lxd-medal">🏅</div><b>Get a package to unlock more exams</b><button class="lxd-see" onclick="lxPkgOpen()">See packages →</button></div>
     ${loggedIn?"":`<div class="lxd-login"><b>🔒&nbsp; Log in to take part in exams.</b><button onclick="openMemberLogin()">Log in →</button></div>`}
     ${adminIn||url?`<div class="lxd-adm">${adminIn?`<button onclick="xGo('adm')">⚙ Exam admin</button><button onclick="xWForm()">+ Written exam</button><button onclick="lxOpenForm()">+ MCQ exam</button>`:""}${url?`<a href="${esc(url)}" target="_blank" rel="noopener">Join external exam link</a>`:""}</div>`:""}
@@ -10151,6 +10148,24 @@ html[data-nh=dark] #viewCoursesTab{background:#17121A}
 .ct-bm{border:0;background:none;font-size:15px;opacity:.3;padding:4px 4px 4px 6px}
 .ct-bm.on{opacity:1}
 .ct-empty{text-align:center;color:var(--ct-mut);font-size:14px;padding:30px 0}
+</style>
+<style id="examApk">
+/* Live Exam page = APK ExamScreen (no hero banner; wide Recent Held QB button) + dark mode */
+.lxd-wide{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border-radius:20px;padding:16px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#0EA5B0,#1D4ED8)}
+.lxd-wide>span{font-size:28px}.lxd-wide>div{flex:1;min-width:0}
+.lxd-wide b{display:block;font-size:16px;font-weight:800}.lxd-wide small{display:block;margin-top:2px;font-size:12.5px;font-weight:700;color:rgba(255,255,255,.8)}
+.lxd-wide i{font-style:normal;font-size:26px;font-weight:800}
+html[data-nh=dark] #viewLive{background:#17121A}
+html[data-nh=dark] .lxd{color:#F6EAEE}
+html[data-nh=dark] .lxd-top h1,html[data-nh=dark] .lxd-pkh h1,html[data-nh=dark] .lxd-t,html[data-nh=dark] .lxd-xr b,html[data-nh=dark] .lxd-sh button{color:#F6EAEE}
+html[data-nh=dark] .lxd-sw,html[data-nh=dark] .lxd-acts button,html[data-nh=dark] .lxd-adm a,html[data-nh=dark] .lxd-adm button{background:rgba(255,255,255,.1);color:#F6EAEE}
+html[data-nh=dark] .lxd-sh h3{color:#8AB4FF}
+html[data-nh=dark] .lxd-none,html[data-nh=dark] .lxd-s,html[data-nh=dark] .lxd-xr small,html[data-nh=dark] .lxd-xr i{color:#B9A4AC}
+html[data-nh=dark] .lxd-card{background:#211A26;border-color:#33283A;box-shadow:none}
+html[data-nh=dark] .lxd-meta span{background:rgba(255,255,255,.12);color:#B9A4AC}
+html[data-nh=dark] .lxd-acts{border-top-color:#33283A}html[data-nh=dark] .lxd-xr{border-bottom-color:#33283A}
+html[data-nh=dark] .lxd-back{background:#2B1D25;color:#F6EAEE}
+html[data-nh=dark] .lxd-go.off{background:#3A3040;color:#9A8A92}
 </style>
 </body>
 </html>
