@@ -689,6 +689,43 @@ ipcMain.handle('wifi:name', (e) => new Promise((resolve) => {
     });
 }));
 
+// IPC: sidebar "Wi-Fi Hotspot" button → Windows Mobile Hotspot (state / on / off). Main window only.
+// Uses the WinRT NetworkOperatorTetheringManager through Windows PowerShell (no extra install needed).
+function hotspotRun(action) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve({ ok: false, reason: 'unsupported' });
+    const ps = [
+      '$ErrorActionPreference="Stop"',
+      '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8',
+      'try{',
+      'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+      '$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "IAsyncOperation`1"})[0]',
+      'function Await($op,$t){$m=$asTask.MakeGenericMethod($t);$k=$m.Invoke($null,@($op));$k.Wait(-1)|Out-Null;$k.Result}',
+      '[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]|Out-Null',
+      '[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]|Out-Null',
+      '$cp=[Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()',
+      'if($cp -eq $null){Write-Output (@{ok=$false;reason="noconnection"}|ConvertTo-Json -Compress);exit}',
+      '$mgr=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($cp)',
+      '$act="' + action + '"',
+      '$err=""',
+      'if($act -eq "on" -and $mgr.TetheringOperationalState -ne 1){$r=Await ($mgr.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
+      'if($act -eq "off" -and $mgr.TetheringOperationalState -eq 1){$r=Await ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
+      '$cfg=$mgr.GetCurrentAccessPointConfiguration()',
+      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;clients=$mgr.ClientCount}|ConvertTo-Json -Compress)',
+      '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
+    ].join('\n');
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc],
+      { windowsHide: true, timeout: 25000, encoding: 'utf8' }, (err, out) => {
+        if (err && !out) return resolve({ ok: false, reason: 'unavailable' });
+        try { resolve(JSON.parse(String(out || '').trim().split(/\r?\n/).pop())); }
+        catch (_) { resolve({ ok: false, reason: 'unavailable' }); }
+      });
+  });
+}
+ipcMain.handle('hotspot:state', (e) => trusted(e) ? hotspotRun('state') : null);
+ipcMain.handle('hotspot:toggle', (e, on) => trusted(e) ? hotspotRun(on ? 'on' : 'off') : null);
+
 // IPC: website calls window.ElectronShell.openUrl(url) → openChild()
 ipcMain.on('shell:openUrl', (_e, url) => {
   try {

@@ -141,6 +141,10 @@ contextBridge.exposeInMainWorld('ElectronShell', {
   wifi: {   // sidebar "Wi-Fi Name" button
     name: () => ipcRenderer.invoke('wifi:name'),
   },
+  hotspot: {   // sidebar "Wi-Fi Hotspot" button
+    state: () => ipcRenderer.invoke('hotspot:state'),
+    toggle: (on) => ipcRenderer.invoke('hotspot:toggle', !!on),
+  },
   focus: {
     open: () => ipcRenderer.send('focus:open'),
     isOn: () => focusOn,

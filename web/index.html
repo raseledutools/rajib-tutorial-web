@@ -10120,6 +10120,34 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   refresh(false);
 })();
 </script>
+<script>
+/* Sidebar "Wi-Fi Hotspot" button (right below Safe Browser). Always visible; works in the Windows exe (ElectronShell.hotspot): click = turn hotspot on/off. */
+(function(){
+  const sh=window.ElectronShell,ok=!!(sh&&sh.isElectron&&sh.hotspot);
+  const side=document.querySelector('#sidebar .sidebar-nav');if(!side)return;
+  const nav=document.createElement('div');nav.className='nav-item';nav.id='navHotspot';
+  nav.innerHTML='<span class="sb-ic" style="--ic:#F59E0B"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/></svg></span><span id="navHotspotT">Wi-Fi Hotspot</span>';
+  const lab=nav.querySelector('#navHotspotT');
+  lab.style.cssText='min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+  const after=document.getElementById('navBrowser');
+  if(after&&after.parentNode===side)side.insertBefore(nav,after.nextSibling);
+  else side.insertBefore(nav,side.querySelector('.sb-sep')||null);
+  const msg=m=>{try{showToast(m)}catch(e){alert(m)}};
+  const why=r=>r&&r.reason==='noconnection'?'আগে ইন্টারনেট/Wi-Fi সংযোগ লাগবে':(r&&r.reason==='unsupported'?'শুধু Windows এ চলে':'হটস্পট চালু/বন্ধ করা যায়নি');
+  let on=false,busy=false;
+  const paint=r=>{on=!!(r&&r.on);lab.textContent=on?('Hotspot ON'+(r.ssid?': '+r.ssid:'')):'Wi-Fi Hotspot';nav.style.opacity=on?'1':''};
+  if(!ok){nav.onclick=()=>msg('Wi-Fi Hotspot শুধু নতুন Windows exe অ্যাপে চলে। নতুন installer ডাউনলোড করে চালান।');return}
+  sh.hotspot.state().then(r=>{if(r&&r.ok)paint(r)}).catch(()=>{});
+  nav.onclick=()=>{
+    if(busy)return;busy=true;lab.textContent='Please wait…';
+    sh.hotspot.toggle(!on).then(r=>{
+      busy=false;
+      if(r&&r.ok){paint(r);msg(r.on?('Hotspot চালু হয়েছে'+(r.ssid?' — নাম: '+r.ssid:'')):'Hotspot বন্ধ হয়েছে')}
+      else{paint({on:on});msg(why(r))}
+    }).catch(()=>{busy=false;paint({on:on});msg(why(null))});
+  };
+})();
+</script>
 <script src="study-tools.js"></script>
 <!-- Split-screen / floating-window guard: switched on ONLY by the Android app (MainActivity); never active in Chrome -->
 <div id="splitShield" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;background:#000;color:#fff;align-items:center;justify-content:center;text-align:center;padding:24px;font:16px/1.6 sans-serif">🔒 Split-screen / floating window এ কোর্স ভিডিও দেখা যাবে না।<br>পুরো screen এ ফিরে আসুন।</div>
