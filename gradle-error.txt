@@ -23,15 +23,15 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
-> Task :app:mergeReleaseResources
 > Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:processReleaseManifestForPackage
-> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseNativeLibs
+> Task :app:mergeReleaseArtProfile
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libtwilio_voice_android_so.so.
@@ -39,27 +39,11 @@ Unable to strip the following libraries, packaging them as they are: libtwilio_v
 > Task :app:processReleaseResources
 > Task :app:expandReleaseL8ArtProfileWildcards
 
-> Task :app:compileReleaseJavaWithJavac
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/rajib-tutorial/app/src/main/java/com/rajibtutorial/Dialogs.java:611: error: cannot find symbol
-                for (Store.Member x : Store.members) if (x.id.equals("_member_" + mobile) && !x.isMember) registered = true;
-                                                                                  ^
-  symbol:   variable mobile
-  location: class Dialogs
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/rajib-tutorial/app/src/main/java/com/rajibtutorial/Dialogs.java:614: error: cannot find symbol
-                    if (resetPw.isChecked()) d.put("passHash", "");
-                        ^
-  symbol:   variable resetPw
-  location: class Dialogs
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/rajib-tutorial/app/src/main/java/com/rajibtutorial/Dialogs.java:618: error: cannot find symbol
-                    Fs.update("_member_" + mobile, d);
-                                           ^
-  symbol:   variable mobile
-  location: class Dialogs
-Note: Some input files use or override a deprecated API.
-Note: Recompile with -Xlint:deprecation for details.
-3 errors
-
 > Task :app:compileReleaseJavaWithJavac FAILED
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/rajib-tutorial/app/src/main/java/com/rajibtutorial/PackageDetailScreen.java:77: error: unclosed string literal
+        root.addView(Ui.tv(a, "Exams in this package ( + p.exams.size() + ")", 20, 0xFF1F2430, true), Ui.lpm(a, MATCH, WRAP, 0, 22, 0, 12));
+                                                                            ^
+1 error
 
 FAILURE: Build failed with an exception.
 
@@ -71,5 +55,5 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --info option to get more log output.
 > Run with --scan to get full insights.
 
-BUILD FAILED in 22s
+BUILD FAILED in 18s
 23 actionable tasks: 23 executed
