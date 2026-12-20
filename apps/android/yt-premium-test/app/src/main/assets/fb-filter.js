@@ -122,16 +122,23 @@
   document.addEventListener('scroll', onHdrScroll, true);
 
 
-  // ── 🤖 AI comment button: lives inside the comment box, next to GIF (only while a comment box is open) ──
+  // ── ✨ AI comment button: floats inside the comment box (top row, right side), only while a comment box is open ──
   var aiBusyNow = false;
+  var AI_SVG = '<svg viewBox="0 0 24 24" width="36" height="36" style="display:block"><defs><linearGradient id="ytpg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1877f2"/><stop offset="1" stop-color="#b04bff"/></linearGradient></defs>' +
+    '<circle cx="12" cy="12" r="12" fill="url(#ytpg)"/><path fill="#fff" d="M11.5 5l1.5 4.2 4.2 1.5-4.2 1.5-1.5 4.2-1.5-4.2-4.2-1.5 4.2-1.5z"/>' +
+    '<path fill="#fff" d="M17.6 14.2l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>';
   (function () {
     var cs = document.createElement('style');
     cs.textContent = '@keyframes ytpspin{to{transform:rotate(360deg)}}' +
-      '#ytp-ai{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin:0 4px;flex:none;font-size:21px;line-height:1;border-radius:17px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}' +
-      '#ytp-ai .ring{width:20px;height:20px;border:3px solid #c9ccd1;border-top-color:#1877f2;border-radius:50%;animation:ytpspin .7s linear infinite}';
+      '#ytp-ai{position:fixed;z-index:2147483647;display:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:18px;' +
+      'box-shadow:0 1px 5px rgba(0,0,0,.4);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+      '#ytp-ai .ring{width:20px;height:20px;border:3px solid #d0d3d8;border-top-color:#1877f2;border-radius:50%;animation:ytpspin .7s linear infinite}';
     (document.head || document.documentElement).appendChild(cs);
   })();
-  function renderAi(b) { b.innerHTML = aiBusyNow ? '<span class="ring"></span>' : '🤖'; }
+  function renderAi(b) {
+    b.innerHTML = aiBusyNow ? '<span class="ring"></span>' : AI_SVG;
+    b.style.background = aiBusyNow ? '#fff' : 'transparent';
+  }
   window.__ytpAiBusy = function (v) { aiBusyNow = !!v; var b = document.getElementById('ytp-ai'); if (b) renderAi(b); };
   function commentBox() {
     var sels = ['textarea[name="comment_text"]', 'textarea[data-sigil*="comment"]', 'div[role="textbox"][contenteditable="true"]',
@@ -140,58 +147,51 @@
       var l = document.querySelectorAll(sels[i]);
       for (var j = l.length - 1; j >= 0; j--) {
         var r = l[j].getBoundingClientRect();
-        if (r.width > 40 && r.height > 8 && r.bottom > 0 && r.top < window.innerHeight) return l[j];
+        if (r.width > 80 && r.height > 8 && r.top >= 0 && r.top < window.innerHeight - 20) return l[j];
       }
     }
     return null;
   }
-  function findGif(box) {
-    var p = box;
-    for (var d = 0; p && d < 8; d++) {
-      p = p.parentElement; if (!p) break;
-      var bs = p.querySelectorAll('[aria-label],button,[role="button"],a,img');
-      for (var k = 0; k < bs.length; k++) {
-        var z = bs[k];
-        if (z.id === 'ytp-ai' || z.closest('#ytp-ai')) continue;
-        var lab = ((z.getAttribute('aria-label') || '') + ' ' + (z.getAttribute('alt') || '') + ' ' + (z.innerText || '')).toLowerCase();
-        if (/(^|[^a-z])gif([^a-z]|$)/.test(lab) && z.getClientRects().length) {
-          while (z.parentElement && z.parentElement !== p && z.parentElement.children.length === 1) z = z.parentElement;
-          return z;
-        }
-      }
-    }
-    return null;
+  function makeAiBtn() {
+    var b = document.createElement('div');
+    b.id = 'ytp-ai';
+    b.setAttribute('role', 'button');
+    b.setAttribute('aria-label', 'AI comment');
+    var timer = null, longFired = false;
+    b.addEventListener('touchstart', function (e) {
+      e.preventDefault(); e.stopPropagation();               // keeps the keyboard and the comment box open
+      longFired = false;
+      timer = setTimeout(function () { longFired = true; if (window.FbBridge && window.FbBridge.aiLogin) window.FbBridge.aiLogin(); }, 700);
+    }, { passive: false, capture: true });
+    b.addEventListener('touchend', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      clearTimeout(timer);
+      if (!longFired && !aiBusyNow && window.FbBridge && window.FbBridge.aiComment) window.FbBridge.aiComment();
+    }, { passive: false, capture: true });
+    b.addEventListener('touchcancel', function () { clearTimeout(timer); }, true);
+    b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); }, true);
+    renderAi(b);
+    document.documentElement.appendChild(b);
+    return b;
   }
   function ensureAiBtn() {
     var C = window.__ytpFbCfg || {};
     var b = document.getElementById('ytp-ai');
     var box = C.ai === false ? null : commentBox();
-    if (!box) { if (b) b.remove(); return; }
-    var gif = findGif(box);
-    var host = gif ? gif.parentNode : box.parentElement;
-    if (!host) return;
-    if (b && b.parentNode === host && (!gif || b.nextSibling === gif)) return;
-    if (!b) {
-      b = document.createElement('span');
-      b.id = 'ytp-ai';
-      b.setAttribute('role', 'button');
-      b.setAttribute('aria-label', 'AI comment');
-      var timer = null, longFired = false;
-      b.addEventListener('touchstart', function (e) {
-        e.preventDefault(); e.stopPropagation();             // keep the keyboard and the comment box open
-        longFired = false;
-        timer = setTimeout(function () { longFired = true; if (window.FbBridge && window.FbBridge.aiLogin) window.FbBridge.aiLogin(); }, 700);
-      }, { passive: false, capture: true });
-      b.addEventListener('touchend', function (e) {
-        e.preventDefault(); e.stopPropagation();
-        clearTimeout(timer);
-        if (!longFired && !aiBusyNow && window.FbBridge && window.FbBridge.aiComment) window.FbBridge.aiComment();
-      }, { passive: false, capture: true });
-      b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); }, true);
-      renderAi(b);
+    if (!box) { if (b) b.style.display = 'none'; return; }
+    if (!b) b = makeAiBtn();
+    var r = box.getBoundingClientRect(), W = window.innerWidth;
+    if (!box.getAttribute('data-ytp-pad')) {                 // room for the button, so long comments never run under it
+      box.setAttribute('data-ytp-pad', '1');
+      box.style.setProperty('padding-right', '44px', 'important');
     }
-    if (gif) host.insertBefore(b, gif); else host.appendChild(b);
+    b.style.left = (Math.min(r.right, W) - 44) + 'px';
+    b.style.top = (r.top + Math.min(r.height, 56) / 2 - 18) + 'px';
+    b.style.filter = C.dark ? 'invert(1) hue-rotate(180deg)' : '';
+    b.style.display = 'flex';
   }
+  setInterval(function () { try { ensureAiBtn(); } catch (x) { } }, 300);
+  window.addEventListener('resize', function () { try { ensureAiBtn(); } catch (x) { } });
 
   function onHome() {
     var p = location.pathname;
