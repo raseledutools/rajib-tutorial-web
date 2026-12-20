@@ -372,13 +372,31 @@
     if (C.saver && e.target && e.target.tagName === 'VIDEO' && Date.now() - (window.__ytpTouch || 0) > 1500) e.target.pause();
   }, true);
 
-  // tells the native pull-to-refresh whether the scrolling area is at the top
+  // tells the native pull-to-refresh whether the page is at the top.
+  // Only the page itself or a big (screen-height) scroller counts: small carousels / inner scrollers sit at scrollTop 0
+  // all the time and used to make pull-to-refresh fire while the feed was scrolled down.
+  function mainTop() {
+    var se = document.scrollingElement || document.documentElement;
+    return (se.scrollTop || 0) <= 0 && (window.pageYOffset || 0) <= 0;
+  }
+  function pathTop(el) {                       // false when the finger is on something that is scrolled down
+    for (var n = el; n && n.nodeType === 1 && n !== document.documentElement; n = n.parentElement) {
+      if ((n.scrollTop || 0) > 0 && n.scrollHeight > n.clientHeight) return false;
+    }
+    return true;
+  }
+  function reportTop(v) { try { if (window.FbBridge) window.FbBridge.atTop(!!v); } catch (x) { } }
   document.addEventListener('scroll', function (e) {
     try {
-      var t = (e.target === document || e.target === document.documentElement) ? (document.scrollingElement || document.documentElement) : e.target;
-      if (window.FbBridge) window.FbBridge.atTop((t.scrollTop || 0) <= 0);
+      var se = document.scrollingElement || document.documentElement;
+      var t = (e.target === document || e.target === document.documentElement) ? se : e.target;
+      if (t !== se && (t.clientHeight || 0) < window.innerHeight * 0.5) return;   // small scroller: ignore
+      reportTop(mainTop() && (t === se || (t.scrollTop || 0) <= 0));
     } catch (x) { }
   }, true);
+  document.addEventListener('touchstart', function (e) {                           // re-check at the moment the finger lands
+    try { reportTop(mainTop() && pathTop(e.target)); } catch (x) { }
+  }, { capture: true, passive: true });
 
   // ── ⬇ download button over the video that is on screen (saves through the app's offline Library) ──
   var btn = null, curVid = null, busy = false;
