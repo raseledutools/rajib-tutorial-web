@@ -397,6 +397,149 @@ public class MainActivity extends Activity {
         Toast.makeText(this, now ? "Natural feed: Shorts hidden" : "Natural feed: Shorts shown", Toast.LENGTH_SHORT).show();
     }
 
+    // ── Natural feed extras: Clean feed / Mute words / Black & white / No comments+related / No extra shelves / Schedule / Daily limit ──
+    private static final String[][] NAT = {
+        {"naturalClean", "Clean feed", "Natural · Clean feed ON — adult-looking videos are hidden (title and channel)"},
+        {"naturalGray", "Black & white", "Natural · Black & white ON"},
+        {"naturalNoCmts", "No comments / related", "Natural · comments and related videos hidden"},
+        {"naturalNoShelves", "No extra shelves", "Natural · extra shelves (Posts, Mixes, news, shelves) hidden"},
+    };
+    private final java.util.HashMap<String, TextView> natItems = new java.util.HashMap<>();
+    private TextView natMuteItem, natSchedItem, natLimitItem;
+
+    private void updateNatItems() {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        for (String[] m : NAT) {
+            TextView t = natItems.get(m[0]);
+            if (t != null) Ui.state(t, "🌿   Natural · " + m[1] + (sp.getBoolean(m[0], false) ? ": ON" : ": OFF"));
+        }
+        if (natMuteItem != null) { int n = muteWords().size(); Ui.state(natMuteItem, "🌿   Natural · Mute words" + (n > 0 ? ": " + n : ": none")); }
+        if (natSchedItem != null) {
+            boolean on = sp.getBoolean("naturalSchedOn", false);
+            Ui.state(natSchedItem, "🌿   Natural · Schedule" + (on ? ": " + hhmm(sp.getInt("naturalSchedStart", 1320)) + "–" + hhmm(sp.getInt("naturalSchedEnd", 360)) : ": OFF"));
+        }
+        if (natLimitItem != null) { int m = sp.getInt("naturalLimitMin", 0); Ui.state(natLimitItem, "🌿   Natural · Daily limit" + (m > 0 ? ": " + m + " min" : ": OFF")); }
+    }
+
+    private static String hhmm(int m) { return String.format(Locale.US, "%02d:%02d", m / 60, m % 60); }
+
+    private void toggleNat(String key, String msg) {
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        boolean now = !sp.getBoolean(key, false);
+        sp.edit().putBoolean(key, now).apply();
+        updateNatItems();
+        applyNatChange(key.equals("naturalClean"));
+        Toast.makeText(this, now ? msg : "OFF", Toast.LENGTH_SHORT).show();
+    }
+
+    /** re-apply the page filters after a Natural feed extra changed (reload when the video scanner has to start over) */
+    private void applyNatChange(boolean reload) {
+        if (web == null) return;
+        web.evaluateJavascript(filterJs(), null);
+        if (reload && naturalOn()) web.reload();
+    }
+
+    private java.util.List<String> muteWords() {
+        java.util.ArrayList<String> out = new java.util.ArrayList<>();
+        String raw = getSharedPreferences("ytp", MODE_PRIVATE).getString("naturalMute", "");
+        for (String w : raw.split("[\\n,]")) { w = w.trim().toLowerCase(Locale.ROOT); if (!w.isEmpty()) out.add(w); }
+        return out;
+    }
+
+    /** called from the page (Bridge.nblock) for each video card of the real feed */
+    private boolean naturalBlocked(String text) {
+        if (text == null || !naturalOn()) return false;
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        if (sp.getBoolean("naturalClean", false) && NativeFeed.isBlocked(this, text, "")) return true;
+        String low = text.toLowerCase(Locale.ROOT);
+        for (String w : muteWords()) if (low.contains(w)) return true;
+        return false;
+    }
+
+    private boolean naturalLocked() {
+        if (!naturalOn()) return false;
+        android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        if (sp.getBoolean("naturalSchedOn", false)) {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            int now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+            int a = sp.getInt("naturalSchedStart", 1320), b = sp.getInt("naturalSchedEnd", 360);
+            if (a <= b ? (now >= a && now < b) : (now >= a || now < b)) return true;
+        }
+        int lim = sp.getInt("naturalLimitMin", 0);
+        return lim > 0 && Guardian.seconds(this, Guardian.day(0)) >= lim * 60L;
+    }
+
+    private void showMuteDialog() {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint("word or channel, one per line");
+        et.setMinLines(4);
+        et.setGravity(Gravity.TOP);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        et.setTextColor(Color.WHITE);
+        et.setHintTextColor(0xFF888888);
+        et.setText(getSharedPreferences("ytp", MODE_PRIVATE).getString("naturalMute", ""));
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new FrameLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this)
+            .setTitle("Natural feed · Mute words")
+            .setMessage("Videos whose title or channel has any of these words are hidden from the real feed.")
+            .setView(box)
+            .setPositiveButton("Save", (d, w) -> {
+                getSharedPreferences("ytp", MODE_PRIVATE).edit().putString("naturalMute", et.getText().toString()).apply();
+                updateNatItems();
+                applyNatChange(true);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void showSchedDialog() {
+        final android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        new AlertDialog.Builder(this)
+            .setTitle("Natural feed · Schedule")
+            .setMessage("In this time window the Home feed is locked (no feed, search still works).")
+            .setItems(new String[]{"Set times", "Turn OFF"}, (d, which) -> {
+                if (which == 1) { sp.edit().putBoolean("naturalSchedOn", false).apply(); updateNatItems(); applyNatChange(false); return; }
+                int a = sp.getInt("naturalSchedStart", 1320);
+                new android.app.TimePickerDialog(this, (tp, h1, m1) -> {
+                    int b = sp.getInt("naturalSchedEnd", 360);
+                    final int start = h1 * 60 + m1;
+                    new android.app.TimePickerDialog(this, (tp2, h2, m2) -> {
+                        sp.edit().putBoolean("naturalSchedOn", true).putInt("naturalSchedStart", start).putInt("naturalSchedEnd", h2 * 60 + m2).apply();
+                        updateNatItems();
+                        applyNatChange(false);
+                        Toast.makeText(this, "Natural feed locked " + hhmm(start) + "–" + hhmm(h2 * 60 + m2), Toast.LENGTH_SHORT).show();
+                    }, b / 60, b % 60, true).show();
+                }, a / 60, a % 60, true).show();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void showNatLimitDialog() {
+        final android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        final int[] mins = {0, 15, 30, 45, 60, 90, 120};
+        String[] names = new String[mins.length];
+        int cur = 0;
+        for (int i = 0; i < mins.length; i++) { names[i] = mins[i] == 0 ? "Off" : mins[i] + " min / day"; if (mins[i] == sp.getInt("naturalLimitMin", 0)) cur = i; }
+        new AlertDialog.Builder(this)
+            .setTitle("Natural feed · Daily limit")
+            .setSingleChoiceItems(names, cur, (d, w) -> { sp.edit().putInt("naturalLimitMin", mins[w]).apply(); updateNatItems(); applyNatChange(false); d.dismiss(); })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /** a light scanner (runs inside the page): each video card's text goes to the app, which says whether to hide it */
+    private static String natScanJs(boolean on) {
+        return "(function(){window.__ytpNatOn=" + on + ";if(window.__ytpNat)return;window.__ytpNat=1;"
+            + "var SEL='ytm-rich-item-renderer,ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-media-item';"
+            + "setInterval(function(){if(!window.__ytpNatOn||!window.YTP||!YTP.nblock)return;"
+            + "var a=document.querySelectorAll(SEL);for(var i=0;i<a.length;i++){var e=a[i];if(e.getAttribute('data-ytpn'))continue;"
+            + "var t=(e.innerText||'').trim();if(t.length<3)continue;e.setAttribute('data-ytpn','1');"
+            + "try{if(YTP.nblock(t.slice(0,300).split('\\n').join(' | ')))e.style.display='none';}catch(x){}}},900);})();";
+    }
+
     private void toggleNatural() {
         android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         boolean now = !sp.getBoolean("naturalFeed", false);
@@ -494,8 +637,18 @@ public class MainActivity extends Activity {
         if (p.getBoolean("amoled", false)) css.append(
             "html,body,ytm-app,#app,ytm-browse,ytm-watch,ytm-search{background:#000!important}"
             + ":root{--yt-spec-base-background:#000!important;--yt-spec-general-background-a:#000!important;--yt-spec-general-background-b:#000!important}");
+        if (naturalOn()) {
+            if (p.getBoolean("naturalGray", false)) css.append("html{filter:grayscale(1)!important}");
+            if (p.getBoolean("naturalNoCmts", false)) css.append("ytm-item-section-renderer[section-identifier=\"related-items\"],ytm-comments-entry-point-header-renderer,ytm-comment-section-renderer{display:none!important}");
+            if (p.getBoolean("naturalNoShelves", false)) css.append("ytm-rich-section-renderer,ytm-shelf-renderer,ytm-post-renderer,ytm-backstage-post-thread-renderer{display:none!important}");
+            if (naturalLocked()) css.append(
+                "ytm-browse[page-subtype=\"home\"] ytm-rich-grid-renderer,ytm-browse[page-subtype=\"home\"] ytm-feed-filter-chip-bar-renderer,"
+                + "ytm-browse[page-subtype=\"home\"] ytm-rich-section-renderer{display:none!important}"
+                + "ytm-browse[page-subtype=\"home\"]::before{content:\"🌿 Natural feed is locked now (schedule / daily limit) — search for what you need\";display:block;color:#fff;text-align:center;padding:70px 24px;font-size:18px}");
+        }
         return "(function(){var s=document.getElementById('ytp-filter');if(!s){s=document.createElement('style');s.id='ytp-filter';"
-            + "(document.head||document.documentElement).appendChild(s);}s.textContent=" + org.json.JSONObject.quote(css.toString()) + ";})();";
+            + "(document.head||document.documentElement).appendChild(s);}s.textContent=" + org.json.JSONObject.quote(css.toString()) + ";})();"
+            + natScanJs(naturalOn() && (p.getBoolean("naturalClean", false) || !muteWords().isEmpty()));
     }
 
     private boolean shortsBlocked(final WebView v, String url) {
@@ -546,6 +699,10 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public boolean adBlock() { return AD_ON; }
+
+        /** Natural feed: true = hide this video card (Clean feed / Mute words) */
+        @JavascriptInterface
+        public boolean nblock(String text) { return naturalBlocked(text); }
 
         /** finger down on a video link: remember its title for the native screen, and get the stream ready right away */
         @JavascriptInterface
@@ -1994,6 +2151,12 @@ public class MainActivity extends Activity {
         updateNaturalItem();
         naturalShortsItem = drawerItem("🌿   Natural feed · Hide Shorts: OFF", v -> toggleNaturalShorts(), false);
         updateNaturalShortsItem();
+        natItems.clear();
+        for (final String[] m : NAT) natItems.put(m[0], drawerItem("🌿   Natural · " + m[1] + ": OFF", v -> toggleNat(m[0], m[2]), false));
+        natMuteItem = drawerItem("🌿   Natural · Mute words", v -> showMuteDialog(), false);
+        natSchedItem = drawerItem("🌿   Natural · Schedule: OFF", v -> showSchedDialog(), false);
+        natLimitItem = drawerItem("🌿   Natural · Daily limit: OFF", v -> showNatLimitDialog(), false);
+        updateNatItems();
         shortsItem = drawerItem("🎞   Hide Shorts / Reels: OFF", v -> toggleShorts(), false);
         updateShortsItem();
         modeItems.clear();
