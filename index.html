@@ -1808,6 +1808,38 @@ html[data-nh=dark] aside#sidebar .nav-item.active{background:#2B1D25;color:#FF7A
 html[data-nh=dark] aside#sidebar .nav-label{color:#B9A4AC}
 html[data-nh=dark] aside#sidebar .sb-theme button.on{color:#fff}
 </style>
+<style id="nativeHome5">
+aside#sidebar .sb-sep{height:2px;background:rgba(136,136,136,.2);margin:8px 16px}
+#viewInfo .res-wrap,#viewMore .res-wrap{max-width:720px}
+.in-h{font-size:20px;font-weight:800;color:#E5486F;margin:0 0 10px}
+.in-sub{font-size:13px;color:var(--sub);margin:-4px 0 12px}
+.in-card{background:var(--card,#fff);border:1px solid var(--border,#EDE9EE);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.in-card>b,.in-q b{display:block;font-size:15.5px;font-weight:800}
+.in-card p,.in-a{font-size:14px;color:var(--sub);line-height:1.55;margin:6px 0 0;white-space:pre-line}
+.in-btn{display:inline-block;border:0;border-radius:12px;padding:11px 18px;font-weight:800;font-size:14px;background:#E5486F;color:#fff;cursor:pointer;text-decoration:none}
+.in-btn.wa{background:#12a150}
+.in-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:8px 10px;border:1px dashed var(--border,#ddd);border-radius:12px;font-size:12.5px;color:var(--sub)}
+.in-bar button,.in-acts button{border:0;border-radius:9px;padding:7px 12px;background:rgba(136,136,136,.14);font-weight:700;font-size:12.5px;cursor:pointer;color:inherit}
+.in-acts{display:flex;gap:6px;margin-top:10px}.in-acts .del{color:#E11D48}
+.in-card.faq{cursor:pointer}.in-q{display:flex;align-items:center;gap:10px}.in-q b{flex:1}
+.in-q i{flex:0 0 30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#E5486F,#D97757);color:#fff;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center}
+.in-q span{font-size:18px;font-weight:800;color:#E5486F}.in-card.faq .in-a{display:none}.in-card.faq.open .in-a{display:block}
+.mr-lbl{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--sub);margin:18px 4px 8px}
+.mr-grp{background:var(--card,#fff);border:1px solid var(--border,#EDE9EE);border-radius:16px;overflow:hidden}
+.mr-row{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;border-top:1px solid var(--border,#EDE9EE)}
+.mr-grp>.mr-row:first-child{border-top:0}
+.mr-row b{flex:1;font-size:14.5px;font-weight:700}.mr-row em{font-style:normal;font-size:20px;color:var(--sub)}
+.mr-ic{flex:0 0 36px;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,var(--ic),color-mix(in srgb,var(--ic) 80%,transparent))}
+.mr-ic svg{width:22px;height:22px}
+.mr-acct{text-align:center;background:var(--card,#fff);border:1px solid var(--border,#EDE9EE);border-radius:16px;padding:18px;margin-bottom:4px}
+.mr-acct b{display:block;font-size:17px;font-weight:800}.mr-acct small{display:block;color:var(--sub);margin:4px 0 12px}
+.mr-seg{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--border,#EDE9EE)}
+.mr-seg button{flex:1;padding:10px 0;border:0;border-radius:10px;background:rgba(136,136,136,.1);font-weight:700;font-size:13px;color:inherit;cursor:pointer}
+.mr-seg button.on{background:#E5486F;color:#fff}
+.mr-out{display:block;width:100%;margin-top:14px;padding:12px;border:1px solid var(--border,#ddd);border-radius:12px;background:none;font-weight:800;color:inherit;cursor:pointer}
+html[data-nh=dark] .in-card,html[data-nh=dark] .mr-grp,html[data-nh=dark] .mr-acct{background:#241A22;border-color:#3A2B36;color:#F6EAEE}
+</style>
+
 
 
 <style id="catUI">
@@ -2919,6 +2951,9 @@ body{background:var(--ref-bg)!important;color:var(--ref-ink)}
     </div>
   </div>
 
+  <div class="view" id="viewInfo"><div class="res-wrap" id="infoWrap"></div></div>
+  <div class="view" id="viewMore"><div class="res-wrap" id="moreWrap"></div></div>
+
   <!-- MCQ QUESTION BANK (practice · read · exam) -->
   <div class="view" id="viewQB">
     <div class="res-wrap qb-wrap">
@@ -3903,7 +3938,11 @@ const QB_CATS=["BUET","PSC","Other"];
 const RES_META={
   circular:{ico:"📢",name:"Current Circular",sub:"Latest job & admission circulars"},
   qbank:{ico:"📚",name:"Question Bank",sub:"Previous years' questions: BUET, PSC and others"},
-  recent:{ico:"🆕",name:"Recent Question Bank",sub:"Most recent exam questions"}
+  recent:{ico:"🆕",name:"Recent Question Bank",sub:"Most recent exam questions"},
+  book:{ico:"📘",name:"Book Store",sub:"Printed books — order on WhatsApp"},
+  ebook:{ico:"📗",name:"E-Book",sub:"Digital books and notes"},
+  blog:{ico:"📰",name:"Blogs",sub:"Articles and study guides"},
+  link:{ico:"🔗",name:"Important links",sub:"Useful links for students"}
 };
 let filterSem="", searchQ="";
 let liveType="class";
@@ -5068,7 +5107,7 @@ function renderRes(){
   $("resSub").textContent=m.sub;
   $("topbarTitle").textContent=m.name;
   $("resAddBtn").classList.toggle("hidden",!adminIn);
-  $("resMcq").innerHTML=resType==="circular"?"":`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"><button class="btn-ok" style="flex:1 1 200px;padding:12px;border-radius:12px" onclick="openQB()">📝 MCQ Practice &amp; Exam</button>${adminIn?`<button class="btn-secondary" style="flex:1 1 200px;padding:12px;border-radius:12px" onclick="qbOpenBulk()">📝 Paste questions as text</button>`:""}</div>`;
+  $("resMcq").innerHTML=(resType!=="qbank"&&resType!=="recent")?"":`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"><button class="btn-ok" style="flex:1 1 200px;padding:12px;border-radius:12px" onclick="openQB()">📝 MCQ Practice &amp; Exam</button>${adminIn?`<button class="btn-secondary" style="flex:1 1 200px;padding:12px;border-radius:12px" onclick="qbOpenBulk()">📝 Paste questions as text</button>`:""}</div>`;
   $("resChips").innerHTML=qb?["",...QB_CATS].map(n=>`<button class="res-chip ${n===resCat?"on":""}" onclick="setResCat('${n}')">${n||"All"}</button>`).join(""):"";
   const list=resources.filter(r=>r.type===resType&&(!qb||!resCat||r.category.toLowerCase()===resCat.toLowerCase()));
   if(!list.length){
@@ -5077,7 +5116,9 @@ function renderRes(){
   }
   $("resList").innerHTML=list.map(r=>`
     <div class="res-card" onclick="openResLink('${r.id}')">
+      ${r.image&&safeUrl(r.image)?`<img src="${esc(safeUrl(r.image))}" alt="" loading="lazy" style="width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-bottom:8px">`:""}
       <div class="rc-title">${esc(r.title||"Untitled")}</div>
+      ${r.author||r.price?`<div class="rc-note">${esc([r.author,r.price?"৳"+String(r.price).replace(/^৳/,""):""].filter(Boolean).join(" · "))}</div>`:""}
       ${r.note?`<div class="rc-note">${esc(r.note)}</div>`:""}
       <div class="rc-meta">
         ${qb&&r.category?`<span class="rc-pill">${esc(r.category)}</span>`:""}
@@ -6294,7 +6335,7 @@ async function loadCourses(){
       const data=d.data();
       if(d.id===LIVE_DOC){live={...live,...(data.live||{})};return}
       if(d.id.startsWith("_member_")){members.push({id:d.id,...data});return}
-      if(d.id.startsWith("_res_")){resources.push({id:d.id,type:data.type||"",category:data.category||"",title:data.title||"",url:data.url||"",note:data.note||"",at:Number(data.at)||0});return}
+      if(d.id.startsWith("_res_")){resources.push({id:d.id,type:data.type||"",category:data.category||"",title:data.title||"",url:data.url||"",note:data.note||"",author:data.author||"",price:data.price||"",image:data.image||"",at:Number(data.at)||0});return}
       if(d.id.startsWith("_disc_")||d.id.startsWith("_call_")||d.id.startsWith("_dm_")||d.id.startsWith("_tm_")||d.id.startsWith("_tel_")||d.id.startsWith("_payreq_")||d.id.startsWith("_fb_"))return;
       courses.push({
         id:d.id,courseName:data.courseName||"",title:data.title||d.id,
@@ -9746,14 +9787,14 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     else if(k==="courses"){goHome();setTimeout(()=>nhGo(""),60)}
     else if(k==="exam")openLive("exam");
     else if(k==="books")openBooksNav();
-    else if(k==="more")openSidebar();
+    else if(k==="more")openMore();
     nhMark(k);
   };
   function nhMark(k){document.querySelectorAll("#nhBnav button").forEach(b=>b.classList.toggle("on",b.dataset.k===k))}
   const _gv=window.goView;
   window.goView=function(id,f){
     const r=_gv.apply(this,arguments);
-    try{nhMark(id==="viewHome"?"home":id==="viewLive"?"exam":id==="viewStudy"?"books":"")}catch(e){}
+    try{nhMark(id==="viewHome"?"home":id==="viewLive"?"exam":id==="viewStudy"?"books":id==="viewMore"?"more":"")}catch(e){}
     return r;
   };
   // init
@@ -9765,6 +9806,134 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   nhRender();
   setInterval(()=>{try{nhRender()}catch(e){}},4000);
 })();
+
+/* ===== APK-native sidebar, More page and Info pages ===== */
+(function(){
+  const E=x=>String(x==null?"":x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const IC={"home": "<svg viewBox=\"0 0 24 24\"><path d=\"M3.5 11.5L12 4l8.5 7.5M6 10v10h12V10M10 20v-5.5h4V20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "cap": "<svg viewBox=\"0 0 24 24\"><path d=\"M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.8V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.2M21.5 9.5V15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "exam": "<svg viewBox=\"0 0 24 24\"><path d=\"M8.5 4.5h7v3h-7zM7 6H5.5v15h13V6H17M9 14.5l2.2 2.2L15.5 12.3\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "bookopen": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5zM12 6.5v13\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "book": "<svg viewBox=\"0 0 24 24\"><path d=\"M5.5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v13H8a2.5 2.5 0 0 1-2.5-2.5zM5.5 17.5A2.5 2.5 0 0 1 8 15h10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "job": "<svg viewBox=\"0 0 24 24\"><path d=\"M3.5 8h17v11h-17zM9 8V5h6v3M3.5 13.5h17M11 13.5h2v2h-2z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "learn": "<svg viewBox=\"0 0 24 24\"><path d=\"M4 5h16v11H4zM9 21h6M12 16v5M10.5 8.5v4.5l4-2.2z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "faq": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.8v.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "blog": "<svg viewBox=\"0 0 24 24\"><path d=\"M6 4h12v16H6zM9 8.5h6M9 12h6M9 15.5h4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "info": "<svg viewBox=\"0 0 24 24\"><path d=\"M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM12 11v5M12 8h.01\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "phone": "<svg viewBox=\"0 0 24 24\"><path d=\"M6 4h3.5l1.5 4-2 1.5a10 10 0 0 0 5.5 5.5l1.5-2 4 1.5V18a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "link": "<svg viewBox=\"0 0 24 24\"><path d=\"M10 8H8a4 4 0 0 0 0 8h2M14 8h2a4 4 0 0 1 0 8h-2M9 12h6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "shield": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 3.5l7 2.5v5.5c0 4.5-3 7.500-7 9c-4-1.500-7-4.500-7-9V6zM12 9v4M12 16h.01\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "terms": "<svg viewBox=\"0 0 24 24\"><path d=\"M13 4l6 6M10 7l6 6M14.5 5.500l-5 5M17.500 8.500l-5 5M11 12l-7 7M13 20h7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "refund": "<svg viewBox=\"0 0 24 24\"><path d=\"M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0zM14.5 9.5c-.5-1-4.5-1.3-4.500 .7s5 1.500 5 3.500s-4 1.800-5 .8M12 7v1M12 16v1\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "chat": "<svg viewBox=\"0 0 24 24\"><path d=\"M5 5h14v11H10l-5 4zM9 10.500h.01M12 10.500h.01M15 10.500h.01\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "palette": "<svg viewBox=\"0 0 24 24\"><path d=\"M12 4a8 8 0 1 0 0 16c2 0 1-2.500 2-3.500s6 1 6-4.500c0-4.500-3.500-8-8-8zM8 11h.01M10.500 8h.01M14.500 8h.01\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "gear": "<svg viewBox=\"0 0 24 24\"><path d=\"M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"};
+  const DEF={"about": [{"h": "Rajib E-Face কী?", "b": "Rajib E-Face হলো Diploma in Electrical & Electronic Engineering (EEE) শিক্ষার্থীদের জন্য একটি ডিজিটাল লার্নিং প্ল্যাটফর্ম। এখানে ৮টি সেমিস্টারের ভিডিও লেসন, লাইভ ক্লাস, লাইভ পরীক্ষা, প্রশ্নব্যাংক ও MCQ প্র্যাকটিস এক জায়গায় পাওয়া যায়।"}, {"h": "আমরা কী দিই", "b": "• কোর্স ভিডিও ও লেকচার\n• লাইভ ক্লাস ও লাইভ এক্সাম\n• Job Circular ও Question Bank\n• Book Store ও E-Book\n• অফলাইনে লেসন দেখার সুবিধা"}, {"h": "আমাদের লক্ষ্য", "b": "প্রতিটি শিক্ষার্থীর কাছে মানসম্মত EEE শিক্ষা সহজ ও সাশ্রয়ীভাবে পৌঁছে দেওয়া।"}], "terms": [{"h": "১. সাধারণ নিয়মাবলী", "b": "• Rajib E-Face একটি শিক্ষা সহায়ক প্ল্যাটফর্ম।\n• সেবা গ্রহণের জন্য আপনাকে সঠিক তথ্য দিতে হবে।\n• কর্তৃপক্ষ যেকোনো সময় এই শর্তাবলী পরিবর্তন করার অধিকার রাখে।"}, {"h": "২. অ্যাকাউন্ট ও Premium", "b": "• Premium অ্যাকাউন্ট শুধু অনুমোদিত মোবাইল নম্বরে চলবে এবং অন্যের সাথে শেয়ার করা যাবে না।\n• একই অ্যাকাউন্ট একাধিক ডিভাইসে ব্যবহারের চেষ্টা করলে অ্যাকাউন্ট সীমিত বা বন্ধ হতে পারে।"}, {"h": "৩. কনটেন্ট ব্যবহার", "b": "• কোর্সের ভিডিও, নোট ও বই শুধু ব্যক্তিগত শিক্ষার জন্য।\n• স্ক্রিন রেকর্ড, ডাউনলোড বা অন্যত্র শেয়ার/বিক্রি করা সম্পূর্ণ নিষিদ্ধ।"}, {"h": "৪. বই ও অর্ডার", "b": "বই বা অন্য কোনো পণ্যের অর্ডার নিশ্চিত করতে WhatsApp এ যোগাযোগ করুন। স্টক ও মূল্য পরিবর্তন হতে পারে।"}], "privacy": [{"h": "আমরা কী তথ্য সংগ্রহ করি?", "b": "• ব্যক্তিগত তথ্য: নাম ও মোবাইল নম্বর।\n• ডিভাইস তথ্য: এক অ্যাকাউন্ট একাধিক ডিভাইসে ব্যবহার ঠেকাতে ডিভাইস শনাক্তকারী।\n• নোটিফিকেশন টোকেন: আপনাকে নোটিফিকেশন পাঠানোর জন্য।"}, {"h": "তথ্য কীভাবে ব্যবহার করি?", "b": "শুধু সেবা দেওয়া, Premium যাচাই, নোটিফিকেশন পাঠানো এবং অ্যাপের নিরাপত্তা বজায় রাখার জন্য।"}, {"h": "তথ্যের নিরাপত্তা", "b": "আপনার তথ্য নিরাপদ ক্লাউড ডাটাবেসে রাখা হয়। আমরা আপনার তথ্য তৃতীয় পক্ষের কাছে বিক্রি করি না।"}, {"h": "যোগাযোগ", "b": "গোপনীয়তা সংক্রান্ত যেকোনো প্রশ্নে Contact us পেজ থেকে যোগাযোগ করুন।"}], "refund": [{"h": "রিফান্ড নীতি", "b": "Rajib E-Face এ কোনো কোর্স বা Premium অ্যাক্সেস নেওয়ার আগে অনুগ্রহ করে এই নীতি পড়ুন।"}, {"h": "Premium / কোর্স", "b": "• পেমেন্টের পর ৩ দিনের (৭২ ঘণ্টা) মধ্যে আবেদন করতে হবে।\n• কোর্সের উল্লেখযোগ্য অংশ দেখা বা ব্যবহার করা হলে রিফান্ড প্রযোজ্য নয়।"}, {"h": "বই", "b": "বই হাতে পাওয়ার পর ত্রুটি থাকলে ২৪ ঘণ্টার মধ্যে ছবিসহ WhatsApp এ জানান।"}, {"h": "কীভাবে আবেদন করবেন", "b": "WhatsApp support এ আপনার নাম, মোবাইল নম্বর ও TrxID দিয়ে মেসেজ করুন।"}], "faq": [{"h": "What is Rajib E-Face and who is it for?", "b": "Rajib E-Face is built for Diploma in Electrical & Electronic Engineering (EEE) students. It brings video lessons for all 8 semesters, live classes and exams, a question bank and MCQ practice together in one place."}, {"h": "How do I get started?", "b": "Choose a semester from the course catalog above, open a course and watch the video lessons in order. You can also use the search box to find a course quickly."}, {"h": "How do I join live classes and exams?", "b": "When a session is live, the Live Class or Live Exam card shows a red LIVE badge. Tap the card to join the class or start the exam. Results and rankings appear at the scheduled time after the exam ends."}, {"h": "How does MCQ Practice work?", "b": "MCQ Practice has three modes — Practice, Read and Exam. You can also bookmark questions, use night mode and set a timer."}, {"h": "Can I watch videos without internet?", "b": "Yes. In the mobile app or desktop version you can save lessons for offline use, then watch them from Offline Lessons."}]};
+  const WA="https://wa.me/8801566054963",WANUM="01566054963";
+  const TITLE={about:"About Rajib E-Face",contact:"Contact us",faq:"FAQ",terms:"Terms and Conditions",privacy:"Privacy Policy",refund:"Refund Policy"};
+  let infoPages={},infoLoaded=false,infoKind="about",edState=null;
+  async function infoLoad(){
+    try{const sn=await getDoc(doc(db,"tutorial_courses","_info_pages"));infoPages={};
+      if(sn.exists()){const d=sn.data();Object.keys(d).forEach(k=>{if(Array.isArray(d[k]))infoPages[k]=d[k].map(x=>({h:String(x.h||""),b:String(x.b||"")}))})}}catch(e){}
+    infoLoaded=true;
+  }
+  const items=k=>infoPages[k]||DEF[k]||[];
+  async function infoSave(k,list){
+    const all={...infoPages};if(list==null)delete all[k];else all[k]=list;
+    const d={isSettings:true};Object.keys(all).forEach(x=>{d[x]=all[x].map(s=>({h:s.h,b:s.b}))});
+    await setDoc(doc(db,"tutorial_courses","_info_pages"),d);infoPages=all;
+  }
+  function infoRender(k){
+    const w=$("infoWrap");if(!w)return;
+    if(k==="contact"){
+      w.innerHTML=`<h2 class="in-h">${TITLE.contact}</h2><div class="in-card"><b>📞 ${WANUM}</b><p>WhatsApp এ সরাসরি মেসেজ করুন — আমরা যত দ্রুত সম্ভব উত্তর দেব।</p><p><a class="in-btn wa" href="${WA}" target="_blank" rel="noopener">💬 Chat on WhatsApp</a></p></div><div class="in-card"><b>✉️ Send us a message</b><p>আপনার সমস্যা বা মতামত লিখে সরাসরি অ্যাডমিনকে পাঠান।</p><p><button class="in-btn" onclick="openFeedback()">Send message</button></p></div>`;
+      return;
+    }
+    const list=items(k),faq=k==="faq";let h=`<h2 class="in-h">${faq?"Common questions":TITLE[k]}</h2>`;
+    if(faq)h+=`<div class="in-sub">Find the answer to any of your questions here.</div>`;
+    if(adminIn)h+=`<div class="in-bar"><span>edit this page</span><button onclick="infoEdit('${k}',-1)">${faq?"+ Add question":"+ Add section"}</button>${infoPages[k]?`<button onclick="infoReset('${k}')">↺ Reset to default</button>`:""}</div>`;
+    const acts=i=>adminIn?`<div class="in-acts" onclick="event.stopPropagation()"><button onclick="infoEdit('${k}',${i})">Edit</button><button class="del" onclick="infoDel('${k}',${i})">Delete</button></div>`:"";
+    h+=list.map((s,i)=>faq
+      ?`<div class="in-card faq" onclick="this.classList.toggle('open');this.querySelector('.in-q span').textContent=this.classList.contains('open')?'－':'＋'"><div class="in-q"><i>?</i><b>${E(s.h)}</b><span>＋</span></div><div class="in-a">${E(s.b)}</div>${acts(i)}</div>`
+      :`<div class="in-card"><b>${E(s.h)}</b><p>${E(s.b)}</p>${acts(i)}</div>`).join("");
+    w.innerHTML=h;
+  }
+  window.openInfo=async function(k){
+    infoKind=k;goView("viewInfo");$("topbarTitle").textContent=TITLE[k]||"Info";closeSidebar();
+    infoRender(k);if(!infoLoaded&&k!=="contact"){await infoLoad();if(infoKind===k)infoRender(k)}
+  };
+  function ensureModal(){
+    if($("mInfoEd"))return;const d=document.createElement("div");d.className="modal-bg hidden";d.id="mInfoEd";
+    d.innerHTML=`<div class="modal"><div class="modal-title" id="mInfoEdT">Edit</div><div class="fl"><label id="iedHL">Heading</label><input type="text" id="iedH"/></div><div class="fl"><label>Text</label><textarea id="iedB" rows="7" style="width:100%"></textarea></div><div class="modal-acts"><button class="btn-cancel" onclick="closeM('mInfoEd')">Cancel</button><button class="btn-ok" onclick="infoEdSave()">Save</button></div></div>`;
+    document.body.appendChild(d);
+  }
+  window.infoEdit=function(k,i){
+    ensureModal();const faq=k==="faq",cur=items(k)[i]||{h:"",b:""};edState={k,i};
+    $("mInfoEdT").textContent=i<0?(faq?"Add question":"Add section"):(faq?"Edit question":"Edit section");
+    $("iedHL").textContent=faq?"Question":"Heading";$("iedH").value=cur.h;$("iedB").value=cur.b;openM("mInfoEd");
+  };
+  window.infoEdSave=async function(){
+    if(!edState)return;const h=$("iedH").value.trim(),b=$("iedB").value.trim();
+    if(!h){showToast("Please enter a heading");return}
+    const list=items(edState.k).map(x=>({...x}));if(edState.i<0)list.push({h,b});else list[edState.i]={h,b};
+    try{await infoSave(edState.k,list);closeM("mInfoEd");showToast("Page saved");infoRender(edState.k)}catch(e){showToast("Error: "+e.message)}
+  };
+  window.infoDel=function(k,i){
+    $("confTitle").textContent="Delete?";$("confMsg").textContent="Remove this entry from the page?";
+    pendingDelFn=async()=>{try{const list=items(k).map(x=>({...x}));list.splice(i,1);await infoSave(k,list);closeM("mConfirm");showToast("Page saved");infoRender(k)}catch(e){showToast("Error: "+e.message)}};
+    openM("mConfirm");
+  };
+  window.infoReset=function(k){
+    $("confTitle").textContent="Reset page?";$("confMsg").textContent="Your edits to this page will be removed and the original text comes back.";
+    pendingDelFn=async()=>{try{await infoSave(k,null);closeM("mConfirm");showToast("Page saved");infoRender(k)}catch(e){showToast("Error: "+e.message)}};
+    openM("mConfirm");
+  };
+
+  /* ---- More page ---- */
+  const row=(ic,col,label,fn)=>`<div class="mr-row" onclick="${fn}"><span class="mr-ic" style="--ic:${col}">${IC[ic]}</span><b>${label}</b><em>›</em></div>`;
+  function curMode(){let v="light";try{v=localStorage.getItem("nhTheme")||"light"}catch(e){}return v}
+  function moreRender(){
+    const w=$("moreWrap");if(!w)return;let m=null;try{m=curMember()}catch(e){}
+    let acct;
+    if(adminIn)acct=`<div class="mr-acct"><b>Admin</b><small>Administrator access</small></div>`;
+    else if(m)acct=`<div class="mr-acct"><b>${E((m.name||"").trim()||"Member")}</b><small>${E(m.mobile||"")}</small></div>`;
+    else acct=`<div class="mr-acct"><b>Sign in</b><small>Log in to access your courses</small><button class="in-btn" onclick="openMemberLogin()">Login</button></div>`;
+    const mode=curMode();
+    w.innerHTML=acct
+     +`<div class="mr-lbl">EXPLORE RAJIB E-FACE</div><div class="mr-grp">`
+     +row("cap","#2563EB","Courses","nhNav('courses')")+row("exam","#7C3AED","Live Exam","openLive('exam')")
+     +row("bookopen","#EA7B2C","Book Store","openRes('book')")+row("book","#0E9F8E","E-Book","openRes('ebook')")
+     +row("job","#DB2777","Job Circular","openRes('circular')")+row("blog","#17915A","Blogs","openRes('blog')")+`</div>`
+     +`<div class="mr-lbl">HELP &amp; POLICIES</div><div class="mr-grp">`
+     +row("info","#7C3AED","About Rajib E-Face","openInfo('about')")+row("phone","#EA7B2C","Contact us","openInfo('contact')")
+     +row("chat","#17915A","WhatsApp support","window.open('${WA}','_blank')")+row("faq","#2563EB","FAQ","openInfo('faq')")
+     +row("link","#0E9F8E","Important links","openRes('link')")+row("terms","#DB2777","Terms and conditions","openInfo('terms')")
+     +row("shield","#7C3AED","Privacy policy","openInfo('privacy')")+row("refund","#EA7B2C","Refund policy","openInfo('refund')")+`</div>`
+     +`<div class="mr-lbl">SETTINGS</div><div class="mr-grp">`
+     +row("palette","#0E7C86","Appearance","this.nextElementSibling.style.display=this.nextElementSibling.style.display==='flex'?'none':'flex'")
+     +`<div class="mr-seg" style="display:none">${["system","light","dark"].map(x=>`<button class="${mode===x?"on":""}" onclick="nhSetTheme('${x}');this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this))">${x[0].toUpperCase()+x.slice(1)}</button>`).join("")}</div>`
+     +row("gear","#2563EB","Settings","window.openRtSettings&&openRtSettings()")
+     +(m?row("shield","#DB2777","Delete account","window.open('"+WA+"','_blank')"):"")+`</div>`
+     +(m&&!adminIn?`<button class="mr-out" onclick="memberLogout()">Log out</button>`:"");
+  }
+  window.openMore=function(){goView("viewMore");$("topbarTitle").textContent="More";closeSidebar();moreRender()};
+
+  /* ---- Sidebar = APK drawer items (+ Focus Mode, Safe Browser) ---- */
+  function wrapIc(it,col){
+    const sv=it.querySelector(":scope > svg:not(.nav-caret)");if(!sv)return;
+    const w=document.createElement("span");w.className="sb-ic";w.style.setProperty("--ic",col);
+    it.insertBefore(w,sv);w.appendChild(sv);sv.removeAttribute("class");
+  }
+  function buildSide(){
+    const nav=document.querySelector("#sidebar .sidebar-nav");if(!nav||nav.dataset.sb)return;nav.dataset.sb="1";
+    const theme=nav.querySelector(".sb-theme");
+    const legacy=document.createElement("div");legacy.id="sbLegacy";legacy.style.display="none";legacy.setAttribute("aria-hidden","true");
+    while(nav.firstChild)legacy.appendChild(nav.firstChild);document.body.appendChild(legacy);
+    const mk=(ic,col,label,fn)=>{const d=document.createElement("div");d.className="nav-item";d.setAttribute("onclick",fn);d.innerHTML=`<span class="sb-ic" style="--ic:${col}">${IC[ic]}</span><span>${label}</span>`;return d};
+    const home=document.getElementById("navHome");if(home){home.querySelector("svg")?.remove();const sp=home.querySelector("span");const hi=document.createElement("span");hi.className="sb-ic";hi.innerHTML=IC.home;hi.style.setProperty("--ic","#17915A");home.insertBefore(hi,sp);nav.appendChild(home)}
+    [["cap","#2563EB","Courses","nhNav('courses');closeSidebar()"],["exam","#7C3AED","Live Exam","openLive('exam');closeSidebar()"],
+     ["bookopen","#EA7B2C","Book Store","openRes('book')"],["book","#0E9F8E","E-Book","openRes('ebook')"],
+     ["job","#DB2777","Job Circular","openRes('circular')"],["learn","#0E8A55","Study Tools","openStudyTools();closeSidebar()"],
+     ["blog","#17915A","Blogs","openRes('blog')"],["faq","#2563EB","FAQ","openInfo('faq')"],["info","#7C3AED","About Rajib E-Face","openInfo('about')"],
+     ["phone","#EA7B2C","Contact us","openInfo('contact')"],["link","#0E9F8E","Important links","openRes('link')"]
+    ].forEach(a=>nav.appendChild(mk(...a)));
+    ["navFocus","navBrowser"].forEach((id,n)=>{const e=document.getElementById(id);if(e){wrapIc(e,n?"#0E9F8E":"#DB2777");nav.appendChild(e)}});
+    const sep=document.createElement("div");sep.className="sb-sep";nav.appendChild(sep);
+    [["shield","#7C3AED","Privacy policy","openInfo('privacy')"],["terms","#DB2777","Terms and conditions","openInfo('terms')"],["refund","#EA7B2C","Refund policy","openInfo('refund')"]].forEach(a=>nav.appendChild(mk(...a)));
+    if(theme)nav.appendChild(theme);
+  }
+  buildSide();
+  function upd(){
+    const b=$("sbSign");if(!b)return;let t="Sign in";
+    try{if(adminIn)t="Admin";else{const m=curMember();if(m)t=(m.name||"").trim()||"Member"}}catch(e){}
+    const v="👤  "+t;if(b.textContent!==v)b.textContent=v;
+  }
+  window.sbSignClick=function(){const b=$("sbSign");if(b&&/Sign in$/.test(b.textContent)){closeSidebar();openMemberLogin()}else openMore()};
+  upd();setInterval(upd,1500);
+})();
 </script>
 <script>
 /* Desktop exe only: sidebar Settings button + panel (notifications, screenshot protection, startup, tray, update, cache). */
@@ -9773,7 +9942,8 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   if(!(SH&&SH.isElectron)){
     /* Not running inside the exe (browser / very old exe): keep the button visible and explain instead of hiding it */
     const n0=document.getElementById('navSettings');
-    if(n0)n0.onclick=()=>{try{closeSidebar()}catch(e){}alert('Settings শুধু Windows exe অ্যাপে চলে। নতুন installer ডাউনলোড করে চালান।')};
+    window.openRtSettings=function(){alert('Settings শুধু Windows exe অ্যাপে চলে। নতুন installer ডাউনলোড করে চালান।')};
+    if(n0)n0.onclick=window.openRtSettings;
     return;
   }
   const S=SH.settings||null; // null = old exe build without the settings bridge
@@ -9844,30 +10014,12 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   ov.querySelector('#rtSetTst').onclick=function(){const b=this;S.testNotify().then(r=>{b.textContent=r==='off'?'Notifications বন্ধ':(r?'✓ Sent':'Failed')}).catch(()=>{b.textContent='Failed'}).finally(()=>setTimeout(()=>{b.textContent='Test'},2000))};
   ov.querySelector('#rtSetClr').onclick=function(){const b=this;b.disabled=true;S.clearCache().then(()=>{b.textContent='✓ Done'}).catch(()=>{b.textContent='Failed'}).finally(()=>setTimeout(()=>{b.disabled=false;b.textContent='Clear'},1800))};
 
+  window.openRtSettings=function(){open()};
   const nav=document.getElementById('navSettings');
   if(nav){
     nav.style.display='';
     nav.onclick=()=>{try{closeSidebar()}catch(e){}open()};
   }
-})();
-</script>
-<script>
-/* sidebar: coloured icon boxes + sign-in pill (APK native drawer look) */
-(function(){
-  const PAL=["#17915A","#2563EB","#7C3AED","#EA7B2C","#0E9F8E","#DB2777"],BY={navHome:"#17915A",navCoursesTop:"#2563EB",navBooks:"#EA7B2C",navAbout:"#7C3AED"};
-  let k=0;
-  document.querySelectorAll("#sidebar .sidebar-nav > .nav-item").forEach(it=>{
-    const sv=it.querySelector(":scope > svg:not(.nav-caret)");if(!sv)return;
-    const w=document.createElement("span");w.className="sb-ic";w.style.setProperty("--ic",BY[it.id]||PAL[k%PAL.length]);k++;
-    it.insertBefore(w,sv);w.appendChild(sv);sv.removeAttribute("class");
-  });
-  function upd(){
-    const b=document.getElementById("sbSign");if(!b)return;let t="Sign in";
-    try{if(typeof adminIn!=="undefined"&&adminIn)t="Admin";else{const m=typeof curMember==="function"?curMember():null;if(m)t=(m.name||"").trim()||"Member"}}catch(e){}
-    const v="👤  "+t;if(b.textContent!==v)b.textContent=v;
-  }
-  window.sbSignClick=function(){const b=document.getElementById("sbSign");if(b&&/Sign in$/.test(b.textContent)){try{closeSidebar()}catch(e){}try{openMemberLogin()}catch(e){}}};
-  upd();setInterval(upd,1500);
 })();
 </script>
 <script src="study-tools.js"></script>
