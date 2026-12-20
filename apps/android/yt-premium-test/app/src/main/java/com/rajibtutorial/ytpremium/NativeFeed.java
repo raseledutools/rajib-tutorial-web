@@ -50,6 +50,8 @@ final class NativeFeed extends LinearLayout {
         void openSearch();
         boolean hideShorts();
         void openChannel(String url);
+        /** Natural feed allowlist (lower-case channel names); empty = not active */
+        List<String> allow();
     }
 
     private static final class Row {
@@ -280,6 +282,22 @@ final class NativeFeed extends LinearLayout {
         reset(q == null ? "" : q.trim());
     }
 
+    /** a Natural feed switch changed what Home is made of: start Home again */
+    void refreshHome() {
+        chipIdx = 0; chipMode = false;
+        setVisibility(VISIBLE);
+        reset("");
+    }
+
+    /** Allowlist: only videos whose channel name has one of the allowed names */
+    private boolean allowOk(String upn) {
+        List<String> al = host.allow();
+        if (al == null || al.isEmpty()) return true;
+        String low = upn == null ? "" : upn.toLowerCase(Locale.ROOT);
+        for (String w : al) if (low.contains(w)) return true;
+        return false;
+    }
+
     void hide() { setVisibility(GONE); }
 
     /** back button: from search results go back to Home; false = nothing to go back to */
@@ -352,6 +370,11 @@ final class NativeFeed extends LinearLayout {
     /** Home = a few "more like what you watched" searches from the history, mixed with general topics */
     private List<String> homeQueries() {
         ArrayList<String> out = new ArrayList<>();
+        List<String> al = host.allow();
+        if (al != null && !al.isEmpty()) {          // Allowlist: Home = videos of the allowed channels only
+            for (String c : al) out.add(c);
+            return out;
+        }
         if (pref("newsFeed")) {            // today's news (the date in the query keeps the results fresh)
             String d = new java.text.SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(new java.util.Date());
             Collections.addAll(out, "আজকের খবর " + d, "bangla news today " + d, "Bangladesh news " + d, "সর্বশেষ সংবাদ আজ",
@@ -455,6 +478,7 @@ final class NativeFeed extends LinearLayout {
                     if (host.hideShorts() && sh) continue;
                     String upn = s.getUploaderName() == null ? "" : s.getUploaderName();
                     if (pref("cleanFeed") && isBlocked(act, s.getName(), upn)) continue;
+                    if (!allowOk(upn)) continue;
                     seen.add(id);
                     Row r = new Row();
                     r.id = id;

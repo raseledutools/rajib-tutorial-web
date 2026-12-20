@@ -48,7 +48,7 @@
     var b = document.createElement('button');
     b.type = 'button';
     b.textContent = t;
-    b.style.cssText = 'width:30px;height:30px;border-radius:15px;border:0;margin-left:6px;font-size:14px;line-height:30px;padding:0;color:#fff;background:rgba(0,0,0,.65);touch-action:manipulation';
+    b.style.cssText = 'width:30px;height:30px;border-radius:15px;border:0;margin-right:6px;font-size:14px;line-height:30px;padding:0;color:#fff;background:rgba(0,0,0,.65);touch-action:manipulation';
     var done = 0;
     function go(ev){
       ev.preventDefault(); ev.stopPropagation();
@@ -63,7 +63,7 @@
     if (!id && !ch) return;
     var box = document.createElement('div');
     box.className = 'ytp-cardbtns';
-    box.style.cssText = 'position:absolute;top:6px;right:6px;z-index:50;display:flex';
+    box.style.cssText = 'position:absolute;top:6px;left:6px;z-index:50;display:flex';
     if (id) box.appendChild(btn('\u2B07', function(){ B.cardAct('save', id, title, ch); }));
     if (ch) box.appendChild(btn('\uD83D\uDEAB', function(){ B.cardAct('mute', id, title, ch); }));
     try { if (getComputedStyle(e).position === 'static') e.style.position = 'relative'; } catch (x) {}

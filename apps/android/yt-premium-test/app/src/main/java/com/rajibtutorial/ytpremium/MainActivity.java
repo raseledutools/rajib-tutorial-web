@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
 
     private boolean feedEnabled() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
-        return feed != null && p.getBoolean("nativeFeed", true) && !naturalOn() && !Kids.on(this) && !p.getBoolean("focusMode", false);   // Adult block no longer forces the web page: the native feed filters adult titles/channels itself (see NativeFeed.pref)
+        return feed != null && !Kids.on(this) && !p.getBoolean("focusMode", false) && (allowActive() || (p.getBoolean("nativeFeed", true) && !naturalOn()));   // Natural feed + Allowlist = the native feed built from the allowed channels   // Adult block no longer forces the web page: the native feed filters adult titles/channels itself (see NativeFeed.pref)
     }
 
     private void buildFeed() {
@@ -357,6 +357,7 @@ public class MainActivity extends Activity {
             @Override public void openSearch() { startActivity(new Intent(MainActivity.this, SearchActivity.class)); }
             @Override public boolean hideShorts() { return shortsOff(); }
             @Override public void openChannel(String url) { feed.hide(); web.loadUrl(url); }
+            @Override public java.util.List<String> allow() { return allowActive() ? allowWords() : java.util.Collections.<String>emptyList(); }
         });
         feed.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
@@ -375,6 +376,18 @@ public class MainActivity extends Activity {
 
     // ── Natural feed: Home & Search are the real YouTube page (your own account recommendations, Shorts, everything), none of the app's feed filters ──
     private TextView naturalItem;
+
+    /** Natural feed is ON and the Allowlist has at least one channel */
+    private boolean allowActive() {
+        return naturalOn() && getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("naturalAllowOn", false) && !allowWords().isEmpty();
+    }
+
+    /** Home is made from a different source now (native allowlist feed or the real page): switch to it */
+    private void refreshHomeSource() {
+        if (feed == null || web == null) return;
+        if (feedEnabled()) feed.refreshHome();
+        else { feed.hide(); web.loadUrl(HOME); }
+    }
 
     private boolean naturalOn() {
         android.content.SharedPreferences p = getSharedPreferences("ytp", MODE_PRIVATE);
@@ -608,10 +621,11 @@ public class MainActivity extends Activity {
             .setPositiveButton("Save & ON", (d, w) -> {
                 sp.edit().putString("naturalAllow", et.getText().toString()).putBoolean("naturalAllowOn", !et.getText().toString().trim().isEmpty()).apply();
                 updateNatItems();
-                applyNatChange(true);
-                Toast.makeText(this, allowWords().isEmpty() ? "Add at least one channel" : "Allowlist ON", Toast.LENGTH_SHORT).show();
+                applyNatChange(false);
+                refreshHomeSource();
+                Toast.makeText(this, allowWords().isEmpty() ? "Add at least one channel" : "Allowlist ON — Home shows only these channels", Toast.LENGTH_SHORT).show();
             })
-            .setNeutralButton("Turn OFF", (d, w) -> { sp.edit().putBoolean("naturalAllowOn", false).apply(); updateNatItems(); applyNatChange(true); })
+            .setNeutralButton("Turn OFF", (d, w) -> { sp.edit().putBoolean("naturalAllowOn", false).apply(); updateNatItems(); applyNatChange(false); refreshHomeSource(); })
             .setNegativeButton("Cancel", null)
             .show();
     }
@@ -679,7 +693,7 @@ public class MainActivity extends Activity {
         updateNaturalItem();
         if (web != null) web.evaluateJavascript(filterJs(), null);
         if (feed != null) {
-            if (now) { feed.hide(); web.loadUrl(HOME); }                 // real YouTube Home
+            if (now) { if (feedEnabled()) feed.refreshHome(); else { feed.hide(); web.loadUrl(HOME); } }   // real YouTube Home (or the allowlist feed)
             else if (feedEnabled()) feed.showHome();                      // back to the app's native feed
             else web.reload();
         }
