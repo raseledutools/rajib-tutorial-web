@@ -363,7 +363,12 @@
 
   var timer = null;
   function later() { if (timer) return; timer = setTimeout(function () { timer = null; run(); }, 350); }
-  new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });
+  // Facebook draws its banner / tab bar a moment AFTER the page loads (and the first load injects very early), so: watch the DOM,
+  // and also re-run on a short schedule for the first ~30 seconds. If anything here fails, the rest of the script still runs.
+  try { new MutationObserver(later).observe(document.documentElement || document, { childList: true, subtree: true }); } catch (e) { }
+  document.addEventListener('DOMContentLoaded', later);
+  window.addEventListener('load', later);
+  var burst = 0, burstTimer = setInterval(function () { try { run(); } catch (e) { } if (++burst > 40) clearInterval(burstTimer); }, 750);
 
   // autoplay off: only a video the person TAPPED may play. A tap = short touch that did not move (scrolling does not count).
   // Once a video is tapped it stays allowed, so a slow load, buffering or resume never pauses it again (that felt like "click twice").

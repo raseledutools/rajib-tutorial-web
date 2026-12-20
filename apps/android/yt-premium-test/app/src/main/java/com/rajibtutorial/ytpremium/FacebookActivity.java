@@ -237,6 +237,8 @@ public class FacebookActivity extends Activity {
                 swipe.setRefreshing(false);
                 hideSkeleton();
                 injectFilter();
+                v.postDelayed(() -> injectFilter(), 1200);      // first load: Facebook draws the banner / tab bar after the page is "finished"
+                v.postDelayed(() -> injectFilter(), 3500);
             }
 
             @Override
