@@ -9759,14 +9759,14 @@ async function toggleFlashlight() {
   ];
   const RES_NH=[
     {t:"Book Store",ico:"📕",ik:"bookopen",col:"#15803D",type:"book",s1:"#FFEFE6",s2:"#FFEFE6",dk:false,soft:"#2D211C",c:["#15803D","#34A870"]},
-    {t:"E-Book",ico:"📱",ik:"book",col:"#7C4DDB",type:"ebook",s1:"#151B54",s2:"#137C8C",dk:true,c:["#7C4DDB","#A78BFA"]},
+    {t:"E-Book",ico:"📱",ik:"book",col:"#7C4DDB",type:"ebook",s1:"#151B54",s2:"#137C8C",sm:"#5B3A9E",dk:true,c:["#7C4DDB","#A78BFA"]},
     {t:"Teacher Panel",ico:"👨‍🏫",ik:"cap",col:"#2563EB",type:"teacher",s1:"#F1EEF8",s2:"#F1EEF8",dk:false,soft:1,c:["#334155","#1E293B"]}
   ];
 const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>', 'qr': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM18 18h2v2h-2zM14 19v1M19 14v2"/></svg>', 'search': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M16 16l4.5 4.5"/></svg>', 'moon': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>', 'sun': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>', 'job': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h17v11h-17zM9 8V5h6v3M3.5 13.5h17M11 13.5h2v2h-2z"/></svg>', 'qbank': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8.5l4 4V20.5H6zM14 3.5V8h4.5M9 12.5h6.5M9 16h6.5"/></svg>', 'exam': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5h7v3h-7zM7 6H5.5v15h13V6H17M9 14.5l2.2 2.2L15.5 12.3"/></svg>', 'campaign': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10v4h3.5l6.5 4.5v-13L7 10zM16.5 9.2a4 4 0 0 1 0 5.6M19 7a7.4 7.4 0 0 1 0 10"/></svg>', 'duet': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10L12 4l9.5 6M5 10.5v7M9.5 10.5v7M14.5 10.5v7M19 10.5v7M3 20h18"/></svg>', 'cap': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.8V16c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3v-4.2M21.5 9.5V15"/></svg>', 'bookopen': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5zM12 6.5v13"/></svg>', 'faq': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.8v.4"/></svg>', 'learn': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H4zM9 21h6M12 16v5M10.5 8.5v4.5l4-2.2z"/></svg>', 'book': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v13H8a2.5 2.5 0 0 1-2.5-2.5zM5.5 17.5A2.5 2.5 0 0 1 8 15h10"/></svg>', 'target': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2"/></svg>', 'apps': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h5v5h-5zM14.5 4.5h5v5h-5zM4.5 14.5h5v5h-5zM17 14v6M14 17h6"/></svg>', 'play': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>', 'home_f': '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5l9 8h-2.5V20.5h-4.5v-6h-4v6H5.5V11.5H3z"/></svg>'};
   const ic=n=>NHI[n]||"";
   const E=x=>String(x==null?"":x).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
   function panel(o,cards,seeAll){
-    return `<section class="nh-sec ${o.dk?"on-dark":""} ${o.soft?"soft":""}" style="--s1:${o.s1};--s2:${o.s2}"><div class="nh-sh"><i style="--ic:${o.col}">${ic(o.ik)}</i><h3>${E(o.t)}</h3>${seeAll?`<a onclick="${seeAll}">See all ›</a>`:""}</div><div class="nh-row">${cards||'<div class="nh-soon">Coming soon.</div>'}</div></section>`;
+    return `<section class="nh-sec ${o.dk?"on-dark":""} ${o.soft?"soft":""}" style="--s1:${o.s1};--s2:${o.s2}${o.sm?`;background:linear-gradient(135deg,${o.s1},${o.sm},${o.s2})`:""}"><div class="nh-sh"><i style="--ic:${o.col}">${ic(o.ik)}</i><h3>${E(o.t)}</h3>${seeAll?`<a onclick="${seeAll}">See all ›</a>`:""}</div><div class="nh-row">${cards||'<div class="nh-soon">Coming soon.</div>'}</div></section>`;
   }
   let nhSig="";
   window.nhRender=function(){
@@ -9776,15 +9776,12 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     let h="";
     const cs=(typeof courses!=="undefined"&&courses)||[];
     CATS_NH.forEach((o,k)=>{
-      const cards=cs.filter(c=>c.category===o.cat).map(c=>`<article class="nh-c" style="--c1:${o.c[0]};--c2:${o.c[1]}" onclick="openCourse('${E(c.id)}')"><div class="nh-cth">${o.ico}</div><div class="nh-cb"><b>${E(c.title)}</b><small>${E([c.courseName,c.className].filter(Boolean).join(" · ")||"Diploma in EEE")}</small></div></article>`).join("");
+      const fv=(function(){try{return JSON.parse(localStorage.getItem("rf_fav")||"{}")}catch(e){return{}}})();const cards=cs.filter(c=>c.category===o.cat).map(c=>{const t=c.courseName||c.title;const im=(typeof safeUrl==="function"?safeUrl(c.image||""):"");const pr=c.price>0?(typeof priceLabel==="function"?priceLabel(c.price):"\u09F3"+c.price):"Free";const op=c.oldPrice>c.price?"\u09F3"+c.oldPrice:"";return `<article class="nh-c nh-cc" onclick="openCourse('${E(c.id)}')"><div class="nh-cov"><span>${E(t)}</span>${im?`<img src="${E(im)}" alt="" loading="lazy" onerror="this.remove()">`:""}</div><div class="nh-nm">${E(t)}</div><div class="nh-pr"><b>${pr}</b><s>${op}</s><button class="nh-bm${fv[c.id]?" on":""}" onclick="event.stopPropagation();ctFav(this,'${E(c.id)}')" aria-label="Bookmark">\uD83D\uDD16</button></div></article>`}).join("");
       h+=panel(o,cards,`nhGo('${o.cat}')`);
     });
     const rs=(typeof resources!=="undefined"&&resources)||[];
     RES_NH.forEach(o=>{
-      const cards=rs.filter(r=>r.type===o.type).map(r=>{
-        const im=(typeof safeUrl==="function"?safeUrl(r.img||r.cover||(o.type==="teacher"?r.url:"")):"");
-        const u=(typeof safeUrl==="function"?safeUrl(r.url):"");
-        return `<article class="nh-c" style="--c1:${o.c[0]};--c2:${o.c[1]}" ${u?`onclick="window.open('${E(u)}','_blank','noopener')"`:""}><div class="nh-cth" ${im?`style="background-image:url('${E(im)}')"`:""}>${im?"":o.ico}</div><div class="nh-cb"><b>${E(r.title)}</b><small>${E(r.note||r.category||"")}</small></div></article>`}).join("");
+      const cards=rs.filter(r=>r.type===o.type).map(r=>{const im=(typeof safeUrl==="function"?safeUrl(o.type==="teacher"?r.url:(r.image||r.img||r.cover||"")):"");const u=(typeof safeUrl==="function"?safeUrl(r.url):"");const go=o.type==="teacher"?"":(u?`onclick="window.open('${E(u)}','_blank','noopener')"`:"");const pic=im?`<img src="${E(im)}" alt="" loading="lazy" onerror="this.remove()">`:"";if(o.type==="teacher")return `<article class="nh-c nh-tc"><div class="nh-tph"><span></span>${pic}<div class="nh-tt"><b>${E(r.title)}</b><small>${E(r.note||"")}</small></div></div></article>`;const pr=r.price?"\u09F3"+String(r.price).replace(/^\u09F3/,""):"";return `<article class="nh-c nh-bk" ${go}><div class="nh-bkc"><span>${E(r.title)}</span>${pic}</div><div class="nh-nm">${E(r.title)}</div><small>${E(r.author||r.note||"")}</small><em>${E(pr)}</em></article>`}).join("");
       h+=panel(o,cards,o.type==="teacher"?"":"openBooksNav()");
     });
     box.innerHTML=h;
@@ -10166,6 +10163,41 @@ html[data-nh=dark] .lxd-meta span{background:rgba(255,255,255,.12);color:#B9A4AC
 html[data-nh=dark] .lxd-acts{border-top-color:#33283A}html[data-nh=dark] .lxd-xr{border-bottom-color:#33283A}
 html[data-nh=dark] .lxd-back{background:#2B1D25;color:#F6EAEE}
 html[data-nh=dark] .lxd-go.off{background:#3A3040;color:#9A8A92}
+</style>
+<style id="nativeHome6">
+/* APK Glass backdrop + frosted bars + exact card layouts */
+html:not([data-nh=dark]) body{background:radial-gradient(circle at 0 18%,rgba(127,227,181,.30),transparent 45%),radial-gradient(circle at 100% 42%,rgba(147,197,253,.30),transparent 48%),radial-gradient(circle at 10% 80%,rgba(196,181,253,.25),transparent 45%),radial-gradient(circle at 100% 95%,rgba(255,208,154,.25),transparent 42%),linear-gradient(135deg,#E9F6F0,#F4F5FA,#EAF1FC) fixed!important}
+html[data-nh=dark] body:not(:has(#viewHome.active)){background:radial-gradient(circle at 0 18%,rgba(34,197,94,.20),transparent 45%),radial-gradient(circle at 100% 42%,rgba(59,130,246,.20),transparent 48%),radial-gradient(circle at 10% 80%,rgba(167,139,250,.15),transparent 45%),radial-gradient(circle at 100% 95%,rgba(245,158,11,.13),transparent 42%),linear-gradient(135deg,#101C1A,#141826,#1D1620) fixed!important}
+html:not([data-nh=dark]) #viewHome,html:not([data-nh=dark]) .main{background:transparent!important}
+html:not([data-nh=dark]) .topbar{background:rgba(255,255,255,.6)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-nh=dark] body:has(#viewHome.active) .topbar{background:rgba(255,255,255,.25)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.nh-bnav{background:rgba(255,255,255,.7)}
+/* course card */
+#viewHome .nh-cc{flex:0 0 calc(50% - 8px);border-radius:16px;border:1px solid rgba(136,136,136,.13);box-shadow:none}
+#viewHome .nh-cov{position:relative;height:100px;display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;color:#fff;font-size:14px;font-weight:800;line-height:1.25;background:linear-gradient(135deg,#E5486F,#D97757);overflow:hidden;border-radius:14px 14px 0 0}
+#viewHome .nh-cov img,#viewHome .nh-bkc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#viewHome .nh-nm{font-size:14px;font-weight:800;margin:8px 10px 4px;min-height:2.6em;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#viewHome .nh-pr{display:flex;align-items:center;gap:6px;margin:0 8px 8px 10px;font-size:14px}
+#viewHome .nh-pr s{flex:1;font-size:12px;color:#8A737B}
+#viewHome .nh-bm{border:0;background:none;font-size:15px;opacity:.3;padding:4px 4px 4px 6px;cursor:pointer}#viewHome .nh-bm.on{opacity:1}
+/* book card: cover sticks out of a white card */
+#viewHome .nh-bk{position:relative;display:flex;flex-direction:column;align-items:stretch;background:transparent;box-shadow:none;overflow:visible;padding:0 10px 12px;margin-top:0}
+#viewHome .nh-bk::before{content:"";position:absolute;left:0;right:0;top:52px;bottom:0;border-radius:16px;background:#fff;z-index:0}
+#viewHome .nh-bk>*{position:relative;z-index:1}
+#viewHome .nh-bkc{position:relative;width:74%;aspect-ratio:1/1.42;margin:0 auto;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;color:#fff;font-size:14px;font-weight:800;background:linear-gradient(135deg,#D97757,#E5486F)}
+#viewHome .nh-bk .nh-nm{margin:10px 0 0}
+#viewHome .nh-bk small{margin:4px 0 0;font-size:12.5px;color:#8A737B}
+#viewHome .nh-bk em{font-style:normal;margin-top:6px;font-size:15px;font-weight:800;color:#0B6B45}
+/* teacher card: gradient border, photo, dark fade text */
+#viewHome .nh-tc{flex:0 0 calc(50% - 8px);padding:2px;border-radius:18px;background:linear-gradient(135deg,#12A866,#2F80ED,#F5A623);box-shadow:none}
+#viewHome .nh-tph{position:relative;aspect-ratio:1/1.45;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#334155,#1E293B)}
+#viewHome .nh-tph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#viewHome .nh-tt{position:absolute;left:0;right:0;bottom:0;padding:36px 10px 12px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.9));color:#fff}
+#viewHome .nh-tt b{display:block;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewHome .nh-tt small{display:block;font-size:12px;color:#E5E7EB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-nh=dark] #viewHome .nh-cc,html[data-nh=dark] #viewHome .nh-bk::before{background:#211822}
+html[data-nh=dark] #viewHome .nh-bk em{color:#6EE7B7}
+html[data-nh=dark] #viewHome .nh-nm,html[data-nh=dark] #viewHome .nh-pr b{color:#F6EAEE}
 </style>
 </body>
 </html>
