@@ -10102,6 +10102,15 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   const sh=window.ElectronShell;if(!(sh&&sh.isElectron&&sh.wifi))return;
   const nav=document.getElementById('navWifi'),lab=document.getElementById('navWifiT');if(!nav||!lab)return;
   nav.style.display='';
+  /* buildSide() moves the old sidebar items into a hidden #sbLegacy box, so put this button into the visible sidebar (after Safe Browser) */
+  const side=document.querySelector('#sidebar .sidebar-nav');
+  if(side&&!side.contains(nav)){
+    const sv=nav.querySelector(':scope > svg');
+    if(sv){const w=document.createElement('span');w.className='sb-ic';w.style.setProperty('--ic','#0EA5E9');nav.insertBefore(w,sv);w.appendChild(sv);sv.removeAttribute('class')}
+    lab.style.cssText='min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    const sep=side.querySelector('.sb-sep');
+    side.insertBefore(nav,sep||null);
+  }
   const refresh=toast=>sh.wifi.name().then(r=>{
     const s=r&&r.ssid;
     lab.textContent=s?('Wi-Fi: '+s):'Wi-Fi Name';
