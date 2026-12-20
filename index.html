@@ -10099,7 +10099,9 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 <script>
 /* Sidebar "Wi-Fi Name" button: exe only (window.ElectronShell.wifi). Shows the Wi-Fi this PC is connected to; click = refresh. */
 (function(){
+  window.__sbReady=window.__sbReady||function(f){var done=false,go=function(){if(done)return;done=true;f()},t=function(){if(document.getElementById('sbLegacy')){go();return true}return false};if(t())return;var st=function(){if(t())return;var n=0,i=setInterval(function(){if(t()||++n>40){clearInterval(i);go()}},250)};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',st);else st()};
   const sh=window.ElectronShell;if(!(sh&&sh.isElectron&&sh.wifi))return;
+  window.__sbReady(function(){
   const nav=document.getElementById('navWifi'),lab=document.getElementById('navWifiT');if(!nav||!lab)return;
   nav.style.display='';
   /* buildSide() moves the old sidebar items into a hidden #sbLegacy box, so put this button into the visible sidebar (after Safe Browser) */
@@ -10118,11 +10120,14 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   }).catch(()=>{if(toast)showToast('Wi-Fi নাম পাওয়া যায়নি')});
   nav.onclick=()=>refresh(true);
   refresh(false);
+  });
 })();
 </script>
 <script>
 /* Sidebar "Wi-Fi Hotspot" button (right below Safe Browser). Always visible; works in the Windows exe (ElectronShell.hotspot): click = turn hotspot on/off. */
 (function(){
+  window.__sbReady=window.__sbReady||function(f){var done=false,go=function(){if(done)return;done=true;f()},t=function(){if(document.getElementById('sbLegacy')){go();return true}return false};if(t())return;var st=function(){if(t())return;var n=0,i=setInterval(function(){if(t()||++n>40){clearInterval(i);go()}},250)};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',st);else st()};
+  window.__sbReady(function(){
   const sh=window.ElectronShell,ok=!!(sh&&sh.isElectron&&sh.hotspot);
   const side=document.querySelector('#sidebar .sidebar-nav');if(!side)return;
   const nav=document.createElement('div');nav.className='nav-item';nav.id='navHotspot';
@@ -10146,6 +10151,7 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
       else{paint({on:on});msg(why(r))}
     }).catch(()=>{busy=false;paint({on:on});msg(why(null))});
   };
+  });
 })();
 </script>
 <script src="study-tools.js"></script>
