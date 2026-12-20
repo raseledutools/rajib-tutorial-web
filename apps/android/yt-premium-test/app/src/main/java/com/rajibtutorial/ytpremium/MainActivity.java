@@ -282,7 +282,8 @@ public class MainActivity extends Activity {
         String start = Kids.on(this) ? Kids.homeUrl(this) : HOME;
         Intent in = getIntent();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
-        if (HOME.equals(start) && feedEnabled()) { feed.showHome(); hideSkeleton(); }   // native Home: the web page is loaded only when a web tab needs it (less data and CPU at start)
+        if (fbModeOn() && (in == null || in.getData() == null)) { needYtLoad = true; hideSkeleton(); openFacebook(); }   // Facebook mode: the app opens as Facebook
+        else if (HOME.equals(start) && feedEnabled()) { feed.showHome(); hideSkeleton(); }   // native Home: the web page is loaded only when a web tab needs it (less data and CPU at start)
         else web.loadUrl(start);
         handleIntent(in);
     }
@@ -387,6 +388,23 @@ public class MainActivity extends Activity {
         if (feed == null || web == null) return;
         if (feedEnabled()) feed.refreshHome();
         else { feed.hide(); web.loadUrl(HOME); }
+    }
+
+    // ── Facebook mode: the whole app is Facebook (FacebookActivity); the choice is remembered, the ▶ YouTube button there brings YouTube back ──
+    private boolean needYtLoad;
+    private long fbStartedAt;
+
+    private boolean fbModeOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("fbMode", false) && !Kids.on(this); }
+
+    private void openFacebook() {
+        fbStartedAt = System.currentTimeMillis();
+        startActivity(new Intent(this, FacebookActivity.class));
+    }
+
+    private void enterFacebook() {
+        if (Kids.on(this)) { Toast.makeText(this, "Kids mode is ON — Facebook mode is not available", Toast.LENGTH_LONG).show(); return; }
+        getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("fbMode", true).apply();
+        openFacebook();
     }
 
     private boolean naturalOn() {
@@ -2330,6 +2348,7 @@ public class MainActivity extends Activity {
         updateSleepItem();
         focusItem = drawerItem("🎯   Focus mode", v -> toggleFocus(), false);
         updateFocusItem();
+        drawerItem("📘   Facebook mode", v -> enterFacebook(), true);
         drawerItem("🧒   Kids mode", v -> enterKids(), true);
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();
@@ -2611,6 +2630,11 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         refreshYouTab();
+        if (fbModeOn()) { if (!FacebookActivity.ALIVE && System.currentTimeMillis() - fbStartedAt > 3000) openFacebook(); }
+        else if (needYtLoad && web != null) {                  // back from Facebook mode: YouTube was never loaded yet
+            needYtLoad = false;
+            if (feedEnabled()) { feed.showHome(); hideSkeleton(); } else web.loadUrl(HOME);
+        }
         if (drawer != null && Kids.on(this) != drawerKids) {
             Kids.applyRestricted(Kids.on(this));
             rebuildDrawer();
