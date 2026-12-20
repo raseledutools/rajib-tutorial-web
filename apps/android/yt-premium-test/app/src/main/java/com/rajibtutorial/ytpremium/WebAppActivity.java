@@ -41,6 +41,16 @@ public class WebAppActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private PermissionRequest pendingPerm;
     private String[] hosts = new String[0];
+    private boolean phoneView;
+    private static final String VP_JS = "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
+        + "m.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';})()";
+
+    private void forcePhoneView() {
+        if (!phoneView || web == null) return;
+        web.evaluateJavascript(VP_JS, null);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 1500);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 4000);
+    }
 
     @SuppressLint({"SetJavaScriptEnabled"})
     @Override
@@ -82,13 +92,12 @@ public class WebAppActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setAllowFileAccess(false);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        phoneView = desktop;
         if (desktop) {                                          // WhatsApp Web refuses phone browsers: look like a desktop Chrome and show the wide page
             s.setUserAgentString(DESKTOP_UA);
-            s.setUseWideViewPort(true);
-            s.setLoadWithOverviewMode(true);
-            s.setSupportZoom(true);
-            s.setBuiltInZoomControls(true);
-            s.setDisplayZoomControls(false);
+            s.setUseWideViewPort(false);                        // page width = phone width, so the site switches to its own phone-style layout
+            s.setLoadWithOverviewMode(false);
+            s.setSupportZoom(false);
         } else {
             s.setUserAgentString(WebSettings.getDefaultUserAgent(this).replace("; wv", "").replaceAll("\\s+Version/[0-9.]+", ""));
             s.setSupportZoom(false);
@@ -109,7 +118,10 @@ public class WebAppActivity extends Activity {
             }
 
             @Override
-            public void onPageFinished(WebView v, String url) { CookieManager.getInstance().flush(); }
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) { forcePhoneView(); }
+
+            @Override
+            public void onPageFinished(WebView v, String url) { CookieManager.getInstance().flush(); forcePhoneView(); }
         });
 
         chrome = new WebChromeClient() {
