@@ -849,20 +849,46 @@ function netDialPS(name, book) {
    Settings "Connect" button runs, so it resolves the same saved credentials and needs nothing from us.
    It is fire-and-forget (a GUI process, may briefly flash a window, like a real click does); we just poll
    "rasdial" afterwards to see whether the entry came up. */
-function rasphoneDial(name) {
+function rasphoneClose(name) {
+  return new Promise((resolve) => {
+    const ps = ['$ws = New-Object -ComObject WScript.Shell', 'if ($ws.AppActivate(' + psLit('Connect ' + name) + ')) { Start-Sleep -Milliseconds 150; $ws.SendKeys("{ESC}") }'].join('\n');
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc],
+      { windowsHide: true, timeout: 8000 }, () => resolve());
+  });
+}
+async function rasphoneDial(name) {
+  await rasphoneClose(name);   // close any dialog left over from a failed earlier attempt, so they don't stack up
   return new Promise((resolve) => {
     try { execFile('rasphone.exe', ['-d', name], { windowsHide: false }, () => {}); }
     catch (_) { return resolve({ ok: false, reason: 'unavailable' }); }
+    /* rasphone opens its classic "Connect <entry>" dialog with the saved username/password already filled in
+       and "Connect" as the highlighted (default) button — exactly like a manual click, Enter on that dialog
+       triggers it. Wait for the window, focus it, then send Enter; never touches the password field itself. */
+    const ps = [
+      '$ws = New-Object -ComObject WScript.Shell',
+      'Start-Sleep -Milliseconds 800',
+      '$ok = $false',
+      'for ($i = 0; $i -lt 16; $i++) {',
+      '  if ($ws.AppActivate(' + psLit('Connect ' + name) + ')) { $ok = $true; break }',
+      '  Start-Sleep -Milliseconds 300',
+      '}',
+      'if ($ok) { Start-Sleep -Milliseconds 200; $ws.SendKeys("~") }',
+      'if ($ok) { Write-Output "activated" } else { Write-Output "notfound" }',
+    ].join('\n');
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc],
+      { windowsHide: true, timeout: 15000, encoding: 'utf8' }, (_e, out) => { netLog('rasphone dialog: ' + String(out || '').trim()); });
     let tries = 0;
     const poll = () => {
       tries++;
       rasdial([]).then((out) => {
         if (out.out.split(/\r?\n/).some((l) => l.trim() === name)) return resolve({ ok: true });
-        if (tries >= 10) return resolve({ ok: false, reason: 'timeout' });
+        if (tries >= 12) return resolve({ ok: false, reason: 'timeout' });
         setTimeout(poll, 2000);
       });
     };
-    setTimeout(poll, 1500);
+    setTimeout(poll, 2800);
   });
 }
 /* "Dialled" is not the same as "internet works", so ask Microsoft's connectivity test page. */
