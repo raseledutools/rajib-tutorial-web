@@ -163,9 +163,9 @@ public class AiKeyboard extends InputMethodService {
             int[] a = new int[2], b = new int[2];
             v.getLocationInWindow(a);
             rootV.getLocationInWindow(b);
-            int w = Math.max(Ui.dp(this, 56), v.getWidth() + Ui.dp(this, 16));
+            int w = v.getWidth();
             int top = a[1] - b[1];
-            int h = Math.min(Ui.dp(this, 72), top - Ui.dp(this, 2));
+            int h = Math.min(Ui.dp(this, 42), top - Ui.dp(this, 2));
             if (h < Ui.dp(this, 36)) return;
             int x = Math.max(0, Math.min(a[0] - b[0] + v.getWidth() / 2 - w / 2, rootV.getWidth() - w));
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h);
@@ -236,7 +236,7 @@ public class AiKeyboard extends InputMethodService {
             });
             if (on) pin.setBackground(face(0xFF5B3FD6, 7));
         }
-        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 162)));
+        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 150)));
         LinearLayout r = row(keys);
         key(r, "ABC", 1f, v -> { clips = false; draw(); });
         key(r, "🗑 Muche dao", 1.4f, v -> { store().edit().remove("clips").apply(); draw(); });
@@ -486,7 +486,7 @@ public class AiKeyboard extends InputMethodService {
         board.setOrientation(LinearLayout.VERTICAL);
         board.setBackgroundColor(0xFF1F2022);      // opaque: hides the AI page working behind it
         board.setPadding(Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3), Ui.dp(this, 8));
-        root.addView(web, new FrameLayout.LayoutParams(-1, Ui.dp(this, 270)));
+        root.addView(web, new FrameLayout.LayoutParams(-1, Ui.dp(this, 250)));
         root.addView(board, new FrameLayout.LayoutParams(-1, -2));
         ai = new ChatGptWeb(this, web, popup);
 
@@ -614,9 +614,9 @@ public class AiKeyboard extends InputMethodService {
         rootV = root;
         pvText = new TextView(this);
         pvText.setTextColor(Color.WHITE);
-        pvText.setTextSize(30);
+        pvText.setTextSize(22);
         pvText.setGravity(Gravity.CENTER);
-        pvText.setBackground(Ui.round(this, 0xFF55575B, 14));
+        pvText.setBackground(Ui.round(this, 0xFF55575B, 8));
         pvText.setElevation(Ui.dp(this, 8));
         pvText.setVisibility(View.GONE);
         root.addView(pvText, new FrameLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 70)));
@@ -746,7 +746,7 @@ public class AiKeyboard extends InputMethodService {
 
     private LinearLayout row(LinearLayout parent) {
         LinearLayout r = new LinearLayout(this);
-        parent.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(this, 55)));
+        parent.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(this, 51)));
         return r;
     }
 
@@ -1014,7 +1014,7 @@ public class AiKeyboard extends InputMethodService {
             t.setTextSize(24);
         }
         if (r != null) for (int i = items.length; i % 8 != 0; i++) r.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f));
-        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 165)));
+        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 153)));
         LinearLayout bar = row(keys);
         key(bar, "ABC", 1.4f, v -> { emoji = false; draw(); }).setTextSize(14);
         for (int i = 0; i < EMOJI_TABS.length; i++) {
