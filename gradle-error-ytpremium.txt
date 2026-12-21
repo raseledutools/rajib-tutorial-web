@@ -16,12 +16,12 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:processReleaseGoogleServices FROM-CACHE
 > Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources FROM-CACHE
-> Task :app:mergeReleaseResources FROM-CACHE
-> Task :app:packageReleaseResources FROM-CACHE
-> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :app:mergeReleaseResources
+> Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
@@ -30,8 +30,8 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:mergeReleaseShaders FROM-CACHE
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets
-> Task :app:compressReleaseAssets
+> Task :app:mergeReleaseAssets FROM-CACHE
+> Task :app:compressReleaseAssets FROM-CACHE
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
@@ -45,12 +45,16 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/chat/ServerActivity.kt:116:62 'onBackPressed(): Unit' is deprecated. Deprecated in Java
 
-> Task :app:compileReleaseJavaWithJavac FAILED
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/AlapActivity.java:1384: error: <identifier> expected
-        try { web.evaluateJavascript("window.__alapxCancel=true", null); } catch (ignored) { }
-                                                                                         ^
+> Task :app:compileReleaseJavaWithJavac
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/ChatReader.java:53: error: incompatible types: String cannot be converted to int
+            if (sb.length() > 0) { last = sb.toString().trim(); at = now; from = pkg.toString(); }
+                                                                                             ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
 1 error
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1796605617465.json
+
+> Task :app:compileReleaseJavaWithJavac FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1797862873452.json
 
 FAILURE: Build failed with an exception.
 
@@ -62,5 +66,5 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --info option to get more log output.
 > Run with --scan to get full insights.
 
-BUILD FAILED in 30s
-34 actionable tasks: 21 executed, 13 from cache
+BUILD FAILED in 27s
+34 actionable tasks: 23 executed, 11 from cache
