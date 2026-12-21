@@ -24,7 +24,8 @@ public class AiKeyboard extends InputMethodService {
     private ChatGptWeb ai;
     private LinearLayout keys;
     private TextView status;
-    private boolean shift, caps, symbols, emoji, bangla, busy;
+    private boolean shift, caps, symbols, symbols2, emoji, bangla, busy;
+    private boolean autoShift;                 // shift was turned on by auto capital, not by the person
     private final StringBuilder word = new StringBuilder();   // roman letters of the Bangla word being typed
     private long lastShift, lastSpace;
     private boolean clips;                    // clipboard panel open
@@ -508,11 +509,15 @@ public class AiKeyboard extends InputMethodService {
         keys.removeAllViews();
         if (clips) { drawClips(); return; }
         if (emoji) { drawEmoji(); return; }
-        String[] rows = symbols ? new String[]{"1234567890", "@#৳_&-+()/", "*\"':;!?=%"} : new String[]{"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+        if (numeric()) { drawPad(); return; }
+        String[] rows = !symbols ? new String[]{"qwertyuiop", "asdfghjkl", "zxcvbnm"}
+                : symbols2 ? new String[]{"~`|•√π÷×¶∆", "£€$¢^°={}\\", "%©®™✓[]<>"}
+                : new String[]{"1234567890", "@#৳_&-+()/", "*\"':;!?=%"};
         for (int i = 0; i < 3; i++) {
             LinearLayout r = row(keys);
             if (i == 1 && !symbols) r.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
             if (i == 2) key(r, caps ? "⇪" : "⇧", 1.5f, v -> shiftKey()).setBackground(face(shift || caps ? 0xFF8AB4F8 : 0xFF55565A, 7));
+            if (i == 2 && symbols) key(r, symbols2 ? "?১২৩" : "=\\<", 1.5f, v -> { symbols2 = !symbols2; draw(); });
             int n = 0;
             for (char c : rows[i].toCharArray()) {
                 final String x = (shift || caps) && !symbols ? String.valueOf(Character.toUpperCase(c)) : String.valueOf(c);
@@ -520,7 +525,7 @@ public class AiKeyboard extends InputMethodService {
                     if (v.getTag() != null) { v.setTag(null); return; }        // already typed by flush()
                     held = null;
                     type(((TextView) v).getText().toString());
-                    if (shift) { shift = false; lower(); }
+                    if (shift) { shift = false; autoShift = false; applyCase(); autoCap(); }
                 });
                 t.setOnTouchListener(roll);
                 if (i == 0 && !symbols) ((Key) t).hint = String.valueOf((n + 1) % 10);
@@ -535,17 +540,70 @@ public class AiKeyboard extends InputMethodService {
             if (i == 2) repeat(key(r, "⌫", 1.5f, v -> { }));
         }
         LinearLayout r = row(keys);
-        key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; draw(); });
+        key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; symbols2 = false; draw(); });
+        key(r, ",", 1f, v -> commit(","));
         key(r, "☺", 1f, v -> { finishWord(); emoji = true; draw(); });
         TextView globe = key(r, "🌐", 1f, v -> toggleLang());          // tap: Bangla / English, hold: other keyboards
         globe.setOnLongClickListener(v -> { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); return true; });
-        TextView space = key(r, bangla ? "বাংলা" : "English", 4f, v -> space());
+        TextView space = key(r, bangla ? "বাংলা" : "English", 3.2f, v -> space());
         space.setOnLongClickListener(v -> { toggleLang(); return true; });
         slide(space);
-        key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
-        TextView enter = key(r, "↵", 1.5f, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        TextView dot = key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
+        dot.setOnLongClickListener(v -> { punctuation(v); return true; });
+        enterKey(r, 1.5f);
+    }
+
+    /** the enter key shows what it will do (search, send, next, done), like Gboard */
+    private void enterKey(LinearLayout r, float weight) {
+        EditorInfo e = getCurrentInputEditorInfo();
+        int action = e == null || (e.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 ? 0 : e.imeOptions & EditorInfo.IME_MASK_ACTION;
+        String icon = action == EditorInfo.IME_ACTION_SEARCH ? "🔍" : action == EditorInfo.IME_ACTION_SEND ? "➤"
+                : action == EditorInfo.IME_ACTION_GO ? "→" : action == EditorInfo.IME_ACTION_NEXT ? "⇥"
+                : action == EditorInfo.IME_ACTION_DONE ? "✓" : "↵";
+        TextView enter = key(r, icon, weight, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
         enter.setBackground(face(0xFFA8C7FA, 20));
         enter.setTextColor(0xFF1F2022);
+    }
+
+    /** hold the full stop for more punctuation */
+    private void punctuation(View anchor) {
+        LinearLayout box = new LinearLayout(this);
+        box.setBackground(Ui.round(this, 0xFF55575B, 14));
+        final android.widget.PopupWindow pop = new android.widget.PopupWindow(box, -2, Ui.dp(this, 48), false);
+        pop.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        pop.setOutsideTouchable(true);
+        for (final String m : new String[]{"?", "!", ",", ":", ";", "-", "@"}) {
+            TextView t = new TextView(this);
+            t.setText(m);
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(20);
+            t.setGravity(Gravity.CENTER);
+            t.setOnClickListener(v -> { commit(m); pop.dismiss(); });
+            box.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, 40), -1));
+        }
+        int[] at = new int[2];
+        anchor.getLocationInWindow(at);
+        pop.showAtLocation(anchor, Gravity.NO_GRAVITY, Math.max(0, at[0] - Ui.dp(this, 200)), at[1] - Ui.dp(this, 52));
+    }
+
+    private boolean numeric() {
+        EditorInfo e = getCurrentInputEditorInfo();
+        if (e == null) return false;
+        int cls = e.inputType & InputType.TYPE_MASK_CLASS;
+        return cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME;
+    }
+
+    /** big number pad for number, phone and date boxes */
+    private void drawPad() {
+        String[] rows = {"1 2 3 -", "4 5 6 /", "7 8 9 :", "+ * 0 # . ,"};
+        for (int i = 0; i < rows.length; i++) {
+            LinearLayout r = row(keys);
+            for (final String x : rows[i].split(" ")) key(r, x, 1f, v -> commit(x)).setTextSize(22);
+        }
+        LinearLayout r = row(keys);
+        key(r, "␣", 2f, v -> commit(" "));
+        repeat(key(r, "⌫", 1f, v -> { }));
+        enterKey(r, 1f);
     }
 
     /** hold A = select all, X = cut, C = copy, V = paste (text or image), Z = undo */
@@ -619,16 +677,30 @@ public class AiKeyboard extends InputMethodService {
         repeat(key(r, "⌫", 1f, v -> { }));
     }
 
-    private void lower() {
-        for (int i = 0; i < 3 && i < keys.getChildCount(); i++) {
+    /** show the letter keys in the right case without rebuilding the keyboard (safe while a finger is down) */
+    private void applyCase() {
+        if (keys == null || symbols || emoji || clips || numeric() || keys.getChildCount() < 3) return;
+        boolean up = shift || caps;
+        for (int i = 0; i < 3; i++) {
             LinearLayout r = (LinearLayout) keys.getChildAt(i);
             for (int j = 0; j < r.getChildCount(); j++) {
                 TextView t = (TextView) r.getChildAt(j);
                 String x = t.getText().toString();
-                if (x.length() == 1 && Character.isUpperCase(x.charAt(0))) t.setText(x.toLowerCase(java.util.Locale.ROOT));
+                if (x.length() == 1 && Character.isLetter(x.charAt(0)))
+                    t.setText(up ? x.toUpperCase(java.util.Locale.ROOT) : x.toLowerCase(java.util.Locale.ROOT));
             }
         }
-        if (keys.getChildCount() > 2) ((LinearLayout) keys.getChildAt(2)).getChildAt(0).setBackground(face(0xFF55565A, 7));
+        ((LinearLayout) keys.getChildAt(2)).getChildAt(0).setBackground(face(up ? 0xFF8AB4F8 : 0xFF55565A, 7));
+    }
+
+    /** capital after . ? ! and at the start of a box, when the box asks for it */
+    private void autoCap() {
+        if (caps || (shift && !autoShift)) return;
+        EditorInfo e = getCurrentInputEditorInfo();
+        InputConnection c = getCurrentInputConnection();
+        boolean up = !bangla && !symbols && e != null && c != null && e.inputType != 0 && c.getCursorCapsMode(e.inputType) != 0;
+        autoShift = up;
+        if (up != shift) { shift = up; applyCase(); }
     }
 
     private void shiftKey() {
@@ -637,17 +709,34 @@ public class AiKeyboard extends InputMethodService {
         else if (shift && now - lastShift < 350) { caps = true; shift = false; }
         else shift = !shift;
         lastShift = now;
+        autoShift = false;
         draw();
     }
 
     /** backspace: one delete on touch, keeps deleting while held */
     private void repeat(final TextView t) {
-        final Runnable again = new Runnable() { @Override public void run() { erase(); ui.postDelayed(this, 60); } };
+        final int[] count = {0};
+        final Runnable again = new Runnable() { @Override public void run() {
+            if (++count[0] > 20 && eraseWord()) ui.postDelayed(this, 160);
+            else { erase(); ui.postDelayed(this, 60); }
+        } };
         t.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { v.setPressed(true); erase(); ui.postDelayed(again, 400); }
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { count[0] = 0; v.setPressed(true); erase(); ui.postDelayed(again, 400); }
             else if (e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) { v.setPressed(false); ui.removeCallbacks(again); }
             return true;
         });
+    }
+
+    private boolean eraseWord() {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null || word.length() > 0 || !android.text.TextUtils.isEmpty(c.getSelectedText(0))) return false;
+        CharSequence b = c.getTextBeforeCursor(50, 0);
+        if (b == null || b.length() == 0) return false;
+        int i = b.length();
+        while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+        while (i > 0 && !Character.isWhitespace(b.charAt(i - 1))) i--;
+        c.deleteSurroundingText(b.length() - i, 0);
+        return true;
     }
 
     private void erase() {
@@ -752,6 +841,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
+        autoCap();
         if (word.length() == 0) suggest();
         if (word.length() > 0 && ce >= 0 && (ns != ce || ne != ce)) finishWord();     // the cursor was moved away
     }
@@ -771,6 +861,7 @@ public class AiKeyboard extends InputMethodService {
         if (!restarting) field++;
         shift = !caps && !bangla && info != null && info.inputType != 0 && getCurrentInputConnection() != null
                 && getCurrentInputConnection().getCursorCapsMode(info.inputType) != 0;
+        autoShift = shift;
     }
 
     private boolean secret() {
