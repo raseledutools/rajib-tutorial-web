@@ -701,7 +701,7 @@ public class AiKeyboard extends InputMethodService {
         comma.setOnLongClickListener(v -> { finishWord(); emoji = true; draw(); return true; });
         TextView globe = key(r, "🌐", 1f, v -> toggleLang());          // tap: Bangla / English, hold: other keyboards
         globe.setOnLongClickListener(v -> { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); return true; });
-        TextView space = key(r, bangla ? "BN • EN" : "EN • BN", 4.6f, v -> space());
+        TextView space = key(r, bangla ? "বাংলা" : "English", 4.6f, v -> space());
         space.setBackground(face(0xFF47484A, 7));
         space.setOnLongClickListener(v -> { toggleLang(); return true; });
         spaceKey = space;
