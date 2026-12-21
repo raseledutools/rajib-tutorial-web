@@ -37,8 +37,11 @@ public class AiKeyboard extends InputMethodService {
     private android.widget.ImageView imgThumb;
     private android.net.Uri imgUri;
     private String imgType;
-    private android.widget.PopupWindow pv;       // magnified key preview
-    private TextView pvText;
+    private TextView pvText;                     // magnified key preview, drawn inside the keyboard window
+    private FrameLayout rootV, barBox;           // barBox = the ONE bar above the keys
+    private LinearLayout tools, tones;           // tools = AI/Gboard buttons, tones = reply type chips
+    private boolean toneOpen;
+    private final Runnable clearStatus = () -> { if (status != null) status.setText(""); };
     private android.database.ContentObserver shots;
     private int field;                       // changes when the person moves to another text box
 
@@ -119,31 +122,28 @@ public class AiKeyboard extends InputMethodService {
         } catch (Exception e) { hideImage(); }
     }
 
-    /** magnified letter above the finger, like a big keyboard */
+    /** magnified letter above the finger, like Gboard. Drawn inside the keyboard window so it is always visible. */
     private void preview(View v, boolean on) {
         try {
-            if (!on) { if (pv != null) pv.dismiss(); return; }
-            String s = ((TextView) v).getText().toString();
-            if (s.length() != 1) return;
-            int w = Ui.dp(this, 54), h = Ui.dp(this, 66);
-            if (pvText == null) {
-                pvText = new TextView(this);
-                pvText.setTextColor(Color.WHITE);
-                pvText.setTextSize(30);
-                pvText.setGravity(Gravity.CENTER);
-                pvText.setBackground(Ui.round(this, 0xFF6A6B70, 12));
-            }
-            pvText.setText(s);
-            if (pv == null) {
-                pv = new android.widget.PopupWindow(pvText, w, h);
-                pv.setTouchable(false);
-                pv.setClippingEnabled(false);
-                pv.setAnimationStyle(0);
-            }
-            int[] at = new int[2];
-            v.getLocationOnScreen(at);
-            int x = at[0] + v.getWidth() / 2 - w / 2, y = at[1] - h - Ui.dp(this, 2);
-            if (pv.isShowing()) pv.update(x, y, w, h); else pv.showAtLocation(v, Gravity.NO_GRAVITY, x, y);
+            if (pvText == null) return;
+            if (!on || v == null) { pvText.setVisibility(View.GONE); return; }
+            String t = ((TextView) v).getText().toString();
+            if (t.length() != 1 || rootV == null) return;
+            int[] a = new int[2], b = new int[2];
+            v.getLocationInWindow(a);
+            rootV.getLocationInWindow(b);
+            int w = Math.max(Ui.dp(this, 56), v.getWidth() + Ui.dp(this, 16));
+            int top = a[1] - b[1];
+            int h = Math.min(Ui.dp(this, 72), top - Ui.dp(this, 2));
+            if (h < Ui.dp(this, 36)) return;
+            int x = Math.max(0, Math.min(a[0] - b[0] + v.getWidth() / 2 - w / 2, rootV.getWidth() - w));
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h);
+            p.leftMargin = x;
+            p.topMargin = top - h - Ui.dp(this, 2);
+            pvText.setLayoutParams(p);
+            pvText.setText(t);
+            pvText.setVisibility(View.VISIBLE);
+            pvText.bringToFront();
         } catch (Exception ignored) { }
     }
 
@@ -240,7 +240,9 @@ public class AiKeyboard extends InputMethodService {
         ui.postDelayed(later, 120);
     }
 
-    private void showSuggestions() {
+    private void showSuggestions() { showSuggestions0(); refreshBar(); }
+
+    private void showSuggestions0() {
         if (sug == null) return;
         for (int i = 0; i < sug.getChildCount(); i++) sug.getChildAt(i).setVisibility(View.INVISIBLE);
         final String w = word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
@@ -264,6 +266,8 @@ public class AiKeyboard extends InputMethodService {
             String x = found.get(i);
             final String shown = Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
             TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
+            t.setBackground(null);
+            t.setTextSize(17);
             t.setText(shown);
             t.setVisibility(View.VISIBLE);
             t.setOnClickListener(v -> pick(shown));
@@ -315,25 +319,6 @@ public class AiKeyboard extends InputMethodService {
         root.addView(board, new FrameLayout.LayoutParams(-1, -2));
         ai = new ChatGptWeb(this, web, popup);
 
-        LinearLayout bar = row(board);
-        TextView reply = key(bar, "✨ Reply", 1.4f, v -> run(0));
-        reply.setBackground(face(0xFF5B3FD6, 20));
-        reply.setOnLongClickListener(v -> {
-            startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            return true;
-        });
-        key(bar, "🪄", 1f, v -> run(1));
-        key(bar, "📋", 1f, v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
-        key(bar, "EN", 1f, v -> run(2));
-        key(bar, "অনু", 1f, v -> run(3));
-        key(bar, "⚙", 1f, v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
-        key(bar, "🎤", 1f, v -> voice());
-        status = new TextView(this);
-        status.setTextColor(0xFFB9B3E6);
-        status.setTextSize(12);
-        status.setGravity(Gravity.CENTER);
-        status.setText(ChatReader.enabled() ? "Reply: chat ta nijei pore nibe" : "Reply: message copy koro (ba ✨ chepe dhore Chat-read on koro)");
-        board.addView(status, new LinearLayout.LayoutParams(-1, -2));
         imgBar = new LinearLayout(this);
         imgBar.setGravity(Gravity.CENTER_VERTICAL);
         imgBar.setVisibility(View.GONE);
@@ -356,13 +341,110 @@ public class AiKeyboard extends InputMethodService {
         imgBar.addView(imgX);
         imgBar.setOnClickListener(v -> { if (imgUri != null) { pasteImage(imgUri, imgType); hideImage(); } });
         board.addView(imgBar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        barBox = new FrameLayout(this);
+        tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        TextView reply = key(tools, "✨ Reply", 1.7f, v -> { toneOpen = !toneOpen; refreshBar(); });
+        reply.setBackground(face(0xFF3A3552, 20));
+        reply.setTextColor(0xFFD0BCFF);
+        reply.setOnLongClickListener(v -> {
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        });
+        tool(tools, "🪄", v -> run(1, null));
+        tool(tools, "📋", v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
+        tool(tools, "EN", v -> run(2, null));
+        tool(tools, "অনু", v -> run(3, null));
+        tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
+        tool(tools, "🎤", v -> voice()).setBackground(face(0xFF3C3D40, 20));
+        barBox.addView(tools, new FrameLayout.LayoutParams(-1, -1));
         sug = new LinearLayout(this);
-        board.addView(sug, new LinearLayout.LayoutParams(-1, Ui.dp(this, 36)));
+        sug.setVisibility(View.GONE);
+        barBox.addView(sug, new FrameLayout.LayoutParams(-1, -1));
+        tones = new LinearLayout(this);
+        tones.setGravity(Gravity.CENTER_VERTICAL);
+        tones.setVisibility(View.GONE);
+        tool(tones, "✕", v -> { toneOpen = false; refreshBar(); }).setLayoutParams(new LinearLayout.LayoutParams(0, -1, 0.7f));
+        final String[][] kinds = {{"ফর্মাল", "formal, polite and respectful"}, {"ইনফর্মাল", "informal and casual, like talking to a friend"},
+                {"জোকস", "funny, with a light joke"}, {"ছোট", "very short, one line"}, {"বন্ধুসুলভ", "warm and friendly"}};
+        for (final String[] kd : kinds) {
+            TextView ch = key(tones, kd[0], 1.3f, v -> { toneOpen = false; refreshBar(); run(0, kd[1]); });
+            ch.setBackground(face(0xFF3A3552, 20));
+            ch.setTextColor(0xFFD0BCFF);
+            ch.setTextSize(13);
+        }
+        barBox.addView(tones, new FrameLayout.LayoutParams(-1, -1));
+        status = new TextView(this);
+        status.setTextColor(0xFFB9B3E6);
+        status.setTextSize(13);
+        status.setGravity(Gravity.CENTER);
+        status.setSingleLine(true);
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        status.setVisibility(View.GONE);
+        status.setOnClickListener(v -> status.setText(""));
+        status.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                ui.removeCallbacks(clearStatus);
+                if (e.length() > 0 && !busy && mic == null) ui.postDelayed(clearStatus, 2800);
+                refreshBar();
+            }
+        });
+        barBox.addView(status, new FrameLayout.LayoutParams(-1, -1));
+        board.addView(barBox, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
         keys = new LinearLayout(this);
         keys.setOrientation(LinearLayout.VERTICAL);
         board.addView(keys, new LinearLayout.LayoutParams(-1, -2));
         draw();
+        rootV = root;
+        pvText = new TextView(this);
+        pvText.setTextColor(Color.WHITE);
+        pvText.setTextSize(30);
+        pvText.setGravity(Gravity.CENTER);
+        pvText.setBackground(Ui.round(this, 0xFF55575B, 14));
+        pvText.setElevation(Ui.dp(this, 8));
+        pvText.setVisibility(View.GONE);
+        root.addView(pvText, new FrameLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 70)));
+        refreshBar();
         return root;
+    }
+
+    /** ONE bar: reply types while choosing, a message while the AI works, word suggestions while typing, otherwise the buttons */
+    private void refreshBar() {
+        if (barBox == null || status == null || sug == null) return;
+        boolean msg = status.getText().length() > 0, any = false;
+        for (int i = 0; i < sug.getChildCount(); i++) if (sug.getChildAt(i).getVisibility() == View.VISIBLE) any = true;
+        tones.setVisibility(toneOpen ? View.VISIBLE : View.GONE);
+        status.setVisibility(!toneOpen && msg ? View.VISIBLE : View.GONE);
+        sug.setVisibility(!toneOpen && !msg && any ? View.VISIBLE : View.GONE);
+        tools.setVisibility(!toneOpen && !msg && !any ? View.VISIBLE : View.GONE);
+    }
+
+    /** flat grey icon button, like the top row of Gboard */
+    private TextView tool(LinearLayout r, String label, View.OnClickListener l) {
+        TextView t = key(r, label, 1f, l);
+        t.setBackground(null);
+        t.setTextColor(0xFFC4C7C5);
+        t.setTextSize(label.length() > 1 ? 15 : 19);
+        return t;
+    }
+
+    /** a key; the top letter row also shows its digit small in the corner, like Gboard */
+    private static final class Key extends TextView {
+        String hint;
+        private final android.graphics.Paint hp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final float d;
+        Key(android.content.Context c) {
+            super(c);
+            d = c.getResources().getDisplayMetrics().density;
+            hp.setColor(0xFF9AA0A6);
+            hp.setTextSize(10 * d);
+        }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            super.onDraw(cv);
+            if (hint != null) cv.drawText(hint, getWidth() - hp.measureText(hint) - 7 * d, 15 * d, hp);
+        }
     }
 
     private LinearLayout row(LinearLayout parent) {
@@ -372,7 +454,7 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private TextView key(LinearLayout r, String label, float weight, View.OnClickListener l) {
-        TextView t = new TextView(this);
+        TextView t = new Key(this);
         t.setText(label);
         t.setTextColor(Color.WHITE);
         t.setTextSize(label.length() > 1 ? 14 : 20);
@@ -441,6 +523,7 @@ public class AiKeyboard extends InputMethodService {
                     if (shift) { shift = false; lower(); }
                 });
                 t.setOnTouchListener(roll);
+                if (i == 0 && !symbols) ((Key) t).hint = String.valueOf((n + 1) % 10);
                 if (i == 0 && !symbols) {                          // hold the top row for digits
                     final String d = String.valueOf((n + 1) % 10);
                     t.setOnLongClickListener(v -> { commit(d); return true; });
@@ -454,14 +537,15 @@ public class AiKeyboard extends InputMethodService {
         LinearLayout r = row(keys);
         key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; draw(); });
         key(r, "☺", 1f, v -> { finishWord(); emoji = true; draw(); });
-        key(r, "🌐", 1f, v -> ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
+        TextView globe = key(r, "🌐", 1f, v -> toggleLang());          // tap: Bangla / English, hold: other keyboards
+        globe.setOnLongClickListener(v -> { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); return true; });
         TextView space = key(r, bangla ? "বাংলা" : "English", 4f, v -> space());
         space.setOnLongClickListener(v -> { toggleLang(); return true; });
         slide(space);
-        key(r, bangla ? "EN" : "বাং", 1f, v -> toggleLang());
         key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
-        key(r, "↵", 1.5f, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); })
-                .setBackground(face(0xFF5B7FD6, 20));
+        TextView enter = key(r, "↵", 1.5f, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        enter.setBackground(face(0xFFA8C7FA, 20));
+        enter.setTextColor(0xFF1F2022);
     }
 
     /** hold A = select all, X = cut, C = copy, V = paste (text or image), Z = undo */
@@ -675,7 +759,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        if (keys != null) { clips = false; emoji = false; draw(); }
+        if (keys != null) { clips = false; emoji = false; toneOpen = false; draw(); refreshBar(); }
         watchShots();
         checkImageClip();
     }
@@ -698,7 +782,7 @@ public class AiKeyboard extends InputMethodService {
     }
 
     /** 0 reply to the copied message, 1 polish, 2 to English, 3 to Bangla */
-    private void run(int act) {
+    private void run(int act, String tone) {
         final InputConnection c = getCurrentInputConnection();
         if (c == null || busy) return;
         finishWord();
@@ -721,7 +805,7 @@ public class AiKeyboard extends InputMethodService {
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : "Translate my message into natural Bangla (Bangla script).")
-                + " Reply with ONLY the message text.\n\n" + text;
+                + (act == 0 && tone != null ? " Tone of the reply: " + tone + "." : "") + " Reply with ONLY the message text.\n\n" + text;
         busy = true;
         status.setText("AI bhabche…");
         final ChatGptWeb a = ai;
@@ -751,7 +835,6 @@ public class AiKeyboard extends InputMethodService {
     public void onDestroy() {
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (shots != null) getContentResolver().unregisterContentObserver(shots);
-        if (pv != null) pv.dismiss();
         if (ai != null) { ai.destroy(); ai = null; }
         super.onDestroy();
     }
