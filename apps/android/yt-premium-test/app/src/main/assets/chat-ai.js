@@ -1,7 +1,7 @@
 /* WhatsApp Web + Telegram Web helper for the AI button. Reads the open chat only when the person taps the button.
    Selectors are best guesses (WhatsApp / Telegram change their markup): everything is in this one file. */
 (function () {
-  if (window.__ytpChatLoaded) return;
+  if (window.__ytpChatLoaded) { if (window.__ytpEmbed) window.__ytpEmbed(); return; }
   window.__ytpChatLoaded = true;
   var host = location.hostname;
   var isWa = host.indexOf('whatsapp') >= 0;
@@ -97,4 +97,60 @@
     } catch (e2) { }
     return 'failed';
   };
+
+  // ── AI button INSIDE the chat's message bar (next to send / mic), not floating over the page ──
+  var BTN = 'ytp-ai-embed';
+  function embedSpot() {
+    if (isWa) {
+      var f = document.querySelector('footer');
+      if (!f) return null;
+      var ic = f.querySelector('[data-icon="send"],[data-icon="ptt"],[data-icon="audio-input"]');
+      var h = ic ? (ic.closest('button') || ic.closest('[role="button"]') || ic) : null;
+      if (h && h.parentElement) return { parent: h.parentElement, before: h };
+      return { parent: f, before: null };
+    }
+    var c = document.querySelector('.chat-input .btn-send-container, .chat-input-main .btn-send-container');
+    if (c && c.parentElement) return { parent: c.parentElement, before: c };
+    var ci = document.querySelector('.chat-input');
+    return ci ? { parent: ci, before: null } : null;
+  }
+  function embedEnsure() {
+    try {
+      var spot = embedSpot(), cur = document.getElementById(BTN);
+      if (!spot) { if (cur) cur.remove(); return; }
+      if (cur && cur.parentElement === spot.parent) return;
+      if (cur) cur.remove();
+      if (!document.getElementById(BTN + '-css')) {
+        var st = document.createElement('style'); st.id = BTN + '-css';
+        st.textContent = '@keyframes ytpGlow{0%,100%{box-shadow:0 0 0 0 rgba(124,77,255,.55)}50%{box-shadow:0 0 0 6px rgba(124,77,255,0)}}' +
+          '#' + BTN + '{display:inline-flex;flex:none;align-items:center;justify-content:center;width:36px;height:36px;margin:0 6px;border-radius:50%;' +
+          'background:linear-gradient(135deg,#7c4dff,#18a0fb);color:#fff;font:600 18px/1 sans-serif;cursor:pointer;user-select:none;-webkit-user-select:none;' +
+          'border:1.5px solid rgba(255,255,255,.35);animation:ytpGlow 2s infinite;z-index:5}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      var b = document.createElement('div');
+      b.id = BTN; b.textContent = '✨'; b.setAttribute('role', 'button'); b.setAttribute('aria-label', 'AI reply');
+      var timer = null, long = false;
+      b.addEventListener('touchstart', function () { long = false; timer = setTimeout(function () { long = true; try { window.YtpAi && window.YtpAi.menu(); } catch (e) { } }, 650); }, { passive: true });
+      b.addEventListener('touchend', function () { clearTimeout(timer); }, { passive: true });
+      b.addEventListener('touchmove', function () { clearTimeout(timer); }, { passive: true });
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });        // do not steal focus from the message box
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (long) { long = false; return; }
+        try { window.YtpAi && window.YtpAi.open(); } catch (x) { }
+      }, true);
+      if (spot.before && spot.before.parentElement === spot.parent) spot.parent.insertBefore(b, spot.before); else spot.parent.appendChild(b);
+    } catch (e) { }
+  }
+  var embedT = null;
+  window.__ytpEmbed = function () {
+    embedEnsure();
+    if (window.__ytpEmbedOn) return;
+    window.__ytpEmbedOn = true;
+    try { new MutationObserver(function () { if (embedT) return; embedT = setTimeout(function () { embedT = null; embedEnsure(); }, 400); }).observe(document.body || document.documentElement, { childList: true, subtree: true }); } catch (e) { }
+    setInterval(embedEnsure, 2000);
+  };
+  window.__ytpEmbedBusy = function (on) { var b = document.getElementById(BTN); if (b) { b.style.opacity = on ? '.45' : '1'; b.textContent = on ? '⏳' : '✨'; } };
+  window.__ytpEmbed();
 })();

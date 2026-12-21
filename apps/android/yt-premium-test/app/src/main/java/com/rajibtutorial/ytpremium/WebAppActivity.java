@@ -82,7 +82,6 @@ public class WebAppActivity extends Activity {
     };
     private String replyType;                                   // set by a chip, used once by the next "reply" action
     private LinearLayout aiPanel;
-    private android.animation.ObjectAnimator fabPulse;
 
     private static final String VP_JS = "(function(){if(window.__ytpVp)return;window.__ytpVp=1;"
         + "function fix(){var m=document.querySelector('meta[name=viewport]');"
@@ -174,7 +173,7 @@ public class WebAppActivity extends Activity {
             public void onPageCommitVisible(WebView v, String url) { forcePhoneView(); }
 
             @Override
-            public void onPageFinished(WebView v, String url) { CookieManager.getInstance().flush(); forcePhoneView(); }
+            public void onPageFinished(WebView v, String url) { CookieManager.getInstance().flush(); forcePhoneView(); embedAiButton(); }
         });
 
         chrome = new WebChromeClient() {
@@ -239,27 +238,25 @@ public class WebAppActivity extends Activity {
         return ai;
     }
 
+    /** the AI button lives inside the chat's own message bar (chat-ai.js puts it there); this is only the bridge it taps */
     private void initAiButton() {
-        aiFab = new TextView(this);
-        aiFab.setText("✨");
-        aiFab.setTextSize(22);
-        aiFab.setGravity(Gravity.CENTER);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF7C4DFF, 0xFF18A0FB});
-        g.setShape(GradientDrawable.OVAL);
-        g.setStroke(Ui.dp(this, 2), 0x66FFFFFF);
-        aiFab.setBackground(g);
-        aiFab.setElevation(Ui.dp(this, 8));
-        aiFab.setOnClickListener(v -> toggleAiPanel());
-        aiFab.setOnLongClickListener(v -> { showAiMenu(); return true; });
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54), Gravity.BOTTOM | Gravity.END);
-        l.setMargins(0, 0, Ui.dp(this, 14), Ui.dp(this, 96));                        // above the message box
-        root.addView(aiFab, l);
-        fabPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(aiFab,
-            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.1f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.1f));
-        fabPulse.setDuration(1100);
-        fabPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        fabPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        fabPulse.start();
+        web.addJavascriptInterface(new Object() {
+            @android.webkit.JavascriptInterface public void open() { runOnUiThread(WebAppActivity.this::toggleAiPanel); }
+            @android.webkit.JavascriptInterface public void menu() { runOnUiThread(WebAppActivity.this::showAiMenu); }
+        }, "YtpAi");
+        embedAiButton();
+    }
+
+    private void embedAiButton() {
+        if (web == null) return;
+        final String js = readAsset("chat-ai.js") + ";window.__ytpEmbed&&window.__ytpEmbed()";
+        web.evaluateJavascript(js, null);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(js, null); }, 1500);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(js, null); }, 5000);
+    }
+
+    private void aiBusy(boolean on) {
+        if (web != null) web.evaluateJavascript("window.__ytpEmbedBusy&&window.__ytpEmbedBusy(" + on + ")", null);
     }
 
     // ═════════════ AI reply panel: pick the kind of reply, the AI answers in a Bangla + English mix ═════════════
@@ -480,7 +477,7 @@ public class WebAppActivity extends Activity {
     private void runTask(final String prompt, final java.util.function.Consumer<String> onOk, final boolean draft, final java.util.List<String> images) {
         if (!aiLock.compareAndSet(false, true)) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
         Toast.makeText(this, "AI bhabche…", Toast.LENGTH_SHORT).show();
-        if (aiFab != null) aiFab.setAlpha(0.5f);
+        aiBusy(true);
         final ChatGptWeb a = ai();
         final String id = AiProvider.id(sp);
         new Thread(() -> {
@@ -501,7 +498,7 @@ public class WebAppActivity extends Activity {
             final String e = err[0];
             runOnUiThread(() -> {
                 aiLock.set(false);
-                if (aiFab != null) aiFab.setAlpha(1f);
+                aiBusy(false);
                 if (isFinishing()) return;
                 if (r == null || r.isEmpty()) aiError(e);
                 else onOk.accept(r);
@@ -679,7 +676,6 @@ public class WebAppActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (fabPulse != null) { fabPulse.cancel(); fabPulse = null; }
         if (ai != null) { ai.destroy(); ai = null; }
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
