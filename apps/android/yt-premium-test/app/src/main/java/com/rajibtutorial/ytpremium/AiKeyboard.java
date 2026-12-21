@@ -33,6 +33,13 @@ public class AiKeyboard extends InputMethodService {
     private static final String SEP = "\u0001";
     private static final String SEED = "the to and you that is for it of in on are with this have be not but what all can will just ok okay yes no please thank thanks hello good morning night how where when why today tomorrow bhai ami tumi apni kemon achi ache bhalo kothay korbo hobe jabo asbo ekhon pore "
         + "আমি তুমি আপনি ভাই কেমন আছি আছেন ভালো কোথায় করবো হবে যাবো আসবো এখন পরে ধন্যবাদ ঠিক আচ্ছা না হ্যাঁ আজ কাল আমার তোমার আপনার";
+    private LinearLayout imgBar;                 // preview of a copied image / screenshot, shown before it is pasted
+    private android.widget.ImageView imgThumb;
+    private android.net.Uri imgUri;
+    private String imgType;
+    private android.widget.PopupWindow pv;       // magnified key preview
+    private TextView pvText;
+    private android.database.ContentObserver shots;
     private int field;                       // changes when the person moves to another text box
 
     @Override
@@ -40,6 +47,104 @@ public class AiKeyboard extends InputMethodService {
         super.onCreate();
         clipWatch = this::saveClip;
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipWatch);
+        watchShots();
+    }
+
+    private boolean mediaOk() {
+        return android.os.Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.os.Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** a new screenshot is copied to the clipboard by itself, so it can be pasted straight into a chat */
+    private void watchShots() {
+        if (shots != null || !mediaOk()) return;
+        shots = new android.database.ContentObserver(ui) {
+            @Override public void onChange(boolean self) { newShot(); }
+        };
+        getContentResolver().registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shots);
+    }
+
+    private void newShot() {
+        if (!mediaOk()) return;
+        try (android.database.Cursor q = getContentResolver().query(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                new String[]{android.provider.MediaStore.Images.Media._ID, android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                        android.provider.MediaStore.Images.Media.DATA, android.provider.MediaStore.Images.Media.DATE_ADDED},
+                null, null, "date_added DESC")) {
+            if (q == null || !q.moveToFirst()) return;
+            String name = (q.getString(1) + " " + q.getString(2)).toLowerCase(java.util.Locale.ROOT);
+            boolean fresh = System.currentTimeMillis() / 1000 - q.getLong(3) < 20;
+            if (!fresh || !name.contains("screenshot")) return;
+            android.net.Uri u = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, q.getLong(0));
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newUri(getContentResolver(), "screenshot", u));
+        } catch (Exception ignored) { }
+    }
+
+    private void showImage(final android.net.Uri u, final String type) {
+        if (imgBar == null) return;
+        imgUri = u;
+        imgType = type;
+        new Thread(() -> {
+            android.graphics.Bitmap bm = null;
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = 4;
+                bm = android.graphics.BitmapFactory.decodeStream(in, null, o);
+            } catch (Exception ignored) { }
+            final android.graphics.Bitmap b = bm;
+            ui.post(() -> {
+                if (b == null || u != imgUri) return;
+                imgThumb.setImageBitmap(b);
+                imgBar.setVisibility(View.VISIBLE);
+                imgBar.setAlpha(0f);
+                imgBar.setTranslationY(Ui.dp(this, 20));
+                imgBar.animate().alpha(1f).translationY(0).setDuration(180).start();
+            });
+        }).start();
+    }
+
+    private void hideImage() {
+        imgUri = null;
+        if (imgBar != null) imgBar.setVisibility(View.GONE);
+    }
+
+    /** show the preview only when the copy is an image and was made in the last 2 minutes */
+    private void checkImageClip() {
+        try {
+            ClipData d = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+            if (d == null || d.getItemCount() == 0) { hideImage(); return; }
+            android.net.Uri u = d.getItemAt(0).getUri();
+            String type = u == null ? null : getContentResolver().getType(u);
+            if (type != null && type.startsWith("image/")) { if (!u.equals(imgUri)) showImage(u, type); }
+            else hideImage();
+        } catch (Exception e) { hideImage(); }
+    }
+
+    /** magnified letter above the finger, like a big keyboard */
+    private void preview(View v, boolean on) {
+        try {
+            if (!on) { if (pv != null) pv.dismiss(); return; }
+            String s = ((TextView) v).getText().toString();
+            if (s.length() != 1) return;
+            int w = Ui.dp(this, 54), h = Ui.dp(this, 66);
+            if (pvText == null) {
+                pvText = new TextView(this);
+                pvText.setTextColor(Color.WHITE);
+                pvText.setTextSize(30);
+                pvText.setGravity(Gravity.CENTER);
+                pvText.setBackground(Ui.round(this, 0xFF6A6B70, 12));
+            }
+            pvText.setText(s);
+            if (pv == null) {
+                pv = new android.widget.PopupWindow(pvText, w, h);
+                pv.setTouchable(false);
+                pv.setClippingEnabled(false);
+                pv.setAnimationStyle(0);
+            }
+            int[] at = new int[2];
+            v.getLocationOnScreen(at);
+            int x = at[0] + v.getWidth() / 2 - w / 2, y = at[1] - h - Ui.dp(this, 2);
+            if (pv.isShowing()) pv.update(x, y, w, h); else pv.showAtLocation(v, Gravity.NO_GRAVITY, x, y);
+        } catch (Exception ignored) { }
     }
 
     private SharedPreferences store() { return getSharedPreferences("ytp_kb", MODE_PRIVATE); }
@@ -61,6 +166,10 @@ public class AiKeyboard extends InputMethodService {
         ClipboardManager m = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         ClipData d = m.getPrimaryClip();
         if (d == null || d.getItemCount() == 0 || secret()) return;
+        android.net.Uri iu = d.getItemAt(0).getUri();
+        String it = iu == null ? null : getContentResolver().getType(iu);
+        if (it != null && it.startsWith("image/")) { showImage(iu, it); return; }       // an image, not text: preview it
+        hideImage();
         android.os.PersistableBundle ex = d.getDescription() == null ? null : d.getDescription().getExtras();
         if (ex != null && ex.getBoolean("android.content.extra.IS_SENSITIVE")) return;
         CharSequence t = d.getItemAt(0).coerceToText(this);
@@ -98,7 +207,8 @@ public class AiKeyboard extends InputMethodService {
         keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 138)));
         LinearLayout r = row(keys);
         key(r, "ABC", 1f, v -> { clips = false; draw(); });
-        key(r, "🗑 Muche dao (pin thakbe)", 2f, v -> { store().edit().remove("clips").apply(); draw(); });
+        key(r, "🗑 Muche dao", 1.4f, v -> { store().edit().remove("clips").apply(); draw(); });
+        if (!mediaOk()) key(r, "📸 Screenshot auto-copy", 1.8f, v -> startActivity(new android.content.Intent(this, MicPermActivity.class).putExtra("media", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
     }
 
     // ── word suggestions: a small built-in list plus the words you type (stored only on this phone) ──
@@ -141,7 +251,16 @@ public class AiKeyboard extends InputMethodService {
         for (String x : mine.keySet()) if (x.startsWith(low) && !x.equals(low)) found.add(x);
         java.util.Collections.sort(found, (a, b) -> (Integer) mine.get(b) - (Integer) mine.get(a));
         for (String x : SEED.split(" ")) if (x.startsWith(low) && !x.equals(low) && !found.contains(x)) found.add(x);
-        for (int i = 0; i < Math.min(3, found.size()); i++) {
+        if (bangla && word.length() > 0) {            // Bangla word first, then exactly what was typed in English, then the rest
+            String roman = word.toString(), rl = roman.toLowerCase(java.util.Locale.ROOT);
+            found.remove(w);
+            found.add(0, w);
+            found.remove(roman);
+            found.add(1, roman);
+            int add = 2;
+            for (String x : SEED.split(" ")) if (add < 4 && x.length() > 0 && x.charAt(0) < 128 && x.startsWith(rl) && !x.equals(rl) && !found.contains(x)) found.add(add++, x);
+        }
+        for (int i = 0; i < Math.min(bangla && word.length() > 0 ? 4 : 3, found.size()); i++) {
             String x = found.get(i);
             final String shown = Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
             TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
@@ -197,7 +316,12 @@ public class AiKeyboard extends InputMethodService {
         ai = new ChatGptWeb(this, web, popup);
 
         LinearLayout bar = row(board);
-        key(bar, "✨ Reply", 1.4f, v -> run(0)).setBackground(face(0xFF5B3FD6, 20));
+        TextView reply = key(bar, "✨ Reply", 1.4f, v -> run(0));
+        reply.setBackground(face(0xFF5B3FD6, 20));
+        reply.setOnLongClickListener(v -> {
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        });
         key(bar, "🪄", 1f, v -> run(1));
         key(bar, "📋", 1f, v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
         key(bar, "EN", 1f, v -> run(2));
@@ -208,8 +332,30 @@ public class AiKeyboard extends InputMethodService {
         status.setTextColor(0xFFB9B3E6);
         status.setTextSize(12);
         status.setGravity(Gravity.CENTER);
-        status.setText("Reply: age message ta copy koro");
+        status.setText(ChatReader.enabled() ? "Reply: chat ta nijei pore nibe" : "Reply: message copy koro (ba ✨ chepe dhore Chat-read on koro)");
         board.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        imgBar = new LinearLayout(this);
+        imgBar.setGravity(Gravity.CENTER_VERTICAL);
+        imgBar.setVisibility(View.GONE);
+        imgBar.setBackground(face(0xFF2E2F33, 10));
+        imgThumb = new android.widget.ImageView(this);
+        imgThumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        imgBar.addView(imgThumb, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        TextView imgNote = new TextView(this);
+        imgNote.setText("🖼 Image copy hoyeche - chap dile paste hobe");
+        imgNote.setTextColor(0xFFE0E0E0);
+        imgNote.setTextSize(13);
+        imgNote.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 6), 0);
+        imgBar.addView(imgNote, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView imgX = new TextView(this);
+        imgX.setText("✕");
+        imgX.setTextColor(Color.WHITE);
+        imgX.setTextSize(18);
+        imgX.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        imgX.setOnClickListener(v -> hideImage());
+        imgBar.addView(imgX);
+        imgBar.setOnClickListener(v -> { if (imgUri != null) { pasteImage(imgUri, imgType); hideImage(); } });
+        board.addView(imgBar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
         sug = new LinearLayout(this);
         board.addView(sug, new LinearLayout.LayoutParams(-1, Ui.dp(this, 36)));
         keys = new LinearLayout(this);
@@ -270,7 +416,9 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private final View.OnTouchListener roll = (v, e) -> {
-        if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { flush(); v.setTag(null); held = v; }
+        int a = e.getAction();
+        if (a == android.view.MotionEvent.ACTION_DOWN) { flush(); v.setTag(null); held = v; preview(v, true); }
+        else if (a == android.view.MotionEvent.ACTION_UP || a == android.view.MotionEvent.ACTION_CANCEL) ui.postDelayed(() -> preview(v, false), 70);
         return false;
     };
 
@@ -513,6 +661,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onFinishInputView(boolean finishing) {
         stopVoice();
+        preview(null, false);
         super.onFinishInputView(finishing);
     }
 
@@ -527,6 +676,8 @@ public class AiKeyboard extends InputMethodService {
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (keys != null) { clips = false; emoji = false; draw(); }
+        watchShots();
+        checkImageClip();
     }
 
     @Override
@@ -555,13 +706,19 @@ public class AiKeyboard extends InputMethodService {
         CharSequence before = c.getTextBeforeCursor(2000, 0), after = c.getTextAfterCursor(2000, 0);
         final String typed = ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString())).trim();
         String text = typed;
-        if (act == 0) {
+        boolean chat = false;
+        EditorInfo ei = getCurrentInputEditorInfo();
+        if (act == 0 && ei != null && ei.packageName != null && ei.packageName.equals(ChatReader.app()) && !ChatReader.chat().isEmpty()) {
+            text = ChatReader.chat();                  // the conversation on screen in the native chat app
+            chat = true;
+        } else if (act == 0) {
             ClipData d = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
             CharSequence clip = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).coerceToText(this);
             text = clip == null ? "" : clip.toString().trim();
         }
-        if (text.isEmpty()) { status.setText(act == 0 ? "Age message ta copy koro" : "Age box e kichu likho"); return; }
-        final String prompt = (act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
+        if (text.isEmpty()) { status.setText(act == 0 ? (ChatReader.enabled() ? "Chat pailam na, message ta copy koro" : "Message copy koro, ba ✨ chepe dhore Chat-read on koro") : "Age box e kichu likho"); return; }
+        final String prompt = (act == 0 && chat ? "Below is a chat on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
+                : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : "Translate my message into natural Bangla (Bangla script).")
                 + " Reply with ONLY the message text.\n\n" + text;
@@ -593,6 +750,8 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onDestroy() {
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
+        if (shots != null) getContentResolver().unregisterContentObserver(shots);
+        if (pv != null) pv.dismiss();
         if (ai != null) { ai.destroy(); ai = null; }
         super.onDestroy();
     }
