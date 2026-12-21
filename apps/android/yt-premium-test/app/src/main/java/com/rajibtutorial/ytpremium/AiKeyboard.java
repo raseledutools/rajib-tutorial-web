@@ -50,6 +50,12 @@ public class AiKeyboard extends InputMethodService {
         return out;
     }
 
+    private java.util.List<String> pinned() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String x : store().getString("pins", "").split(SEP)) if (!x.isEmpty()) out.add(x);
+        return out;
+    }
+
     /** newest first, 10 items, kept only on this phone; text marked sensitive (passwords) is skipped */
     private void saveClip() {
         ClipboardManager m = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -70,18 +76,29 @@ public class AiKeyboard extends InputMethodService {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(list);
-        java.util.List<String> h = history();
+        final java.util.List<String> pins = pinned();
+        java.util.List<String> h = new java.util.ArrayList<>(pins);
+        for (String x : history()) if (!pins.contains(x)) h.add(x);
         if (h.isEmpty()) key(row(list), "Ekhono kichu copy koroni", 1f, v -> { });
         for (final String c : h) {
-            TextView t = key(row(list), c.replace('\n', ' '), 1f, v -> commit(c));
+            LinearLayout line = row(list);
+            TextView t = key(line, c.replace('\n', ' '), 6f, v -> commit(c));
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+            final boolean on = pins.contains(c);
+            TextView pin = key(line, on ? "📌" : "📍", 1f, v -> {
+                java.util.List<String> now = pinned();
+                if (!now.remove(c)) now.add(0, c);
+                v.animate().rotationBy(360).scaleX(1.4f).scaleY(1.4f).setDuration(250).withEndAction(() -> draw()).start();
+                store().edit().putString("pins", android.text.TextUtils.join(SEP, now)).apply();
+            });
+            if (on) pin.setBackground(Ui.round(this, 0xFF5B3FD6, 7));
         }
         keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 138)));
         LinearLayout r = row(keys);
         key(r, "ABC", 1f, v -> { clips = false; draw(); });
-        key(r, "🗑 Sob muche dao", 2f, v -> { store().edit().remove("clips").apply(); draw(); });
+        key(r, "🗑 Muche dao (pin thakbe)", 2f, v -> { store().edit().remove("clips").apply(); draw(); });
     }
 
     // ── word suggestions: a small built-in list plus the words you type (stored only on this phone) ──
@@ -210,7 +227,7 @@ public class AiKeyboard extends InputMethodService {
         p.setMargins(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
         r.addView(t, p);
         t.setHapticFeedbackEnabled(true);
-        t.setOnClickListener(v -> { v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); l.onClick(v); });
+        t.setOnClickListener(v -> { v.animate().cancel(); v.setScaleX(0.85f); v.setScaleY(0.85f); v.animate().scaleX(1f).scaleY(1f).setDuration(120).start(); v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); l.onClick(v); });
         return t;
     }
 
@@ -314,17 +331,66 @@ public class AiKeyboard extends InputMethodService {
         word.setLength(0);
     }
 
-    private void toggleLang() { finishWord(); bangla = !bangla; draw(); }
+    private void toggleLang() { stopVoice(); finishWord(); bangla = !bangla; draw(); }
 
-    /** hands over to the phone's voice typing keyboard (Google), which switches back when done */
+    private android.speech.SpeechRecognizer mic;
+
+    /** listens inside the keyboard (the phone's speech engine does the recognising), Bangla or English like the keyboard */
     private void voice() {
         finishWord();
-        InputMethodManager m = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        if (android.os.Build.VERSION.SDK_INT >= 28)
-            for (android.view.inputmethod.InputMethodInfo i : m.getEnabledInputMethodList())
-                for (android.view.inputmethod.InputMethodSubtype t : m.getEnabledInputMethodSubtypeList(i, true))
-                    if ("voice".equals(t.getMode())) { switchInputMethod(i.getId()); return; }
-        status.setText("Voice typing paini. Google voice typing on koro");
+        if (mic != null) { stopVoice(); status.setText("Voice bondho"); return; }
+        if (secret()) { status.setText("Password box e voice bondho"); return; }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startActivity(new android.content.Intent(this, MicPermActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { status.setText("Ei phone e speech engine paini"); return; }
+        final String lang = bangla ? "bn-BD" : "en-US";
+        final int at = field;
+        mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        mic.setRecognitionListener(new android.speech.RecognitionListener() {
+            private String first(android.os.Bundle b) {
+                java.util.ArrayList<String> l = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                return l == null || l.isEmpty() ? "" : l.get(0);
+            }
+            @Override public void onReadyForSpeech(android.os.Bundle b) { status.setText(bangla ? "🎙 বলুন… (থামাতে আবার চাপুন)" : "🎙 Speak… (tap again to stop)"); }
+            @Override public void onPartialResults(android.os.Bundle b) {
+                InputConnection c = getCurrentInputConnection();
+                String t = first(b);
+                if (c != null && at == field && !t.isEmpty()) c.setComposingText(t, 1);
+            }
+            @Override public void onResults(android.os.Bundle b) {
+                InputConnection c = getCurrentInputConnection();
+                String t = first(b);
+                if (c != null && at == field && !t.isEmpty()) c.commitText(t + " ", 1);
+                stopVoice();
+                status.setText("");
+            }
+            @Override public void onError(int code) { stopVoice(); status.setText("Voice dhorte pareni (" + code + "), abar chapo"); }
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float v) { }
+            @Override public void onBufferReceived(byte[] x) { }
+            @Override public void onEndOfSpeech() { }
+            @Override public void onEvent(int t, android.os.Bundle b) { }
+        });
+        mic.startListening(new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
+    }
+
+    private void stopVoice() {
+        if (mic == null) return;
+        InputConnection c = getCurrentInputConnection();
+        if (c != null) c.finishComposingText();       // keep what was already heard
+        mic.destroy();
+        mic = null;
+    }
+
+    @Override
+    public void onFinishInputView(boolean finishing) {
+        stopVoice();
+        super.onFinishInputView(finishing);
     }
 
     @Override
