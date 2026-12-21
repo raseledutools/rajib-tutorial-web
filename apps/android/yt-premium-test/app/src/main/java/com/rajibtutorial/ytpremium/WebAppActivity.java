@@ -25,7 +25,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -63,6 +65,25 @@ public class WebAppActivity extends Activity {
     };
     // Phone view for desktop-only sites (WhatsApp Web): keep the viewport at the phone width, forever (the page re-writes it),
     // let nothing force a desktop minimum width, and give the chat list / chat pane the whole screen.
+    // key, button label, how the reply should sound
+    private static final String[][] REPLY_TYPES = {
+        {"formal", "🎩 Formal", "polite, respectful and formal"},
+        {"informal", "😎 Informal", "casual and friendly, like talking to a close friend"},
+        {"funny", "😂 Joke", "funny: a light joke or witty one-liner, never mean or offensive"},
+        {"sweet", "💖 Sweet", "warm, caring and affectionate"},
+        {"short", "⚡ Short", "very short, 3-8 words"},
+        {"agree", "👍 Agree", "agree / confirm / say okay in a natural way"},
+        {"decline", "🙅 Polite no", "politely say no or decline without hurting the other person"},
+        {"support", "🤝 Support", "encouraging, supportive and comforting"},
+        {"sarcastic", "😏 Sarcastic", "playfully sarcastic and witty, not hurtful"}
+    };
+    private static final int[][] CHIP_COLORS = {
+        {0xFF7C4DFF, 0xFF448AFF}, {0xFF00B8D4, 0xFF2979FF}, {0xFFD500F9, 0xFF7C4DFF}, {0xFFFF4081, 0xFF7C4DFF}, {0xFF2979FF, 0xFF00E5FF}
+    };
+    private String replyType;                                   // set by a chip, used once by the next "reply" action
+    private LinearLayout aiPanel;
+    private android.animation.ObjectAnimator fabPulse;
+
     private static final String VP_JS = "(function(){if(window.__ytpVp)return;window.__ytpVp=1;"
         + "function fix(){var m=document.querySelector('meta[name=viewport]');"
         + "if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
@@ -220,16 +241,132 @@ public class WebAppActivity extends Activity {
 
     private void initAiButton() {
         aiFab = new TextView(this);
-        aiFab.setText("🤖");
+        aiFab.setText("✨");
         aiFab.setTextSize(22);
         aiFab.setGravity(Gravity.CENTER);
-        aiFab.setBackground(Ui.round(this, 0xEE1877F2, 26));
-        aiFab.setOnClickListener(v -> aiAction("reply"));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF7C4DFF, 0xFF18A0FB});
+        g.setShape(GradientDrawable.OVAL);
+        g.setStroke(Ui.dp(this, 2), 0x66FFFFFF);
+        aiFab.setBackground(g);
+        aiFab.setElevation(Ui.dp(this, 8));
+        aiFab.setOnClickListener(v -> toggleAiPanel());
         aiFab.setOnLongClickListener(v -> { showAiMenu(); return true; });
-        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52), Gravity.BOTTOM | Gravity.END);
+        FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 54), Gravity.BOTTOM | Gravity.END);
         l.setMargins(0, 0, Ui.dp(this, 14), Ui.dp(this, 96));                        // above the message box
         root.addView(aiFab, l);
+        fabPulse = android.animation.ObjectAnimator.ofPropertyValuesHolder(aiFab,
+            android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.1f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.1f));
+        fabPulse.setDuration(1100);
+        fabPulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        fabPulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        fabPulse.start();
     }
+
+    // ═════════════ AI reply panel: pick the kind of reply, the AI answers in a Bangla + English mix ═════════════
+
+    private TextView chip(String label, int c1, int c2, float textSp, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(textSp);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(Ui.dp(this, 6), Ui.dp(this, 11), Ui.dp(this, 6), Ui.dp(this, 11));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{c1, c2});
+        g.setCornerRadius(Ui.dp(this, 20));
+        g.setStroke(Ui.dp(this, 1), 0x55FFFFFF);
+        t.setBackground(g);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void toggleAiPanel() {
+        if (aiPanel != null && aiPanel.getParent() != null) hideAiPanel(); else showAiPanel();
+    }
+
+    private void hideAiPanel() {
+        if (aiPanel != null && aiPanel.getParent() != null) root.removeView(aiPanel);
+        if (aiFab != null) aiFab.setVisibility(View.VISIBLE);
+    }
+
+    private void showAiPanel() {
+        hideAiPanel();
+        final int d8 = Ui.dp(this, 8), d4 = Ui.dp(this, 4);
+        aiPanel = new LinearLayout(this);
+        aiPanel.setOrientation(LinearLayout.VERTICAL);
+        aiPanel.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 16));
+        float r = Ui.dp(this, 24);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xF51E1640, 0xF50C1024});
+        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        bg.setStroke(Ui.dp(this, 1), 0x557C4DFF);
+        aiPanel.setBackground(bg);
+        aiPanel.setElevation(Ui.dp(this, 16));
+        aiPanel.setClickable(true);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView t1 = new TextView(this);
+        t1.setText("✨ AI Reply");
+        t1.setTextColor(Color.WHITE);
+        t1.setTextSize(18);
+        t1.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        TextView t2 = new TextView(this);
+        t2.setText("Last messages + photos → Bangla-English mix reply");
+        t2.setTextColor(0xFFB9B3E6);
+        t2.setTextSize(12);
+        titles.addView(t1);
+        titles.addView(t2);
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView x = new TextView(this);
+        x.setText("✕");
+        x.setTextColor(0xFFB9B3E6);
+        x.setTextSize(20);
+        x.setPadding(d8 * 2, d8, d8, d8);
+        x.setOnClickListener(v -> hideAiPanel());
+        head.addView(x);
+        aiPanel.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        final TextView photos = chip(photosLabel(), 0xFF2B2250, 0xFF2B2250, 12, null);
+        photos.setOnClickListener(v -> { sp.edit().putBoolean("chatImgs", !sp.getBoolean("chatImgs", true)).apply(); photos.setText(photosLabel()); });
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
+        pl.setMargins(0, d8, 0, d8);
+        aiPanel.addView(photos, pl);
+
+        LinearLayout row = null;
+        for (int i = 0; i < REPLY_TYPES.length; i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                aiPanel.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            final String key = REPLY_TYPES[i][0];
+            int[] c = CHIP_COLORS[i % CHIP_COLORS.length];
+            TextView ch = chip(REPLY_TYPES[i][1], c[0], c[1], 14, v -> { hideAiPanel(); replyType = key; aiAction("reply"); });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
+            cl.setMargins(d4, d4, d4, d4);
+            row.addView(ch, cl);
+        }
+
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] tl = {{"📝 TL;DR", "tldr"}, {"🔤 Bujhao", "bn"}, {"🛡 Scam", "scam"}, {"⚙ More", "menu"}};
+        for (final String[] it : tl) {
+            TextView tv = chip(it[0], 0xFF2B2250, 0xFF3A2F6B, 12, v -> { hideAiPanel(); if ("menu".equals(it[1])) showAiMenu(); else aiAction(it[1]); });
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, -2, 1f);
+            cl.setMargins(d4, d8, d4, 0);
+            tools.addView(tv, cl);
+        }
+        aiPanel.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+
+        root.addView(aiPanel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        if (aiFab != null) aiFab.setVisibility(View.GONE);
+    }
+
+    private String photosLabel() { return sp.getBoolean("chatImgs", true) ? "📷 Photos: ON (sent to AI)" : "📷 Photos: OFF"; }
 
     private String readAsset(String name) {
         try (java.io.InputStream in = getAssets().open(name)) {
@@ -270,10 +407,11 @@ public class WebAppActivity extends Activity {
     /** act: reply, polish, tldr, bn, scam, fact. The chat is read ONLY now, because the person tapped. */
     private void aiAction(final String act) {
         if (web == null) return;
-        if (aiLock.get()) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
-        web.evaluateJavascript(readAsset("chat-ai.js") + ";window.__ytpChat()", v -> {
+        if (aiLock.get()) { replyType = null; aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
+        final boolean wantImg = "reply".equals(act) && sp.getBoolean("chatImgs", true);
+        web.evaluateJavascript(readAsset("chat-ai.js") + ";window.__ytpChat(" + wantImg + ")", v -> {
             try { handleGrab(act, new JSONObject(jsStr(v))); }
-            catch (Exception e) { aiToast("Chat porte parini. Age ekta chat kholo, tarpor abar chapo"); }
+            catch (Exception e) { replyType = null; aiToast("Chat porte parini. Age ekta chat kholo, tarpor abar chapo"); }
         });
     }
 
@@ -310,8 +448,24 @@ public class WebAppActivity extends Activity {
                 runTask("Fact-check the main claim(s) in the following. Answer in Bangla. For each claim: Sotti / Mithya / Mishro / Jachai kora jay ni, with a short reason. Say clearly when you are unsure or your information may be outdated.\n\n" + content,
                     r -> showResult("🔎 Fact-check", r + "\n\n⚠ " + AiProvider.name(sp) + " vul dite pare - jachai korun (nirbhorjogyo source dekhun)."), false);
                 return;
-            default:
-                runTask("Below are the last messages of a chat (oldest to newest; 'Me' is me, 'Them' is the other person; the last one is most likely from them). Suggest ONE reply I can send. Match the chat's language and tone, sound like a real person, 1-2 short sentences, no AI-sounding phrases. Reply with ONLY the message text.\n\n" + content + st, this::fillBox, true);
+            default: {
+                final String rt = replyType;
+                replyType = null;
+                java.util.ArrayList<String> imgs = new java.util.ArrayList<>();
+                JSONArray ia = o.optJSONArray("images");
+                if (ia != null) for (int i = 0; i < ia.length(); i++) if (!ia.optString(i).isEmpty()) imgs.add(ia.optString(i));
+                String how = null;
+                if (rt != null) for (String[] t : REPLY_TYPES) if (t[0].equals(rt)) how = t[2];
+                if (how == null) {
+                    runTask("Below are the last messages of a chat (oldest to newest; 'Me' is me, 'Them' is the other person; the last one is most likely from them). Suggest ONE reply I can send. Match the chat's language and tone, sound like a real person, 1-2 short sentences, no AI-sounding phrases. Reply with ONLY the message text.\n\n" + content + st, this::fillBox, true);
+                    return;
+                }
+                runTask("Below are the last messages of a chat (oldest to newest; 'Me' is me, 'Them' is the other person; the last one is most likely from them; [photo] marks a photo)."
+                    + (imgs.isEmpty() ? "" : " The photo(s) from this chat are attached to this message: look at them and use what they show.")
+                    + " Write ONE reply that I can send to the last message.\nReply style: " + how + ".\n"
+                    + "Language: a natural mix of Bangla and English, the way young Bangladeshis really chat. Use the same script the chat uses (Bangla script or Roman letters).\n"
+                    + "1-3 short sentences, sound like a real person, no AI-sounding phrases, no quotation marks, no explanation. Reply with ONLY the message text.\n\n" + content, this::fillBox, true, imgs);
+            }
         }
     }
 
@@ -320,6 +474,10 @@ public class WebAppActivity extends Activity {
     }
 
     private void runTask(final String prompt, final java.util.function.Consumer<String> onOk, final boolean draft) {
+        runTask(prompt, onOk, draft, null);
+    }
+
+    private void runTask(final String prompt, final java.util.function.Consumer<String> onOk, final boolean draft, final java.util.List<String> images) {
         if (!aiLock.compareAndSet(false, true)) { aiToast("AI ekhon bishto, ektu por abar chapo"); return; }
         Toast.makeText(this, "AI bhabche…", Toast.LENGTH_SHORT).show();
         if (aiFab != null) aiFab.setAlpha(0.5f);
@@ -330,6 +488,13 @@ public class WebAppActivity extends Activity {
             String[] err = {""};
             String reply = null;
             String pe = a.prepare(id, alive);
+            if (pe == null && images != null) {                  // chat photos go to the AI together with the question
+                for (String img : images) {
+                    pe = a.attachImage(id, img, "image/jpeg", alive);
+                    if (pe != null) break;
+                    try { Thread.sleep(1200); } catch (InterruptedException ignored) { }
+                }
+            }
             if (pe == null) reply = a.ask(id, prompt, err, alive);
             else err[0] = pe;
             final String r = reply == null ? null : (draft ? tidy(reply) : reply.trim());
@@ -502,6 +667,7 @@ public class WebAppActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (customView != null) { chrome.onHideCustomView(); return; }
+        if (aiPanel != null && aiPanel.getParent() != null) { hideAiPanel(); return; }
         if (aiDone != null) { if (ai != null && ai.onBack(AiProvider.id(sp))) return; hideAiLogin(); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
@@ -513,6 +679,7 @@ public class WebAppActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (fabPulse != null) { fabPulse.cancel(); fabPulse = null; }
         if (ai != null) { ai.destroy(); ai = null; }
         if (web != null) {
             if (web.getParent() instanceof ViewGroup) ((ViewGroup) web.getParent()).removeView(web);
