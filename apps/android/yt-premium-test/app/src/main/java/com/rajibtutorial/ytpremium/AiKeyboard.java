@@ -575,13 +575,17 @@ public class AiKeyboard extends InputMethodService {
         clip.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         TextView set = tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
         set.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
-        for (int i = 0; i < tools.getChildCount(); i++)
-            tools.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 100), -1));
         tools.removeView(clip);
         tools.addView(clip, 1);
-        for (TextView t : new TextView[]{undo, clip, set}) {
-            t.setBackground(face(0xFF3C3D40, 7));
+        for (int i = 0; i < tools.getChildCount(); i++) {       // small, close together, no background
+            TextView t = (TextView) tools.getChildAt(i);
+            t.setBackground(null);
             t.setTextColor(Color.WHITE);
+            t.setSingleLine(true);
+            t.setTextSize(t == clip || t == set ? 18 : 14);
+            t.setMinWidth(Ui.dp(this, 40));
+            t.setPadding(Ui.dp(this, 7), 0, Ui.dp(this, 7), 0);
+            t.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
         }
         toolsBox = new android.widget.HorizontalScrollView(this);
         toolsBox.setHorizontalScrollBarEnabled(false);
@@ -607,7 +611,7 @@ public class AiKeyboard extends InputMethodService {
                 {"জোকস", "funny, with a light joke"}, {"ছোট", "very short, one line"}, {"বন্ধুসুলভ", "warm and friendly"}};
         for (final String[] kd : kinds) {
             TextView ch = key(tones, kd[0], 1.3f, v -> { toneOpen = false; refreshBar(); run(0, kd[1]); });
-            ch.setBackground(face(0xFF3C3D40, 7));
+            ch.setBackground(null);
             ch.setTextColor(Color.WHITE);
             ch.setTextSize(13);
         }
