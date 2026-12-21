@@ -302,9 +302,29 @@
     return p === '/' || p === '/home.php' || p === '';
   }
 
+  // ── page-loading progress bar at the very top (Facebook's thin blue bar / nprogress style bars) ──
+  function killTopBar() {
+    try {
+      if (!document.getElementById('ytp-nobar')) {
+        var nb = document.createElement('style'); nb.id = 'ytp-nobar';
+        nb.textContent = '#nprogress,.nprogress-bar,[role="progressbar"][aria-busy],#loading_bar,.loading-bar,.page-loading-bar,#mbasic_progress{display:none!important}';
+        (document.head || document.documentElement).appendChild(nb);
+      }
+      var el = document.body ? document.body.children : [];
+      for (var i = 0; i < el.length; i++) {
+        var e = el[i];
+        if (e.getAttribute('data-ytp-hidden') || e.tagName === 'VIDEO' || e.tagName === 'SCRIPT') continue;
+        var cs = getComputedStyle(e);
+        if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
+        var r = e.getBoundingClientRect();
+        if (r.top <= 2 && r.height > 0 && r.height <= 6 && (e.innerText || '').length === 0 && !e.querySelector('video,img')) hide(e);
+      }
+    } catch (x) { }
+  }
+
   function run() {
     var C = window.__ytpFbCfg || {};
-    try { killOpenApp(); swapMarketplace(); ensureAiBtn(); } catch (e0) { }
+    try { killOpenApp(); swapMarketplace(); ensureAiBtn(); killTopBar(); } catch (e0) { }
     try {
       var st = document.getElementById('ytp-dark');
       if (C.dark) {

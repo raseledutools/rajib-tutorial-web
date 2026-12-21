@@ -61,14 +61,23 @@ public class WebAppActivity extends Activity {
     private static final String[][] LANGS = {
         {"auto", "Auto (chat er moto)"}, {"bn", "Bangla"}, {"en", "English"}, {"mix", "Bangla + English mix"}
     };
-    private static final String VP_JS = "(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
-        + "m.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';})()";
+    // Phone view for desktop-only sites (WhatsApp Web): keep the viewport at the phone width, forever (the page re-writes it),
+    // let nothing force a desktop minimum width, and give the chat list / chat pane the whole screen.
+    private static final String VP_JS = "(function(){if(window.__ytpVp)return;window.__ytpVp=1;"
+        + "function fix(){var m=document.querySelector('meta[name=viewport]');"
+        + "if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
+        + "var c='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';if(m.content!==c)m.content=c;"
+        + "if(!document.getElementById('ytp-phone')){var s=document.createElement('style');s.id='ytp-phone';"
+        + "s.textContent='html,body{min-width:0!important;max-width:100vw!important;overflow-x:hidden!important}"
+        + "#app,#app>div{min-width:0!important;max-width:100vw!important}';(document.head||document.documentElement).appendChild(s);}}"
+        + "fix();try{new MutationObserver(fix).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});}catch(e){}"
+        + "setInterval(fix,1500);})()";
 
     private void forcePhoneView() {
         if (!phoneView || web == null) return;
         web.evaluateJavascript(VP_JS, null);
-        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 1500);
-        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 4000);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 800);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 3000);
     }
 
     @SuppressLint({"SetJavaScriptEnabled"})
@@ -114,8 +123,9 @@ public class WebAppActivity extends Activity {
         phoneView = desktop;
         if (desktop) {                                          // WhatsApp Web refuses phone browsers: look like a desktop Chrome and show the wide page
             s.setUserAgentString(DESKTOP_UA);
-            s.setUseWideViewPort(false);                        // page width = phone width, so the site switches to its own phone-style layout
+            s.setUseWideViewPort(true);                         // obey <meta viewport>: VP_JS keeps it at device-width, so the site uses its own phone-style layout
             s.setLoadWithOverviewMode(false);
+            web.setInitialScale(0);
             s.setSupportZoom(false);
         } else {
             s.setUserAgentString(WebSettings.getDefaultUserAgent(this).replace("; wv", "").replaceAll("\\s+Version/[0-9.]+", ""));
@@ -138,6 +148,9 @@ public class WebAppActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) { forcePhoneView(); }
+
+            @Override
+            public void onPageCommitVisible(WebView v, String url) { forcePhoneView(); }
 
             @Override
             public void onPageFinished(WebView v, String url) { CookieManager.getInstance().flush(); forcePhoneView(); }

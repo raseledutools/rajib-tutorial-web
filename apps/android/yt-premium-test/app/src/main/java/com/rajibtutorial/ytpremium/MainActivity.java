@@ -208,7 +208,10 @@ public class MainActivity extends Activity {
             }
 
             @Override public void onPageStarted(WebView v, String url, Bitmap icon) { loadFailed = false; noteNav(url); recordSearch(url); if (interceptWatch(url)) return; if (feedArmed && feed != null && feed.isShown() && !isHomeUrl(url)) feed.hide(); updateNav(url); if (!blockIfAdult(v, url)) inject(); }
-            @Override public void onPageFinished(WebView v, String url) { feedArmed = true; inject(); hideSkeleton(); if (!loadFailed) showOffline(false); }
+            @Override public void onPageFinished(WebView v, String url) {
+                feedArmed = true; inject(); hideSkeleton(); if (!loadFailed) showOffline(false);
+                if (!fbPreloaded) { fbPreloaded = true; ui.postDelayed(() -> FacebookActivity.preload(MainActivity.this), 2500); }   // YouTube is up: warm Facebook in the background
+            }
             // YouTube is a single-page app: video -> video and search navigation only fire this
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) { noteNav(url); if (!isReload) recordSearch(url); if (interceptWatch(url)) return; if (feedArmed && feed != null && feed.isShown() && !isHomeUrl(url)) feed.hide(); updateNav(url); if (!blockIfAdult(v, url)) inject(); }
 
@@ -393,6 +396,7 @@ public class MainActivity extends Activity {
 
     // ── Facebook mode: the whole app is Facebook (FacebookActivity); the choice is remembered, the ▶ YouTube button there brings YouTube back ──
     private boolean needYtLoad;
+    private boolean fbPreloaded;
     private long fbStartedAt;
 
     private boolean fbModeOn() { return getSharedPreferences("ytp", MODE_PRIVATE).getBoolean("fbMode", false) && !Kids.on(this); }
@@ -2360,6 +2364,8 @@ public class MainActivity extends Activity {
         drawerItem("📘   Facebook mode", v -> enterFacebook(), true);
         drawerItem("📲   Home shortcut: YouTube", v -> Shortcuts.pin(this, false), true);
         drawerItem("📲   Home shortcut: Facebook", v -> Shortcuts.pin(this, true), true);
+        drawerItem("📲   Home shortcut: Telegram", v -> Shortcuts.pinWeb(this, false), true);
+        drawerItem("📲   Home shortcut: WhatsApp", v -> Shortcuts.pinWeb(this, true), true);
         drawerItem("🧒   Kids mode", v -> enterKids(), true);
         battItem = drawerItem("🔋   Background play fix", v -> {
             if (batteryFree()) Toast.makeText(this, "Already allowed to run in the background", Toast.LENGTH_SHORT).show();

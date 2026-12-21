@@ -113,6 +113,38 @@ public class FacebookActivity extends Activity {
         {"fbAiHide", "🧠 AI clickbait / rage-bait hide (uses more AI)", "0"}
     };
 
+    /**
+     * Called by the YouTube screen once YouTube has loaded: builds the Facebook page in the background (same WebView that
+     * onCreate reuses), so opening Facebook later shows the real feed at once - no placeholder cards / splash.
+     * Only for people who already used Facebook mode (no extra data for everyone else).
+     */
+    static void preload(android.content.Context ctx) {
+        try {
+            final android.content.Context app = ctx.getApplicationContext();
+            SharedPreferences p = app.getSharedPreferences("ytp", MODE_PRIVATE);
+            if (KEPT != null || ALIVE || !p.getBoolean("fbUsed", false) || Kids.on(app)) return;
+            MutableContextWrapper w = new MutableContextWrapper(app);
+            WebView v = new WebView(w);
+            v.setBackgroundColor(p.getBoolean("fbDark", false) ? 0xFF18191A : Color.WHITE);
+            WebSettings s = v.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setDatabaseEnabled(true);
+            s.setMediaPlaybackRequiresUserGesture(false);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+            s.setSupportZoom(false);
+            s.setCacheMode(WebSettings.LOAD_DEFAULT);
+            s.setUserAgentString(WebSettings.getDefaultUserAgent(app).replace("; wv", "").replaceAll("\\s+Version/[0-9.]+", ""));
+            CookieManager.getInstance().setAcceptCookie(true);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(v, true);
+            v.loadUrl(HOME);
+            KEPT = v;
+            KEPT_CTX = w;
+            H.removeCallbacks(KILL);
+            H.postDelayed(KILL, KEEP_MS);
+        } catch (Throwable ignored) { }
+    }
+
     private static class Bridge {
         @JavascriptInterface public void atTop(boolean v) { atTop = v; }
         @JavascriptInterface public void bgState(final boolean playing, final String title) {   // a Facebook video started / paused
@@ -165,6 +197,7 @@ public class FacebookActivity extends Activity {
         }
         ALIVE = true;
         CUR = this;
+        getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("fbUsed", true).apply();   // from now on YouTube preloads Facebook in the background
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
         setContentView(root);
@@ -315,7 +348,12 @@ public class FacebookActivity extends Activity {
 
         buildDrawer();
         applyTheme();
-        if (reused) { web.onResume(); }
+        if (reused) {
+            web.onResume();
+            injectFilter();                                     // the page was loaded in the background: filters / YouTube button / no progress bar now
+            web.postDelayed(() -> injectFilter(), 600);
+            web.postDelayed(() -> injectFilter(), 2500);
+        }
         else if (b != null) web.restoreState(b);
         else {
             Uri d = getIntent() == null ? null : getIntent().getData();
@@ -1033,6 +1071,8 @@ public class FacebookActivity extends Activity {
         drawerItem("💬   WhatsApp", () -> openWebApp("WhatsApp", "https://web.whatsapp.com/", true, "whatsapp.com,whatsapp.net"), dk);
         drawerItem("📲   Home shortcut: Facebook", () -> Shortcuts.pin(this, true), dk);
         drawerItem("📲   Home shortcut: YouTube", () -> Shortcuts.pin(this, false), dk);
+        drawerItem("📲   Home shortcut: Telegram", () -> Shortcuts.pinWeb(this, false), dk);
+        drawerItem("📲   Home shortcut: WhatsApp", () -> Shortcuts.pinWeb(this, true), dk);
         drawerToggle("fbAi", "🤖   AI button", dk, "1");
         drawerItem("🤖   AI menu (tone, language, tools)", this::showAiMenu, dk);
         drawerItem("📝   TL;DR (open post / thread)", () -> aiAction("tldr"), dk);
