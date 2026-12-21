@@ -222,6 +222,9 @@ public class WebAppActivity extends Activity {
             Toast.makeText(this, "QR / phone number diye login: onno phone er WhatsApp > Linked devices", Toast.LENGTH_LONG).show();
         sp = getSharedPreferences("ytp", MODE_PRIVATE);
         initAiButton();
+        root.postDelayed(() -> {                                 // load the AI page early, so its saved login is ready before the first tap
+            if (!isFinishing() && web != null) ai().start(java.util.Collections.singletonList(AiProvider.id(sp)));
+        }, 4000);
     }
 
     // ═════════════ AI: Smart reply, Polish, TL;DR, Bangla, Scam check, Fact-check ═════════════
