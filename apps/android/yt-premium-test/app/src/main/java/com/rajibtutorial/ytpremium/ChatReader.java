@@ -14,9 +14,9 @@ import android.view.accessibility.AccessibilityNodeInfo;
 public class ChatReader extends AccessibilityService {
     private static volatile String last = "";
     private static volatile long at;
-    private static volatile String from = "";
+    private static volatile String fromApp = "";
 
-    static String app() { return from; }
+    static String app() { return fromApp; }
     private static volatile boolean on;
 
     static boolean enabled() { return on; }
@@ -50,7 +50,7 @@ public class ChatReader extends AccessibilityService {
             StringBuilder sb = new StringBuilder();
             int from = Math.max(0, found.size() - 14);
             for (int i = from; i < found.size(); i++) sb.append(found.get(i)[1]).append('\n');
-            if (sb.length() > 0) { last = sb.toString().trim(); at = now; from = pkg.toString(); }
+            if (sb.length() > 0) { last = sb.toString().trim(); at = now; fromApp = pkg.toString(); }
         } catch (Exception ignored) {
         } finally { root.recycle(); }
     }
