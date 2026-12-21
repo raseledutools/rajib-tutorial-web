@@ -51,6 +51,8 @@ public class WebAppActivity extends Activity {
     private PermissionRequest pendingPerm;
     private String[] hosts = new String[0];
     private boolean phoneView;
+    private boolean phoneLayout = true;
+    private View sidePanel;
     // ── AI layer (button-only: nothing is read or sent to the AI until the person taps) ──
     private SharedPreferences sp;
     private ChatGptWeb ai;
@@ -96,6 +98,9 @@ public class WebAppActivity extends Activity {
     private void forcePhoneView() {
         if (!phoneView || web == null) return;
         web.evaluateJavascript(VP_JS, null);
+        final String wa = readAsset("wa-phone.js");
+        web.evaluateJavascript(wa, null);
+        web.postDelayed(() -> { if (web != null) web.evaluateJavascript(wa, null); }, 3000);
         web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 800);
         web.postDelayed(() -> { if (web != null) web.evaluateJavascript(VP_JS, null); }, 3000);
     }
@@ -222,12 +227,49 @@ public class WebAppActivity extends Activity {
             Toast.makeText(this, "QR / phone number diye login: onno phone er WhatsApp > Linked devices", Toast.LENGTH_LONG).show();
         sp = getSharedPreferences("ytp", MODE_PRIVATE);
         initAiButton();
+        if (desktop) addSideHandle();
         root.postDelayed(() -> {                                 // load the AI page early, so its saved login is ready before the first tap
             if (!isFinishing() && web != null) ai().start(java.util.Collections.singletonList(AiProvider.id(sp)));
         }, 4000);
     }
 
     // ═════════════ AI: Smart reply, Polish, TL;DR, Bangla, Scam check, Fact-check ═════════════
+
+    /** small tab on the left edge: side panel with the real ChatGPT page, AI menu and view switch */
+    private void addSideHandle() {
+        TextView h = chip("›", 0xCC7C4DFF, 0xCC448AFF, 16, v -> showSidePanel());
+        h.setPadding(0, 0, 0, 0);
+        root.addView(h, new FrameLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 56), Gravity.START | Gravity.CENTER_VERTICAL));
+    }
+
+    private void showSidePanel() {
+        final FrameLayout shade = new FrameLayout(this);
+        shade.setBackgroundColor(0x88000000);
+        shade.setOnClickListener(v -> root.removeView(shade));
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setBackgroundColor(0xFF140F2E);
+        p.setClickable(true);
+        p.setPadding(Ui.dp(this, 12), Ui.dp(this, 40), Ui.dp(this, 12), Ui.dp(this, 12));
+        final String[] names = {"💬 ChatGPT (login / open)", "🤖 AI menu", "📱 Phone / PC view", "🔄 Reload", "⌨ AI Keyboard chalu koro"};
+        for (int i = 0; i < names.length; i++) {
+            final int n = i;
+            TextView t = chip(names[i], 0xFF2B2250, 0xFF3A2F6B, 14, v -> {
+                root.removeView(shade);
+                if (n == 0) { sp.edit().putString(AiProvider.KEY, "chatgpt").apply(); showAiLogin(); }
+                else if (n == 1) showAiMenu();
+                else if (n == 2) { phoneLayout = !phoneLayout; web.evaluateJavascript("window.__ytpPhone&&window.__ytpPhone(" + phoneLayout + ")", null); }
+                else if (n == 3) web.reload();
+                else startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS));
+            });
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2);
+            l.setMargins(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            p.addView(t, l);
+        }
+        shade.addView(p, new FrameLayout.LayoutParams(Ui.dp(this, 250), -1, Gravity.START));
+        sidePanel = shade;
+        root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+    }
 
     private ChatGptWeb ai() {
         if (ai == null) {
@@ -669,6 +711,14 @@ public class WebAppActivity extends Activity {
         if (customView != null) { chrome.onHideCustomView(); return; }
         if (aiPanel != null && aiPanel.getParent() != null) { hideAiPanel(); return; }
         if (aiDone != null) { if (ai != null && ai.onBack(AiProvider.id(sp))) return; hideAiLogin(); return; }
+        if (sidePanel != null && sidePanel.getParent() != null) { root.removeView(sidePanel); return; }
+        if (web != null && phoneView) {                          // open chat -> chat list first
+            web.evaluateJavascript("!!(window.__ytpBack&&window.__ytpBack())", v -> {
+                if ("true".equals(v) || isFinishing()) return;
+                if (web != null && web.canGoBack()) web.goBack(); else finish();
+            });
+            return;
+        }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         super.onBackPressed();
     }

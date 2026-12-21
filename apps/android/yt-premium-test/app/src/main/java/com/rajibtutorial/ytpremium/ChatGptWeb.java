@@ -1,6 +1,6 @@
 package com.rajibtutorial.ytpremium;
 
-import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -67,14 +67,14 @@ final class ChatGptWeb {
         java.util.function.Consumer<String> onPartial;   // the answer so far (not from the page-text fallback)
     }
 
-    private final Activity act;
+    private final Context act;
     private final FrameLayout webLayer, popupLayer;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Site> sites = new ArrayList<>();
     private WebView popup;
     private boolean polling;
 
-    ChatGptWeb(Activity act, FrameLayout webLayer, FrameLayout popupLayer) {
+    ChatGptWeb(Context act, FrameLayout webLayer, FrameLayout popupLayer) {
         this.act = act;
         this.webLayer = webLayer;
         this.popupLayer = popupLayer;
@@ -773,9 +773,9 @@ final class ChatGptWeb {
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme();
                 if (scheme.equals("http") || scheme.equals("https")) return false;
                 try {
-                    act.startActivity(scheme.equals("intent")
+                    act.startActivity((scheme.equals("intent")
                             ? android.content.Intent.parseUri(uri.toString(), android.content.Intent.URI_INTENT_SCHEME)
-                            : new android.content.Intent(android.content.Intent.ACTION_VIEW, uri));
+                            : new android.content.Intent(android.content.Intent.ACTION_VIEW, uri)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (Throwable t) {
                     Log.e(TAG, "link not opened: " + uri, t);
                 }
