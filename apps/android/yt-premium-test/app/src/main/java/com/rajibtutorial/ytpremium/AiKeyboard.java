@@ -559,6 +559,8 @@ public class AiKeyboard extends InputMethodService {
         set.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         for (int i = 0; i < tools.getChildCount(); i++)
             tools.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 100), -1));
+        tools.removeView(clip);
+        tools.addView(clip, 0);
         toolsBox = new android.widget.HorizontalScrollView(this);
         toolsBox.setHorizontalScrollBarEnabled(false);
         toolsBox.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -640,8 +642,14 @@ public class AiKeyboard extends InputMethodService {
         if (word.length() > 0) return false;
         InputConnection c = getCurrentInputConnection();
         if (c == null) return true;
-        return android.text.TextUtils.isEmpty(c.getTextBeforeCursor(1, 0)) && android.text.TextUtils.isEmpty(c.getTextAfterCursor(1, 0))
-                && android.text.TextUtils.isEmpty(c.getSelectedText(0));
+        // some apps keep an invisible character or their hint ("Ask ...") inside an empty box
+        CharSequence before = c.getTextBeforeCursor(200, 0), after = c.getTextAfterCursor(200, 0);
+        String all = ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString()))
+                .replaceAll("[\\s\\u200B-\\u200F\\u2060\\uFEFF\\uFFFC]", "");
+        if (all.isEmpty()) return true;
+        EditorInfo e = getCurrentInputEditorInfo();
+        return e != null && e.hintText != null && (before == null || before.length() == 0)
+                && all.equals(e.hintText.toString().replaceAll("\\s", ""));
     }
 
     /** a purple AI pill in the scrolling tools row */
