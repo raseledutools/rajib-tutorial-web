@@ -394,18 +394,18 @@ public class AiKeyboard extends InputMethodService {
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView grid = key(bar, "▪▪\n▪▪", 1f, v -> { toolsOpen = !toolsOpen; toneOpen = false; status.setText(""); refreshBar(); });
+        TextView grid = key(bar, "", 1f, v -> { toolsOpen = !toolsOpen; toneOpen = false; status.setText(""); refreshBar(); });
+        ((Key) grid).icon = 2;
         grid.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         grid.setBackground(null);
         grid.setTextSize(13);
         grid.setLineSpacing(0, 0.8f);
         barBox = new FrameLayout(this);
         bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
-        micKey = (Key) key(bar, "🎤", 1f, v -> voice());          // tap: talk, hold: voice language BN / EN
-        micKey.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
-        micKey.setBackground(face(0xFF38393C, 22));
-        micKey.setTextSize(17);
-        micKey.setPadding(0, Ui.dp(this, 10), 0, 0);
+        micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: talk, hold: voice language BN / EN
+        micKey.icon = 1;
+        micKey.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 50), -1));
+        micKey.setBackground(face(0xFF3A3D42, 25));
         micKey.setOnLongClickListener(v -> { switchVoice(); return true; });
         refreshMic();
         tools = new LinearLayout(this);
@@ -566,6 +566,10 @@ public class AiKeyboard extends InputMethodService {
         String hint;
         boolean middle;                  // hint centred above the label
         int arrow;                       // shift key icon: 0 none, 1 off (outline), 2 shift (filled), 3 caps lock (filled + bar)
+        int icon;                        // drawn icon: 1 microphone, 2 Gboard 4-square grid
+        boolean active;                  // microphone is listening: icon turns blue
+        private final android.graphics.Paint ip = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF ir = new android.graphics.RectF();
         private final android.graphics.Paint ap = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Path arrowPath = new android.graphics.Path();
         private final android.graphics.Paint hp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -595,6 +599,30 @@ public class AiKeyboard extends InputMethodService {
                 arrowPath.close();
                 cv.drawPath(arrowPath, ap);
                 if (arrow == 3) cv.drawRect(cx - 4 * d, t + 20 * d, cx + 4 * d, t + 22 * d, ap);
+            }
+            if (icon > 0) {
+                float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                ip.setColor(active ? 0xFF8AB4F8 : 0xFFE3E3E3);
+                ip.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                if (icon == 1) {                                  // microphone: capsule, holder arc, stem, base
+                    cy += 2 * d;
+                    ip.setStyle(android.graphics.Paint.Style.FILL);
+                    ir.set(cx - 4.5f * d, cy - 11 * d, cx + 4.5f * d, cy + 2 * d);
+                    cv.drawRoundRect(ir, 4.5f * d, 4.5f * d, ip);
+                    ip.setStyle(android.graphics.Paint.Style.STROKE);
+                    ip.setStrokeWidth(2f * d);
+                    ir.set(cx - 8 * d, cy - 8 * d, cx + 8 * d, cy + 7 * d);
+                    cv.drawArc(ir, 0, 180, false, ip);
+                    cv.drawLine(cx, cy + 7 * d, cx, cy + 11 * d, ip);
+                    cv.drawLine(cx - 4 * d, cy + 11 * d, cx + 4 * d, cy + 11 * d, ip);
+                } else {                                          // four rounded squares
+                    ip.setStyle(android.graphics.Paint.Style.FILL);
+                    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
+                        float x = cx + (i == 0 ? -7.5f : 1.5f) * d, y = cy + (j == 0 ? -7.5f : 1.5f) * d;
+                        ir.set(x, y, x + 6 * d, y + 6 * d);
+                        cv.drawRoundRect(ir, 1.8f * d, 1.8f * d, ip);
+                    }
+                }
             }
             if (hint != null) cv.drawText(hint, middle ? (getWidth() - hp.measureText(hint)) / 2 : getWidth() - hp.measureText(hint) - 7 * d, (middle ? 18 : 15) * d, hp);
         }
@@ -1007,6 +1035,7 @@ public class AiKeyboard extends InputMethodService {
     private void refreshMic() {
         if (micKey == null) return;
         micKey.hint = voiceIsBn() ? "BN" : "EN";
+        micKey.active = mic != null;
         micKey.invalidate();
     }
 
@@ -1036,6 +1065,7 @@ public class AiKeyboard extends InputMethodService {
         final String lang = bn ? "bn-BD" : "en-US";
         final int at = field;
         mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        refreshMic();
         mic.setRecognitionListener(new android.speech.RecognitionListener() {
             private String first(android.os.Bundle b) {
                 java.util.ArrayList<String> l = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
@@ -1073,6 +1103,7 @@ public class AiKeyboard extends InputMethodService {
         if (c != null) c.finishComposingText();       // keep what was already heard
         mic.destroy();
         mic = null;
+        refreshMic();
     }
 
     @Override
