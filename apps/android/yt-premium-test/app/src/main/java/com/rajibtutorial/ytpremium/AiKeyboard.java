@@ -50,6 +50,9 @@ public class AiKeyboard extends InputMethodService {
     private final Runnable clearStatus = () -> { if (status != null) status.setText(""); };
     private android.database.ContentObserver shots;
     private int field;                       // changes when the person moves to another text box
+    private Key micKey;                      // mic button, shows BN / EN in its corner
+    private Boolean voiceBn;                 // null = voice follows the keyboard language; long-press the mic to pick one
+    private TextView spaceKey;               // the space bar, so the language swap can slide its label
 
     @Override
     public void onCreate() {
@@ -314,15 +317,18 @@ public class AiKeyboard extends InputMethodService {
         suggest();
     }
 
-    /** slide on the space bar to move the cursor */
+    /** slow drag on the space bar moves the cursor; a quick flick left or right swaps the language */
     private void slide(TextView space) {
-        final float[] x = {0};
+        final float[] x = {0, 0};                 // x at the last step, x at touch down
+        final long[] down = {0};
         final boolean[] moved = {false};
         space.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { x[0] = e.getX(); moved[0] = false; return false; }
+            int act = e.getAction();
+            if (act == android.view.MotionEvent.ACTION_DOWN) { x[0] = x[1] = e.getX(); down[0] = e.getEventTime(); moved[0] = false; return false; }
+            long age = e.getEventTime() - down[0];
             float dx = e.getX() - x[0];
             int step = Ui.dp(this, 14);
-            if (e.getAction() == android.view.MotionEvent.ACTION_MOVE && Math.abs(dx) > (moved[0] ? step : Ui.dp(this, 42))) {
+            if (act == android.view.MotionEvent.ACTION_MOVE && (moved[0] || age > 260) && Math.abs(dx) > (moved[0] ? step : Ui.dp(this, 42))) {
                 moved[0] = true;
                 v.cancelLongPress();
                 finishWord();
@@ -330,7 +336,17 @@ public class AiKeyboard extends InputMethodService {
                 x[0] = e.getX();
                 return true;
             }
-            if (e.getAction() == android.view.MotionEvent.ACTION_UP && moved[0]) { v.setPressed(false); v.cancelLongPress(); return true; }
+            if (act == android.view.MotionEvent.ACTION_UP) {
+                if (moved[0]) { v.setPressed(false); v.cancelLongPress(); return true; }
+                float total = e.getX() - x[1];
+                if (age < 260 && Math.abs(total) > Ui.dp(this, 64)) {
+                    v.setPressed(false);
+                    v.cancelLongPress();
+                    swapLang(total > 0 ? 1 : -1);
+                    return true;
+                }
+                return false;
+            }
             return moved[0];
         });
     }
@@ -382,10 +398,13 @@ public class AiKeyboard extends InputMethodService {
         grid.setLineSpacing(0, 0.8f);
         barBox = new FrameLayout(this);
         bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
-        TextView micKey = key(bar, "🎤", 1f, v -> voice());
+        micKey = (Key) key(bar, "🎤", 1f, v -> voice());          // tap: talk, hold: voice language BN / EN
         micKey.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         micKey.setBackground(face(0xFF38393C, 22));
         micKey.setTextSize(17);
+        micKey.setPadding(0, Ui.dp(this, 10), 0, 0);
+        micKey.setOnLongClickListener(v -> { switchVoice(); return true; });
+        refreshMic();
         tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER_VERTICAL);
         TextView reply = key(tools, "✨ Reply", 1.7f, v -> { toneOpen = !toneOpen; refreshBar(); });
@@ -490,6 +509,9 @@ public class AiKeyboard extends InputMethodService {
     private static final class Key extends TextView {
         String hint;
         boolean middle;                  // hint centred above the label
+        int arrow;                       // shift key icon: 0 none, 1 off (outline), 2 shift (filled), 3 caps lock (filled + bar)
+        private final android.graphics.Paint ap = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path arrowPath = new android.graphics.Path();
         private final android.graphics.Paint hp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final float d;
         Key(android.content.Context c) {
@@ -500,6 +522,24 @@ public class AiKeyboard extends InputMethodService {
         }
         @Override protected void onDraw(android.graphics.Canvas cv) {
             super.onDraw(cv);
+            if (arrow > 0) {
+                float cx = getWidth() / 2f, t = getHeight() / 2f - (arrow == 3 ? 11 : 9) * d;
+                ap.setColor(arrow == 1 ? 0xFFE3E3E3 : 0xFF1F2022);
+                ap.setStyle(arrow == 1 ? android.graphics.Paint.Style.STROKE : android.graphics.Paint.Style.FILL_AND_STROKE);
+                ap.setStrokeWidth(2f * d);
+                ap.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                arrowPath.reset();
+                arrowPath.moveTo(cx, t);
+                arrowPath.lineTo(cx + 9 * d, t + 9 * d);
+                arrowPath.lineTo(cx + 4 * d, t + 9 * d);
+                arrowPath.lineTo(cx + 4 * d, t + 17 * d);
+                arrowPath.lineTo(cx - 4 * d, t + 17 * d);
+                arrowPath.lineTo(cx - 4 * d, t + 9 * d);
+                arrowPath.lineTo(cx - 9 * d, t + 9 * d);
+                arrowPath.close();
+                cv.drawPath(arrowPath, ap);
+                if (arrow == 3) cv.drawRect(cx - 4 * d, t + 20 * d, cx + 4 * d, t + 22 * d, ap);
+            }
             if (hint != null) cv.drawText(hint, middle ? (getWidth() - hp.measureText(hint)) / 2 : getWidth() - hp.measureText(hint) - 7 * d, (middle ? 18 : 15) * d, hp);
         }
     }
@@ -572,7 +612,7 @@ public class AiKeyboard extends InputMethodService {
         for (int i = 0; i < 3; i++) {
             LinearLayout r = row(keys);
             if (i == 1 && !symbols) r.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
-            if (i == 2) key(r, caps ? "⇪" : "⇧", 1.5f, v -> shiftKey()).setBackground(face(shift || caps ? 0xFF8AB4F8 : 0xFF55565A, 7));
+            if (i == 2 && !symbols) styleShift(key(r, "", 1.5f, v -> shiftKey()));
             if (i == 2 && symbols) key(r, symbols2 ? "?১২৩" : "=\\<", 1.5f, v -> { symbols2 = !symbols2; draw(); });
             int n = 0;
             for (char c : rows[i].toCharArray()) {
@@ -608,6 +648,7 @@ public class AiKeyboard extends InputMethodService {
         TextView space = key(r, bangla ? "BN • EN" : "EN • BN", 4.6f, v -> space());
         space.setBackground(face(0xFF47484A, 7));
         space.setOnLongClickListener(v -> { toggleLang(); return true; });
+        spaceKey = space;
         slide(space);
         TextView dot = key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
         dot.setBackground(face(0xFF47484A, 7));
@@ -753,7 +794,7 @@ public class AiKeyboard extends InputMethodService {
                     t.setText(up ? x.toUpperCase(java.util.Locale.ROOT) : x.toLowerCase(java.util.Locale.ROOT));
             }
         }
-        ((LinearLayout) keys.getChildAt(2)).getChildAt(0).setBackground(face(up ? 0xFF8AB4F8 : 0xFF55565A, 7));
+        styleShift((TextView) ((LinearLayout) keys.getChildAt(2)).getChildAt(0));
     }
 
     /** capital after . ? ! and at the start of a box, when the box asks for it */
@@ -764,6 +805,14 @@ public class AiKeyboard extends InputMethodService {
         boolean up = !bangla && !symbols && e != null && c != null && e.inputType != 0 && c.getCursorCapsMode(e.inputType) != 0;
         autoShift = up;
         if (up != shift) { shift = up; applyCase(); }
+    }
+
+    /** Gboard shift key: outline arrow = off, light-blue key + filled arrow = shift, same with a bar = caps lock */
+    private void styleShift(TextView t) {
+        boolean on = shift || caps;
+        ((Key) t).arrow = caps ? 3 : shift ? 2 : 1;
+        t.setBackground(face(on ? 0xFF8AB4F8 : 0xFF55565A, 7));
+        t.invalidate();
     }
 
     private void shiftKey() {
@@ -839,7 +888,36 @@ public class AiKeyboard extends InputMethodService {
         word.setLength(0);
     }
 
-    private void toggleLang() { stopVoice(); finishWord(); bangla = !bangla; draw(); }
+    private void toggleLang() { stopVoice(); finishWord(); bangla = !bangla; voiceBn = null; refreshMic(); draw(); }
+
+    /** quick flick on the space bar: swap Bangla / English, the label slides the way the finger went */
+    private void swapLang(int dir) {
+        toggleLang();
+        if (spaceKey != null) {
+            spaceKey.setTranslationX(dir * Ui.dp(this, 40));
+            spaceKey.setAlpha(0.2f);
+            spaceKey.animate().translationX(0).alpha(1f).setDuration(180).start();
+        }
+        status.setText(bangla ? "বাংলা" : "English");
+    }
+
+    private boolean voiceIsBn() { return voiceBn != null ? voiceBn : bangla; }
+
+    private void refreshMic() {
+        if (micKey == null) return;
+        micKey.hint = voiceIsBn() ? "BN" : "EN";
+        micKey.invalidate();
+    }
+
+    /** hold the mic: talk in the other language without changing the keyboard */
+    private void switchVoice() {
+        boolean bn = !voiceIsBn(), listening = mic != null;
+        voiceBn = bn;
+        refreshMic();
+        if (listening) stopVoice();
+        status.setText(bn ? "ভয়েস: বাংলা" : "Voice: English");
+        if (listening) voice();
+    }
 
     private android.speech.SpeechRecognizer mic;
 
@@ -853,7 +931,8 @@ public class AiKeyboard extends InputMethodService {
             return;
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { status.setText("Ei phone e speech engine paini"); return; }
-        final String lang = bangla ? "bn-BD" : "en-US";
+        final boolean bn = voiceIsBn();
+        final String lang = bn ? "bn-BD" : "en-US";
         final int at = field;
         mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
         mic.setRecognitionListener(new android.speech.RecognitionListener() {
@@ -861,7 +940,7 @@ public class AiKeyboard extends InputMethodService {
                 java.util.ArrayList<String> l = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
                 return l == null || l.isEmpty() ? "" : l.get(0);
             }
-            @Override public void onReadyForSpeech(android.os.Bundle b) { status.setText(bangla ? "🎙 বলুন… (থামাতে আবার চাপুন)" : "🎙 Speak… (tap again to stop)"); }
+            @Override public void onReadyForSpeech(android.os.Bundle b) { status.setText(bn ? "🎙 বলুন… (থামাতে আবার চাপুন)" : "🎙 Speak… (tap again to stop)"); }
             @Override public void onPartialResults(android.os.Bundle b) {
                 InputConnection c = getCurrentInputConnection();
                 String t = first(b);
@@ -943,7 +1022,9 @@ public class AiKeyboard extends InputMethodService {
         finishWord();
         if (secret()) { status.setText("Password box e AI bondho"); return; }
         CharSequence before = c.getTextBeforeCursor(2000, 0), after = c.getTextAfterCursor(2000, 0);
-        final String typed = ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString())).trim();
+        final CharSequence picked = c.getSelectedText(0);
+        final boolean part = act != 0 && picked != null && picked.toString().trim().length() > 0;     // a selection: only that part is changed
+        final String typed = part ? picked.toString().trim() : ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString())).trim();
         String text = typed;
         boolean chat = false;
         EditorInfo ei = getCurrentInputEditorInfo();
@@ -979,7 +1060,7 @@ public class AiKeyboard extends InputMethodService {
                 InputConnection now = getCurrentInputConnection();
                 if (r == null || r.trim().isEmpty()) { status.setText(e); return; }
                 if (at != field || now == null) { status.setText("Box bodle geche, abar chapo"); return; }
-                if (!typed.isEmpty()) now.deleteSurroundingText(2000, 2000);   // the draft replaces what is in the box
+                if (!part && !typed.isEmpty()) now.deleteSurroundingText(2000, 2000);   // the draft replaces what is in the box (a selection is replaced by commitText)
                 now.commitText(r.trim(), 1);
                 status.setText("Hoye geche. Dekhe nijei Send koro");
             });

@@ -1,3 +1,4 @@
+• Keyboard: Gboard-style shift key (arrow, caps lock), flick the space bar to swap Bangla / English, hold the mic to change voice language (BN / EN), AI translate and fix now work on the selected text only
 • Keyboard: new top bar (grid, suggestions, mic), English + Bangla choices while typing, copied screenshot/text chip, new bottom row
 • Ras AI Keyboard: Gboard-style top bar and key preview, reply tone chooser, number pad, second symbol page, comma key, hold . for punctuation, smart enter key, auto capital after a sentence, hold ⌫ to delete words
 • Facebook mode: 🤖 AI comment button - reads the open post and its last 10 comments, ChatGPT (runs hidden in the background, no API key; log in once by long-pressing 🤖) writes a comment, you check it and tap Post. Switch "AI comment: show it first" in ⚙
