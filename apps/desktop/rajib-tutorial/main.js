@@ -711,7 +711,7 @@ function hotspotRun(action) {
       'if($act -eq "on" -and $mgr.TetheringOperationalState -ne 1){$r=Await ($mgr.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
       'if($act -eq "off" -and $mgr.TetheringOperationalState -eq 1){$r=Await ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
       '$cfg=$mgr.GetCurrentAccessPointConfiguration()',
-      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;clients=$mgr.ClientCount}|ConvertTo-Json -Compress)',
+      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;clients=$mgr.ClientCount;profile=[string]$cp.ProfileName}|ConvertTo-Json -Compress)',
       '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
     ].join('\n');
     const enc = Buffer.from(ps, 'utf16le').toString('base64');
@@ -755,7 +755,7 @@ async function netState() {
   return { entry, name: entry ? entry.name : '', connected: !!entry && r.out.split(/\r?\n/).some((l) => l.trim() === entry.name),
     auto: !!pref('netAuto', true), last: netLast, user: pref('netUser', ''), autoHotspot: !!pref('netHotspot', false) };
 }
-let netBusy = false, netLast = '', netWaitUntil = 0;
+let netBusy = false, netLast = '', netWaitUntil = 0, netWasUp = null;
 /* net.log: the last 200 events, shown by the Log button. Never write the password here. */
 const NETLOG = () => path.join(app.getPath('userData'), 'net.log');
 function netLogRead() { try { return fs.readFileSync(NETLOG(), 'utf8'); } catch (_) { return ''; } }
@@ -943,7 +943,8 @@ async function netConnect() {
       netWaitUntil = r.code === 691 ? Date.now() + 5 * 60000 : 0;   // repeated bad logins can get an account locked
     }
     if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
-    if (r.ok && !s.connected) hotspotRebind().catch(() => {});
+    if (r.ok && !s.connected) { netWasUp = true; hotspotRebind().catch(() => {}); }
+    else if (s.connected !== netWasUp) { const was = netWasUp; netWasUp = s.connected; if (s.connected && was === false) hotspotRebind().catch(() => {}); }
     return { ok: r.ok, code: r.code };
   } finally { netBusy = false; }
 }
@@ -951,17 +952,24 @@ async function netConnect() {
    on from before broadband was dialled (or bound to a now-gone connection), phones can show "connected, no
    internet" even though the PC itself is online. A fresh dial means that binding may be stale, so switch the
    hotspot off and straight back on to re-bind it to the connection that is actually up right now. */
+let hotBound = '', hotRebinding = false;
 async function hotspotRebind() {
-  const st = await hotspotRun('state');
-  if (st.ok && st.on) {
-    netLog('internet নতুন connect হয়েছে, hotspot rebind করা হচ্ছে');
-    await hotspotRun('off');
-    await new Promise((res) => setTimeout(res, 1500));
-    const on2 = await hotspotRun('on');
-    netLog(on2.ok ? 'hotspot rebind সফল' : 'hotspot rebind error: ' + on2.reason);
-  } else {
-    hotspotKeep().catch(() => {});
-  }
+  if (hotRebinding) return;
+  hotRebinding = true;
+  try {
+    const st = await hotspotRun('state');
+    if (st.ok && st.on) {
+      netLog('hotspot rebind করা হচ্ছে (internet connection বদলেছে)');
+      await hotspotRun('off');
+      await new Promise((res) => setTimeout(res, 2500));
+      let on2 = await hotspotRun('on');
+      if (!on2.ok) { await new Promise((res) => setTimeout(res, 3000)); on2 = await hotspotRun('on'); }   // connection profile may need a moment to appear
+      if (on2.ok) hotBound = on2.profile || '';
+      netLog(on2.ok ? 'hotspot rebind সফল' : 'hotspot rebind error: ' + on2.reason);
+    } else {
+      hotspotKeep().catch(() => {});
+    }
+  } finally { hotRebinding = false; }
 }
 /* While "hotspot auto on" is ticked, check every minute and switch the hotspot back on if it went off. */
 let hotBusy = false, hotLastError = '';
@@ -970,10 +978,17 @@ async function hotspotKeep() {
   hotBusy = true;
   try {
     let h = await hotspotRun('state');
-    if (h.ok && h.on) { hotLastError = ''; return; }
+    if (h.ok && h.on) {
+      hotLastError = '';
+      /* Hotspot is on, but if the internet connection it was bound to is gone/replaced (PPPoE redial, Wi-Fi switch,
+         auto-redial by Windows) phones connect yet get no internet. Re-bind whenever the active profile changes. */
+      if (h.profile && hotBound && h.profile !== hotBound) { hotBound = h.profile; hotBusy = false; await hotspotRebind(); }
+      else if (h.profile && !hotBound) hotBound = h.profile;
+      return;
+    }
     if (!pref('netHotspot', false)) return;   // switched off while we were checking
     h = await hotspotRun('on');
-    if (h.ok) { hotLastError = ''; netLog('hotspot বন্ধ ছিল, auto on করা হলো'); }
+    if (h.ok) { hotLastError = ''; hotBound = h.profile || ''; netLog('hotspot বন্ধ ছিল, auto on করা হলো'); }
     else if (h.reason !== hotLastError) { hotLastError = h.reason; netLog('hotspot error: ' + h.reason); }   // log a repeating error once
   } finally { hotBusy = false; }
 }
