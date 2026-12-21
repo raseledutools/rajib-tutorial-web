@@ -93,7 +93,7 @@ public class AiKeyboard extends InputMethodService {
                 v.animate().rotationBy(360).scaleX(1.4f).scaleY(1.4f).setDuration(250).withEndAction(() -> draw()).start();
                 store().edit().putString("pins", android.text.TextUtils.join(SEP, now)).apply();
             });
-            if (on) pin.setBackground(Ui.round(this, 0xFF5B3FD6, 7));
+            if (on) pin.setBackground(face(0xFF5B3FD6, 7));
         }
         keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 138)));
         LinearLayout r = row(keys);
@@ -123,9 +123,16 @@ public class AiKeyboard extends InputMethodService {
         w0.edit().putInt(k, w0.getInt(k, 0) + 1).apply();
     }
 
+    private final Runnable later = this::showSuggestions;
+
     private void suggest() {
+        ui.removeCallbacks(later);
+        ui.postDelayed(later, 120);
+    }
+
+    private void showSuggestions() {
         if (sug == null) return;
-        sug.removeAllViews();
+        for (int i = 0; i < sug.getChildCount(); i++) sug.getChildAt(i).setVisibility(View.INVISIBLE);
         final String w = word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
         if (w.isEmpty() || secret()) return;
         final String low = w.toLowerCase(java.util.Locale.ROOT);
@@ -137,7 +144,10 @@ public class AiKeyboard extends InputMethodService {
         for (int i = 0; i < Math.min(3, found.size()); i++) {
             String x = found.get(i);
             final String shown = Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
-            key(sug, shown, 1f, v -> pick(shown));
+            TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
+            t.setText(shown);
+            t.setVisibility(View.VISIBLE);
+            t.setOnClickListener(v -> pick(shown));
         }
     }
 
@@ -159,7 +169,7 @@ public class AiKeyboard extends InputMethodService {
             if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { x[0] = e.getX(); moved[0] = false; return false; }
             float dx = e.getX() - x[0];
             int step = Ui.dp(this, 14);
-            if (e.getAction() == android.view.MotionEvent.ACTION_MOVE && Math.abs(dx) > step) {
+            if (e.getAction() == android.view.MotionEvent.ACTION_MOVE && Math.abs(dx) > (moved[0] ? step : Ui.dp(this, 42))) {
                 moved[0] = true;
                 v.cancelLongPress();
                 finishWord();
@@ -187,7 +197,7 @@ public class AiKeyboard extends InputMethodService {
         ai = new ChatGptWeb(this, web, popup);
 
         LinearLayout bar = row(board);
-        key(bar, "✨ Reply", 1.4f, v -> run(0)).setBackground(Ui.round(this, 0xFF5B3FD6, 20));
+        key(bar, "✨ Reply", 1.4f, v -> run(0)).setBackground(face(0xFF5B3FD6, 20));
         key(bar, "🪄", 1f, v -> run(1));
         key(bar, "📋", 1f, v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
         key(bar, "EN", 1f, v -> run(2));
@@ -221,11 +231,10 @@ public class AiKeyboard extends InputMethodService {
         t.setTextColor(Color.WHITE);
         t.setTextSize(label.length() > 1 ? 14 : 20);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Ui.round(this, 0xFF3C3D40, 7));
+        t.setBackground(face(0xFF3C3D40, 7));
         t.setOnClickListener(l);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, weight);
-        p.setMargins(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
-        r.addView(t, p);
+                r.addView(t, p);
         t.setHapticFeedbackEnabled(true);
         t.setStateListAnimator(pressAnim());
         t.setOnClickListener(v -> { v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); l.onClick(v); });
@@ -247,6 +256,24 @@ public class AiKeyboard extends InputMethodService {
                 android.animation.PropertyValuesHolder.ofFloat("alpha", alpha)).setDuration(ms);
     }
 
+    private android.graphics.drawable.Drawable face(int color, int radius) {
+        return new android.graphics.drawable.InsetDrawable(Ui.round(this, color, radius), Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
+    }
+
+    // 4. fast typing: when the next key goes down before the last one is lifted, type the last one first
+    private View held;
+
+    private void flush() {
+        View v = held;
+        if (v != null && v.isPressed()) { v.performClick(); v.setTag(Boolean.TRUE); }
+        held = null;
+    }
+
+    private final View.OnTouchListener roll = (v, e) -> {
+        if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { flush(); v.setTag(null); held = v; }
+        return false;
+    };
+
     private void draw() {
         keys.removeAllViews();
         if (clips) { drawClips(); return; }
@@ -255,11 +282,17 @@ public class AiKeyboard extends InputMethodService {
         for (int i = 0; i < 3; i++) {
             LinearLayout r = row(keys);
             if (i == 1 && !symbols) r.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
-            if (i == 2) key(r, caps ? "⇪" : "⇧", 1.5f, v -> shiftKey()).setBackground(Ui.round(this, shift || caps ? 0xFF8AB4F8 : 0xFF55565A, 7));
+            if (i == 2) key(r, caps ? "⇪" : "⇧", 1.5f, v -> shiftKey()).setBackground(face(shift || caps ? 0xFF8AB4F8 : 0xFF55565A, 7));
             int n = 0;
             for (char c : rows[i].toCharArray()) {
                 final String x = (shift || caps) && !symbols ? String.valueOf(Character.toUpperCase(c)) : String.valueOf(c);
-                TextView t = key(r, x, 1f, v -> { type(x); if (shift) { shift = false; ui.postDelayed(this::draw, 140); } });
+                TextView t = key(r, x, 1f, v -> {
+                    if (v.getTag() != null) { v.setTag(null); return; }        // already typed by flush()
+                    held = null;
+                    type(((TextView) v).getText().toString());
+                    if (shift) { shift = false; lower(); }
+                });
+                t.setOnTouchListener(roll);
                 if (i == 0 && !symbols) {                          // hold the top row for digits
                     final String d = String.valueOf((n + 1) % 10);
                     t.setOnLongClickListener(v -> { commit(d); return true; });
@@ -280,7 +313,7 @@ public class AiKeyboard extends InputMethodService {
         key(r, bangla ? "EN" : "বাং", 1f, v -> toggleLang());
         key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
         key(r, "↵", 1.5f, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); })
-                .setBackground(Ui.round(this, 0xFF5B7FD6, 20));
+                .setBackground(face(0xFF5B7FD6, 20));
     }
 
     /** hold A = select all, X = cut, C = copy, V = paste (text or image), Z = undo */
@@ -352,6 +385,18 @@ public class AiKeyboard extends InputMethodService {
         LinearLayout r = row(keys);
         key(r, "ABC", 1f, v -> { emoji = false; draw(); });
         repeat(key(r, "⌫", 1f, v -> { }));
+    }
+
+    private void lower() {
+        for (int i = 0; i < 3 && i < keys.getChildCount(); i++) {
+            LinearLayout r = (LinearLayout) keys.getChildAt(i);
+            for (int j = 0; j < r.getChildCount(); j++) {
+                TextView t = (TextView) r.getChildAt(j);
+                String x = t.getText().toString();
+                if (x.length() == 1 && Character.isUpperCase(x.charAt(0))) t.setText(x.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        if (keys.getChildCount() > 2) ((LinearLayout) keys.getChildAt(2)).getChildAt(0).setBackground(face(0xFF55565A, 7));
     }
 
     private void shiftKey() {
@@ -475,7 +520,7 @@ public class AiKeyboard extends InputMethodService {
     public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
         if (word.length() == 0) suggest();
-        if (word.length() > 0 && (ns != ce || ne != ce)) finishWord();     // the cursor was moved away
+        if (word.length() > 0 && ce >= 0 && (ns != ce || ne != ce)) finishWord();     // the cursor was moved away
     }
 
     @Override
