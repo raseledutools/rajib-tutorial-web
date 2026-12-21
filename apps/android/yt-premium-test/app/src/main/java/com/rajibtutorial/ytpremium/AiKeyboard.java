@@ -26,7 +26,7 @@ public class AiKeyboard extends InputMethodService {
     private TextView status;
     private boolean shift, caps, symbols, emoji, bangla, busy;
     private final StringBuilder word = new StringBuilder();   // roman letters of the Bangla word being typed
-    private long lastShift;
+    private long lastShift, lastSpace;
     private boolean clips;                    // clipboard panel open
     private LinearLayout sug;
     private ClipboardManager.OnPrimaryClipChangedListener clipWatch;
@@ -248,6 +248,8 @@ public class AiKeyboard extends InputMethodService {
                     final String d = String.valueOf((n + 1) % 10);
                     t.setOnLongClickListener(v -> { commit(d); return true; });
                 }
+                final char low = Character.toLowerCase(c);
+                if (!symbols && "axcvz".indexOf(low) >= 0) t.setOnLongClickListener(v -> { shortcut(low); return true; });
                 n++;
             }
             if (i == 2) repeat(key(r, "⌫", 1.5f, v -> { }));
@@ -256,13 +258,73 @@ public class AiKeyboard extends InputMethodService {
         key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; draw(); });
         key(r, "☺", 1f, v -> { finishWord(); emoji = true; draw(); });
         key(r, "🌐", 1f, v -> ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
-        TextView space = key(r, bangla ? "বাংলা" : "English", 4f, v -> commit(" "));
+        TextView space = key(r, bangla ? "বাংলা" : "English", 4f, v -> space());
         space.setOnLongClickListener(v -> { toggleLang(); return true; });
         slide(space);
         key(r, bangla ? "EN" : "বাং", 1f, v -> toggleLang());
         key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
         key(r, "↵", 1.5f, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); })
                 .setBackground(Ui.round(this, 0xFF5B7FD6, 20));
+    }
+
+    /** hold A = select all, X = cut, C = copy, V = paste (text or image), Z = undo */
+    private void shortcut(char k) {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null) return;
+        finishWord();
+        if (k == 'v') { paste(); return; }
+        c.performContextMenuAction(k == 'a' ? android.R.id.selectAll : k == 'x' ? android.R.id.cut : k == 'c' ? android.R.id.copy : android.R.id.undo);
+        status.setText(k == 'a' ? "Sob select" : k == 'x' ? "Cut" : k == 'c' ? "Copy" : "Undo");
+    }
+
+    private void paste() {
+        InputConnection c = getCurrentInputConnection();
+        ClipData d = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+        if (c == null || d == null || d.getItemCount() == 0) { status.setText("Clipboard khali"); return; }
+        android.net.Uri u = d.getItemAt(0).getUri();
+        String type = u == null ? null : getContentResolver().getType(u);
+        if (type != null && type.startsWith("image/")) { pasteImage(u, type); return; }
+        CharSequence t = d.getItemAt(0).coerceToText(this);
+        if (t != null) commit(t.toString());
+    }
+
+    /** the image goes in only if the app's text box says it accepts images (chat apps usually do) */
+    private void pasteImage(android.net.Uri from, String type) {
+        if (android.os.Build.VERSION.SDK_INT < 25) { status.setText("Image paste er jonno Android 7.1+ lagbe"); return; }
+        EditorInfo e = getCurrentInputEditorInfo();
+        boolean ok = false;
+        if (e != null && e.contentMimeTypes != null)
+            for (String m : e.contentMimeTypes) if (android.content.ClipDescription.compareMimeTypes(type, m)) ok = true;
+        if (!ok) { status.setText("Ei box image ney na"); return; }
+        try (java.io.InputStream in = getContentResolver().openInputStream(from);
+             java.io.OutputStream out = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "kb_paste"))) {
+            byte[] b = new byte[8192];
+            int n, total = 0;
+            while ((n = in.read(b)) > 0) {
+                if ((total += n) > 20 * 1024 * 1024) throw new java.io.IOException("too big");
+                out.write(b, 0, n);
+            }
+        } catch (Exception ex) { status.setText("Image porte parini"); return; }
+        android.net.Uri u = android.net.Uri.parse("content://" + getPackageName() + ".kbimage/" + System.currentTimeMillis() + "?t=" + android.net.Uri.encode(type));
+        android.view.inputmethod.InputContentInfo info = new android.view.inputmethod.InputContentInfo(u,
+                new android.content.ClipDescription("image", new String[]{type}));
+        boolean sent = getCurrentInputConnection().commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null);
+        status.setText(sent ? "Image paste hoyeche" : "Image paste holo na");
+    }
+
+    /** two quick spaces make a full stop */
+    private void space() {
+        long now = System.currentTimeMillis();
+        InputConnection c = getCurrentInputConnection();
+        CharSequence b = c == null || word.length() > 0 ? null : c.getTextBeforeCursor(2, 0);
+        if (now - lastSpace < 400 && b != null && b.length() == 2 && b.charAt(1) == ' ' && Character.isLetterOrDigit(b.charAt(0))) {
+            c.deleteSurroundingText(1, 0);
+            commit(bangla ? "। " : ". ");
+            lastSpace = 0;
+        } else {
+            commit(" ");
+            lastSpace = now;
+        }
     }
 
     private void drawEmoji() {
@@ -401,10 +463,18 @@ public class AiKeyboard extends InputMethodService {
     }
 
     @Override
+    public void onStartInputView(EditorInfo info, boolean restarting) {
+        super.onStartInputView(info, restarting);
+        if (keys != null) { clips = false; emoji = false; draw(); }
+    }
+
+    @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
         word.setLength(0);
         if (!restarting) field++;
+        shift = !caps && !bangla && info != null && info.inputType != 0 && getCurrentInputConnection() != null
+                && getCurrentInputConnection().getCursorCapsMode(info.inputType) != 0;
     }
 
     private boolean secret() {
