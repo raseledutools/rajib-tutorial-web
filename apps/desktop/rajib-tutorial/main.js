@@ -772,12 +772,59 @@ const NET_WHY = {
   691: 'ISP login reject করেছে: username/password ভুল, account বন্ধ, অথবা আগের session এখনো খোলা / MAC বাঁধা',
   756: 'আরেকটা dial আগে থেকেই চলছে',
 };
-/* Optional saved sign-in (password encrypted by Windows via safeStorage), for when rasdial has none of its own. */
+/* Optional saved sign-in (password encrypted by Windows via safeStorage), for when Windows has none of its own. */
 function netLogin() {
   try {
     const user = pref('netUser', '');
     return user ? [user, safeStorage.decryptString(Buffer.from(pref('netPass', ''), 'base64'))] : [];
   } catch (_) { return []; }
+}
+/* Windows' own "Connect" button asks no password because it already has one saved for this entry (RAS credential
+   store, via "Save this user name and password" — different from, and not reachable through, a bare rasdial call).
+   Pull that saved username/password out with the real RAS API (RasGetEntryDialParams) and dial with it directly,
+   so the app logs in exactly the way the manual Connect button does, with nothing retyped. */
+function psLit(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
+function netDialPS(name, book) {
+  return new Promise((resolve) => {
+    const ps = [
+      '$ErrorActionPreference="Stop"',
+      '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8',
+      'try{',
+      'Add-Type -TypeDefinition @\'',
+      'using System;using System.Runtime.InteropServices;',
+      'public static class RasCred{',
+      '[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct P{',
+      'public int dwSize;',
+      '[MarshalAs(UnmanagedType.ByValTStr,SizeConst=257)]public string szEntryName;',
+      '[MarshalAs(UnmanagedType.ByValTStr,SizeConst=129)]public string szPhoneNumber;',
+      '[MarshalAs(UnmanagedType.ByValTStr,SizeConst=129)]public string szCallbackNumber;',
+      '[MarshalAs(UnmanagedType.ByValTStr,SizeConst=257)]public string szUserName;',
+      '[MarshalAs(UnmanagedType.ByValTStr,SizeConst=257)]public string szPassword;',
+      '[MarshalAs(UnmanagedType.ByValTStr,SizeConst=16)]public string szDomain;',
+      'public int dwSubEntry;public int dwCallbackId;}',
+      '[DllImport("rasapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]',
+      'public static extern int RasGetEntryDialParams(string book, ref P p, ref bool pw);}',
+      '\'@',
+      '$p=New-Object "RasCred+P"',
+      '$p.dwSize=[System.Runtime.InteropServices.Marshal]::SizeOf([type]"RasCred+P")',
+      '$got=$false',
+      '$rc=[RasCred]::RasGetEntryDialParams(' + psLit(book) + ', [ref]$p, [ref]$got)',
+      'if($rc -ne 0 -or -not $got -or [string]::IsNullOrEmpty($p.szUserName)){',
+      'Write-Output (@{ok=$false;reason="nocred"}|ConvertTo-Json -Compress)',
+      '}else{',
+      '$proc=Start-Process -FilePath "rasdial.exe" -ArgumentList @(' + psLit(name) + ',$p.szUserName,$p.szPassword,"/PHONEBOOK:"+' + psLit(book) + ') -NoNewWindow -Wait -PassThru',
+      'Write-Output (@{ok=($proc.ExitCode -eq 0);code=$proc.ExitCode}|ConvertTo-Json -Compress)',
+      '}',
+      '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
+    ].join('\n');
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc],
+      { windowsHide: true, timeout: 40000, encoding: 'utf8' }, (err, out) => {
+        if (err && !out) return resolve({ ok: false, reason: 'unavailable' });
+        try { resolve(JSON.parse(String(out || '').trim().split(/\r?\n/).pop())); }
+        catch (_) { resolve({ ok: false, reason: 'unavailable' }); }
+      });
+  });
 }
 /* "Dialled" is not the same as "internet works", so ask Microsoft's connectivity test page. */
 async function netOnline() {
@@ -792,11 +839,23 @@ async function netConnect() {
   try {
     const s = await netState();
     if (!s.entry) return { ok: false, code: 'noentry' };
-    const login = s.connected ? [] : netLogin();
-    if (!s.connected) netLog('dial শুরু: ' + s.name + (login.length ? ' (app এ save করা login)' : ' (Windows এ save করা login)'));
-    const r = s.connected ? { ok: true, code: 0 } : await rasdial([s.name, ...login, '/PHONEBOOK:' + s.entry.book]);
+    let r = { ok: true, code: 0 };
     if (!s.connected) {
-      netLog(r.ok ? 'dial সফল' : 'error ' + r.code + ': ' + (NET_WHY[r.code] || r.out.trim().replace(/\s+/g, ' ').slice(0, 300)));
+      const login = netLogin();
+      if (login.length) {
+        netLog('dial শুরু: ' + s.name + ' (app এ save করা login)');
+        r = await rasdial([s.name, ...login, '/PHONEBOOK:' + s.entry.book]);
+      } else {
+        netLog('dial শুরু: ' + s.name + ' (Windows এ save করা login, PC এর Connect বাটনের মতো)');
+        const pr = await netDialPS(s.name, s.entry.book);
+        if (pr.reason === 'nocred') {
+          netLog('Windows এ কোনো password save করা নেই, password ছাড়াই চেষ্টা');
+          r = await rasdial([s.name, '/PHONEBOOK:' + s.entry.book]);
+        } else {
+          r = { ok: !!pr.ok, code: pr.ok ? 0 : (pr.code !== undefined ? pr.code : pr.reason), out: pr.reason || '' };
+        }
+      }
+      netLog(r.ok ? 'dial সফল' : 'error ' + r.code + ': ' + (NET_WHY[r.code] || String(r.out || '').trim().replace(/\s+/g, ' ').slice(0, 300) || 'unavailable'));
       netWaitUntil = r.code === 691 ? Date.now() + 5 * 60000 : 0;   // repeated bad logins can get an account locked
     }
     if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
