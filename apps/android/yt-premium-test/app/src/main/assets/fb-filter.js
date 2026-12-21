@@ -322,9 +322,56 @@
     } catch (x) { }
   }
 
+  // ── video "splash": the huge blurred play icon / poster Facebook shows until a video starts, and the thin bar at the top of a reel ──
+  function killVideoSplash() {
+    var C = window.__ytpFbCfg || {};
+    var W = window.innerWidth, H = window.innerHeight;
+    var spl = document.querySelectorAll('[data-ytp-splash]');
+    for (var q = 0; q < spl.length; q++) {                         // the video started: give the overlay back (it is also the pause icon)
+      var pv = spl[q].__ytpV;
+      if (!pv || (pv.currentTime > 0.3 && !pv.paused)) { spl[q].style.removeProperty('visibility'); spl[q].removeAttribute('data-ytp-splash'); }
+    }
+    var vs = document.querySelectorAll('video');
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i], vr = v.getBoundingClientRect();
+      if (vr.width < W * 0.6 || vr.bottom < 0 || vr.top > H) continue;
+      var box = v, lv = 0;
+      while (box.parentElement && lv < 8) {                         // the container of this one video (about screen width)
+        var pr = box.parentElement.getBoundingClientRect();
+        if (pr.height > H * 1.3 || box.parentElement.querySelectorAll('video').length > 1) break;
+        box = box.parentElement; lv++;
+      }
+      var br = box.getBoundingClientRect();
+      // thin bar near the top of the video container (feed videos keep their seek bar at the bottom)
+      var bars = box.querySelectorAll('div,span');
+      for (var j = 0; j < bars.length && j < 400; j++) {
+        var b = bars[j];
+        if (b.getAttribute('data-ytp-hidden')) continue;
+        var r = b.getBoundingClientRect();
+        if (r.height >= 1 && r.height <= 6 && r.width > W * 0.7 && r.top - br.top < br.height * 0.12 && (b.innerText || '').length === 0) hide(b);
+      }
+      if (C.saver) continue;                                        // autoplay off: the poster is wanted
+      var notStarted = v.readyState < 3 || v.currentTime < 0.2;
+      if (!notStarted) continue;
+      var cand = box.querySelectorAll('svg,img,i,div');
+      for (var k = 0; k < cand.length && k < 300; k++) {
+        var c = cand[k];
+        if (c === v || c.contains(v) || c.getAttribute('data-ytp-splash')) continue;
+        var cr = c.getBoundingClientRect();
+        if (cr.width < W * 0.5 || cr.height < H * 0.3) continue;
+        var tag = c.tagName.toLowerCase();
+        var bg = tag === 'div' ? getComputedStyle(c).backgroundImage : '';
+        if (tag === 'div' && (c.childElementCount > 0 || !bg || bg === 'none')) continue;
+        c.style.setProperty('visibility', 'hidden', 'important');
+        c.setAttribute('data-ytp-splash', '1');
+        c.__ytpV = v;
+      }
+    }
+  }
+
   function run() {
     var C = window.__ytpFbCfg || {};
-    try { killOpenApp(); swapMarketplace(); ensureAiBtn(); killTopBar(); } catch (e0) { }
+    try { killOpenApp(); swapMarketplace(); ensureAiBtn(); killTopBar(); killVideoSplash(); } catch (e0) { }
     try {
       var st = document.getElementById('ytp-dark');
       if (C.dark) {
@@ -387,6 +434,8 @@
   // and also re-run on a short schedule for the first ~30 seconds. If anything here fails, the rest of the script still runs.
   try { new MutationObserver(later).observe(document.documentElement || document, { childList: true, subtree: true }); } catch (e) { }
   document.addEventListener('DOMContentLoaded', later);
+  window.addEventListener('scroll', later, true);                       // the banner / splash can appear while scrolling
+  setInterval(function () { try { killOpenApp(); killVideoSplash(); } catch (e) { } }, 2000);
   window.addEventListener('load', later);
   var burst = 0, burstTimer = setInterval(function () { try { run(); } catch (e) { } if (++burst > 40) clearInterval(burstTimer); }, 750);
 
