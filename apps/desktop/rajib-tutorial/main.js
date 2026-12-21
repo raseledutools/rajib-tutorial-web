@@ -841,21 +841,32 @@ async function netConnect() {
     if (!s.entry) return { ok: false, code: 'noentry' };
     let r = { ok: true, code: 0 };
     if (!s.connected) {
+      /* Windows keeps a per-user phonebook (%APPDATA%) and an all-users one (%ProgramData%). If an entry with the
+         same name exists in both, only one of them may actually have the saved password — try every copy in turn
+         and stop at the first that works, so a stale duplicate elsewhere never silently blocks the real one. */
+      const entries = broadbandEntries();
+      const appBook = process.env.APPDATA ? path.join(process.env.APPDATA, 'Microsoft', 'Network', 'Connections', 'Pbk', 'rasphone.pbk') : '';
+      const label = (b) => b === appBook ? 'per-user' : 'all-users';
+      if (entries.length > 1) netLog(entries.length + 'টি broadband entry পাওয়া গেছে: ' + entries.map((e) => label(e.book)).join(', '));
       const login = netLogin();
-      if (login.length) {
-        netLog('dial শুরু: ' + s.name + ' (app এ save করা login)');
-        r = await rasdial([s.name, ...login, '/PHONEBOOK:' + s.entry.book]);
-      } else {
-        netLog('dial শুরু: ' + s.name + ' (Windows এ save করা login, PC এর Connect বাটনের মতো)');
-        const pr = await netDialPS(s.name, s.entry.book);
-        if (pr.reason === 'nocred') {
-          netLog('Windows এ কোনো password save করা নেই, password ছাড়াই চেষ্টা');
-          r = await rasdial([s.name, '/PHONEBOOK:' + s.entry.book]);
+      for (const ent of entries) {
+        const lab = label(ent.book);
+        if (login.length) {
+          netLog('dial শুরু: ' + ent.name + ' [' + lab + '] (app এ save করা login)');
+          r = await rasdial([ent.name, ...login, '/PHONEBOOK:' + ent.book]);
         } else {
-          r = { ok: !!pr.ok, code: pr.ok ? 0 : (pr.code !== undefined ? pr.code : pr.reason), out: pr.reason || '' };
+          netLog('dial শুরু: ' + ent.name + ' [' + lab + '] (Windows এ save করা login)');
+          const pr = await netDialPS(ent.name, ent.book);
+          if (pr.reason === 'nocred') {
+            netLog('[' + lab + '] এ কোনো password save করা নেই, password ছাড়াই চেষ্টা');
+            r = await rasdial([ent.name, '/PHONEBOOK:' + ent.book]);
+          } else {
+            r = { ok: !!pr.ok, code: pr.ok ? 0 : (pr.code !== undefined ? pr.code : pr.reason), out: pr.reason || '' };
+          }
         }
+        netLog(r.ok ? 'dial সফল [' + lab + ']' : 'error ' + r.code + ' [' + lab + ']: ' + (NET_WHY[r.code] || String(r.out || '').trim().replace(/\s+/g, ' ').slice(0, 300) || 'unavailable'));
+        if (r.ok) break;
       }
-      netLog(r.ok ? 'dial সফল' : 'error ' + r.code + ': ' + (NET_WHY[r.code] || String(r.out || '').trim().replace(/\s+/g, ' ').slice(0, 300) || 'unavailable'));
       netWaitUntil = r.code === 691 ? Date.now() + 5 * 60000 : 0;   // repeated bad logins can get an account locked
     }
     if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
