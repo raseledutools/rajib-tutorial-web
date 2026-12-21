@@ -858,7 +858,7 @@ public class AiKeyboard extends InputMethodService {
         String icon = action == EditorInfo.IME_ACTION_SEARCH ? "🔍" : action == EditorInfo.IME_ACTION_SEND ? "➤"
                 : action == EditorInfo.IME_ACTION_GO ? "→" : action == EditorInfo.IME_ACTION_NEXT ? "⇥"
                 : action == EditorInfo.IME_ACTION_DONE ? "✓" : "↵";
-        TextView enter = key(r, icon, weight, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        TextView enter = key(r, icon, weight, v -> { finishWord(); if (dotAsk()) return; if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
         enter.setBackground(face(0xFFA8C7FA, 26));
         enter.setTextSize(24);
         enter.setTextColor(0xFF1F2022);
@@ -1313,6 +1313,49 @@ public class AiKeyboard extends InputMethodService {
                 status.setText("Hoye geche. Dekhe nijei Send koro");
             });
         }).start();
+    }
+
+    /** type ".. your question" and press Enter: the line goes to the AI and the answer is written right there, in any app */
+    private boolean dotAsk() {
+        final InputConnection c = getCurrentInputConnection();
+        if (c == null || busy || secret()) return false;
+        CharSequence b = c.getTextBeforeCursor(2000, 0);
+        if (b == null) return false;
+        String all = b.toString();
+        int nl = all.lastIndexOf('\n');
+        final String line = all.substring(nl + 1);
+        String t = line.trim();
+        if (!t.startsWith("..") || t.startsWith("...")) return false;
+        final String q = t.substring(2).trim();
+        if (q.isEmpty()) return false;
+        c.deleteSurroundingText(line.length(), 0);          // the question line is removed, the answer takes its place
+        final String prompt = "Answer the question below directly and briefly, in the same language and script the question is written in. No greeting, no introduction, no markdown symbols - just the answer.\n\n" + q;
+        busy = true;
+        status.setText("AI bhabche…");
+        final ChatGptWeb a = ai;
+        final int at = field;
+        SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+        final String id = AiProvider.id(sp);
+        new Thread(() -> {
+            ChatGptWeb.Alive alive = () -> a == ai;
+            String[] err = {""};
+            String pe = a.prepare(id, alive);
+            final String r = pe == null ? a.ask(id, prompt, err, alive) : null;
+            final String e = pe != null ? pe : err[0];
+            ui.post(() -> {
+                busy = false;
+                if (a != ai) return;
+                InputConnection now = getCurrentInputConnection();
+                if (now == null || at != field) { status.setText("Box bodle geche, abar chapo"); return; }
+                if (r == null || r.trim().isEmpty()) { now.commitText(line, 1); status.setText(e); return; }   // failed: the typed line comes back
+                String out = r.trim();
+                now.commitText(out, 1);
+                lastAi = out;
+                lastOrig = "";
+                status.setText("Uttor hoye geche");
+            });
+        }).start();
+        return true;
     }
 
     @Override
