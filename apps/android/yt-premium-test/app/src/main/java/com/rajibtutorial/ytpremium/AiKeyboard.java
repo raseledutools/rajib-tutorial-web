@@ -46,6 +46,9 @@ public class AiKeyboard extends InputMethodService {
     private TextView pvText;                     // magnified key preview, drawn inside the keyboard window
     private FrameLayout rootV, barBox;           // barBox = the ONE bar above the keys
     private LinearLayout tools, tones;           // tools = AI/Gboard buttons, tones = reply type chips
+    private android.widget.HorizontalScrollView toolsBox;   // the tools row scrolls sideways, like Gboard's toolbar
+    private String lastAi, lastOrig;             // last AI text put in the box and what it replaced (for undo)
+    private int emojiCat;                        // emoji panel tab: 0 recent, 1.. categories
     private boolean toneOpen;
     private final Runnable clearStatus = () -> { if (status != null) status.setText(""); };
     private android.database.ContentObserver shots;
@@ -414,12 +417,29 @@ public class AiKeyboard extends InputMethodService {
             startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             return true;
         });
-        tool(tools, "🪄", v -> run(1, null));
-        tool(tools, "📋", v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
-        tool(tools, "EN", v -> run(2, null));
-        tool(tools, "অনু", v -> run(3, null));
-        tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
-        barBox.addView(tools, new FrameLayout.LayoutParams(-1, -1));
+        reply.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 92), -1));
+        aiTool("🪄 ঠিক করো", 1, 92);
+        aiTool("EN", 2, 52);
+        aiTool("অনু", 3, 52);
+        aiTool("📝 সারাংশ", 4, 88);
+        aiTool("➕ বড়", 5, 70);
+        aiTool("➖ ছোট", 6, 70);
+        aiTool("😊 ইমোজি", 7, 84);
+        aiTool("✍ চালাও", 8, 80);
+        aiTool("💡 উত্তর", 9, 80);
+        aiTool("🧒 সহজ", 10, 74);
+        aiTool("👔 প্রফেশনাল", 11, 104);
+        TextView undo = tool(tools, "↩ Undo", v -> undoAi());
+        undo.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 72), -1));
+        TextView clip = tool(tools, "📋", v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
+        clip.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
+        TextView set = tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
+        set.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
+        toolsBox = new android.widget.HorizontalScrollView(this);
+        toolsBox.setHorizontalScrollBarEnabled(false);
+        toolsBox.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        toolsBox.addView(tools, new FrameLayout.LayoutParams(-2, -1));
+        barBox.addView(toolsBox, new FrameLayout.LayoutParams(-1, -1));
         sugRow = new LinearLayout(this);
         sugRow.setVisibility(View.GONE);
         sug = new LinearLayout(this);
@@ -488,12 +508,48 @@ public class AiKeyboard extends InputMethodService {
 
     /** ONE bar: reply types while choosing, a message while the AI works, word suggestions while typing, otherwise the buttons */
     private void refreshBar() {
-        if (barBox == null || status == null || sugRow == null) return;
+        if (barBox == null || status == null || sugRow == null || toolsBox == null) return;
         boolean msg = status.getText().length() > 0, any = false;
         for (int i = 0; i < sug.getChildCount(); i++) if (sug.getChildAt(i).getVisibility() == View.VISIBLE) any = true;
-        View show = toneOpen ? tones : msg ? status : toolsOpen ? tools : any ? sugRow
-                : (imgUri != null && imgThumb.getDrawable() != null) || clipText != null ? imgBar : tools;
-        for (View v : new View[]{tones, status, tools, sugRow, imgBar}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
+        View show = toneOpen ? tones : msg ? status : toolsOpen ? toolsBox : any ? sugRow
+                : (imgUri != null && imgThumb.getDrawable() != null) || clipText != null ? imgBar : toolsBox;
+        for (View v : new View[]{tones, status, toolsBox, sugRow, imgBar}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
+    }
+
+    /** a purple AI pill in the scrolling tools row */
+    private void aiTool(String label, final int act, int widthDp) {
+        TextView t = key(tools, label, 1f, v -> run(act, null));
+        t.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, widthDp), -1));
+        t.setBackground(face(0xFF3A3552, 20));
+        t.setTextColor(0xFFD0BCFF);
+        t.setTextSize(13);
+        t.setSingleLine(true);
+    }
+
+    /** put back the text the last AI action replaced */
+    private void undoAi() {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null || lastAi == null) { status.setText("Undo korar kichu nei"); return; }
+        CharSequence b = c.getTextBeforeCursor(lastAi.length(), 0);
+        if (b == null || !b.toString().equals(lastAi)) { status.setText("Text bodle geche, undo hobe na"); return; }
+        c.deleteSurroundingText(lastAi.length(), 0);
+        if (lastOrig != null && !lastOrig.isEmpty()) c.commitText(lastOrig, 1);
+        lastAi = null;
+        status.setText("Undo hoyeche");
+    }
+
+    /** the instruction for the extra AI keys */
+    private static String aiTask(int act) {
+        switch (act) {
+            case 4: return "Summarize my message in a few short lines, in the same language and script.";
+            case 5: return "Rewrite my message longer and more detailed, keeping its meaning, language and script.";
+            case 6: return "Rewrite my message much shorter, keeping its meaning, language and script.";
+            case 7: return "Rewrite my message with fitting emojis added, keeping the same words, language and script.";
+            case 8: return "Continue writing my message from where it stops. Give ONLY the new part that comes next, in the same language and script.";
+            case 9: return "My message is a question or a task. Answer it briefly and clearly, in the same language and script.";
+            case 10: return "Explain my message in very simple words anyone can understand, in the same language and script.";
+            default: return "Rewrite my message in a professional, polished tone, keeping its meaning, language and script.";
+        }
     }
 
     /** flat grey icon button, like the top row of Gboard */
@@ -770,15 +826,60 @@ public class AiKeyboard extends InputMethodService {
         }
     }
 
+    private static final String[] EMOJI_TABS = {"🕒", "😀", "👍", "❤", "🐶", "🍔", "⚽", "💡"};
+    private static final String[] EMOJI = {
+        "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 😐 😑 😶 😏 😒 🙄 😬 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😴 😤 😡 😠 🤬 😈 💀 🤡 👻 👽 🤖 😎 🤓 🧐 🥳 🤩",
+        "👍 👎 👌 ✌ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝ ✋ 🤚 🖐 🖖 👋 🤝 🙏 👏 🙌 👐 🤲 💪 🦾 ✍ 🤳 💅 👀 👂 👃 👄 👅 🧠 🫶 🫡 🙋 🙆 🙅 🤦 🤷 💁 🙇 🚶 🏃 💃 🕺",
+        "❤ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣ 💕 💞 💓 💗 💖 💘 💝 💟 ☮ ✝ ☪ 🕉 ✡ ☯ ♈ ⭐ 🌟 ✨ ⚡ 🔥 💥 🎉 🎊 🎁 🏆 🥇 ✅ ❌ ⭕ ❗ ❓ ‼ 💯 🔔 ♻ ⚠ 🚫 ➕ ➖ ➡ ⬅ ⬆ ⬇ 🔄",
+        "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🐢 🐍 🦎 🐙 🦑 🦀 🐠 🐟 🐬 🐳 🐘 🐪 🌹 🌸 🌼 🌻 🌴 🌳 🌿 🍀 🌍 🌙 ☀ ⛅ ☁ 🌧 ⛈ ❄ 🌈",
+        "🍎 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍆 🥔 🥕 🌽 🌶 🥒 🥦 🍞 🧀 🍗 🍖 🍔 🍟 🍕 🌭 🌮 🌯 🍜 🍝 🍣 🍤 🍚 🍛 🍦 🍩 🍪 🎂 🍰 🍫 🍬 🍭 ☕ 🍵 🥤 🍺 🍷 🥛 💧",
+        "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🏏 🏑 🥊 🎯 ♟ 🎮 🎲 🎧 🎤 🎸 🎹 🥁 🎬 📚 ✈ 🚗 🚕 🚌 🚲 🏍 🚀 🚢 ⛵ 🏠 🏫 🏥 🕌 🌅 🗺 ⛺",
+        "📱 💻 🖥 ⌨ 🖨 📷 📹 📺 📻 ⏰ ⌚ 💡 🔦 🔋 🔌 💰 💵 💳 🧾 📦 📝 ✏ 📌 📎 ✂ 🔒 🔑 🔨 🔧 ⚙ 🧰 💊 🩺 🧪 🔬 🔭 🎓 📖 📰 📧 📞 🛒 🎈 🪔 🕯"
+    };
+
+    private java.util.List<String> recentEmoji() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String x : store().getString("emoji_recent", "").split(" ")) if (!x.isEmpty()) out.add(x);
+        return out;
+    }
+
+    private void rememberEmoji(String e) {
+        java.util.List<String> l = recentEmoji();
+        l.remove(e);
+        l.add(0, e);
+        store().edit().putString("emoji_recent", android.text.TextUtils.join(" ", l.subList(0, Math.min(24, l.size())))).apply();
+    }
+
+    /** Gboard-style emoji panel: scrolling grid, category tabs and recently used emoji */
     private void drawEmoji() {
-        String[] rows = {"😀 😂 🤣 😊 😍 🥰 😘 😎", "🤔 😅 😭 😢 😡 🥺 😴 🤗", "👍 👎 🙏 👏 💪 🤝 👌 ✌", "❤ 💔 🔥 ✨ 🎉 🌹 ☕ ✅"};
-        for (String line : rows) {
-            LinearLayout r = row(keys);
-            for (final String e : line.split(" ")) key(r, e, 1f, v -> commit(e));
+        java.util.List<String> recent = recentEmoji();
+        if (emojiCat == 0 && recent.isEmpty()) emojiCat = 1;
+        String[] items = emojiCat == 0 ? recent.toArray(new String[0]) : EMOJI[emojiCat - 1].split(" ");
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        LinearLayout r = null;
+        for (int i = 0; i < items.length; i++) {
+            if (i % 8 == 0) r = row(list);
+            final String e = items[i];
+            TextView t = key(r, e, 1f, v -> { commit(e); rememberEmoji(e); });
+            t.setBackground(null);
+            t.setTextSize(24);
         }
-        LinearLayout r = row(keys);
-        key(r, "ABC", 1f, v -> { emoji = false; draw(); });
-        repeat(key(r, "⌫", 1f, v -> { }));
+        if (r != null) for (int i = items.length; i % 8 != 0; i++) r.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f));
+        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 165)));
+        LinearLayout bar = row(keys);
+        key(bar, "ABC", 1.4f, v -> { emoji = false; draw(); }).setTextSize(14);
+        for (int i = 0; i < EMOJI_TABS.length; i++) {
+            final int cat = i;
+            TextView t = key(bar, EMOJI_TABS[i], 1f, v -> { emojiCat = cat; draw(); });
+            t.setTextSize(18);
+            t.setBackground(i == emojiCat ? face(0xFF8AB4F8, 14) : null);
+            if (i == emojiCat) t.setTextColor(0xFF1F2022);
+        }
+        repeat(key(bar, "⌫", 1.4f, v -> { }));
     }
 
     /** show the letter keys in the right case without rebuilding the keyboard (safe while a finger is down) */
@@ -1015,7 +1116,7 @@ public class AiKeyboard extends InputMethodService {
         return v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
     }
 
-    /** 0 reply to the copied message, 1 polish, 2 to English, 3 to Bangla */
+    /** 0 reply to the copied message, 1 polish, 2 to English, 3 to Bangla, 4 summary, 5 longer, 6 shorter, 7 emojis, 8 continue, 9 answer, 10 simple, 11 professional */
     private void run(int act, String tone) {
         final InputConnection c = getCurrentInputConnection();
         if (c == null || busy) return;
@@ -1040,7 +1141,7 @@ public class AiKeyboard extends InputMethodService {
         final String prompt = (act == 0 && chat ? "Below is a chat on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
-                : act == 2 ? "Translate my message into natural English." : "Translate my message into natural Bangla (Bangla script).")
+                : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)." : aiTask(act))
                 + (act == 0 && tone != null ? " Tone of the reply: " + tone + "." : "") + " Reply with ONLY the message text.\n\n" + text;
         busy = true;
         status.setText("AI bhabche…");
@@ -1060,8 +1161,12 @@ public class AiKeyboard extends InputMethodService {
                 InputConnection now = getCurrentInputConnection();
                 if (r == null || r.trim().isEmpty()) { status.setText(e); return; }
                 if (at != field || now == null) { status.setText("Box bodle geche, abar chapo"); return; }
-                if (!part && !typed.isEmpty()) now.deleteSurroundingText(2000, 2000);   // the draft replaces what is in the box (a selection is replaced by commitText)
-                now.commitText(r.trim(), 1);
+                boolean add = act == 8 || act == 9;           // continue / answer: written after the text, nothing is removed
+                String out = (add && !typed.isEmpty() ? (act == 9 ? "\n" : " ") : "") + r.trim();
+                if (!add && !part && !typed.isEmpty()) now.deleteSurroundingText(2000, 2000);   // the draft replaces what is in the box (a selection is replaced by commitText)
+                now.commitText(out, 1);
+                lastAi = out;
+                lastOrig = add ? "" : typed;
                 status.setText("Hoye geche. Dekhe nijei Send koro");
             });
         }).start();
