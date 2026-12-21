@@ -27,7 +27,133 @@ public class AiKeyboard extends InputMethodService {
     private boolean shift, caps, symbols, emoji, bangla, busy;
     private final StringBuilder word = new StringBuilder();   // roman letters of the Bangla word being typed
     private long lastShift;
+    private boolean clips;                    // clipboard panel open
+    private LinearLayout sug;
+    private ClipboardManager.OnPrimaryClipChangedListener clipWatch;
+    private static final String SEP = "\u0001";
+    private static final String SEED = "the to and you that is for it of in on are with this have be not but what all can will just ok okay yes no please thank thanks hello good morning night how where when why today tomorrow bhai ami tumi apni kemon achi ache bhalo kothay korbo hobe jabo asbo ekhon pore "
+        + "আমি তুমি আপনি ভাই কেমন আছি আছেন ভালো কোথায় করবো হবে যাবো আসবো এখন পরে ধন্যবাদ ঠিক আচ্ছা না হ্যাঁ আজ কাল আমার তোমার আপনার";
     private int field;                       // changes when the person moves to another text box
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        clipWatch = this::saveClip;
+        ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).addPrimaryClipChangedListener(clipWatch);
+    }
+
+    private SharedPreferences store() { return getSharedPreferences("ytp_kb", MODE_PRIVATE); }
+
+    private java.util.List<String> history() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String x : store().getString("clips", "").split(SEP)) if (!x.isEmpty()) out.add(x);
+        return out;
+    }
+
+    /** newest first, 10 items, kept only on this phone; text marked sensitive (passwords) is skipped */
+    private void saveClip() {
+        ClipboardManager m = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        ClipData d = m.getPrimaryClip();
+        if (d == null || d.getItemCount() == 0 || secret()) return;
+        android.os.PersistableBundle ex = d.getDescription() == null ? null : d.getDescription().getExtras();
+        if (ex != null && ex.getBoolean("android.content.extra.IS_SENSITIVE")) return;
+        CharSequence t = d.getItemAt(0).coerceToText(this);
+        if (t == null || t.toString().trim().isEmpty() || t.length() > 2000) return;
+        java.util.List<String> h = history();
+        h.remove(t.toString());
+        h.add(0, t.toString());
+        store().edit().putString("clips", android.text.TextUtils.join(SEP, h.subList(0, Math.min(10, h.size())))).apply();
+    }
+
+    private void drawClips() {
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        java.util.List<String> h = history();
+        if (h.isEmpty()) key(row(list), "Ekhono kichu copy koroni", 1f, v -> { });
+        for (final String c : h) {
+            TextView t = key(row(list), c.replace('\n', ' '), 1f, v -> commit(c));
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        }
+        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 138)));
+        LinearLayout r = row(keys);
+        key(r, "ABC", 1f, v -> { clips = false; draw(); });
+        key(r, "🗑 Sob muche dao", 2f, v -> { store().edit().remove("clips").apply(); draw(); });
+    }
+
+    // ── word suggestions: a small built-in list plus the words you type (stored only on this phone) ──
+    private boolean canLearn() {
+        EditorInfo e = getCurrentInputEditorInfo();
+        return !secret() && e != null && (e.imeOptions & 0x1000000) == 0;     // IME_FLAG_NO_PERSONALIZED_LEARNING
+    }
+
+    private String lastWord() {
+        InputConnection c = getCurrentInputConnection();
+        CharSequence b = c == null ? null : c.getTextBeforeCursor(40, 0);
+        if (b == null) return "";
+        int i = b.length();
+        while (i > 0 && (Character.isLetter(b.charAt(i - 1)) || (b.charAt(i - 1) >= 0x0980 && b.charAt(i - 1) <= 0x09FF))) i--;
+        return b.subSequence(i, b.length()).toString();
+    }
+
+    private void learn(String w) {
+        if (w.length() < 2 || !canLearn()) return;
+        SharedPreferences w0 = getSharedPreferences("ytp_kb_words", MODE_PRIVATE);
+        String k = w.toLowerCase(java.util.Locale.ROOT);
+        w0.edit().putInt(k, w0.getInt(k, 0) + 1).apply();
+    }
+
+    private void suggest() {
+        if (sug == null) return;
+        sug.removeAllViews();
+        final String w = word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
+        if (w.isEmpty() || secret()) return;
+        final String low = w.toLowerCase(java.util.Locale.ROOT);
+        final java.util.Map<String, ?> mine = getSharedPreferences("ytp_kb_words", MODE_PRIVATE).getAll();
+        java.util.List<String> found = new java.util.ArrayList<>();
+        for (String x : mine.keySet()) if (x.startsWith(low) && !x.equals(low)) found.add(x);
+        java.util.Collections.sort(found, (a, b) -> (Integer) mine.get(b) - (Integer) mine.get(a));
+        for (String x : SEED.split(" ")) if (x.startsWith(low) && !x.equals(low) && !found.contains(x)) found.add(x);
+        for (int i = 0; i < Math.min(3, found.size()); i++) {
+            String x = found.get(i);
+            final String shown = Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
+            key(sug, shown, 1f, v -> pick(shown));
+        }
+    }
+
+    private void pick(String x) {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null) return;
+        if (word.length() == 0) c.deleteSurroundingText(lastWord().length(), 0);
+        c.commitText(x + " ", 1);                       // replaces the Bangla word being composed, if any
+        word.setLength(0);
+        learn(x);
+        suggest();
+    }
+
+    /** slide on the space bar to move the cursor */
+    private void slide(TextView space) {
+        final float[] x = {0};
+        final boolean[] moved = {false};
+        space.setOnTouchListener((v, e) -> {
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { x[0] = e.getX(); moved[0] = false; return false; }
+            float dx = e.getX() - x[0];
+            int step = Ui.dp(this, 14);
+            if (e.getAction() == android.view.MotionEvent.ACTION_MOVE && Math.abs(dx) > step) {
+                moved[0] = true;
+                v.cancelLongPress();
+                finishWord();
+                sendDownUpKeyEvents(dx > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+                x[0] = e.getX();
+                return true;
+            }
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP && moved[0]) { v.setPressed(false); v.cancelLongPress(); return true; }
+            return moved[0];
+        });
+    }
 
     @Override
     public View onCreateInputView() {
@@ -46,7 +172,7 @@ public class AiKeyboard extends InputMethodService {
         LinearLayout bar = row(board);
         key(bar, "✨ Reply", 1.4f, v -> run(0)).setBackground(Ui.round(this, 0xFF5B3FD6, 20));
         key(bar, "🪄", 1f, v -> run(1));
-        key(bar, "📋", 1f, v -> paste());
+        key(bar, "📋", 1f, v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
         key(bar, "EN", 1f, v -> run(2));
         key(bar, "অনু", 1f, v -> run(3));
         key(bar, "⚙", 1f, v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
@@ -57,6 +183,8 @@ public class AiKeyboard extends InputMethodService {
         status.setGravity(Gravity.CENTER);
         status.setText("Reply: age message ta copy koro");
         board.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        sug = new LinearLayout(this);
+        board.addView(sug, new LinearLayout.LayoutParams(-1, Ui.dp(this, 36)));
         keys = new LinearLayout(this);
         keys.setOrientation(LinearLayout.VERTICAL);
         board.addView(keys, new LinearLayout.LayoutParams(-1, -2));
@@ -88,6 +216,7 @@ public class AiKeyboard extends InputMethodService {
 
     private void draw() {
         keys.removeAllViews();
+        if (clips) { drawClips(); return; }
         if (emoji) { drawEmoji(); return; }
         String[] rows = symbols ? new String[]{"1234567890", "@#৳_&-+()/", "*\"':;!?=%"} : new String[]{"qwertyuiop", "asdfghjkl", "zxcvbnm"};
         for (int i = 0; i < 3; i++) {
@@ -110,7 +239,9 @@ public class AiKeyboard extends InputMethodService {
         key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; draw(); });
         key(r, "☺", 1f, v -> { finishWord(); emoji = true; draw(); });
         key(r, "🌐", 1f, v -> ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
-        key(r, bangla ? "বাংলা" : "English", 4f, v -> commit(" ")).setOnLongClickListener(v -> { toggleLang(); return true; });
+        TextView space = key(r, bangla ? "বাংলা" : "English", 4f, v -> commit(" "));
+        space.setOnLongClickListener(v -> { toggleLang(); return true; });
+        slide(space);
         key(r, bangla ? "EN" : "বাং", 1f, v -> toggleLang());
         key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
         key(r, "↵", 1.5f, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); })
@@ -153,6 +284,7 @@ public class AiKeyboard extends InputMethodService {
             word.setLength(word.length() - 1);
             c.setComposingText(Phonetic.convert(word.toString()), 1);
             if (word.length() == 0) c.finishComposingText();
+            suggest();
         } else sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     }
 
@@ -162,13 +294,18 @@ public class AiKeyboard extends InputMethodService {
         if (bangla && !symbols && !secret() && Character.isLetter(x.charAt(0))) {
             word.append(x);
             c.setComposingText(Phonetic.convert(word.toString()), 1);
+            suggest();
         } else commit(x);
     }
 
     private void commit(String x) {
+        boolean letter = x.length() == 1 && Character.isLetter(x.charAt(0));
+        String done = letter ? "" : word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
         finishWord();
         InputConnection c = getCurrentInputConnection();
         if (c != null) c.commitText(x, 1);
+        learn(done);
+        suggest();
     }
 
     private void finishWord() {
@@ -178,12 +315,6 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private void toggleLang() { finishWord(); bangla = !bangla; draw(); }
-
-    private void paste() {
-        ClipData d = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
-        CharSequence t = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).coerceToText(this);
-        if (t != null) commit(t.toString());
-    }
 
     /** hands over to the phone's voice typing keyboard (Google), which switches back when done */
     private void voice() {
@@ -199,6 +330,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
+        if (word.length() == 0) suggest();
         if (word.length() > 0 && (ns != ce || ne != ce)) finishWord();     // the cursor was moved away
     }
 
@@ -263,6 +395,7 @@ public class AiKeyboard extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (ai != null) { ai.destroy(); ai = null; }
         super.onDestroy();
     }
