@@ -751,7 +751,23 @@ async function netState() {
   return { entry, name: entry ? entry.name : '', connected: !!entry && r.out.split(/\r?\n/).some((l) => l.trim() === entry.name),
     auto: !!pref('netAuto', true), last: netLast, user: pref('netUser', ''), autoHotspot: !!pref('netHotspot', false) };
 }
-let netBusy = false, netHotspotDone = false, netLast = '';
+let netBusy = false, netHotspotDone = false, netLast = '', netWaitUntil = 0;
+/* net.log: the last 200 events, shown by the Log button. Never write the password here. */
+const NETLOG = () => path.join(app.getPath('userData'), 'net.log');
+function netLogRead() { try { return fs.readFileSync(NETLOG(), 'utf8'); } catch (_) { return ''; } }
+function netLog(msg) {
+  const lines = netLogRead().split('\n').filter(Boolean).slice(-199);
+  lines.push(new Date().toLocaleString() + '  ' + msg);
+  try { fs.writeFileSync(NETLOG(), lines.join('\n') + '\n'); } catch (_) {}
+}
+const NET_WHY = {
+  619: 'port বন্ধ হয়ে গেছে, একটু পরে আবার চেষ্টা করুন',
+  629: 'server connection কেটে দিয়েছে',
+  651: 'modem/ONU বা cable থেকে সাড়া নেই',
+  678: 'ISP server থেকে সাড়া নেই, cable/ONU দেখুন',
+  691: 'ISP login reject করেছে: username/password ভুল, account বন্ধ, অথবা আগের session এখনো খোলা / MAC বাঁধা',
+  756: 'আরেকটা dial আগে থেকেই চলছে',
+};
 /* Optional saved sign-in (password encrypted by Windows via safeStorage), for when rasdial has none of its own. */
 function netLogin() {
   try {
@@ -772,16 +788,27 @@ async function netConnect() {
   try {
     const s = await netState();
     if (!s.entry) return { ok: false, code: 'noentry' };
-    const r = s.connected ? { ok: true, code: 0 } : await rasdial([s.name, ...netLogin(), '/PHONEBOOK:' + s.entry.book]);
+    const login = s.connected ? [] : netLogin();
+    if (!s.connected) netLog('dial শুরু: ' + s.name + (login.length ? ' (app এ save করা login)' : ' (Windows এ save করা login)'));
+    const r = s.connected ? { ok: true, code: 0 } : await rasdial([s.name, ...login, '/PHONEBOOK:' + s.entry.book]);
+    if (!s.connected) {
+      netLog(r.ok ? 'dial সফল' : 'error ' + r.code + ': ' + (NET_WHY[r.code] || r.out.trim().replace(/\s+/g, ' ').slice(0, 300)));
+      netWaitUntil = r.code === 691 ? Date.now() + 5 * 60000 : 0;   // repeated bad logins can get an account locked
+    }
     if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
     if (r.ok && !s.connected) netHotspotDone = false;
-    if (r.ok && pref('netHotspot', false) && !netHotspotDone) netHotspotDone = !!(await hotspotRun('on')).ok;
+    if (r.ok && pref('netHotspot', false) && !netHotspotDone) {
+      const h = await hotspotRun('on');
+      netHotspotDone = !!h.ok;
+      netLog(h.ok ? 'hotspot on' : 'hotspot error: ' + h.reason);
+    }
     return { ok: r.ok, code: r.code };
   } finally { netBusy = false; }
 }
 function netAutoStart() {
   if (process.platform !== 'win32') return;
-  const tick = () => { if (pref('netAuto', true)) netConnect().catch(() => {}); };
+  netLog('app চালু, auto connect ' + (pref('netAuto', true) ? 'on' : 'off'));
+  const tick = () => { if (pref('netAuto', true) && Date.now() >= netWaitUntil) netConnect().catch((e) => netLog('app error: ' + e.message)); };
   tick();
   setInterval(tick, 30000);
 }
@@ -799,6 +826,7 @@ ipcMain.handle('net:login', (e, user, pass) => {
   writePrefs({ ...readPrefs(), netUser: String(user), netPass: safeStorage.encryptString(String(pass)).toString('base64') });
   return true;
 });
+ipcMain.handle('net:log', (e) => trusted(e) ? netLogRead() : '');
 ipcMain.handle('net:set', (e, key, on) => {
   if (!trusted(e) || !['netAuto', 'netHotspot'].includes(key)) return false;
   writePrefs({ ...readPrefs(), [key]: !!on });
