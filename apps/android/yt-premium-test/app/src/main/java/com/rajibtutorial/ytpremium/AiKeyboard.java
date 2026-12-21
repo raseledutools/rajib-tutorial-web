@@ -32,7 +32,7 @@ public class AiKeyboard extends InputMethodService {
     private LinearLayout sug;
     private ClipboardManager.OnPrimaryClipChangedListener clipWatch;
     private static final String SEP = "\u0001";
-    private static final String SEED = "the to and you that is for it of in on are with this have be not but what all can will just ok okay yes no please thank thanks hello good morning night how where when why today tomorrow bhai ami tumi apni kemon achi ache bhalo kothay korbo hobe jabo asbo ekhon pore "
+    private static final String SEED = "the to and you that is for it of in on are with this have be not but what all can will just ok okay yes no please thank thanks hello good morning night how where when why today tomorrow bhai about after again also always another any app because been before being best better call can't come could day did does doing done don't down even every find first friend from get give going great happy has help here him home hope how's i'm just keep know last later let like little long look love made make many maybe message money more much must need never new next nice not now number off one only other our out over people phone please problem really right said same see send should some someone something sorry still such sure take talk tell than their them then there these they thing think this those time tonight try until use very video wait want was way week well went were while who with work would year your ami tumi apni kemon achi ache bhalo kothay korbo hobe jabo asbo ekhon pore "
         + "আমি তুমি আপনি ভাই কেমন আছি আছেন ভালো কোথায় করবো হবে যাবো আসবো এখন পরে ধন্যবাদ ঠিক আচ্ছা না হ্যাঁ আজ কাল আমার তোমার আপনার";
     private LinearLayout imgBar;                 // the chip in the top bar: a copied screenshot, image or text
     private TextView imgNote;
@@ -288,6 +288,8 @@ public class AiKeyboard extends InputMethodService {
     }
     private static final String[] STARTS = {"I", "The", "What"};
     private static final String[] BN_STARTS = {"আমি", "আপনি", "কি"};
+    private static final String[] COMMON = {"the", "and", "to"};
+    private static final String[] BN_COMMON = {"আমি", "এবং", "কি"};
 
     private static boolean wordChar(char c) { return Character.isLetter(c) || (c >= 0x0980 && c <= 0x09FF); }
 
@@ -318,17 +320,24 @@ public class AiKeyboard extends InputMethodService {
         java.util.List<String> out = new java.util.ArrayList<>();
         InputConnection c = getCurrentInputConnection();
         CharSequence b = c == null ? null : c.getTextBeforeCursor(80, 0);
-        if (b == null || b.length() == 0 || !Character.isWhitespace(b.charAt(b.length() - 1))) return out;
+        if (b == null) return out;
         int i = b.length();
         while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
-        if (i == 0) return out;                        // only spaces so far
+        if (i == 0) {                                  // empty box: words that usually start a message
+            java.util.Collections.addAll(out, bangla ? BN_STARTS : STARTS);
+            return out;
+        }
+        if (i == b.length()) return out;               // no space yet after the punctuation
         char last = b.charAt(i - 1);
         if (last == '.' || last == '?' || last == '!' || last == '\u0964') {      // new sentence
             for (String x : bangla ? BN_STARTS : STARTS) out.add(x);
             return out;
         }
         String prev = wordBefore(0);
-        if (prev.isEmpty()) return out;
+        if (prev.isEmpty()) {                          // after a comma, number or emoji
+            java.util.Collections.addAll(out, bangla ? BN_COMMON : COMMON);
+            return out;
+        }
         String lp = prev.toLowerCase(java.util.Locale.ROOT);
         final java.util.Map<String, ?> mine = getSharedPreferences("ytp_kb_pairs", MODE_PRIVATE).getAll();
         final String pre = lp + SEP;
@@ -340,6 +349,8 @@ public class AiKeyboard extends InputMethodService {
         String seed = two.isEmpty() ? null : NEXT.get(two.toLowerCase(java.util.Locale.ROOT) + " " + lp);
         if (seed == null) seed = NEXT.get(lp);
         if (seed != null) for (String x : seed.split(",")) if (!out.contains(x)) out.add(x);
+        for (String x : wordChar(prev.charAt(0)) && prev.charAt(0) >= 0x0980 ? BN_COMMON : COMMON)
+            if (out.size() < 3 && !out.contains(x)) out.add(x);
         return out;
     }
 
@@ -405,10 +416,10 @@ public class AiKeyboard extends InputMethodService {
             found.add(0, roman);
             found.add(1, w);
             if (!other.equals(w)) found.add(2, other);
-        }
+        } else found.add(0, low);             // the word as typed, then completions
         for (int i = 0; i < Math.min(3, found.size()); i++) {
             String x = found.get(i);
-            final String shown = !composing && Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
+            final String shown = !composing && x.equals(low) ? w : !composing && Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
             TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
             t.setBackground(null);
             t.setTextSize(18);
@@ -552,7 +563,6 @@ public class AiKeyboard extends InputMethodService {
         toolsBox.addView(tools, new FrameLayout.LayoutParams(-2, -1));
         barBox.addView(toolsBox, new FrameLayout.LayoutParams(-1, -1));
         sugRow = new LinearLayout(this);
-        sugRow.setVisibility(View.GONE);
         sug = new LinearLayout(this);
         android.graphics.drawable.GradientDrawable line = new android.graphics.drawable.GradientDrawable();
         line.setColor(0xFF55575B);
@@ -561,9 +571,6 @@ public class AiKeyboard extends InputMethodService {
         sug.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         sug.setDividerPadding(Ui.dp(this, 10));
         sugRow.addView(sug, new LinearLayout.LayoutParams(0, -1, 1f));
-        TextView more = key(sugRow, "⌄", 1f, v -> { toolsOpen = true; refreshBar(); });
-        more.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 36), -1));
-        more.setBackground(null);
         barBox.addView(sugRow, new FrameLayout.LayoutParams(-1, -1));
         barBox.addView(imgBar, new FrameLayout.LayoutParams(-2, Ui.dp(this, 42), Gravity.CENTER));
         tones = new LinearLayout(this);
@@ -620,10 +627,10 @@ public class AiKeyboard extends InputMethodService {
     /** ONE bar: reply types while choosing, a message while the AI works, word suggestions while typing, otherwise the buttons */
     private void refreshBar() {
         if (barBox == null || status == null || sugRow == null || toolsBox == null) return;
-        boolean msg = status.getText().length() > 0, any = false;
-        for (int i = 0; i < sug.getChildCount(); i++) if (sug.getChildAt(i).getVisibility() == View.VISIBLE) any = true;
-        View show = toneOpen ? tones : msg ? status : toolsOpen ? toolsBox : any ? sugRow
-                : (imgUri != null && imgThumb.getDrawable() != null) || clipText != null ? imgBar : toolsBox;
+        boolean msg = status.getText().length() > 0;
+        boolean chip = (imgUri != null && imgThumb.getDrawable() != null) || clipText != null;
+        // the tool buttons stay hidden until the 4-dot button is tapped; otherwise the bar belongs to suggestions
+        View show = toneOpen ? tones : msg ? status : toolsOpen ? toolsBox : chip ? imgBar : sugRow;
         for (View v : new View[]{tones, status, toolsBox, sugRow, imgBar}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
     }
 
@@ -677,7 +684,7 @@ public class AiKeyboard extends InputMethodService {
         String hint;
         boolean middle;                  // hint centred above the label
         int arrow;                       // shift key icon: 0 none, 1 off (outline), 2 shift (filled), 3 caps lock (filled + bar)
-        int icon;                        // drawn icon: 1 microphone, 2 Gboard 4-square grid
+        int icon;                        // drawn icon: 1 microphone, 2 four dots
         boolean active;                  // microphone is listening: icon turns blue
         private final android.graphics.Paint ip = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF ir = new android.graphics.RectF();
@@ -726,12 +733,10 @@ public class AiKeyboard extends InputMethodService {
                     cv.drawArc(ir, 0, 180, false, ip);
                     cv.drawLine(cx, cy + 7 * d, cx, cy + 11 * d, ip);
                     cv.drawLine(cx - 4 * d, cy + 11 * d, cx + 4 * d, cy + 11 * d, ip);
-                } else {                                          // four rounded squares
+                } else {                                          // four dots
                     ip.setStyle(android.graphics.Paint.Style.FILL);
                     for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
-                        float x = cx + (i == 0 ? -7.5f : 1.5f) * d, y = cy + (j == 0 ? -7.5f : 1.5f) * d;
-                        ir.set(x, y, x + 6 * d, y + 6 * d);
-                        cv.drawRoundRect(ir, 1.8f * d, 1.8f * d, ip);
+                        cv.drawCircle(cx + (i == 0 ? -5f : 5f) * d, cy + (j == 0 ? -5f : 5f) * d, 3f * d, ip);
                     }
                 }
             }
@@ -952,6 +957,7 @@ public class AiKeyboard extends InputMethodService {
 
     /** two quick spaces make a full stop */
     private void space() {
+        if (imgUri != null || clipText != null) dropChip();
         long now = System.currentTimeMillis();
         InputConnection c = getCurrentInputConnection();
         CharSequence b = c == null || word.length() > 0 ? null : c.getTextBeforeCursor(2, 0);

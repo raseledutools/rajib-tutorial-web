@@ -1,3 +1,4 @@
+• Ras AI Keyboard: suggestions while typing and after space, like Gboard; the top tool buttons stay hidden until you tap the 4 dots
 • Keyboard: Gboard-style microphone and grid icons (drawn, not emoji); the microphone turns blue while listening
 • Keyboard: the space bar now shows the current language — English or বাংলা
 • Keyboard: the AI tools row now scrolls sideways like Gboard's toolbar and has more AI keys — Fix, EN, অনু, Summary, Longer, Shorter, Add emojis, Continue writing, Answer, Explain simply, Professional tone, and ↩ Undo for the last AI change; Gboard-style emoji panel with scrolling grid, 7 category tabs and recently used emoji
