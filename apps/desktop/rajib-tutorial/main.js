@@ -943,9 +943,25 @@ async function netConnect() {
       netWaitUntil = r.code === 691 ? Date.now() + 5 * 60000 : 0;   // repeated bad logins can get an account locked
     }
     if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
-    if (r.ok && !s.connected) hotspotKeep().catch(() => {});
+    if (r.ok && !s.connected) hotspotRebind().catch(() => {});
     return { ok: r.ok, code: r.code };
   } finally { netBusy = false; }
+}
+/* The hotspot binds to whichever internet connection exists at the moment it's switched on. If it was already
+   on from before broadband was dialled (or bound to a now-gone connection), phones can show "connected, no
+   internet" even though the PC itself is online. A fresh dial means that binding may be stale, so switch the
+   hotspot off and straight back on to re-bind it to the connection that is actually up right now. */
+async function hotspotRebind() {
+  const st = await hotspotRun('state');
+  if (st.ok && st.on) {
+    netLog('internet নতুন connect হয়েছে, hotspot rebind করা হচ্ছে');
+    await hotspotRun('off');
+    await new Promise((res) => setTimeout(res, 1500));
+    const on2 = await hotspotRun('on');
+    netLog(on2.ok ? 'hotspot rebind সফল' : 'hotspot rebind error: ' + on2.reason);
+  } else {
+    hotspotKeep().catch(() => {});
+  }
 }
 /* While "hotspot auto on" is ticked, check every minute and switch the hotspot back on if it went off. */
 let hotBusy = false, hotLastError = '';
@@ -986,6 +1002,18 @@ ipcMain.handle('net:login', (e, user, pass) => {
   return true;
 });
 ipcMain.handle('net:log', (e) => trusted(e) ? netLogRead() : '');
+/* Some ISPs block tethered/shared traffic by noticing the TTL drops by one extra hop; bumping Windows' own
+   DefaultTTL by 1 hides that. Needs an admin registry edit (one UAC prompt), network restart to take effect. */
+ipcMain.handle('net:fixTtl', (e) => {
+  if (!trusted(e)) return null;
+  return new Promise((resolve) => {
+    const ps = 'Set-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters" -Name DefaultTTL -Value 65 -Type DWord -Force';
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      'Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList \'-NoProfile\',\'-EncodedCommand\',\'' + enc + '\' -Wait'],
+      { windowsHide: true, timeout: 30000 }, (err) => { netLog('TTL fix ' + (err ? 'cancel/error হয়েছে' : 'apply করা হয়েছে')); resolve(!err); });
+  });
+});
 ipcMain.handle('net:set', (e, key, on) => {
   if (!trusted(e) || !['netAuto', 'netHotspot'].includes(key)) return false;
   writePrefs({ ...readPrefs(), [key]: !!on });
