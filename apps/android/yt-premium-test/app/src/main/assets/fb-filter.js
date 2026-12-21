@@ -639,13 +639,30 @@
     document.addEventListener('playing', function (e) {
       var v = e.target;
       if (!v || v.tagName !== 'VIDEO' || v.muted) return;               // muted feed autoplay is not "listening"
-      window.__ytpBgVid = v; tell(v, true);
+      v.__ytpUser = false; window.__ytpBgVid = v; tell(v, true);
     }, true);
-    function stopped(e) { var v = e.target; if (v && v === window.__ytpBgVid) tell(v, false); }
+    // Facebook often starts a video muted and the person unmutes it later: no new "playing" event then, so listen to the volume too
+    document.addEventListener('volumechange', function (e) {
+      var v = e.target;
+      if (!v || v.tagName !== 'VIDEO') return;
+      if (!v.muted && v.volume > 0 && !v.paused) { v.__ytpUser = false; window.__ytpBgVid = v; tell(v, true); }
+      else if (v === window.__ytpBgVid && v.muted) tell(v, false);
+    }, true);
+    function stopped(e) {
+      var v = e.target;
+      if (!v || v !== window.__ytpBgVid) return;
+      if (e.type === 'pause' && !window.__ytpBg) v.__ytpUser = true;     // paused while the app is on screen = the person did it
+      tell(v, false);
+    }
     document.addEventListener('pause', stopped, true);
     document.addEventListener('ended', stopped, true);
-    window.__ytpBgToggle = function () { var v = window.__ytpBgVid; if (!v) return; if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () { }); } else v.pause(); };
-    window.__ytpBgPause = function () { var v = window.__ytpBgVid; if (v && !v.paused) v.pause(); };
+    window.__ytpBgToggle = function () { var v = window.__ytpBgVid; if (!v) return; if (v.paused) { v.__ytpUser = false; var p = v.play(); if (p && p.catch) p.catch(function () { }); } else { v.__ytpUser = true; v.pause(); } };
+    window.__ytpBgPause = function () { var v = window.__ytpBgVid; if (v) { v.__ytpUser = true; if (!v.paused) v.pause(); } };
+    // app is in the background: if Facebook / the browser paused the video by itself, play again (a pause by the person is kept)
+    window.__ytpBgKeep = function () {
+      var v = window.__ytpBgVid;
+      if (cfg().bgAudio && v && v.paused && !v.ended && !v.__ytpUser && v.currentTime > 0) { var p = v.play(); if (p && p.catch) p.catch(function () { }); }
+    };
   })();
 
   run();

@@ -1203,17 +1203,49 @@ public class FacebookActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
     @Override protected void onPause() {
-        // a video is playing and Background audio is ON: leave the page running, the foreground service keeps it alive (also with the screen locked)
-        if (web != null && !(opt("fbBgAudio", "1") && bgPlaying)) web.onPause();
+        // a video is playing and Background audio is ON: leave the page running (like the YouTube side), the foreground service keeps the app alive
+        if (web != null) {
+            if (opt("fbBgAudio", "1") && bgPlaying) { web.onResume(); web.resumeTimers(); }
+            else web.onPause();
+        }
         CookieManager.getInstance().flush();
         super.onPause();
     }
-    @Override protected void onStop() { CookieManager.getInstance().flush(); super.onStop(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+
+    private boolean stoppedBg;
+    private final Runnable bgWatch = new Runnable() {
+        @Override public void run() {
+            if (!stoppedBg || web == null) return;
+            if (opt("fbBgAudio", "1")) web.evaluateJavascript("window.__ytpBgKeep&&window.__ytpBgKeep()", null);
+            H.postDelayed(this, 2500);
+        }
+    };
+
+    @Override protected void onStop() {
+        CookieManager.getInstance().flush();
+        if (web != null && !isChangingConfigurations() && opt("fbBgAudio", "1") && bgPlaying) {
+            stoppedBg = true;
+            web.onResume();                                    // the window is hidden now, but the page must keep running and playing
+            web.resumeTimers();
+            web.evaluateJavascript("window.__ytpBg=true", null);
+            H.removeCallbacks(bgWatch);
+            H.postDelayed(bgWatch, 2500);
+        }
+        super.onStop();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        stoppedBg = false;
+        H.removeCallbacks(bgWatch);
+        if (web != null) { web.onResume(); web.evaluateJavascript("window.__ytpBg=false", null); }
+    }
 
     @Override
     protected void onDestroy() {
         ALIVE = false;
+        stoppedBg = false;
+        H.removeCallbacks(bgWatch);
         if (CUR == this) CUR = null;
         bgPlaying = false;
         FbAudioService.stop(getApplicationContext());
