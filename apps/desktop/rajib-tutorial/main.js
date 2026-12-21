@@ -699,7 +699,7 @@ function hotspotRun(action) {
       '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8',
       'try{',
       'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
-      '$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "IAsyncOperation`1"})[0]',
+      '$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq \'IAsyncOperation`1\'})[0]',
       'function Await($op,$t){$m=$asTask.MakeGenericMethod($t);$k=$m.Invoke($null,@($op));$k.Wait(-1)|Out-Null;$k.Result}',
       '[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]|Out-Null',
       '[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]|Out-Null',
@@ -749,16 +749,31 @@ async function netState() {
   const entry = broadbandEntries().find((x) => x.name === pref('netName', '')) || broadbandEntries()[0];
   const r = entry ? await rasdial([]) : { out: '' };
   return { entry, name: entry ? entry.name : '', connected: !!entry && r.out.split(/\r?\n/).some((l) => l.trim() === entry.name),
-    auto: !!pref('netAuto', true), autoHotspot: !!pref('netHotspot', false) };
+    auto: !!pref('netAuto', true), last: netLast, user: pref('netUser', ''), autoHotspot: !!pref('netHotspot', false) };
 }
-let netBusy = false, netHotspotDone = false;
+let netBusy = false, netHotspotDone = false, netLast = '';
+/* Optional saved sign-in (password encrypted by Windows via safeStorage), for when rasdial has none of its own. */
+function netLogin() {
+  try {
+    const user = pref('netUser', '');
+    return user ? [user, safeStorage.decryptString(Buffer.from(pref('netPass', ''), 'base64'))] : [];
+  } catch (_) { return []; }
+}
+/* "Dialled" is not the same as "internet works", so ask Microsoft's connectivity test page. */
+async function netOnline() {
+  try {
+    const r = await net.fetch('http://www.msftconnecttest.com/connecttest.txt', { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    return (await r.text()).startsWith('Microsoft Connect Test');
+  } catch (_) { return false; }
+}
 async function netConnect() {
   if (netBusy) return { ok: false, code: 'busy' };
   netBusy = true;
   try {
     const s = await netState();
     if (!s.entry) return { ok: false, code: 'noentry' };
-    const r = s.connected ? { ok: true, code: 0 } : await rasdial([s.name, '/PHONEBOOK:' + s.entry.book]);
+    const r = s.connected ? { ok: true, code: 0 } : await rasdial([s.name, ...netLogin(), '/PHONEBOOK:' + s.entry.book]);
+    if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
     if (r.ok && !s.connected) netHotspotDone = false;
     if (r.ok && pref('netHotspot', false) && !netHotspotDone) netHotspotDone = !!(await hotspotRun('on')).ok;
     return { ok: r.ok, code: r.code };
@@ -770,7 +785,7 @@ function netAutoStart() {
   tick();
   setInterval(tick, 30000);
 }
-const netPublic = async () => { const { entry, ...s } = await netState(); return s; };
+const netPublic = async () => { const { entry, ...s } = await netState(); return { ...s, online: await netOnline() }; };
 ipcMain.handle('net:state', (e) => trusted(e) ? netPublic() : null);
 ipcMain.handle('net:connect', (e) => trusted(e) ? netConnect() : null);
 ipcMain.handle('net:disconnect', async (e) => {
@@ -778,6 +793,11 @@ ipcMain.handle('net:disconnect', async (e) => {
   writePrefs({ ...readPrefs(), netAuto: false });   // otherwise auto connect would dial again
   const s = await netState();
   return s.entry ? rasdial([s.name, '/DISCONNECT']) : null;
+});
+ipcMain.handle('net:login', (e, user, pass) => {
+  if (!trusted(e) || !safeStorage.isEncryptionAvailable()) return false;
+  writePrefs({ ...readPrefs(), netUser: String(user), netPass: safeStorage.encryptString(String(pass)).toString('base64') });
+  return true;
 });
 ipcMain.handle('net:set', (e, key, on) => {
   if (!trusted(e) || !['netAuto', 'netHotspot'].includes(key)) return false;
