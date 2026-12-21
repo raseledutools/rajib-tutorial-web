@@ -557,6 +557,8 @@ public class AiKeyboard extends InputMethodService {
         clip.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         TextView set = tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
         set.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
+        for (int i = 0; i < tools.getChildCount(); i++)
+            tools.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 100), -1));
         toolsBox = new android.widget.HorizontalScrollView(this);
         toolsBox.setHorizontalScrollBarEnabled(false);
         toolsBox.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -629,9 +631,17 @@ public class AiKeyboard extends InputMethodService {
         if (barBox == null || status == null || sugRow == null || toolsBox == null) return;
         boolean msg = status.getText().length() > 0;
         boolean chip = (imgUri != null && imgThumb.getDrawable() != null) || clipText != null;
-        // the tool buttons stay hidden until the 4-dot button is tapped; otherwise the bar belongs to suggestions
-        View show = toneOpen ? tones : msg ? status : toolsOpen ? toolsBox : chip ? imgBar : sugRow;
+        // tool buttons show in an empty box or after the 4-dot button; while there is text the bar belongs to suggestions
+        View show = toneOpen ? tones : msg ? status : toolsOpen ? toolsBox : chip ? imgBar : boxEmpty() ? toolsBox : sugRow;
         for (View v : new View[]{tones, status, toolsBox, sugRow, imgBar}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean boxEmpty() {
+        if (word.length() > 0) return false;
+        InputConnection c = getCurrentInputConnection();
+        if (c == null) return true;
+        return android.text.TextUtils.isEmpty(c.getTextBeforeCursor(1, 0)) && android.text.TextUtils.isEmpty(c.getTextAfterCursor(1, 0))
+                && android.text.TextUtils.isEmpty(c.getSelectedText(0));
     }
 
     /** a purple AI pill in the scrolling tools row */
@@ -957,6 +967,7 @@ public class AiKeyboard extends InputMethodService {
 
     /** two quick spaces make a full stop */
     private void space() {
+        stopVoice();
         if (imgUri != null || clipText != null) dropChip();
         long now = System.currentTimeMillis();
         InputConnection c = getCurrentInputConnection();
@@ -1110,6 +1121,7 @@ public class AiKeyboard extends InputMethodService {
     private void type(String x) {
         InputConnection c = getCurrentInputConnection();
         if (c == null) return;
+        stopVoice();
         if (imgUri != null || clipText != null) dropChip();
         if (bangla && !symbols && !secret() && Character.isLetter(x.charAt(0))) {
             word.append(x);
@@ -1168,6 +1180,8 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private android.speech.SpeechRecognizer mic;
+    private Runnable listenAgain;            // restarts the recogniser after each sentence or pause
+    private int quiet;                       // rounds in a row that heard nothing
 
     /** listens inside the keyboard (the phone's speech engine does the recognising), Bangla or English like the keyboard */
     private void voice() {
@@ -1182,6 +1196,12 @@ public class AiKeyboard extends InputMethodService {
         final boolean bn = voiceIsBn();
         final String lang = bn ? "bn-BD" : "en-US";
         final int at = field;
+        final android.content.Intent ask = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        quiet = 0;
+        listenAgain = () -> { if (mic != null && at == field) mic.startListening(ask); };
         mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
         refreshMic();
         mic.setRecognitionListener(new android.speech.RecognitionListener() {
@@ -1199,29 +1219,38 @@ public class AiKeyboard extends InputMethodService {
                 InputConnection c = getCurrentInputConnection();
                 String t = first(b);
                 if (c != null && at == field && !t.isEmpty()) c.commitText(t + " ", 1);
-                stopVoice();
-                status.setText("");
+                quiet = 0;
+                ui.postDelayed(listenAgain, 50);           // go on with the next sentence
             }
-            @Override public void onError(int code) { stopVoice(); status.setText("Voice dhorte pareni (" + code + "), abar chapo"); }
+            @Override public void onError(int code) {
+                InputConnection c = getCurrentInputConnection();
+                if (c != null) c.finishComposingText();    // keep what was already heard
+                if (code != android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && ++quiet < 20) {
+                    ui.removeCallbacks(listenAgain);
+                    ui.postDelayed(listenAgain, 250);      // a pause is not the end
+                    return;
+                }
+                stopVoice();
+                status.setText("Voice bondho holo (" + code + "), abar chapo");
+            }
             @Override public void onBeginningOfSpeech() { }
             @Override public void onRmsChanged(float v) { }
             @Override public void onBufferReceived(byte[] x) { }
             @Override public void onEndOfSpeech() { }
             @Override public void onEvent(int t, android.os.Bundle b) { }
         });
-        mic.startListening(new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
+        mic.startListening(ask);
     }
 
     private void stopVoice() {
         if (mic == null) return;
+        ui.removeCallbacks(listenAgain);
         InputConnection c = getCurrentInputConnection();
         if (c != null) c.finishComposingText();       // keep what was already heard
         mic.destroy();
         mic = null;
         refreshMic();
+        status.setText("");
     }
 
     @Override

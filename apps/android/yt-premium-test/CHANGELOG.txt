@@ -1,3 +1,4 @@
+• Ras AI Keyboard: tool buttons show in an empty box, all the same size; voice typing keeps going until you stop it
 • Ras AI Keyboard: a little shorter, and a smaller key pop-up while typing
 • Ras AI Keyboard: suggestions while typing and after space, like Gboard; the top tool buttons stay hidden until you tap the 4 dots
 • Keyboard: Gboard-style microphone and grid icons (drawn, not emoji); the microphone turns blue while listening
