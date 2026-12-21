@@ -724,7 +724,11 @@ function hotspotRun(action) {
   });
 }
 ipcMain.handle('hotspot:state', (e) => trusted(e) ? hotspotRun('state') : null);
-ipcMain.handle('hotspot:toggle', (e, on) => trusted(e) ? hotspotRun(on ? 'on' : 'off') : null);
+ipcMain.handle('hotspot:toggle', (e, on) => {
+  if (!trusted(e)) return null;
+  if (!on) writePrefs({ ...readPrefs(), netHotspot: false });
+  return hotspotRun(on ? 'on' : 'off');
+});
 
 /* PC Internet page: dial the Windows broadband (PPPoE) entry with rasdial, using the sign-in Windows has saved.
    Auto connect runs at app start and every 30 s; the hotspot is switched on once after each new connection. */
@@ -751,7 +755,7 @@ async function netState() {
   return { entry, name: entry ? entry.name : '', connected: !!entry && r.out.split(/\r?\n/).some((l) => l.trim() === entry.name),
     auto: !!pref('netAuto', true), last: netLast, user: pref('netUser', ''), autoHotspot: !!pref('netHotspot', false) };
 }
-let netBusy = false, netHotspotDone = false, netLast = '', netWaitUntil = 0;
+let netBusy = false, netLast = '', netWaitUntil = 0;
 /* net.log: the last 200 events, shown by the Log button. Never write the password here. */
 const NETLOG = () => path.join(app.getPath('userData'), 'net.log');
 function netLogRead() { try { return fs.readFileSync(NETLOG(), 'utf8'); } catch (_) { return ''; } }
@@ -796,14 +800,23 @@ async function netConnect() {
       netWaitUntil = r.code === 691 ? Date.now() + 5 * 60000 : 0;   // repeated bad logins can get an account locked
     }
     if (!s.connected) netLast = new Date().toLocaleTimeString() + (r.ok ? ' — dial হয়েছে' : ' — error ' + r.code);
-    if (r.ok && !s.connected) netHotspotDone = false;
-    if (r.ok && pref('netHotspot', false) && !netHotspotDone) {
-      const h = await hotspotRun('on');
-      netHotspotDone = !!h.ok;
-      netLog(h.ok ? 'hotspot on' : 'hotspot error: ' + h.reason);
-    }
+    if (r.ok && !s.connected) hotspotKeep().catch(() => {});
     return { ok: r.ok, code: r.code };
   } finally { netBusy = false; }
+}
+/* While "hotspot auto on" is ticked, check every minute and switch the hotspot back on if it went off. */
+let hotBusy = false, hotLastError = '';
+async function hotspotKeep() {
+  if (hotBusy || !pref('netHotspot', false)) return;
+  hotBusy = true;
+  try {
+    let h = await hotspotRun('state');
+    if (h.ok && h.on) { hotLastError = ''; return; }
+    if (!pref('netHotspot', false)) return;   // switched off while we were checking
+    h = await hotspotRun('on');
+    if (h.ok) { hotLastError = ''; netLog('hotspot বন্ধ ছিল, auto on করা হলো'); }
+    else if (h.reason !== hotLastError) { hotLastError = h.reason; netLog('hotspot error: ' + h.reason); }   // log a repeating error once
+  } finally { hotBusy = false; }
 }
 function netAutoStart() {
   if (process.platform !== 'win32') return;
@@ -811,6 +824,9 @@ function netAutoStart() {
   const tick = () => { if (pref('netAuto', true) && Date.now() >= netWaitUntil) netConnect().catch((e) => netLog('app error: ' + e.message)); };
   tick();
   setInterval(tick, 30000);
+  const keep = () => hotspotKeep().catch((e) => netLog('app error: ' + e.message));
+  keep();
+  setInterval(keep, 60000);
 }
 const netPublic = async () => { const { entry, ...s } = await netState(); return { ...s, online: await netOnline() }; };
 ipcMain.handle('net:state', (e) => trusted(e) ? netPublic() : null);
@@ -830,7 +846,7 @@ ipcMain.handle('net:log', (e) => trusted(e) ? netLogRead() : '');
 ipcMain.handle('net:set', (e, key, on) => {
   if (!trusted(e) || !['netAuto', 'netHotspot'].includes(key)) return false;
   writePrefs({ ...readPrefs(), [key]: !!on });
-  if (key === 'netHotspot') netHotspotDone = false;
+  if (key === 'netHotspot' && on) hotspotKeep().catch(() => {});
   if (on) { if (key === 'netAuto') applyAutostart(true); netConnect().catch(() => {}); }
   return true;
 });
