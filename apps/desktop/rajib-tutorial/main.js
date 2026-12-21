@@ -845,6 +845,26 @@ function netDialPS(name, book) {
       });
   });
 }
+/* Launch the classic Dial-up phone dialer (rasphone.exe) on this entry — this is the actual program the
+   Settings "Connect" button runs, so it resolves the same saved credentials and needs nothing from us.
+   It is fire-and-forget (a GUI process, may briefly flash a window, like a real click does); we just poll
+   "rasdial" afterwards to see whether the entry came up. */
+function rasphoneDial(name) {
+  return new Promise((resolve) => {
+    try { execFile('rasphone.exe', ['-d', name], { windowsHide: false }, () => {}); }
+    catch (_) { return resolve({ ok: false, reason: 'unavailable' }); }
+    let tries = 0;
+    const poll = () => {
+      tries++;
+      rasdial([]).then((out) => {
+        if (out.out.split(/\r?\n/).some((l) => l.trim() === name)) return resolve({ ok: true });
+        if (tries >= 10) return resolve({ ok: false, reason: 'timeout' });
+        setTimeout(poll, 2000);
+      });
+    };
+    setTimeout(poll, 1500);
+  });
+}
 /* "Dialled" is not the same as "internet works", so ask Microsoft's connectivity test page. */
 async function netOnline() {
   try {
@@ -875,14 +895,20 @@ async function netConnect() {
           netLog('dial শুরু: ' + ent.name + ' [' + lab + '] (app এ save করা login)');
           r = await rasdial([ent.name, ...login, '/PHONEBOOK:' + ent.book]);
         } else {
-          netLog('dial শুরু: ' + ent.name + ' [' + lab + '] (Windows এ save করা login)');
-          const pr = await netDialPS(ent.name, ent.book);
-          if (pr.diag) netLog('RAS credential diag [' + lab + ']: ' + pr.diag);
-          if (pr.reason === 'nocred') {
-            netLog('[' + lab + '] এ কোনো password retrieve করা গেলো না, password ছাড়াই চেষ্টা');
-            r = await rasdial([ent.name, '/PHONEBOOK:' + ent.book]);
+          netLog('dial শুরু: ' + ent.name + ' [' + lab + '] (Windows Connect বাটনের মতো — rasphone)');
+          const pp = await rasphoneDial(ent.name);
+          if (pp.ok) {
+            r = { ok: true, code: 0 };
           } else {
-            r = { ok: !!pr.ok, code: pr.ok ? 0 : (pr.code !== undefined ? pr.code : pr.reason), out: pr.reason || '' };
+            netLog('rasphone দিয়ে connect হয়নি (' + pp.reason + '), RAS credential দিয়ে চেষ্টা');
+            const pr = await netDialPS(ent.name, ent.book);
+            if (pr.diag) netLog('RAS credential diag [' + lab + ']: ' + pr.diag);
+            if (pr.reason === 'nocred') {
+              netLog('[' + lab + '] এ কোনো password retrieve করা গেলো না, password ছাড়াই চেষ্টা');
+              r = await rasdial([ent.name, '/PHONEBOOK:' + ent.book]);
+            } else {
+              r = { ok: !!pr.ok, code: pr.ok ? 0 : (pr.code !== undefined ? pr.code : pr.reason), out: pr.reason || '' };
+            }
           }
         }
         netLog(r.ok ? 'dial সফল [' + lab + ']' : 'error ' + r.code + ' [' + lab + ']: ' + (NET_WHY[r.code] || String(r.out || '').trim().replace(/\s+/g, ' ').slice(0, 300) || 'unavailable'));
