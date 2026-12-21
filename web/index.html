@@ -10305,7 +10305,7 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   const hotState=()=>sh.hotspot.state().then(paint);
   $('npOn').onclick=()=>{
     busy=true;$('npOn').disabled=true;$('npStat').textContent='Connecting…';
-    sh.net.connect().then(r=>{busy=false;load().then(()=>{if(!r.ok)$('npStat').textContent='Connect হয়নি (error '+r.code+')'.replace('(error busy)','(আগের চেষ্টা চলছে, একটু অপেক্ষা করুন)')});hotState()});
+    sh.net.connect().then(r=>{busy=false;load().then(()=>{if(!r.ok)$('npStat').textContent=r.code==='cooldown'?('আগের চেষ্টা reject হয়েছিল, '+(r.waitSec||300)+' সেকেন্ড পরে আবার try করুন'):'Connect হয়নি (error '+r.code+')'.replace('(error busy)','(আগের চেষ্টা চলছে, একটু অপেক্ষা করুন)')});hotState()});
   };
   $('npSave').onclick=()=>sh.net.login($('npUser').value.trim(),$('npPass').value).then(ok=>{$('npPass').value='';$('npSave').textContent=ok?'Saved':'Save হয়নি'});
   $('npOff').onclick=()=>sh.net.disconnect().then(load);

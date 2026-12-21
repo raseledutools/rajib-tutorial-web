@@ -784,6 +784,10 @@ function netLogin() {
    Pull that saved username/password out with the real RAS API (RasGetEntryDialParams) and dial with it directly,
    so the app logs in exactly the way the manual Connect button does, with nothing retyped. */
 function psLit(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
+/* Try RasGetEntryDialParams twice: once against the exact phonebook file (book), once with $null (RAS' own
+   default/merged search across the per-user and all-users phonebooks). Some all-users entries only resolve
+   through the second form. Reports rc/win32 error back too (never the password) so a failure can be diagnosed
+   from the Log even without hands-on access to the PC. */
 function netDialPS(name, book) {
   return new Promise((resolve) => {
     const ps = [
@@ -805,15 +809,30 @@ function netDialPS(name, book) {
       '[DllImport("rasapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]',
       'public static extern int RasGetEntryDialParams(string book, ref P p, ref bool pw);}',
       '\'@',
+      'function TryBook($bookArg,$label){',
       '$p=New-Object "RasCred+P"',
       '$p.dwSize=[System.Runtime.InteropServices.Marshal]::SizeOf([type]"RasCred+P")',
+      '$p.szEntryName=' + psLit(name),
       '$got=$false',
-      '$rc=[RasCred]::RasGetEntryDialParams(' + psLit(book) + ', [ref]$p, [ref]$got)',
-      'if($rc -ne 0 -or -not $got -or [string]::IsNullOrEmpty($p.szUserName)){',
-      'Write-Output (@{ok=$false;reason="nocred"}|ConvertTo-Json -Compress)',
+      '$rc=[RasCred]::RasGetEntryDialParams($bookArg,[ref]$p,[ref]$got)',
+      '$le=if($rc -ne 0){[System.Runtime.InteropServices.Marshal]::GetLastWin32Error()}else{0}',
+      'return @{p=$p;got=$got;rc=$rc;le=$le;label=$label}',
+      '}',
+      '$attempts=@()',
+      '$r1=TryBook ' + psLit(book) + ' "exact-book"',
+      '$attempts+=("exact-book rc=" + $r1.rc + " le=" + $r1.le + " got=" + $r1.got)',
+      '$hit=$null',
+      'if($r1.got -and -not [string]::IsNullOrEmpty($r1.p.szUserName)){$hit=$r1}',
+      'if(-not $hit){',
+      '$r2=TryBook $null "default"',
+      '$attempts+=("default rc=" + $r2.rc + " le=" + $r2.le + " got=" + $r2.got)',
+      'if($r2.got -and -not [string]::IsNullOrEmpty($r2.p.szUserName)){$hit=$r2}',
+      '}',
+      'if(-not $hit){',
+      'Write-Output (@{ok=$false;reason="nocred";diag=($attempts -join "; ")}|ConvertTo-Json -Compress)',
       '}else{',
-      '$proc=Start-Process -FilePath "rasdial.exe" -ArgumentList @(' + psLit(name) + ',$p.szUserName,$p.szPassword,"/PHONEBOOK:"+' + psLit(book) + ') -NoNewWindow -Wait -PassThru',
-      'Write-Output (@{ok=($proc.ExitCode -eq 0);code=$proc.ExitCode}|ConvertTo-Json -Compress)',
+      '$proc=Start-Process -FilePath "rasdial.exe" -ArgumentList @(' + psLit(name) + ',$hit.p.szUserName,$hit.p.szPassword,"/PHONEBOOK:"+' + psLit(book) + ') -NoNewWindow -Wait -PassThru',
+      'Write-Output (@{ok=($proc.ExitCode -eq 0);code=$proc.ExitCode;diag=("via " + $hit.label + "; " + ($attempts -join "; "))}|ConvertTo-Json -Compress)',
       '}',
       '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
     ].join('\n');
@@ -839,6 +858,7 @@ async function netConnect() {
   try {
     const s = await netState();
     if (!s.entry) return { ok: false, code: 'noentry' };
+    if (!s.connected && Date.now() < netWaitUntil) return { ok: false, code: 'cooldown', waitSec: Math.ceil((netWaitUntil - Date.now()) / 1000) };
     let r = { ok: true, code: 0 };
     if (!s.connected) {
       /* Windows keeps a per-user phonebook (%APPDATA%) and an all-users one (%ProgramData%). If an entry with the
@@ -857,8 +877,9 @@ async function netConnect() {
         } else {
           netLog('dial শুরু: ' + ent.name + ' [' + lab + '] (Windows এ save করা login)');
           const pr = await netDialPS(ent.name, ent.book);
+          if (pr.diag) netLog('RAS credential diag [' + lab + ']: ' + pr.diag);
           if (pr.reason === 'nocred') {
-            netLog('[' + lab + '] এ কোনো password save করা নেই, password ছাড়াই চেষ্টা');
+            netLog('[' + lab + '] এ কোনো password retrieve করা গেলো না, password ছাড়াই চেষ্টা');
             r = await rasdial([ent.name, '/PHONEBOOK:' + ent.book]);
           } else {
             r = { ok: !!pr.ok, code: pr.ok ? 0 : (pr.code !== undefined ? pr.code : pr.reason), out: pr.reason || '' };
