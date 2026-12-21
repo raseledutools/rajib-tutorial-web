@@ -34,7 +34,12 @@ public class AiKeyboard extends InputMethodService {
     private static final String SEP = "\u0001";
     private static final String SEED = "the to and you that is for it of in on are with this have be not but what all can will just ok okay yes no please thank thanks hello good morning night how where when why today tomorrow bhai ami tumi apni kemon achi ache bhalo kothay korbo hobe jabo asbo ekhon pore "
         + "আমি তুমি আপনি ভাই কেমন আছি আছেন ভালো কোথায় করবো হবে যাবো আসবো এখন পরে ধন্যবাদ ঠিক আচ্ছা না হ্যাঁ আজ কাল আমার তোমার আপনার";
-    private LinearLayout imgBar;                 // preview of a copied image / screenshot, shown before it is pasted
+    private LinearLayout imgBar;                 // the chip in the top bar: a copied screenshot, image or text
+    private TextView imgNote;
+    private String clipText, dismissed;          // text waiting in the chip; image the person already used or closed
+    private LinearLayout sugRow;                 // suggestions plus the arrow that brings the tools back
+    private boolean toolsOpen;                   // grid button: show the tools instead of suggestions / chip
+    private final Runnable expireText = () -> { if (clipText != null) hideImage(); };
     private android.widget.ImageView imgThumb;
     private android.net.Uri imgUri;
     private String imgType;
@@ -84,7 +89,8 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private void showImage(final android.net.Uri u, final String type) {
-        if (imgBar == null) return;
+        if (imgBar == null || u.toString().equals(dismissed)) return;
+        clipText = null;
         imgUri = u;
         imgType = type;
         new Thread(() -> {
@@ -98,17 +104,35 @@ public class AiKeyboard extends InputMethodService {
             ui.post(() -> {
                 if (b == null || u != imgUri) return;
                 imgThumb.setImageBitmap(b);
-                imgBar.setVisibility(View.VISIBLE);
-                imgBar.setAlpha(0f);
-                imgBar.setTranslationY(Ui.dp(this, 20));
-                imgBar.animate().alpha(1f).translationY(0).setDuration(180).start();
+                imgThumb.setVisibility(View.VISIBLE);
+                imgNote.setText(u.toString().toLowerCase(java.util.Locale.ROOT).contains("media") ? "স্ক্রিনশট" : "ছবি");
+                refreshBar();
             });
         }).start();
     }
 
     private void hideImage() {
         imgUri = null;
-        if (imgBar != null) imgBar.setVisibility(View.GONE);
+        clipText = null;
+        refreshBar();
+    }
+
+    /** freshly copied text waits in the middle of the top bar for one minute; a tap pastes it */
+    private void showText(String t) {
+        if (imgBar == null) return;
+        imgUri = null;
+        clipText = t;
+        imgThumb.setVisibility(View.GONE);
+        imgNote.setText(t.replace('\n', ' '));
+        ui.removeCallbacks(expireText);
+        ui.postDelayed(expireText, 60000);
+        refreshBar();
+    }
+
+    /** the chip was used, closed, or the person started typing */
+    private void dropChip() {
+        if (imgUri != null) dismissed = imgUri.toString();
+        hideImage();
     }
 
     /** show the preview only when the copy is an image and was made in the last 2 minutes */
@@ -119,7 +143,7 @@ public class AiKeyboard extends InputMethodService {
             android.net.Uri u = d.getItemAt(0).getUri();
             String type = u == null ? null : getContentResolver().getType(u);
             if (type != null && type.startsWith("image/")) { if (!u.equals(imgUri)) showImage(u, type); }
-            else hideImage();
+            else if (imgUri != null) hideImage();
         } catch (Exception e) { hideImage(); }
     }
 
@@ -179,6 +203,7 @@ public class AiKeyboard extends InputMethodService {
         h.remove(t.toString());
         h.add(0, t.toString());
         store().edit().putString("clips", android.text.TextUtils.join(SEP, h.subList(0, Math.min(10, h.size())))).apply();
+        showText(t.toString());
     }
 
     private void drawClips() {
@@ -205,7 +230,7 @@ public class AiKeyboard extends InputMethodService {
             });
             if (on) pin.setBackground(face(0xFF5B3FD6, 7));
         }
-        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 138)));
+        keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 162)));
         LinearLayout r = row(keys);
         key(r, "ABC", 1f, v -> { clips = false; draw(); });
         key(r, "🗑 Muche dao", 1.4f, v -> { store().edit().remove("clips").apply(); draw(); });
@@ -237,6 +262,7 @@ public class AiKeyboard extends InputMethodService {
     private final Runnable later = this::showSuggestions;
 
     private void suggest() {
+        toolsOpen = false;
         ui.removeCallbacks(later);
         ui.postDelayed(later, 120);
     }
@@ -254,21 +280,24 @@ public class AiKeyboard extends InputMethodService {
         for (String x : mine.keySet()) if (x.startsWith(low) && !x.equals(low)) found.add(x);
         java.util.Collections.sort(found, (a, b) -> (Integer) mine.get(b) - (Integer) mine.get(a));
         for (String x : SEED.split(" ")) if (x.startsWith(low) && !x.equals(low) && !found.contains(x)) found.add(x);
-        if (bangla && word.length() > 0) {            // Bangla word first, then exactly what was typed in English, then the rest
-            String roman = word.toString(), rl = roman.toLowerCase(java.util.Locale.ROOT);
+        final boolean composing = bangla && word.length() > 0;
+        if (composing) {          // exactly what was typed in English, the Bangla word, then another spelling
+            String roman = word.toString();
+            String other = Phonetic.convert(roman.replace('o', 'O'));
             found.remove(w);
-            found.add(0, w);
             found.remove(roman);
-            found.add(1, roman);
-            int add = 2;
-            for (String x : SEED.split(" ")) if (add < 4 && x.length() > 0 && x.charAt(0) < 128 && x.startsWith(rl) && !x.equals(rl) && !found.contains(x)) found.add(add++, x);
+            found.remove(other);
+            found.add(0, roman);
+            found.add(1, w);
+            if (!other.equals(w)) found.add(2, other);
         }
-        for (int i = 0; i < Math.min(bangla && word.length() > 0 ? 4 : 3, found.size()); i++) {
+        for (int i = 0; i < Math.min(3, found.size()); i++) {
             String x = found.get(i);
-            final String shown = Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
+            final String shown = !composing && Character.isUpperCase(w.charAt(0)) ? Character.toUpperCase(x.charAt(0)) + x.substring(1) : x;
             TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
             t.setBackground(null);
-            t.setTextSize(17);
+            t.setTextSize(18);
+            t.setSingleLine(true);
             t.setText(shown);
             t.setVisibility(View.VISIBLE);
             t.setOnClickListener(v -> pick(shown));
@@ -323,26 +352,40 @@ public class AiKeyboard extends InputMethodService {
         imgBar = new LinearLayout(this);
         imgBar.setGravity(Gravity.CENTER_VERTICAL);
         imgBar.setVisibility(View.GONE);
-        imgBar.setBackground(face(0xFF2E2F33, 10));
+        imgBar.setBackground(Ui.round(this, 0xFF38393C, 22));
+        imgBar.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 16), 0);
         imgThumb = new android.widget.ImageView(this);
         imgThumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        imgBar.addView(imgThumb, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
-        TextView imgNote = new TextView(this);
-        imgNote.setText("🖼 Image copy hoyeche - chap dile paste hobe");
-        imgNote.setTextColor(0xFFE0E0E0);
-        imgNote.setTextSize(13);
-        imgNote.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 6), 0);
-        imgBar.addView(imgNote, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView imgX = new TextView(this);
-        imgX.setText("✕");
-        imgX.setTextColor(Color.WHITE);
-        imgX.setTextSize(18);
-        imgX.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        imgX.setOnClickListener(v -> hideImage());
-        imgBar.addView(imgX);
-        imgBar.setOnClickListener(v -> { if (imgUri != null) { pasteImage(imgUri, imgType); hideImage(); } });
-        board.addView(imgBar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        imgThumb.setBackground(Ui.round(this, 0xFF1F2022, 17));
+        imgThumb.setClipToOutline(true);
+        imgBar.addView(imgThumb, new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34)));
+        imgNote = new TextView(this);
+        imgNote.setTextColor(0xFFE3E3E3);
+        imgNote.setTextSize(15);
+        imgNote.setSingleLine(true);
+        imgNote.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        imgNote.setMaxWidth(Ui.dp(this, 170));
+        imgNote.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        imgBar.addView(imgNote);
+        imgBar.setOnClickListener(v -> {
+            if (imgUri != null) pasteImage(imgUri, imgType); else if (clipText != null) commit(clipText);
+            dropChip();
+        });
+        imgBar.setOnLongClickListener(v -> { dropChip(); return true; });
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView grid = key(bar, "▪▪\n▪▪", 1f, v -> { toolsOpen = !toolsOpen; toneOpen = false; status.setText(""); refreshBar(); });
+        grid.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
+        grid.setBackground(null);
+        grid.setTextSize(13);
+        grid.setLineSpacing(0, 0.8f);
         barBox = new FrameLayout(this);
+        bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
+        TextView micKey = key(bar, "🎤", 1f, v -> voice());
+        micKey.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
+        micKey.setBackground(face(0xFF38393C, 22));
+        micKey.setTextSize(17);
         tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER_VERTICAL);
         TextView reply = key(tools, "✨ Reply", 1.7f, v -> { toneOpen = !toneOpen; refreshBar(); });
@@ -357,11 +400,22 @@ public class AiKeyboard extends InputMethodService {
         tool(tools, "EN", v -> run(2, null));
         tool(tools, "অনু", v -> run(3, null));
         tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
-        tool(tools, "🎤", v -> voice()).setBackground(face(0xFF3C3D40, 20));
         barBox.addView(tools, new FrameLayout.LayoutParams(-1, -1));
+        sugRow = new LinearLayout(this);
+        sugRow.setVisibility(View.GONE);
         sug = new LinearLayout(this);
-        sug.setVisibility(View.GONE);
-        barBox.addView(sug, new FrameLayout.LayoutParams(-1, -1));
+        android.graphics.drawable.GradientDrawable line = new android.graphics.drawable.GradientDrawable();
+        line.setColor(0xFF55575B);
+        line.setSize(Ui.dp(this, 1), 1);
+        sug.setDividerDrawable(line);
+        sug.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        sug.setDividerPadding(Ui.dp(this, 10));
+        sugRow.addView(sug, new LinearLayout.LayoutParams(0, -1, 1f));
+        TextView more = key(sugRow, "⌄", 1f, v -> { toolsOpen = true; refreshBar(); });
+        more.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 36), -1));
+        more.setBackground(null);
+        barBox.addView(sugRow, new FrameLayout.LayoutParams(-1, -1));
+        barBox.addView(imgBar, new FrameLayout.LayoutParams(-2, Ui.dp(this, 42), Gravity.CENTER));
         tones = new LinearLayout(this);
         tones.setGravity(Gravity.CENTER_VERTICAL);
         tones.setVisibility(View.GONE);
@@ -376,7 +430,9 @@ public class AiKeyboard extends InputMethodService {
         }
         barBox.addView(tones, new FrameLayout.LayoutParams(-1, -1));
         status = new TextView(this);
-        status.setTextColor(0xFFB9B3E6);
+        status.setTextColor(0xFFE3E3E3);
+        status.setBackground(Ui.round(this, 0xFF38393C, 22));
+        status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
         status.setTextSize(13);
         status.setGravity(Gravity.CENTER);
         status.setSingleLine(true);
@@ -392,8 +448,8 @@ public class AiKeyboard extends InputMethodService {
                 refreshBar();
             }
         });
-        barBox.addView(status, new FrameLayout.LayoutParams(-1, -1));
-        board.addView(barBox, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
+        barBox.addView(status, new FrameLayout.LayoutParams(-2, Ui.dp(this, 42), Gravity.CENTER));
+        board.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
         keys = new LinearLayout(this);
         keys.setOrientation(LinearLayout.VERTICAL);
         board.addView(keys, new LinearLayout.LayoutParams(-1, -2));
@@ -413,13 +469,12 @@ public class AiKeyboard extends InputMethodService {
 
     /** ONE bar: reply types while choosing, a message while the AI works, word suggestions while typing, otherwise the buttons */
     private void refreshBar() {
-        if (barBox == null || status == null || sug == null) return;
+        if (barBox == null || status == null || sugRow == null) return;
         boolean msg = status.getText().length() > 0, any = false;
         for (int i = 0; i < sug.getChildCount(); i++) if (sug.getChildAt(i).getVisibility() == View.VISIBLE) any = true;
-        tones.setVisibility(toneOpen ? View.VISIBLE : View.GONE);
-        status.setVisibility(!toneOpen && msg ? View.VISIBLE : View.GONE);
-        sug.setVisibility(!toneOpen && !msg && any ? View.VISIBLE : View.GONE);
-        tools.setVisibility(!toneOpen && !msg && !any ? View.VISIBLE : View.GONE);
+        View show = toneOpen ? tones : msg ? status : toolsOpen ? tools : any ? sugRow
+                : (imgUri != null && imgThumb.getDrawable() != null) || clipText != null ? imgBar : tools;
+        for (View v : new View[]{tones, status, tools, sugRow, imgBar}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
     }
 
     /** flat grey icon button, like the top row of Gboard */
@@ -434,6 +489,7 @@ public class AiKeyboard extends InputMethodService {
     /** a key; the top letter row also shows its digit small in the corner, like Gboard */
     private static final class Key extends TextView {
         String hint;
+        boolean middle;                  // hint centred above the label
         private final android.graphics.Paint hp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final float d;
         Key(android.content.Context c) {
@@ -444,13 +500,13 @@ public class AiKeyboard extends InputMethodService {
         }
         @Override protected void onDraw(android.graphics.Canvas cv) {
             super.onDraw(cv);
-            if (hint != null) cv.drawText(hint, getWidth() - hp.measureText(hint) - 7 * d, 15 * d, hp);
+            if (hint != null) cv.drawText(hint, middle ? (getWidth() - hp.measureText(hint)) / 2 : getWidth() - hp.measureText(hint) - 7 * d, (middle ? 18 : 15) * d, hp);
         }
     }
 
     private LinearLayout row(LinearLayout parent) {
         LinearLayout r = new LinearLayout(this);
-        parent.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(this, 46)));
+        parent.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(this, 55)));
         return r;
     }
 
@@ -458,7 +514,7 @@ public class AiKeyboard extends InputMethodService {
         TextView t = new Key(this);
         t.setText(label);
         t.setTextColor(Color.WHITE);
-        t.setTextSize(label.length() > 1 ? 14 : 20);
+        t.setTextSize(label.length() > 1 ? 15 : 23);
         t.setGravity(Gravity.CENTER);
         t.setBackground(face(0xFF3C3D40, 7));
         t.setOnClickListener(l);
@@ -540,17 +596,23 @@ public class AiKeyboard extends InputMethodService {
             if (i == 2) repeat(key(r, "⌫", 1.5f, v -> { }));
         }
         LinearLayout r = row(keys);
-        key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; symbols2 = false; draw(); });
-        key(r, ",", 1f, v -> commit(","));
-        key(r, "☺", 1f, v -> { finishWord(); emoji = true; draw(); });
+        key(r, symbols ? "ABC" : "?১২৩", 1.5f, v -> { symbols = !symbols; symbols2 = false; draw(); }).setBackground(face(0xFF47484A, 24));
+        Key comma = (Key) key(r, ",", 1f, v -> commit(","));          // tap: comma, hold: emoji
+        comma.hint = "☺";
+        comma.middle = true;
+        comma.setPadding(0, Ui.dp(this, 10), 0, 0);
+        comma.setBackground(face(0xFF47484A, 7));
+        comma.setOnLongClickListener(v -> { finishWord(); emoji = true; draw(); return true; });
         TextView globe = key(r, "🌐", 1f, v -> toggleLang());          // tap: Bangla / English, hold: other keyboards
         globe.setOnLongClickListener(v -> { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); return true; });
-        TextView space = key(r, bangla ? "বাংলা" : "English", 3.2f, v -> space());
+        TextView space = key(r, bangla ? "BN • EN" : "EN • BN", 4.6f, v -> space());
+        space.setBackground(face(0xFF47484A, 7));
         space.setOnLongClickListener(v -> { toggleLang(); return true; });
         slide(space);
         TextView dot = key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
+        dot.setBackground(face(0xFF47484A, 7));
         dot.setOnLongClickListener(v -> { punctuation(v); return true; });
-        enterKey(r, 1.5f);
+        enterKey(r, 1.6f);
     }
 
     /** the enter key shows what it will do (search, send, next, done), like Gboard */
@@ -561,7 +623,8 @@ public class AiKeyboard extends InputMethodService {
                 : action == EditorInfo.IME_ACTION_GO ? "→" : action == EditorInfo.IME_ACTION_NEXT ? "⇥"
                 : action == EditorInfo.IME_ACTION_DONE ? "✓" : "↵";
         TextView enter = key(r, icon, weight, v -> { finishWord(); if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
-        enter.setBackground(face(0xFFA8C7FA, 20));
+        enter.setBackground(face(0xFFA8C7FA, 26));
+        enter.setTextSize(24);
         enter.setTextColor(0xFF1F2022);
     }
 
@@ -752,6 +815,7 @@ public class AiKeyboard extends InputMethodService {
     private void type(String x) {
         InputConnection c = getCurrentInputConnection();
         if (c == null) return;
+        if (imgUri != null || clipText != null) dropChip();
         if (bangla && !symbols && !secret() && Character.isLetter(x.charAt(0))) {
             word.append(x);
             c.setComposingText(Phonetic.convert(word.toString()), 1);
@@ -849,7 +913,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        if (keys != null) { clips = false; emoji = false; toneOpen = false; draw(); refreshBar(); }
+        if (keys != null) { clips = false; emoji = false; toneOpen = false; toolsOpen = false; draw(); refreshBar(); }
         watchShots();
         checkImageClip();
     }
