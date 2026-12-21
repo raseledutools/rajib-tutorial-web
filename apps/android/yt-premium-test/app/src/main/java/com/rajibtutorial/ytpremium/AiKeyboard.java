@@ -442,6 +442,24 @@ public class AiKeyboard extends InputMethodService {
         suggest();
     }
 
+    /** hold space: empty the text box; the Undo key brings the text back */
+    private void clearAll() {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null) return;
+        stopVoice();
+        finishWord();
+        CharSequence before = c.getTextBeforeCursor(100000, 0), sel = c.getSelectedText(0), after = c.getTextAfterCursor(100000, 0);
+        String all = (before == null ? "" : before.toString()) + (sel == null ? "" : sel.toString()) + (after == null ? "" : after.toString());
+        if (all.isEmpty()) return;
+        c.beginBatchEdit();
+        c.commitText("", 1);                        // removes a selection
+        c.deleteSurroundingText(100000, 100000);
+        c.endBatchEdit();
+        if (!secret()) { lastAi = ""; lastOrig = all; }
+        status.setText("সব মুছে গেছে");
+        suggest();
+    }
+
     /** slow drag on the space bar moves the cursor; a quick flick left or right swaps the language */
     private void slide(TextView space) {
         final float[] x = {0, 0};                 // x at the last step, x at touch down
@@ -533,8 +551,8 @@ public class AiKeyboard extends InputMethodService {
         tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER_VERTICAL);
         TextView reply = key(tools, "✨ Reply", 1.7f, v -> { toneOpen = !toneOpen; refreshBar(); });
-        reply.setBackground(face(0xFF3A3552, 20));
-        reply.setTextColor(0xFFD0BCFF);
+        reply.setBackground(face(0xFF3C3D40, 7));
+        reply.setTextColor(Color.WHITE);
         reply.setOnLongClickListener(v -> {
             startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             return true;
@@ -560,7 +578,11 @@ public class AiKeyboard extends InputMethodService {
         for (int i = 0; i < tools.getChildCount(); i++)
             tools.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 100), -1));
         tools.removeView(clip);
-        tools.addView(clip, 0);
+        tools.addView(clip, 1);
+        for (TextView t : new TextView[]{undo, clip, set}) {
+            t.setBackground(face(0xFF3C3D40, 7));
+            t.setTextColor(Color.WHITE);
+        }
         toolsBox = new android.widget.HorizontalScrollView(this);
         toolsBox.setHorizontalScrollBarEnabled(false);
         toolsBox.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -585,8 +607,8 @@ public class AiKeyboard extends InputMethodService {
                 {"জোকস", "funny, with a light joke"}, {"ছোট", "very short, one line"}, {"বন্ধুসুলভ", "warm and friendly"}};
         for (final String[] kd : kinds) {
             TextView ch = key(tones, kd[0], 1.3f, v -> { toneOpen = false; refreshBar(); run(0, kd[1]); });
-            ch.setBackground(face(0xFF3A3552, 20));
-            ch.setTextColor(0xFFD0BCFF);
+            ch.setBackground(face(0xFF3C3D40, 7));
+            ch.setTextColor(Color.WHITE);
             ch.setTextSize(13);
         }
         barBox.addView(tones, new FrameLayout.LayoutParams(-1, -1));
@@ -652,12 +674,12 @@ public class AiKeyboard extends InputMethodService {
                 && all.equals(e.hintText.toString().replaceAll("\\s", ""));
     }
 
-    /** a purple AI pill in the scrolling tools row */
+    /** an AI key in the scrolling tools row */
     private void aiTool(String label, final int act, int widthDp) {
         TextView t = key(tools, label, 1f, v -> run(act, null));
         t.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, widthDp), -1));
-        t.setBackground(face(0xFF3A3552, 20));
-        t.setTextColor(0xFFD0BCFF);
+        t.setBackground(face(0xFF3C3D40, 7));
+        t.setTextColor(Color.WHITE);
         t.setTextSize(13);
         t.setSingleLine(true);
     }
@@ -865,7 +887,7 @@ public class AiKeyboard extends InputMethodService {
         globe.setOnLongClickListener(v -> { ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); return true; });
         TextView space = key(r, bangla ? "বাংলা" : "English", 4.6f, v -> space());
         space.setBackground(face(0xFF47484A, 7));
-        space.setOnLongClickListener(v -> { toggleLang(); return true; });
+        space.setOnLongClickListener(v -> { clearAll(); return true; });
         spaceKey = space;
         slide(space);
         TextView dot = key(r, bangla ? "।" : ".", 1f, v -> commit(bangla ? "।" : "."));
