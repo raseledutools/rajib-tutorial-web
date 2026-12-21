@@ -10275,6 +10275,50 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
   });
 })();
 </script>
+<script>
+/* "PC Internet" page (exe only): broadband name, connect, auto connect, hotspot. Opened from the sidebar Wi-Fi button. */
+(function(){
+  const sh=window.ElectronShell;if(!(sh&&sh.isElectron&&sh.net))return;
+  window.__sbReady(function(){
+  const nav=document.getElementById('navWifi');if(!nav)return;
+  const box=document.createElement('dialog');box.id='netPage';
+  box.innerHTML='<style>#netPage{width:min(440px,92vw);border:0;border-radius:14px;padding:22px;background:#fff;color:#14232b;font:15px/1.5 sans-serif}#netPage::backdrop{background:rgba(5,20,28,.55)}#netPage h2{margin:0 0 14px;font-size:21px}#netPage section{border-top:1px solid #d5e0e5;padding:14px 0}#netPage b{display:block;font-size:17px;overflow-wrap:anywhere}#netPage button{margin-top:10px;margin-right:8px;padding:9px 16px;border:0;border-radius:8px;background:#0369a1;color:#fff;cursor:pointer}#netPage button:disabled{opacity:.5}#netPage label{display:flex;gap:10px;padding:6px 0;cursor:pointer}</style>'+
+    '<h2>PC Internet</h2><section><span>Broadband</span><b id="npName">…</b><span id="npStat"></span><div><button id="npOn">Connect</button><button id="npOff">Disconnect</button></div></section>'+
+    '<section><span>Mobile Hotspot</span><b id="npHot">…</b><button id="npHotBtn">Hotspot On</button></section>'+
+    '<section><label><input type="checkbox" id="npAuto">PC চালু হলে internet auto connect</label><label><input type="checkbox" id="npAutoHot">Connect হলে hotspot auto on</label></section><button id="npClose">Close</button>';
+  document.body.appendChild(box);
+  const $=id=>box.querySelector('#'+id);
+  let hot=false,busy=false;
+  const load=()=>sh.net.state().then(s=>{
+    $('npName').textContent=s.name||'Broadband connection পাওয়া যায়নি';
+    $('npStat').textContent=s.name?(s.connected?'Connected':'Not connected'):'';
+    $('npOn').disabled=busy||!s.name||s.connected;$('npOff').disabled=busy||!s.connected;
+    $('npAuto').checked=s.auto;$('npAutoHot').checked=s.autoHotspot;
+  });
+  const paint=r=>{
+    hot=!!(r&&r.on);
+    $('npHot').textContent=r&&r.ok?(hot?'On':'Off')+(r.ssid?' · '+r.ssid:''):'Status পাওয়া যায়নি'+(r&&r.reason?' ('+r.reason+')':'');
+    $('npHotBtn').textContent=hot?'Hotspot Off':'Hotspot On';
+  };
+  const hotState=()=>sh.hotspot.state().then(paint);
+  $('npOn').onclick=()=>{
+    busy=true;$('npOn').disabled=true;$('npStat').textContent='Connecting…';
+    sh.net.connect().then(r=>{busy=false;load().then(()=>{if(!r.ok)$('npStat').textContent='Connect হয়নি (error '+r.code+')'});hotState()});
+  };
+  $('npOff').onclick=()=>sh.net.disconnect().then(load);
+  $('npHotBtn').onclick=()=>{$('npHotBtn').disabled=true;sh.hotspot.toggle(!hot).then(r=>{$('npHotBtn').disabled=false;paint(r)})};
+  $('npAuto').onchange=e=>sh.net.set('netAuto',e.target.checked);
+  $('npAutoHot').onchange=e=>sh.net.set('netHotspot',e.target.checked);
+  $('npClose').onclick=()=>box.close();
+  nav.style.display='';
+  const lab=document.getElementById('navWifiT');
+  setTimeout(()=>{if(lab)lab.textContent='PC Internet'},1500);
+  let timer;
+  box.addEventListener('close',()=>clearInterval(timer));
+  nav.onclick=()=>{try{closeSidebar()}catch(e){}box.showModal();load();hotState();clearInterval(timer);timer=setInterval(load,5000)};
+  });
+})();
+</script>
 <script src="study-tools.js"></script>
 <!-- Split-screen / floating-window guard: switched on ONLY by the Android app (MainActivity); never active in Chrome -->
 <div id="splitShield" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483647;background:#000;color:#fff;align-items:center;justify-content:center;text-align:center;padding:24px;font:16px/1.6 sans-serif">🔒 Split-screen / floating window এ কোর্স ভিডিও দেখা যাবে না।<br>পুরো screen এ ফিরে আসুন।</div>

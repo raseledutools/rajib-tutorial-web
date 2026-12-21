@@ -726,6 +726,67 @@ function hotspotRun(action) {
 ipcMain.handle('hotspot:state', (e) => trusted(e) ? hotspotRun('state') : null);
 ipcMain.handle('hotspot:toggle', (e, on) => trusted(e) ? hotspotRun(on ? 'on' : 'off') : null);
 
+/* PC Internet page: dial the Windows broadband (PPPoE) entry with rasdial, using the sign-in Windows has saved.
+   Auto connect runs at app start and every 30 s; the hotspot is switched on once after each new connection. */
+function broadbandEntries() {
+  const list = [];
+  [process.env.APPDATA, process.env.ProgramData].filter(Boolean).forEach((base) => {
+    const book = path.join(base, 'Microsoft', 'Network', 'Connections', 'Pbk', 'rasphone.pbk');
+    let text = '';
+    try { const b = fs.readFileSync(book); text = b.toString(b[0] === 0xFF && b[1] === 0xFE ? 'utf16le' : 'utf8'); } catch (_) { return; }
+    text.split(/^(?=\[)/m).forEach((part) => {
+      const m = /^\uFEFF?\[(.+)\]/.exec(part);
+      if (m && /^DEVICE=PPPoE/im.test(part)) list.push({ name: m[1], book });
+    });
+  });
+  return list;
+}
+function rasdial(args) {
+  return new Promise((resolve) => execFile('rasdial.exe', args, { windowsHide: true, timeout: 40000, encoding: 'utf8' },
+    (err, out) => resolve({ ok: !err, code: err ? err.code : 0, out: String(out || '') })));
+}
+async function netState() {
+  const entry = broadbandEntries().find((x) => x.name === pref('netName', '')) || broadbandEntries()[0];
+  const r = entry ? await rasdial([]) : { out: '' };
+  return { entry, name: entry ? entry.name : '', connected: !!entry && r.out.split(/\r?\n/).some((l) => l.trim() === entry.name),
+    auto: !!pref('netAuto', true), autoHotspot: !!pref('netHotspot', false) };
+}
+let netBusy = false, netHotspotDone = false;
+async function netConnect() {
+  if (netBusy) return { ok: false, code: 'busy' };
+  netBusy = true;
+  try {
+    const s = await netState();
+    if (!s.entry) return { ok: false, code: 'noentry' };
+    const r = s.connected ? { ok: true, code: 0 } : await rasdial([s.name, '/PHONEBOOK:' + s.entry.book]);
+    if (r.ok && !s.connected) netHotspotDone = false;
+    if (r.ok && pref('netHotspot', false) && !netHotspotDone) netHotspotDone = !!(await hotspotRun('on')).ok;
+    return { ok: r.ok, code: r.code };
+  } finally { netBusy = false; }
+}
+function netAutoStart() {
+  if (process.platform !== 'win32') return;
+  const tick = () => { if (pref('netAuto', true)) netConnect().catch(() => {}); };
+  tick();
+  setInterval(tick, 30000);
+}
+const netPublic = async () => { const { entry, ...s } = await netState(); return s; };
+ipcMain.handle('net:state', (e) => trusted(e) ? netPublic() : null);
+ipcMain.handle('net:connect', (e) => trusted(e) ? netConnect() : null);
+ipcMain.handle('net:disconnect', async (e) => {
+  if (!trusted(e)) return null;
+  writePrefs({ ...readPrefs(), netAuto: false });   // otherwise auto connect would dial again
+  const s = await netState();
+  return s.entry ? rasdial([s.name, '/DISCONNECT']) : null;
+});
+ipcMain.handle('net:set', (e, key, on) => {
+  if (!trusted(e) || !['netAuto', 'netHotspot'].includes(key)) return false;
+  writePrefs({ ...readPrefs(), [key]: !!on });
+  if (key === 'netHotspot') netHotspotDone = false;
+  if (on) { if (key === 'netAuto') applyAutostart(true); netConnect().catch(() => {}); }
+  return true;
+});
+
 // IPC: website calls window.ElectronShell.openUrl(url) → openChild()
 ipcMain.on('shell:openUrl', (_e, url) => {
   try {
@@ -974,6 +1035,7 @@ app.whenReady().then(() => {
   try { latex.init(); } catch (e) { console.error('latex failed', e); }
   create();
   initTray();
+  netAutoStart();
   { const f = pdfreader.filesFromArgv(process.argv); if (f.length) { startHidden = false; pdfreader.openFile(pdfCtx, f); } }   // started by double-clicking a .pdf
   focus.init({ getMainWin: () => win, onStart: () => applyAutostart(true), onActiveChange: refreshTrayMenu, openView: openFocusView });
   focus.setExtAdult(!!pref('adultExternal', true));

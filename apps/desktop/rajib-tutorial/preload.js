@@ -145,6 +145,12 @@ contextBridge.exposeInMainWorld('ElectronShell', {
     state: () => ipcRenderer.invoke('hotspot:state'),
     toggle: (on) => ipcRenderer.invoke('hotspot:toggle', !!on),
   },
+  net: {   // "PC Internet" page
+    state: () => ipcRenderer.invoke('net:state'),
+    connect: () => ipcRenderer.invoke('net:connect'),
+    disconnect: () => ipcRenderer.invoke('net:disconnect'),
+    set: (k, v) => ipcRenderer.invoke('net:set', String(k), !!v),
+  },
   focus: {
     open: () => ipcRenderer.send('focus:open'),
     isOn: () => focusOn,
