@@ -265,6 +265,101 @@ public class AiKeyboard extends InputMethodService {
         w0.edit().putInt(k, w0.getInt(k, 0) + 1).apply();
     }
 
+    // ── next-word suggestions (Gboard style): after a word + space, offer what usually comes next ──
+    private static final java.util.Map<String, String> NEXT = new java.util.HashMap<>();
+    static {
+        String[] t = {
+            "hi:how,there,everyone", "hello:how,there,everyone", "hey:how,there,man", "how:are,is,to", "how are:you,things,u",
+            "are:you,we,they", "are you:ok,sure,there", "is:it,this,there", "was:it,a,the", "what:is,are,do", "what is:the,your,this",
+            "where:are,is,do", "when:will,is,are", "why:are,is,did", "who:is,are,was", "i:am,will,have", "i am:a,not,going",
+            "you:are,can,have", "you are:a,the,so", "we:are,can,will", "they:are,have,will", "it:is,was,will", "this:is,was,will",
+            "that:is,was,you", "the:best,same,first", "a:lot,few,good", "to:be,the,do", "can:you,i,we", "can you:please,help,tell",
+            "will:you,be,not", "would:you,be,like", "do:you,not,we", "do you:know,have,want", "did:you,not,we", "have:a,to,been",
+            "thank:you,u,god", "thanks:for,a,so", "good:morning,night,evening", "please:help,send,tell", "ok:thanks,then,i",
+            "okay:thanks,then,i", "yes:i,we,please", "no:problem,i,thanks", "see:you,the,this", "let:me,us,it", "let me:know,see,check",
+            "i will:be,do,try", "i have:a,to,been", "in:the,a,my", "on:the,my,a", "for:the,you,a", "of:the,a,course", "with:you,the,a",
+            "and:i,the,then", "but:i,the,it", "if:you,i,we", "my:name,friend,phone", "your:name,phone,account", "just:a,wanted,now",
+            "very:much,good,nice", "so:much,good,i", "not:sure,a,the", "need:to,a,your", "want:to,a,you", "going:to,on,home",
+            "ami:tumi,ekhon,tomake", "tumi:kemon,ki,kothay", "kemon:acho,achen,achi", "ki:korcho,khobor,holo", "ar:ki,kothay,kono",
+            "আমি:তোমাকে,এখন,ভালো", "তুমি:কেমন,কি,কোথায়", "কেমন:আছো,আছেন,আছি", "কি:করছো,খবর,হলো", "ভালো:আছি,লাগছে,থাকো",
+            "আপনি:কেমন,কি,কোথায়", "ধন্যবাদ:আপনাকে,তোমাকে,ভাই", "আসসালামু:আলাইকুম", "ওয়ালাইকুম:আসসালাম", "আজ:আমি,কি,আর"
+        };
+        for (String x : t) { int c = x.lastIndexOf(':'); NEXT.put(x.substring(0, c), x.substring(c + 1)); }
+    }
+    private static final String[] STARTS = {"I", "The", "What"};
+    private static final String[] BN_STARTS = {"আমি", "আপনি", "কি"};
+
+    private static boolean wordChar(char c) { return Character.isLetter(c) || (c >= 0x0980 && c <= 0x09FF); }
+
+    /** the word that ends just before the last `skip` characters of the text before the cursor ("" if none) */
+    private String wordBefore(int skip) {
+        InputConnection c = getCurrentInputConnection();
+        CharSequence b = c == null ? null : c.getTextBeforeCursor(80, 0);
+        if (b == null) return "";
+        int e = b.length() - skip;
+        if (e <= 0) return "";
+        int i = e;
+        while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+        if (i == e) return "";                         // no space between: that is the same word, not a previous one
+        int end = i;
+        while (i > 0 && wordChar(b.charAt(i - 1))) i--;
+        return b.subSequence(i, end).toString();
+    }
+
+    private void learnPair(String prev, String w) {
+        if (prev.isEmpty() || w.length() < 1 || !canLearn()) return;
+        SharedPreferences p0 = getSharedPreferences("ytp_kb_pairs", MODE_PRIVATE);
+        String k = prev.toLowerCase(java.util.Locale.ROOT) + SEP + w.toLowerCase(java.util.Locale.ROOT);
+        p0.edit().putInt(k, p0.getInt(k, 0) + 1).apply();
+    }
+
+    /** suggestions for the empty spot after a finished word (the cursor sits right after a space) */
+    private java.util.List<String> nextWords() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        InputConnection c = getCurrentInputConnection();
+        CharSequence b = c == null ? null : c.getTextBeforeCursor(80, 0);
+        if (b == null || b.length() == 0 || !Character.isWhitespace(b.charAt(b.length() - 1))) return out;
+        int i = b.length();
+        while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+        if (i == 0) return out;                        // only spaces so far
+        char last = b.charAt(i - 1);
+        if (last == '.' || last == '?' || last == '!' || last == '\u0964') {      // new sentence
+            for (String x : bangla ? BN_STARTS : STARTS) out.add(x);
+            return out;
+        }
+        String prev = wordBefore(0);
+        if (prev.isEmpty()) return out;
+        String lp = prev.toLowerCase(java.util.Locale.ROOT);
+        final java.util.Map<String, ?> mine = getSharedPreferences("ytp_kb_pairs", MODE_PRIVATE).getAll();
+        final String pre = lp + SEP;
+        java.util.List<String> mineList = new java.util.ArrayList<>();
+        for (String k : mine.keySet()) if (k.startsWith(pre)) mineList.add(k);
+        java.util.Collections.sort(mineList, (a, d) -> (Integer) mine.get(d) - (Integer) mine.get(a));
+        for (String k : mineList) { String x = k.substring(pre.length()); if (!out.contains(x)) out.add(x); }
+        String two = wordBeforeWord(prev);
+        String seed = two.isEmpty() ? null : NEXT.get(two.toLowerCase(java.util.Locale.ROOT) + " " + lp);
+        if (seed == null) seed = NEXT.get(lp);
+        if (seed != null) for (String x : seed.split(",")) if (!out.contains(x)) out.add(x);
+        return out;
+    }
+
+    /** the word before `w` when `w` is the last word before the cursor (cursor is after a space) */
+    private String wordBeforeWord(String w) {
+        InputConnection c = getCurrentInputConnection();
+        CharSequence b = c == null ? null : c.getTextBeforeCursor(80, 0);
+        if (b == null) return "";
+        int i = b.length();
+        while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+        i -= w.length();
+        if (i <= 0) return "";
+        int e = i;
+        while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+        if (i == e) return "";
+        int end = i;
+        while (i > 0 && wordChar(b.charAt(i - 1))) i--;
+        return b.subSequence(i, end).toString();
+    }
+
     private final Runnable later = this::showSuggestions;
 
     private void suggest() {
@@ -279,7 +374,21 @@ public class AiKeyboard extends InputMethodService {
         if (sug == null) return;
         for (int i = 0; i < sug.getChildCount(); i++) sug.getChildAt(i).setVisibility(View.INVISIBLE);
         final String w = word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
-        if (w.isEmpty() || secret()) return;
+        if (secret()) return;
+        if (w.isEmpty()) {                               // finished a word: show what usually comes next
+            java.util.List<String> nx = nextWords();
+            for (int i = 0; i < Math.min(3, nx.size()); i++) {
+                final String shown = nx.get(i);
+                TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
+                t.setBackground(null);
+                t.setTextSize(18);
+                t.setSingleLine(true);
+                t.setText(shown);
+                t.setVisibility(View.VISIBLE);
+                t.setOnClickListener(v -> pick(shown));
+            }
+            return;
+        }
         final String low = w.toLowerCase(java.util.Locale.ROOT);
         final java.util.Map<String, ?> mine = getSharedPreferences("ytp_kb_words", MODE_PRIVATE).getAll();
         java.util.List<String> found = new java.util.ArrayList<>();
@@ -313,8 +422,10 @@ public class AiKeyboard extends InputMethodService {
     private void pick(String x) {
         InputConnection c = getCurrentInputConnection();
         if (c == null) return;
+        String prev = wordBefore(word.length() > 0 ? Phonetic.convert(word.toString()).length() : lastWord().length());
         if (word.length() == 0) c.deleteSurroundingText(lastWord().length(), 0);
-        c.commitText(x + " ", 1);                       // replaces the Bangla word being composed, if any
+        c.commitText(x + " ", 1);
+        learnPair(prev, x);                       // replaces the Bangla word being composed, if any
         word.setLength(0);
         learn(x);
         suggest();
@@ -1004,6 +1115,7 @@ public class AiKeyboard extends InputMethodService {
     private void commit(String x) {
         boolean letter = x.length() == 1 && Character.isLetter(x.charAt(0));
         String done = letter ? "" : word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
+        if (!done.isEmpty()) learnPair(wordBefore(done.length()), done);
         finishWord();
         InputConnection c = getCurrentInputConnection();
         if (c != null) c.commitText(x, 1);
