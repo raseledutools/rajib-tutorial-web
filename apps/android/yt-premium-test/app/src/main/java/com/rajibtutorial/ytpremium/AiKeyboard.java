@@ -227,8 +227,24 @@ public class AiKeyboard extends InputMethodService {
         p.setMargins(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
         r.addView(t, p);
         t.setHapticFeedbackEnabled(true);
-        t.setOnClickListener(v -> { v.animate().cancel(); v.setScaleX(0.85f); v.setScaleY(0.85f); v.animate().scaleX(1f).scaleY(1f).setDuration(120).start(); v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); l.onClick(v); });
+        t.setStateListAnimator(pressAnim());
+        t.setOnClickListener(v -> { v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); l.onClick(v); });
         return t;
+    }
+
+    /** the key shrinks and lights down the moment it is touched, then springs back */
+    private android.animation.StateListAnimator pressAnim() {
+        android.animation.StateListAnimator a = new android.animation.StateListAnimator();
+        a.addState(new int[]{android.R.attr.state_pressed}, scaleTo(0.82f, 0.55f, 40));
+        a.addState(new int[0], scaleTo(1f, 1f, 180));
+        return a;
+    }
+
+    private android.animation.Animator scaleTo(float size, float alpha, long ms) {
+        return android.animation.ObjectAnimator.ofPropertyValuesHolder((Object) null,
+                android.animation.PropertyValuesHolder.ofFloat("scaleX", size),
+                android.animation.PropertyValuesHolder.ofFloat("scaleY", size),
+                android.animation.PropertyValuesHolder.ofFloat("alpha", alpha)).setDuration(ms);
     }
 
     private void draw() {
@@ -243,7 +259,7 @@ public class AiKeyboard extends InputMethodService {
             int n = 0;
             for (char c : rows[i].toCharArray()) {
                 final String x = (shift || caps) && !symbols ? String.valueOf(Character.toUpperCase(c)) : String.valueOf(c);
-                TextView t = key(r, x, 1f, v -> { type(x); if (shift) { shift = false; draw(); } });
+                TextView t = key(r, x, 1f, v -> { type(x); if (shift) { shift = false; ui.postDelayed(this::draw, 140); } });
                 if (i == 0 && !symbols) {                          // hold the top row for digits
                     final String d = String.valueOf((n + 1) % 10);
                     t.setOnLongClickListener(v -> { commit(d); return true; });
@@ -351,8 +367,8 @@ public class AiKeyboard extends InputMethodService {
     private void repeat(final TextView t) {
         final Runnable again = new Runnable() { @Override public void run() { erase(); ui.postDelayed(this, 60); } };
         t.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { erase(); ui.postDelayed(again, 400); }
-            else if (e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) ui.removeCallbacks(again);
+            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { v.setPressed(true); erase(); ui.postDelayed(again, 400); }
+            else if (e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) { v.setPressed(false); ui.removeCallbacks(again); }
             return true;
         });
     }
