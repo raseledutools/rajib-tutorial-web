@@ -8,6 +8,8 @@ on:
       - 'web/index.html'
       - 'web/call.html'
       - 'web/form.html'
+      - 'web/form-config.js'
+      - 'web/logo.png'
       - 'web/form_admin.html'
       - 'web/callx.js'
       - 'web/study-tools.js'
