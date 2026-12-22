@@ -992,6 +992,20 @@ async function hotspotKeep() {
     else if (h.reason !== hotLastError) { hotLastError = h.reason; netLog('hotspot error: ' + h.reason); }   // log a repeating error once
   } finally { hotBusy = false; }
 }
+/* Even with no profile change, Windows' hotspot NAT/ICS can quietly go stale after some hours — phones stay
+   "Connected" but get no internet, with the PC's own internet unaffected. There's no way to test this from the
+   PC side (the phone is the one failing), so refresh proactively every ~15 min rather than reactively. Brief
+   (a couple of seconds) and only while the PC itself is online, so it's not done for no reason. */
+let lastPeriodicRebind = 0;
+async function hotspotPeriodicRebind() {
+  if (!pref('netHotspot', false) || Date.now() - lastPeriodicRebind < 14 * 60000) return;
+  const st = await hotspotRun('state');
+  if (!st.ok || !st.on) return;
+  if (!(await netOnline())) return;
+  lastPeriodicRebind = Date.now();
+  netLog('নিয়মিত hotspot rebind (প্রতি ~15 মিনিটে, ফোনে internet আটকে যাওয়া ঠেকাতে)');
+  await hotspotRebind();
+}
 let healthBusy = false;
 /* A PPPoE session can go dead while Windows still shows "Connected" (no LCP/link-down signal) — the interface
    check alone misses this, which is why problems can start hours into a session rather than at startup. Every
@@ -1022,6 +1036,7 @@ function netAutoStart() {
   keep();
   setInterval(keep, 60000);
   setInterval(() => netHealthCheck(), 5 * 60000);
+  setInterval(() => hotspotPeriodicRebind().catch((e) => netLog('app error: ' + e.message)), 5 * 60000);
 }
 const netPublic = async () => { const { entry, ...s } = await netState(); return { ...s, online: await netOnline() }; };
 ipcMain.handle('net:state', (e) => trusted(e) ? netPublic() : null);
