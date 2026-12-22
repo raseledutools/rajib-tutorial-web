@@ -10081,7 +10081,7 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
       +`<div class="mr-lbl">PURCHASES &amp; PAYMENTS</div><div class="mr-grp">`+row("refund","#EA7B2C","Payment History","memPayments()")+`</div>`:"";
     w.innerHTML=acct+mine
      +`<div class="mr-lbl">EXPLORE RAJIB E-FACE</div><div class="mr-grp">`
-     +row("cap","#2563EB","Courses","nhNav('courses')")+row("exam","#7C3AED","Live Exam","openLive('exam')")
+     +row("terms","#E5486F","Form","location.href='form.html'")+(adminIn?row("terms","#0E9F8E","Form List","location.href='form_admin.html'"):"")+row("cap","#2563EB","Courses","nhNav('courses')")+row("exam","#7C3AED","Live Exam","openLive('exam')")
      +row("bookopen","#EA7B2C","Book Store","openRes('book')")+row("book","#0E9F8E","E-Book","openRes('ebook')")
      +row("job","#DB2777","Job Circular","openRes('circular')")+row("blog","#17915A","Blogs","openRes('blog')")+`</div>`
      +`<div class="mr-lbl">HELP &amp; POLICIES</div><div class="mr-grp">`
@@ -10111,7 +10111,7 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     while(nav.firstChild)legacy.appendChild(nav.firstChild);document.body.appendChild(legacy);
     const mk=(ic,col,label,fn)=>{const d=document.createElement("div");d.className="nav-item";d.setAttribute("onclick",fn);d.innerHTML=`<span class="sb-ic" style="--ic:${col}">${IC[ic]}</span><span>${label}</span>`;return d};
     const home=document.getElementById("navHome");if(home){home.querySelector("svg")?.remove();const sp=home.querySelector("span");const hi=document.createElement("span");hi.className="sb-ic";hi.innerHTML=IC.home;hi.style.setProperty("--ic","#17915A");home.insertBefore(hi,sp);nav.appendChild(home)}
-    [["cap","#2563EB","Courses","nhNav('courses');closeSidebar()"],["exam","#7C3AED","Live Exam","openLive('exam');closeSidebar()"],
+    [["terms","#E5486F","Form","location.href='form.html'"],["cap","#2563EB","Courses","nhNav('courses');closeSidebar()"],["exam","#7C3AED","Live Exam","openLive('exam');closeSidebar()"],
      ["bookopen","#EA7B2C","Book Store","openRes('book')"],["book","#0E9F8E","E-Book","openRes('ebook')"],
      ["job","#DB2777","Job Circular","openRes('circular')"],["learn","#0E8A55","Study Tools","openStudyTools();closeSidebar()"],
      ["blog","#17915A","Blogs","openRes('blog')"],["faq","#2563EB","FAQ","openInfo('faq')"],["info","#7C3AED","About Rajib E-Face","openInfo('about')"],
