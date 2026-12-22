@@ -47,6 +47,13 @@ public class AiKeyboard extends InputMethodService {
     private FrameLayout rootV, barBox;           // barBox = the ONE bar above the keys
     private LinearLayout tools, tones;           // tools = AI/Gboard buttons, tones = reply type chips
     private android.widget.HorizontalScrollView toolsBox;   // the tools row scrolls sideways, like Gboard's toolbar
+    private java.util.List<String> variants;          // the three replies on offer
+    private String varTyped, lastBox = "";
+    private boolean varPart;
+    private int varField;
+    private long ownEdit;
+    private LinearLayout varRow;
+    private TextView bossBtn, deepBtn;
     private String lastAi, lastOrig;             // last AI text put in the box and what it replaced (for undo)
     private int emojiCat;                        // emoji panel tab: 0 recent, 1.. categories
     private boolean toneOpen;
@@ -444,6 +451,7 @@ public class AiKeyboard extends InputMethodService {
 
     /** hold space: empty the text box; the Undo key brings the text back */
     private void clearAll() {
+        ownEdit = System.currentTimeMillis();
         InputConnection c = getCurrentInputConnection();
         if (c == null) return;
         stopVoice();
@@ -577,6 +585,15 @@ public class AiKeyboard extends InputMethodService {
         set.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         tools.removeView(clip);
         tools.addView(clip, 1);
+        set.setOnClickListener(v -> startActivity(new android.content.Intent(this, ReplySettingsActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
+        set.setOnLongClickListener(v -> { startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return true; });
+        bossBtn = tool(tools, "👔 Boss", v -> run(0, "BOSS"));
+        deepBtn = tool(tools, "📖 পড়ো", v -> deepRead());
+        tools.removeView(bossBtn);
+        tools.addView(bossBtn, 2);
+        tools.removeView(deepBtn);
+        tools.addView(deepBtn, 3);
+        applySwitches();
         for (int i = 0; i < tools.getChildCount(); i++) {       // small, close together, no background
             TextView t = (TextView) tools.getChildAt(i);
             t.setBackground(null);
@@ -602,6 +619,26 @@ public class AiKeyboard extends InputMethodService {
         sug.setDividerPadding(Ui.dp(this, 10));
         sugRow.addView(sug, new LinearLayout.LayoutParams(0, -1, 1f));
         barBox.addView(sugRow, new FrameLayout.LayoutParams(-1, -1));
+        varRow = new LinearLayout(this);
+        varRow.setGravity(Gravity.CENTER_VERTICAL);
+        varRow.setVisibility(View.GONE);
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            TextView t = key(varRow, "", 1f, v -> useVariant(k));
+            t.setBackground(face(0xFF3C3D40, 7));
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(11.5f);
+            t.setSingleLine(false);
+            t.setMaxLines(2);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+            lp.setMargins(Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
+            t.setLayoutParams(lp);
+        }
+        TextView closeVar = tool(varRow, "✕", v -> { variants = null; refreshBar(); });
+        closeVar.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 34), -1));
+        barBox.addView(varRow, new FrameLayout.LayoutParams(-1, -1));
         barBox.addView(imgBar, new FrameLayout.LayoutParams(-2, Ui.dp(this, 42), Gravity.CENTER));
         tones = new LinearLayout(this);
         tones.setGravity(Gravity.CENTER_VERTICAL);
@@ -660,8 +697,8 @@ public class AiKeyboard extends InputMethodService {
         boolean msg = status.getText().length() > 0;
         boolean chip = (imgUri != null && imgThumb.getDrawable() != null) || clipText != null;
         // tool buttons show in an empty box or after the 4-dot button; while there is text the bar belongs to suggestions
-        View show = toneOpen ? tones : msg ? status : toolsOpen ? toolsBox : chip ? imgBar : boxEmpty() ? toolsBox : sugRow;
-        for (View v : new View[]{tones, status, toolsBox, sugRow, imgBar}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
+        View show = toneOpen ? tones : variants != null ? varRow : msg ? status : toolsOpen ? toolsBox : chip ? imgBar : boxEmpty() ? toolsBox : sugRow;
+        for (View v : new View[]{tones, status, toolsBox, sugRow, imgBar, varRow}) v.setVisibility(v == show ? View.VISIBLE : View.GONE);
     }
 
     private boolean boxEmpty() {
@@ -690,6 +727,7 @@ public class AiKeyboard extends InputMethodService {
 
     /** put back the text the last AI action replaced */
     private void undoAi() {
+        ownEdit = System.currentTimeMillis();
         InputConnection c = getCurrentInputConnection();
         if (c == null || lastAi == null) { status.setText("Undo korar kichu nei"); return; }
         CharSequence b = c.getTextBeforeCursor(lastAi.length(), 0);
@@ -1256,6 +1294,7 @@ public class AiKeyboard extends InputMethodService {
         if (c == null) return;
         stopVoice();
         fixTo = null;
+        if (variants != null) { variants = null; refreshBar(); }
         if (imgUri != null || clipText != null) dropChip();
         if (bangla && !symbols && !secret() && Character.isLetter(x.charAt(0))) {
             word.append(x);
@@ -1398,6 +1437,7 @@ public class AiKeyboard extends InputMethodService {
     public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
         autoCap();
+        watchSent();
         if (word.length() == 0) suggest();
         if (word.length() > 0 && ce >= 0 && (ns != ce || ne != ce)) finishWord();     // the cursor was moved away
     }
@@ -1406,6 +1446,9 @@ public class AiKeyboard extends InputMethodService {
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (keys != null) { clips = false; emoji = false; toneOpen = false; toolsOpen = false; draw(); refreshBar(); }
+        variants = null;
+        lastBox = "";
+        applySwitches();
         watchShots();
         checkImageClip();
     }
@@ -1455,11 +1498,15 @@ public class AiKeyboard extends InputMethodService {
         final String feed = "Below is the text on my phone screen in " + ChatReader.appName() + ", from top to bottom: usually the page or person, the post, then the comments"
                 + (boxHint.isEmpty() ? "" : ". The box I am typing in says: \"" + boxHint + "\" (if it names a person, I am replying to that person's comment)")
                 + ". Write ONE short comment or reply I can post, that fits the post and the comment I am answering, in the language and script the comments use, friendly like a real person, no hashtags unless the post uses them.";
-        final String prompt = (act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
+        final android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
+        final boolean boss = act == 0 && "BOSS".equals(tone);
+        final boolean three = act == 0 && rp.getBoolean("three", true);
+        final String prompt = (boss ? bossTask(rp, chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)." : aiTask(act))
-                + (act == 0 && tone != null ? " Tone of the reply: " + tone + "." : "") + " Reply with ONLY the message text.\n\n" + text;
+                + (act == 0 && tone != null && !boss ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
+                + (three ? " Give me THREE different replies that differ in wording and length. Output ONLY the three replies, separated by a line that contains only ###, with no numbering and no labels." : " Reply with ONLY the message text.") + "\n\n" + text;
         busy = true;
         status.setText("AI bhabche…");
         final ChatGptWeb a = ai;
@@ -1478,15 +1525,117 @@ public class AiKeyboard extends InputMethodService {
                 InputConnection now = getCurrentInputConnection();
                 if (r == null || r.trim().isEmpty()) { status.setText(e); return; }
                 if (at != field || now == null) { status.setText("Box bodle geche, abar chapo"); return; }
-                boolean add = act == 8 || act == 9;           // continue / answer: written after the text, nothing is removed
-                String out = (add && !typed.isEmpty() ? (act == 9 ? "\n" : " ") : "") + r.trim();
-                if (!add && !part && !typed.isEmpty()) now.deleteSurroundingText(2000, 2000);   // the draft replaces what is in the box (a selection is replaced by commitText)
-                now.commitText(out, 1);
-                lastAi = out;
-                lastOrig = add ? "" : typed;
-                status.setText("Hoye geche. Dekhe nijei Send koro");
+                if (three) {
+                    java.util.List<String> v = new java.util.ArrayList<>();
+                    for (String x : r.split("#{3,}")) { String y = x.trim(); if (!y.isEmpty() && v.size() < 3) v.add(y); }
+                    if (v.size() >= 2) { showVariants(v, typed, part, at); return; }
+                }
+                insertReply(r, typed, part, act);
             });
         }).start();
+    }
+
+    // ── Reply helpers: boss mode, style, three replies, deep read, learning how the person writes ──
+    private String bossTask(android.content.SharedPreferences rp, boolean chat) {
+        String me = rp.getString("boss_profile", "").trim();
+        return "I am the boss (owner) of an office. Below is " + (chat ? "the conversation or screen" : "a message") + " involving one of my staff. Staff sometimes argue back, twist what was said, or make excuses. "
+                + "Write ONE reply as the boss that keeps control of the conversation: calmly point out what is wrong or contradictory in what the staff said, do not accept excuses, say clearly what I expect next and ask them to confirm. "
+                + "Be firm, confident, respectful and professional: no insults, no threats, no swearing, no humiliating, and no talk of firing or salary cuts. Do not invent deadlines, numbers or facts that are not in the text."
+                + (chat && !ChatReader.social() ? " In the chat, \"Me\" is me (the boss) and \"Them\" is the staff." : "")
+                + (me.isEmpty() ? "" : " About me and the office: " + me);
+    }
+
+    private String styleExtras(android.content.SharedPreferences rp, int act) {
+        if (act != 0 && act != 8 && act != 9) return "";
+        StringBuilder x = new StringBuilder();
+        if (rp.getBoolean("human", true))
+            x.append(" Write like a real, educated Bangladeshi person typing on a phone: natural and to the point, never robotic. No \"Sure!\", \"Certainly\" or \"I hope this helps\", no bullet points or headings, no quotation marks around the reply, at most one emoji and only if it fits.");
+        if (rp.getBoolean("mixed", true))
+            x.append(" Mix Bangla and English the way educated Bangladeshis really talk: English for office and business words (meeting, update, deadline, follow up, confirm, report, priority, client, payment) and Bangla for the rest. Use the same script as the other person: Bangla letters if they write in Bangla letters, Roman letters (Banglish) if they write in Roman letters. If everything is in English, reply in simple English.");
+        String prof = rp.getString("profile", "").trim();
+        if (rp.getBoolean("use_profile", true) && !prof.isEmpty())
+            x.append(" About me and my page or business (use it only when it fits, never invent facts, prices or numbers that are not written here): ").append(prof);
+        String sm = rp.getString("samples", "");
+        if (rp.getBoolean("learn_style", true) && !sm.isEmpty()) {
+            x.append(" Examples of how I usually write (copy the style, length, word choice and emoji habits, not the content):");
+            for (String m : sm.split("\u0001")) if (!m.isEmpty()) x.append("\n- ").append(m.replace('\n', ' '));
+            x.append("\n");
+        }
+        return x.toString();
+    }
+
+    private void insertReply(String r, String typed, boolean part, int act) {
+        InputConnection now = getCurrentInputConnection();
+        if (now == null) return;
+        boolean add = act == 8 || act == 9;               // continue / answer: written after the text, nothing is removed
+        String out = (add && !typed.isEmpty() ? (act == 9 ? "\n" : " ") : "") + r.trim();
+        if (!add && !part && !typed.isEmpty()) now.deleteSurroundingText(2000, 2000);   // the draft replaces what is in the box
+        now.commitText(out, 1);
+        lastAi = out;
+        lastOrig = add ? "" : typed;
+        ownEdit = System.currentTimeMillis();
+        status.setText("Hoye geche. Dekhe nijei Send koro");
+    }
+
+    private void showVariants(java.util.List<String> v, String typed, boolean part, int at) {
+        variants = v;
+        varTyped = typed;
+        varPart = part;
+        varField = at;
+        status.setText("");
+        for (int i = 0; i < 3; i++) {
+            TextView t = (TextView) varRow.getChildAt(i);
+            t.setVisibility(i < v.size() ? View.VISIBLE : View.GONE);
+            if (i < v.size()) t.setText(v.get(i));
+        }
+        refreshBar();
+    }
+
+    private void useVariant(int i) {
+        if (variants == null || i >= variants.size()) return;
+        if (varField != field) { variants = null; status.setText("Box bodle geche, abar chapo"); refreshBar(); return; }
+        String r = variants.get(i);
+        variants = null;
+        insertReply(r, varTyped, varPart, 0);
+        refreshBar();
+    }
+
+    private void applySwitches() {
+        android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
+        if (bossBtn != null) bossBtn.setVisibility(rp.getBoolean("boss_btn", true) ? View.VISIBLE : View.GONE);
+        if (deepBtn != null) deepBtn.setVisibility(rp.getBoolean("deep", true) ? View.VISIBLE : View.GONE);
+    }
+
+    private void deepRead() {
+        if (!ChatReader.enabled()) {
+            status.setText("Accessibility e “Chat reader” on koro");
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        status.setText("📖 Poro-chi, ektu opekkha…");
+        ChatReader.deepRead(n -> ui.post(() -> status.setText(n == 0 ? "Kichu pelam na" : "📖 " + n + " line pelam. Ebar ✨ Reply chapo")));
+    }
+
+    /** a message that vanished from the box in one step in a chat app was sent: keep it as an example of how the person writes */
+    private void watchSent() {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null || secret()) return;
+        CharSequence b = c.getTextBeforeCursor(300, 0), a = c.getTextAfterCursor(300, 0);
+        String now = ((b == null ? "" : b.toString()) + (a == null ? "" : a.toString())).trim();
+        EditorInfo e = getCurrentInputEditorInfo();
+        if (now.isEmpty() && lastBox.length() >= 6 && System.currentTimeMillis() - ownEdit > 2500 && e != null && ChatReader.isChatApp(e.packageName)
+                && !lastBox.startsWith("..")) {
+            android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
+            if (rp.getBoolean("learn_style", true)) {
+                java.util.List<String> l = new java.util.ArrayList<>(java.util.Arrays.asList(rp.getString("samples", "").split("\u0001")));
+                l.remove("");
+                l.remove(lastBox);
+                l.add(lastBox);
+                while (l.size() > 15) l.remove(0);
+                rp.edit().putString("samples", android.text.TextUtils.join("\u0001", l)).apply();
+            }
+        }
+        lastBox = now;
     }
 
     /** type ".. your question" and press Enter: the line goes to the AI and the answer is written right there, in any app */

@@ -21,6 +21,17 @@ public class ChatReader extends AccessibilityService {
     private static ChatReader inst;
 
     static String app() { return fromApp; }
+
+    private static final String[] CHAT_APPS = {"com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+        "com.facebook.orca", "com.facebook.mlite", "com.facebook.katana", "com.facebook.lite", "com.instagram.android", "com.google.android.apps.messaging",
+        "com.viber.voip", "com.imo.android.imoim", "org.thoughtcrime.securesms", "com.discord", "com.snapchat.android"};
+
+    static boolean isChatApp(String p) { return p != null && java.util.Arrays.asList(CHAT_APPS).contains(p); }
+
+    interface Done { void run(int lines); }
+
+    /** scroll up a few pages to collect older messages, then scroll back down */
+    static void deepRead(Done d) { if (inst == null) d.run(0); else inst.deep(d); }
     static boolean enabled() { return on; }
 
     /** apps with posts and comments (no left / right chat bubbles) */
@@ -64,6 +75,62 @@ public class ChatReader extends AccessibilityService {
     public boolean onUnbind(android.content.Intent i) { on = false; inst = null; last = ""; older = ""; hint = ""; keep.clear(); return super.onUnbind(i); }
 
     private long busyUntil;
+    private boolean up, deeping;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private AccessibilityNodeInfo biggestScroll(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 30) return null;
+        AccessibilityNodeInfo best = null;
+        long area = 0;
+        if (n.isScrollable() && n.isVisibleToUser() && !n.isEditable()) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            best = n;
+            area = (long) r.width() * r.height();
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = biggestScroll(n.getChild(i), depth + 1);
+            if (c == null) continue;
+            Rect r = new Rect();
+            c.getBoundsInScreen(r);
+            long a = (long) r.width() * r.height();
+            if (a > area) { best = c; area = a; }
+        }
+        return best;
+    }
+
+    private void deep(final Done d) {
+        if (deeping) return;
+        deeping = true;
+        final int[] moved = {0};
+        final Runnable[] back = new Runnable[1];
+        final Runnable[] fwd = new Runnable[1];
+        fwd[0] = () -> {                                   // going up: read after every page
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            AccessibilityNodeInfo sc = root == null ? null : biggestScroll(root, 0);
+            boolean ok = sc != null && moved[0] < 6 && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+            if (ok) {
+                moved[0]++;
+                up = true;
+                h.postDelayed(() -> { snapshot(true); h.postDelayed(fwd[0], 100); }, 600);
+            } else h.post(back[0]);
+        };
+        back[0] = new Runnable() {                         // coming back down to where the person was
+            int left = -1;
+            @Override public void run() {
+                if (left < 0) left = moved[0];
+                up = false;
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                AccessibilityNodeInfo sc = root == null ? null : biggestScroll(root, 0);
+                if (left > 0 && sc != null) {
+                    sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+                    left--;
+                    h.postDelayed(this, 300);
+                } else h.postDelayed(() -> { snapshot(true); deeping = false; d.run(keep.size()); }, 700);
+            }
+        };
+        fwd[0].run();
+    }
     private final java.util.LinkedList<String> keep = new java.util.LinkedList<>();
 
     @Override
@@ -106,9 +173,11 @@ public class ChatReader extends AccessibilityService {
             StringBuilder old = new StringBuilder();
             java.util.List<String> past = new java.util.ArrayList<>();
             for (String s : keep) if (!lines.contains(s)) past.add(s);
-            for (int i = Math.max(0, past.size() - 25); i < past.size(); i++) old.append(past.get(i)).append('\n');
-            for (String s : lines) if (!keep.contains(s)) keep.add(s);
-            while (keep.size() > 120) keep.removeFirst();
+            for (int i = Math.max(0, past.size() - 60); i < past.size(); i++) old.append(past.get(i)).append('\n');
+            java.util.List<String> fresh = new java.util.ArrayList<>();
+            for (String s : lines) if (!keep.contains(s)) fresh.add(s);
+            if (up) keep.addAll(0, fresh); else keep.addAll(fresh);      // scrolling up finds older lines: they go in front
+            while (keep.size() > 250) keep.removeFirst();
             last = cur.toString().trim();
             older = old.toString().trim();
             hint = box[0];
