@@ -40,9 +40,6 @@ button:disabled{opacity:.6}
 .done{display:none;text-align:center}
 .tick{width:72px;height:72px;margin:8px auto 12px;border-radius:50%;background:#17915A;color:#fff;font-size:38px;line-height:72px}
 .back{display:block;text-align:center;margin-top:18px;color:#8A737B;font-size:14px;text-decoration:none;font-weight:700}
-.loading{text-align:center;color:#8A737B;padding:40px 18px}
-.spin{width:38px;height:38px;margin:0 auto;border:4px solid #FDEBF0;border-top-color:#E5486F;border-radius:50%;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -52,8 +49,7 @@ button:disabled{opacity:.6}
   <p>Fill in your details and we will contact you</p>
 </div>
 <div class="wrap">
-  <div class="card loading" id="loading"><div class="spin"></div><p>Loading form...</p></div>
-  <form id="frm" novalidate style="display:none"><div id="fields"></div><button id="send" type="submit">Submit</button></form>
+  <form id="frm" novalidate onsubmit="return false"><div id="fields"><div class="card"><div class="sec"><b>1</b><h2>Personal Information</h2></div><div class="f"><label for="x_nameEn">Student Name <i>*</i></label><input type="text" id="x_nameEn" maxlength="300"><div class="msg"></div></div><div class="f"><label for="x_phone">Mobile Number <i>*</i></label><input type="tel" inputmode="tel" placeholder="01XXXXXXXXX" id="x_phone" maxlength="300"><div class="msg"></div></div><div class="f"><label for="x_whatsapp">WhatsApp Number (if different) <span>(optional)</span></label><input type="tel" inputmode="tel" placeholder="01XXXXXXXXX" id="x_whatsapp" maxlength="300"><div class="msg"></div></div><div class="f"><label for="x_course">Department <i>*</i></label><input type="text" id="x_course" maxlength="300"><div class="msg"></div></div></div><div class="card"><div class="sec"><b>2</b><h2>Subject Selection <i>*</i></h2><span class="count" data-count="subject">0 selected</span></div><p class="hint">You can select more than one subject</p><div class="f" id="x_subject"><label class="opt all"><input type="checkbox" class="pick-all">Select all</label><div class="opts"><label class="opt"><input type="checkbox" value="AC Machine">AC Machine</label><label class="opt"><input type="checkbox" value="Digital Electronics">Digital Electronics</label><label class="opt"><input type="checkbox" value="Control System">Control System</label><label class="opt"><input type="checkbox" value="Transient">Transient</label><label class="opt"><input type="checkbox" value="Measurement">Measurement</label><label class="opt"><input type="checkbox" value="Dependent Source">Dependent Source</label><label class="opt"><input type="checkbox" value="Telecommunication">Telecommunication</label></div><div class="msg"></div></div></div></div><button id="send" type="submit">Submit</button></form>
   <div class="card done" id="done">
     <div class="tick">✓</div>
     <h2>Thank you!</h2>
@@ -62,7 +58,6 @@ button:disabled{opacity:.6}
   </div>
   <a class="back" href="index.html">← Rajib E-Face Home</a>
 </div>
-<script>setTimeout(() => { const l = document.getElementById('loading'); if (l.style.display !== 'none') l.querySelector('p').textContent = 'Still loading. Please check your internet and refresh.'; }, 10000);</script>
 <script type="module">
 import { addDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { authReady, submissions, configDoc, fieldsFrom, DEFAULT_FIELDS, esc } from "./form-config.js?v=3";
@@ -85,11 +80,13 @@ const head = (n, title, extra = '') => '<div class="sec"><b>' + n + '</b><h2>' +
 
 function draw(list) {
   fields = list;
-  $('loading').style.display = 'none'; $('frm').style.display = '';
   const personal = list.filter(f => f.type !== 'checkbox'), multi = list.filter(f => f.type === 'checkbox');
   $('fields').innerHTML = '<div class="card">' + head(1, 'Personal Information') + personal.map(control).join('') + '</div>' +
     multi.map((f, i) => '<div class="card">' + head(i + 2, esc(f.label) + mark(f), '<span class="count" data-count="' + esc(f.key) + '">0 selected</span>') +
       '<p class="hint">You can select more than one subject</p>' + control(f) + '</div>').join('');
+  wire();
+}
+function wire() {
   const name = $('x_nameEn');
   if (name) name.oninput = () => { const p = name.selectionStart; name.value = name.value.toUpperCase(); name.setSelectionRange(p, p); };
   recount();
@@ -139,9 +136,14 @@ document.querySelector('.top').addEventListener('click', () => {
 });
 $('again').onclick = () => { $('frm').reset(); recount(); $('done').style.display = 'none'; $('frm').style.display = ''; };
 
-// wait briefly for the admin's field list, fall back to the default one
-const timeout = new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000));
-Promise.race([authReady.then(() => getDoc(configDoc())), timeout]).then(s => draw(fieldsFrom(s))).catch(() => draw(DEFAULT_FIELDS));
+// the default fields are already on the page; redraw only if the admin changed them and nothing is typed yet
+fields = DEFAULT_FIELDS;
+wire();
+authReady.then(() => getDoc(configDoc())).then(s => {
+  const list = fieldsFrom(s);
+  const touched = [...$('frm').querySelectorAll('input,select,textarea')].some(i => i.type === 'checkbox' ? i.checked : i.value);
+  if (JSON.stringify(list) !== JSON.stringify(DEFAULT_FIELDS) && !touched) draw(list);
+}).catch(() => {});
 </script>
 </body>
 </html>
