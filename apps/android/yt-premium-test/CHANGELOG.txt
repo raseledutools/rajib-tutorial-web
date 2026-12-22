@@ -1,3 +1,4 @@
+• AI Keyboard: 📝 বড় কমেন্ট button reads the post and comments, then writes one long comment
 • AI Keyboard: AI mode (Claude + ChatGPT together, type into either, switch instantly) and a 📄 button to read the post while writing a comment
 • Ras AI Keyboard: Reply no longer mixes in another chat; '..' ask never sends the line when AI is busy; stuck AI request gives up after 45s; AI page is prepared early
 • Ras AI Keyboard: Bangla typing suggests the English word and its Bangla spelling (button | বাটন), remembers your choice; Bangla voice writes English words in Bangla letters

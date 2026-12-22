@@ -679,10 +679,13 @@ public class AiKeyboard extends InputMethodService {
         tools.addView(deepBtn, 3);
         aiModeBtn = tool(tools, "🤖 AI", v -> toggleAiMode());
         postBtn = tool(tools, "📄 পোস্ট", v -> togglePost());
+        TextView longBtn = tool(tools, "📝 বড় কমেন্ট", v -> run(0, "LONG"));
         tools.removeView(aiModeBtn);
         tools.addView(aiModeBtn, 0);
         tools.removeView(postBtn);
         tools.addView(postBtn, 1);
+        tools.removeView(longBtn);
+        tools.addView(longBtn, 2);
         applySwitches();
         for (int i = 0; i < tools.getChildCount(); i++) {       // small, close together, no background
             TextView t = (TextView) tools.getChildAt(i);
@@ -1614,18 +1617,21 @@ public class AiKeyboard extends InputMethodService {
             text = clip == null ? "" : clip.toString().trim();
         }
         if (text.isEmpty()) { status.setText(act == 0 ? (ChatReader.enabled() ? "Chat pailam na, message ta copy koro" : "Message copy koro, ba ✨ chepe dhore Chat-read on koro") : "Age box e kichu likho"); return; }
+        final boolean longC = act == 0 && "LONG".equals(tone);
+        if (longC && chat && !ChatReader.post().isEmpty()) text = "[The post, before the comments were opened]\n" + ChatReader.post() + "\n\n[On screen now: comments]\n" + text;
         final String boxHint = ChatReader.hint();
         final String feed = "Below is the text on my phone screen in " + ChatReader.appName() + ", from top to bottom: usually the page or person, the post, then the comments"
                 + (boxHint.isEmpty() ? "" : ". The box I am typing in says: \"" + boxHint + "\" (if it names a person, I am replying to that person's comment)")
                 + ". Write ONE short comment or reply I can post, that fits the post and the comment I am answering, in the language and script the comments use, friendly like a real person, no hashtags unless the post uses them.";
         final android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
         final boolean boss = act == 0 && "BOSS".equals(tone);
-        final boolean three = act == 0 && rp.getBoolean("three", true);
-        final String prompt = (boss ? bossTask(rp, chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message at the very bottom with the earlier messages in mind (ignore any text that is not part of this one conversation), in the language and script the chat uses, like a real person."
+        final boolean three = act == 0 && !longC && rp.getBoolean("three", true);
+        final String prompt = (longC ? "Below is text from my phone screen: a post and possibly its comments. First understand the post and analyse what the commenters are saying (ignore buttons, names and other posts). Then write ONE new, detailed comment of my own, 6 to 10 sentences, that adds a point the others have not made, in the language and script the comments use. Do not show the analysis." : boss ? bossTask(rp, chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message at the very bottom with the earlier messages in mind (ignore any text that is not part of this one conversation), in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)." : aiTask(act))
-                + (act == 0 && tone != null && !boss ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
+                + (act == 0 && tone != null && !boss && !longC ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
+                + (longC ? " The comment must be long and detailed even if an instruction above asks for a short one." : "")
                 + (three ? " Give me THREE different replies that differ in wording and length. Output ONLY the three replies, separated by a line that contains only ###, with no numbering and no labels." : " Reply with ONLY the message text.") + "\n\n" + text;
         busy = true;
         busySince = System.currentTimeMillis();
