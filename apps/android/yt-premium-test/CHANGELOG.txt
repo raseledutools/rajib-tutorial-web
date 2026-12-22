@@ -1,3 +1,4 @@
+• Ras AI Keyboard Reply: knows the app, reads posts and comments in Facebook, Instagram and browsers, uses the reply box name, remembers earlier scrolled text
 • Ras AI Keyboard: auto-correct on space (English and Bangla); Backspace right after brings your word back
 • Ras AI Keyboard: smaller toolbar buttons, close together, without background
 • Ras AI Keyboard: AI buttons look like keys, clipboard sits beside Reply, hold space to clear all text (Undo brings it back)

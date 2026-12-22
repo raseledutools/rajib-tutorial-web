@@ -1441,6 +1441,7 @@ public class AiKeyboard extends InputMethodService {
         String text = typed;
         boolean chat = false;
         EditorInfo ei = getCurrentInputEditorInfo();
+        if (act == 0) ChatReader.refresh();
         if (act == 0 && ei != null && ei.packageName != null && ei.packageName.equals(ChatReader.app()) && !ChatReader.chat().isEmpty()) {
             text = ChatReader.chat();                  // the conversation on screen in the native chat app
             chat = true;
@@ -1450,7 +1451,11 @@ public class AiKeyboard extends InputMethodService {
             text = clip == null ? "" : clip.toString().trim();
         }
         if (text.isEmpty()) { status.setText(act == 0 ? (ChatReader.enabled() ? "Chat pailam na, message ta copy koro" : "Message copy koro, ba ✨ chepe dhore Chat-read on koro") : "Age box e kichu likho"); return; }
-        final String prompt = (act == 0 && chat ? "Below is a chat on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
+        final String boxHint = ChatReader.hint();
+        final String feed = "Below is the text on my phone screen in " + ChatReader.appName() + ", from top to bottom: usually the page or person, the post, then the comments"
+                + (boxHint.isEmpty() ? "" : ". The box I am typing in says: \"" + boxHint + "\" (if it names a person, I am replying to that person's comment)")
+                + ". Write ONE short comment or reply I can post, that fits the post and the comment I am answering, in the language and script the comments use, friendly like a real person, no hashtags unless the post uses them.";
+        final String prompt = (act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)." : aiTask(act))

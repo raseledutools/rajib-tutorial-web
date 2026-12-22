@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged|typeViewTextChanged"
+    android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged|typeViewTextChanged|typeViewFocused|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="300"
-    android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,org.telegram.messenger.web,org.thunderdog.challegram,com.facebook.orca,com.facebook.mlite,com.facebook.katana,com.facebook.lite,com.instagram.android,com.google.android.apps.messaging,com.viber.voip,com.imo.android.imoim,org.thoughtcrime.securesms,com.discord,com.snapchat.android"
+    android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,org.telegram.messenger.web,org.thunderdog.challegram,com.facebook.orca,com.facebook.mlite,com.facebook.katana,com.facebook.lite,com.instagram.android,com.google.android.apps.messaging,com.viber.voip,com.imo.android.imoim,org.thoughtcrime.securesms,com.discord,com.snapchat.android,com.android.chrome,org.mozilla.firefox,org.mozilla.firefox_beta,com.brave.browser,com.sec.android.app.sbrowser,com.microsoft.emmx,com.opera.browser,com.kiwibrowser.browser"
     android:description="@string/chat_reader_desc" />
