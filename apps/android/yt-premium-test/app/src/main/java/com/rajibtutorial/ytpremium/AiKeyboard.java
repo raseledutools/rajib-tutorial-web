@@ -51,6 +51,7 @@ public class AiKeyboard extends InputMethodService {
     private String varTyped, lastBox = "";
     private boolean varPart;
     private int varField;
+    private String varShown;                 // the reply of the three that is in the box now
     private long ownEdit;
     private LinearLayout varRow;
     private TextView bossBtn, deepBtn;
@@ -1582,6 +1583,7 @@ public class AiKeyboard extends InputMethodService {
         varTyped = typed;
         varPart = part;
         varField = at;
+        varShown = null;
         status.setText("");
         for (int i = 0; i < 3; i++) {
             TextView t = (TextView) varRow.getChildAt(i);
@@ -1591,12 +1593,23 @@ public class AiKeyboard extends InputMethodService {
         refreshBar();
     }
 
+    /** a tap puts that reply in the box; tapping another one swaps it, so the three can be compared */
     private void useVariant(int i) {
         if (variants == null || i >= variants.size()) return;
-        if (varField != field) { variants = null; status.setText("Box bodle geche, abar chapo"); refreshBar(); return; }
-        String r = variants.get(i);
-        variants = null;
-        insertReply(r, varTyped, varPart, 0);
+        InputConnection c = getCurrentInputConnection();
+        if (c == null || varField != field) { variants = null; status.setText("Box bodle geche, abar chapo"); refreshBar(); return; }
+        String r = variants.get(i).trim();
+        if (varShown == null) insertReply(r, varTyped, varPart, 0);
+        else {
+            CharSequence b = c.getTextBeforeCursor(varShown.length(), 0);
+            if (b == null || !b.toString().equals(varShown)) { variants = null; status.setText("Text bodle geche"); refreshBar(); return; }
+            c.deleteSurroundingText(varShown.length(), 0);
+            c.commitText(r, 1);
+            lastAi = r;
+            ownEdit = System.currentTimeMillis();
+        }
+        varShown = r;
+        for (int k = 0; k < 3; k++) varRow.getChildAt(k).setBackground(face(k == i ? 0xFF5B6A8F : 0xFF3C3D40, 7));
         refreshBar();
     }
 
