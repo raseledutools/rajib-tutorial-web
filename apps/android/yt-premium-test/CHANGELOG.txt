@@ -1,3 +1,4 @@
+• Ras AI Keyboard: Reply no longer mixes in another chat; '..' ask never sends the line when AI is busy; stuck AI request gives up after 45s; AI page is prepared early
 • Ras AI Keyboard: Bangla typing suggests the English word and its Bangla spelling (button | বাটন), remembers your choice; Bangla voice writes English words in Bangla letters
 • Ras AI Keyboard: tap one of the three replies to see it in the box, tap another to swap
 • Ras AI Keyboard Reply: Boss reply, three replies at once, humanized Bangla+English mix, learns your style, page profile, Deep read button, all with switches (tap ⚙)

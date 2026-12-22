@@ -5,6 +5,7 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 /**
  * Reads the text that is on screen in chat apps, Facebook / Instagram and browsers so the keyboard's
@@ -134,13 +135,36 @@ public class ChatReader extends AccessibilityService {
     private final java.util.LinkedList<String> keep = new java.util.LinkedList<>();
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent e) { snapshot(false); }
+    public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e != null && e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !deeping && e.getPackageName() != null
+                && !e.getPackageName().toString().equals(getPackageName())) { keep.clear(); older = ""; }      // a new screen: do not mix in the old chat
+        snapshot(false);
+    }
+
+    private boolean pending;
+
+    /** the app's own window, even when the keyboard is the active one */
+    private AccessibilityNodeInfo appRoot() {
+        AccessibilityNodeInfo r = getRootInActiveWindow();
+        if (r != null && r.getPackageName() != null && !r.getPackageName().toString().equals(getPackageName())) return r;
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo x = w.getRoot();
+                if (x != null && x.getPackageName() != null && !x.getPackageName().toString().equals(getPackageName())) return x;
+            }
+        } catch (Exception ignored) { }
+        return r;
+    }
 
     private void snapshot(boolean force) {
         long now = System.currentTimeMillis();
-        if (!force && now < busyUntil) return;
+        if (!force && now < busyUntil) {                       // too soon: read once more right after, so the last change is never missed
+            if (!pending) { pending = true; h.postDelayed(() -> { pending = false; snapshot(true); }, busyUntil - now + 30); }
+            return;
+        }
         busyUntil = now + 400;
-        AccessibilityNodeInfo root = getRootInActiveWindow();
+        AccessibilityNodeInfo root = appRoot();
         if (root == null) return;
         try {
             CharSequence pkg = root.getPackageName();
@@ -166,6 +190,11 @@ public class ChatReader extends AccessibilityService {
                 for (int j = 0; j < lines.size(); j++) if (j != i && lines.get(j).length() > s.length() && lines.get(j).contains(s)) { lines.remove(i); break; }
             }
             if (lines.isEmpty()) return;
+            if (!up && !keep.isEmpty()) {                      // nothing in common with what was read before: it is another chat
+                boolean same = false;
+                for (String s : lines) if (keep.contains(s)) { same = true; break; }
+                if (!same) { keep.clear(); older = ""; }
+            }
             int from = Math.max(0, lines.size() - 40);
             lines = lines.subList(from, lines.size());
             StringBuilder cur = new StringBuilder();

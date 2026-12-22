@@ -52,7 +52,9 @@ public class AiKeyboard extends InputMethodService {
     private boolean varPart;
     private int varField;
     private String varShown;                 // the reply of the three that is in the box now
-    private long ownEdit;
+    private long ownEdit, busySince;
+    private volatile int aiGen;                // bumps when an AI request is given up, so a late answer is ignored
+    private boolean warm;
     private LinearLayout varRow;
     private TextView bossBtn, deepBtn;
     private String lastAi, lastOrig;             // last AI text put in the box and what it replaced (for undo)
@@ -1473,6 +1475,12 @@ public class AiKeyboard extends InputMethodService {
         variants = null;
         lastBox = "";
         applySwitches();
+        if (ai != null && !warm && !busy && info != null && ChatReader.isChatApp(info.packageName) && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("prewarm", true)) {
+            warm = true;                                       // open the AI page in the background, so the first reply is not slow
+            final ChatGptWeb a = ai;
+            final String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
+            new Thread(() -> { try { a.prepare(id, () -> a == ai); } catch (Throwable ignored) { } }).start();
+        }
         watchShots();
         checkImageClip();
     }
@@ -1498,7 +1506,11 @@ public class AiKeyboard extends InputMethodService {
     /** 0 reply to the copied message, 1 polish, 2 to English, 3 to Bangla, 4 summary, 5 longer, 6 shorter, 7 emojis, 8 continue, 9 answer, 10 simple, 11 professional */
     private void run(int act, String tone) {
         final InputConnection c = getCurrentInputConnection();
-        if (c == null || busy) return;
+        if (c == null) return;
+        if (busy) {
+            if (System.currentTimeMillis() - busySince > 45000) { aiGen++; busy = false; }      // stuck: give up and start again
+            else { status.setText("AI ekhono bhabche… ektu opekkha"); return; }
+        }
         finishWord();
         if (secret()) { status.setText("Password box e AI bondho"); return; }
         CharSequence before = c.getTextBeforeCursor(2000, 0), after = c.getTextAfterCursor(2000, 0);
@@ -1525,27 +1537,31 @@ public class AiKeyboard extends InputMethodService {
         final android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
         final boolean boss = act == 0 && "BOSS".equals(tone);
         final boolean three = act == 0 && rp.getBoolean("three", true);
-        final String prompt = (boss ? bossTask(rp, chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message with the earlier messages in mind, in the language and script the chat uses, like a real person."
+        final String prompt = (boss ? bossTask(rp, chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message at the very bottom with the earlier messages in mind (ignore any text that is not part of this one conversation), in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)." : aiTask(act))
                 + (act == 0 && tone != null && !boss ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
                 + (three ? " Give me THREE different replies that differ in wording and length. Output ONLY the three replies, separated by a line that contains only ###, with no numbering and no labels." : " Reply with ONLY the message text.") + "\n\n" + text;
         busy = true;
+        busySince = System.currentTimeMillis();
         status.setText("AI bhabche…");
         final ChatGptWeb a = ai;
         final int at = field;
         SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         final String id = AiProvider.id(sp);
+        final int gen = ++aiGen;
         new Thread(() -> {
-            ChatGptWeb.Alive alive = () -> a == ai;
+            ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
-            String pe = a.prepare(id, alive);
-            final String r = pe == null ? a.ask(id, prompt, err, alive) : null;
+            String pe = null, rr = null;
+            try { pe = a.prepare(id, alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
+            final String r = rr;
             final String e = pe != null ? pe : err[0];
             ui.post(() -> {
-                busy = false;
-                if (a != ai) return;
+                if (gen == aiGen) busy = false;
+                if (a != ai || gen != aiGen) return;
                 InputConnection now = getCurrentInputConnection();
                 if (r == null || r.trim().isEmpty()) { status.setText(e); return; }
                 if (at != field || now == null) { status.setText("Box bodle geche, abar chapo"); return; }
@@ -1718,7 +1734,7 @@ public class AiKeyboard extends InputMethodService {
     /** type ".. your question" and press Enter: the line goes to the AI and the answer is written right there, in any app */
     private boolean dotAsk() {
         final InputConnection c = getCurrentInputConnection();
-        if (c == null || busy || secret()) return false;
+        if (c == null || secret()) return false;
         CharSequence b = c.getTextBeforeCursor(2000, 0);
         if (b == null) return false;
         String all = b.toString();
@@ -1728,23 +1744,31 @@ public class AiKeyboard extends InputMethodService {
         if (!t.startsWith("..") || t.startsWith("...")) return false;
         final String q = t.substring(2).trim();
         if (q.isEmpty()) return false;
+        if (busy) {                                             // never send the ".." line to the chat by accident
+            if (System.currentTimeMillis() - busySince > 45000) { aiGen++; busy = false; }
+            else { status.setText("AI ekhono bhabche… ektu opekkha"); return true; }
+        }
         c.deleteSurroundingText(line.length(), 0);          // the question line is removed, the answer takes its place
         final String prompt = "Answer the question below directly and briefly, in the same language and script the question is written in. No greeting, no introduction, no markdown symbols - just the answer.\n\n" + q;
         busy = true;
+        busySince = System.currentTimeMillis();
         status.setText("AI bhabche…");
         final ChatGptWeb a = ai;
         final int at = field;
         SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         final String id = AiProvider.id(sp);
+        final int gen = ++aiGen;
         new Thread(() -> {
-            ChatGptWeb.Alive alive = () -> a == ai;
+            ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
-            String pe = a.prepare(id, alive);
-            final String r = pe == null ? a.ask(id, prompt, err, alive) : null;
+            String pe = null, rr = null;
+            try { pe = a.prepare(id, alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
+            final String r = rr;
             final String e = pe != null ? pe : err[0];
             ui.post(() -> {
-                busy = false;
-                if (a != ai) return;
+                if (gen == aiGen) busy = false;
+                if (a != ai || gen != aiGen) return;
                 InputConnection now = getCurrentInputConnection();
                 if (now == null || at != field) { status.setText("Box bodle geche, abar chapo"); return; }
                 if (r == null || r.trim().isEmpty()) { now.commitText(line, 1); status.setText(e); return; }   // failed: the typed line comes back
