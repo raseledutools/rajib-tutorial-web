@@ -10319,7 +10319,7 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     $('npHotBtn').textContent=hot?'Hotspot Off':'Hotspot On';
   };
   const hotState=()=>sh.hotspot.state().then(paint);
-  $('npTtl').onclick=()=>{$('npTtl').disabled=true;$('npTtl').textContent='…';sh.net.fixTtl().then(ok=>{$('npTtl').disabled=false;$('npTtl').textContent='ফোনে internet না এলে এটা চাপুন';msg(ok?'Done, PC restart korun':'Admin permission দেওয়া হয়নি')})};
+  $('npTtl').onclick=()=>{$('npTtl').disabled=true;$('npTtl').textContent='…';sh.net.fixTtl().then(ok=>{$('npTtl').disabled=false;$('npTtl').textContent='ফোনে internet না এলে এটা চাপুন';msg(ok?'হয়ে গেছে, এখন থেকে আর restart লাগবে না':'Admin permission দেওয়া হয়নি')})};
   $('npOn').onclick=()=>{
     busy=true;$('npOn').disabled=true;$('npStat').textContent='Connecting…';
     sh.net.connect().then(r=>{busy=false;load().then(()=>{if(!r.ok)$('npStat').textContent=r.code==='cooldown'?('আগের চেষ্টা reject হয়েছিল, '+(r.waitSec||300)+' সেকেন্ড পরে আবার try করুন'):'Connect হয়নি (error '+r.code+')'.replace('(error busy)','(আগের চেষ্টা চলছে, একটু অপেক্ষা করুন)')});hotState()});
