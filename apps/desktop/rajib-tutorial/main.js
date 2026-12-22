@@ -960,6 +960,7 @@ async function hotspotRebind() {
     const st = await hotspotRun('state');
     if (st.ok && st.on) {
       netLog('hotspot rebind করা হচ্ছে (internet connection বদলেছে)');
+      await netFixRun();   // no-op/silent until the one-time setup has been done
       await hotspotRun('off');
       await new Promise((res) => setTimeout(res, 2500));
       let on2 = await hotspotRun('on');
@@ -1004,6 +1005,7 @@ async function hotspotPeriodicRebind() {
   if (!(await netOnline())) return;
   lastPeriodicRebind = Date.now();
   netLog('নিয়মিত hotspot rebind (প্রতি ~15 মিনিটে, ফোনে internet আটকে যাওয়া ঠেকাতে)');
+  await netFixRun();
   await hotspotRebind();
 }
 let healthBusy = false;
@@ -1053,18 +1055,39 @@ ipcMain.handle('net:login', (e, user, pass) => {
   return true;
 });
 ipcMain.handle('net:log', (e) => trusted(e) ? netLogRead() : '');
-/* Some ISPs block tethered/shared traffic by noticing the TTL drops by one extra hop; bumping Windows' own
-   DefaultTTL by 1 hides that. Needs an admin registry edit (one UAC prompt), network restart to take effect. */
-ipcMain.handle('net:fixTtl', (e) => {
-  if (!trusted(e)) return null;
+/* One-time setup (needs one admin UAC prompt): write a small fix script and register it as a Scheduled Task
+   that runs AS SYSTEM. Because the task's own principal is already SYSTEM/highest, triggering it afterwards
+   (schtasks /Run) needs no further elevation and no PC restart — that's what netFixRun() does on every rebind.
+   The script: sets DefaultTTL (some ISPs block tethered traffic by its one-hop drop) and restarts the ICS
+   ("SharedAccess") service and the Wi-Fi adapter, which is the actual networking refresh a full reboot gives. */
+const NETFIX_TASK = 'RajibTutorialNetFix';
+function netFixScriptPath() { return path.join(app.getPath('userData'), 'netfix.ps1'); }
+function netFixSetup(e) {
+  if (!trusted(e)) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const ps = 'Set-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters" -Name DefaultTTL -Value 65 -Type DWord -Force';
+    try {
+      fs.writeFileSync(netFixScriptPath(), [
+        'Set-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters" -Name DefaultTTL -Value 65 -Type DWord -Force',
+        'try { Restart-Service SharedAccess -Force -ErrorAction SilentlyContinue } catch {}',
+        'try { Get-NetAdapter | Where-Object { $_.InterfaceDescription -match "Wireless|Wi-Fi|AC 3165" } | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue } catch {}',
+      ].join('\n'), 'utf8');
+    } catch (_) { return resolve(false); }
+    const ps = 'schtasks /Create /TN "' + NETFIX_TASK + '" /TR "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"' + netFixScriptPath() + '\\"" /SC ONCE /ST 00:00 /RL HIGHEST /RU SYSTEM /F; schtasks /Run /TN "' + NETFIX_TASK + '"';
     const enc = Buffer.from(ps, 'utf16le').toString('base64');
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       'Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList \'-NoProfile\',\'-EncodedCommand\',\'' + enc + '\' -Wait'],
-      { windowsHide: true, timeout: 30000 }, (err) => { netLog('TTL fix ' + (err ? 'cancel/error হয়েছে' : 'apply করা হয়েছে')); resolve(!err); });
+      { windowsHide: true, timeout: 30000 }, (err) => { netLog('Net fix setup ' + (err ? 'cancel/error হয়েছে' : 'হয়ে গেছে, এখন থেকে restart লাগবে না')); resolve(!err); });
   });
-});
+}
+/* Silent, no UAC, no reboot: just re-trigger the already-registered SYSTEM task. Does nothing (fails quietly)
+   until netFixSetup has been run once. */
+function netFixRun() {
+  return new Promise((resolve) => {
+    execFile('schtasks.exe', ['/Run', '/TN', NETFIX_TASK], { windowsHide: true, timeout: 15000 },
+      (err) => { netLog('network refresh (SYSTEM task) ' + (err ? 'এখনো setup করা হয়নি বা error' : 'চালানো হলো')); resolve(!err); });
+  });
+}
+ipcMain.handle('net:fixTtl', (e) => netFixSetup(e));
 ipcMain.handle('net:set', (e, key, on) => {
   if (!trusted(e) || !['netAuto', 'netHotspot'].includes(key)) return false;
   writePrefs({ ...readPrefs(), [key]: !!on });
