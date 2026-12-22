@@ -67,6 +67,79 @@ public class AiKeyboard extends InputMethodService {
     private Boolean voiceBn;                 // null = voice follows the keyboard language; long-press the mic to pick one
     private TextView spaceKey;               // the space bar, so the language swap can slide its label
 
+    private FrameLayout extra;                 // above the bar: AI mode or the post reader
+    private AiPanel aiPanel;
+    private TextView aiModeBtn, postBtn;
+
+    /** in AI mode every key goes into the highlighted AI page instead of the app */
+    @Override
+    public InputConnection getCurrentInputConnection() {
+        return aiPanel != null ? aiPanel.input() : super.getCurrentInputConnection();
+    }
+
+    private void openExtra(View v, float share) {
+        extra.removeAllViews();
+        extra.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        extra.getLayoutParams().height = (int) (getResources().getDisplayMetrics().heightPixels * share);
+        extra.setVisibility(View.VISIBLE);
+        extra.requestLayout();
+    }
+
+    private void closeExtra() {
+        if (aiPanel != null) {
+            finishWord();
+            aiPanel.release();
+            aiPanel = null;
+        }
+        if (extra != null) { extra.removeAllViews(); extra.setVisibility(View.GONE); }
+    }
+
+    private void toggleAiMode() {
+        if (aiPanel != null) { closeExtra(); return; }
+        if (secret()) { status.setText("Password box e AI bondho"); return; }
+        closeExtra();
+        finishWord();
+        AiPanel p = new AiPanel(this, new AiPanel.Host() {
+            @Override public void beforeSwitch() { finishWord(); }
+            @Override public void toChat(String text) {
+                InputConnection c = AiKeyboard.super.getCurrentInputConnection();
+                if (c != null) { c.commitText(text, 1); ownEdit = System.currentTimeMillis(); }
+                closeExtra();
+            }
+            @Override public void close() { closeExtra(); }
+            @Override public void note(String text) { status.setText(text); }
+        });
+        openExtra(p, 0.42f);
+        aiPanel = p;
+        toolsOpen = false;
+        refreshBar();
+    }
+
+    /** read the post while writing a comment or reply */
+    private void togglePost() {
+        boolean wasPost = extra.getVisibility() == View.VISIBLE && aiPanel == null;
+        closeExtra();
+        if (wasPost) return;
+        if (!ChatReader.enabled()) {
+            status.setText("Accessibility e “Chat reader” on koro");
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        ChatReader.refresh();
+        String before = ChatReader.post(), now = ChatReader.chat();
+        String all = (before.isEmpty() ? "" : "📌 কমেন্ট খোলার আগের স্ক্রিন\n\n" + before + "\n\n")
+                + (now.isEmpty() ? "" : "💬 এখন স্ক্রিনে\n\n" + now);
+        if (all.isEmpty()) { status.setText("Kichu porte parini"); return; }
+        TextView t = new TextView(this);
+        t.setText(all);
+        t.setTextColor(0xFFE3E3E3);
+        t.setTextSize(15);
+        t.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        android.widget.ScrollView s = new android.widget.ScrollView(this);
+        s.addView(t);
+        openExtra(s, 0.3f);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -515,6 +588,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public View onCreateInputView() {
         if (ai != null) ai.destroy();
+        closeExtra();
         FrameLayout root = new FrameLayout(this);
         FrameLayout web = new FrameLayout(this), popup = new FrameLayout(this);
         popup.setVisibility(View.GONE);
@@ -603,6 +677,12 @@ public class AiKeyboard extends InputMethodService {
         tools.addView(bossBtn, 2);
         tools.removeView(deepBtn);
         tools.addView(deepBtn, 3);
+        aiModeBtn = tool(tools, "🤖 AI", v -> toggleAiMode());
+        postBtn = tool(tools, "📄 পোস্ট", v -> togglePost());
+        tools.removeView(aiModeBtn);
+        tools.addView(aiModeBtn, 0);
+        tools.removeView(postBtn);
+        tools.addView(postBtn, 1);
         applySwitches();
         for (int i = 0; i < tools.getChildCount(); i++) {       // small, close together, no background
             TextView t = (TextView) tools.getChildAt(i);
@@ -683,6 +763,9 @@ public class AiKeyboard extends InputMethodService {
             }
         });
         barBox.addView(status, new FrameLayout.LayoutParams(-2, Ui.dp(this, 42), Gravity.CENTER));
+        extra = new FrameLayout(this);
+        extra.setVisibility(View.GONE);
+        board.addView(extra, new LinearLayout.LayoutParams(-1, 0));
         board.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
         keys = new LinearLayout(this);
         keys.setOrientation(LinearLayout.VERTICAL);
@@ -955,7 +1038,7 @@ public class AiKeyboard extends InputMethodService {
         String icon = action == EditorInfo.IME_ACTION_SEARCH ? "🔍" : action == EditorInfo.IME_ACTION_SEND ? "➤"
                 : action == EditorInfo.IME_ACTION_GO ? "→" : action == EditorInfo.IME_ACTION_NEXT ? "⇥"
                 : action == EditorInfo.IME_ACTION_DONE ? "✓" : "↵";
-        TextView enter = key(r, icon, weight, v -> { finishWord(); if (dotAsk()) return; if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        TextView enter = key(r, icon, weight, v -> { finishWord(); if (aiPanel != null) { aiPanel.send(); return; } if (dotAsk()) return; if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
         enter.setBackground(face(0xFFA8C7FA, 26));
         enter.setTextSize(24);
         enter.setTextColor(0xFF1F2022);
@@ -1474,6 +1557,7 @@ public class AiKeyboard extends InputMethodService {
         if (keys != null) { clips = false; emoji = false; toneOpen = false; toolsOpen = false; draw(); refreshBar(); }
         variants = null;
         lastBox = "";
+        if (secret()) closeExtra();
         applySwitches();
         if (ai != null && !warm && !busy && info != null && ChatReader.isChatApp(info.packageName) && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("prewarm", true)) {
             warm = true;                                       // open the AI page in the background, so the first reply is not slow
@@ -1697,6 +1781,9 @@ public class AiKeyboard extends InputMethodService {
         android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
         if (bossBtn != null) bossBtn.setVisibility(rp.getBoolean("boss_btn", true) ? View.VISIBLE : View.GONE);
         if (deepBtn != null) deepBtn.setVisibility(rp.getBoolean("deep", true) ? View.VISIBLE : View.GONE);
+        if (aiModeBtn != null) aiModeBtn.setVisibility(rp.getBoolean("ai_mode", true) ? View.VISIBLE : View.GONE);
+        if (postBtn != null) postBtn.setVisibility(rp.getBoolean("post_btn", true) ? View.VISIBLE : View.GONE);
+        if (!rp.getBoolean("ai_mode", true) && aiPanel != null) closeExtra();
     }
 
     private void deepRead() {
@@ -1712,7 +1799,7 @@ public class AiKeyboard extends InputMethodService {
     /** a message that vanished from the box in one step in a chat app was sent: keep it as an example of how the person writes */
     private void watchSent() {
         InputConnection c = getCurrentInputConnection();
-        if (c == null || secret()) return;
+        if (aiPanel != null || c == null || secret()) return;
         CharSequence b = c.getTextBeforeCursor(300, 0), a = c.getTextAfterCursor(300, 0);
         String now = ((b == null ? "" : b.toString()) + (a == null ? "" : a.toString())).trim();
         EditorInfo e = getCurrentInputEditorInfo();
@@ -1786,6 +1873,7 @@ public class AiKeyboard extends InputMethodService {
     public void onDestroy() {
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (shots != null) getContentResolver().unregisterContentObserver(shots);
+        closeExtra();
         if (ai != null) { ai.destroy(); ai = null; }
         super.onDestroy();
     }

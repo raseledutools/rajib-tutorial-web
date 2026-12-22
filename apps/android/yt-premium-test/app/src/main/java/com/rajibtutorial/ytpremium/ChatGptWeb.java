@@ -96,6 +96,40 @@ final class ChatGptWeb {
                 new String[]{"button[aria-label*=\"Stop\"]"}));
     }
 
+    // ---------- keyboard AI mode: the visible page is typed into from our own keys ----------
+
+    private static final String JS_BOX = "function box(c){for(var i=0;i<c.input.length;i++){var e=document.querySelector(c.input[i]);if(e)return e;}return null;}";
+
+    /** the page's chat box always shows exactly this text */
+    void mirror(String id, String text) {
+        Site s = site(id);
+        if (s == null || s.web == null) return;
+        s.web.evaluateJavascript("(function(c,t){" + JS_BOX + "var e=box(c);if(!e)return;e.focus();"
+                + "if(e.tagName==='TEXTAREA'){Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,t);"
+                + "e.dispatchEvent(new Event('input',{bubbles:true}));return;}"
+                + "var r=document.createRange();r.selectNodeContents(e);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);"
+                + "document.execCommand('delete',false,null);var p=t.split('\\n');for(var k=0;k<p.length;k++){"
+                + "if(k>0)document.execCommand('insertLineBreak');if(p[k])document.execCommand('insertText',false,p[k]);}})("
+                + s.cfg + "," + JSONObject.quote(text) + ")", null);
+    }
+
+    /** presses the page's send button; done gets false when there is no chat box (not logged in) */
+    void pressSend(String id, java.util.function.Consumer<Boolean> done) {
+        Site s = site(id);
+        if (s == null || s.web == null) { done.accept(false); return; }
+        s.web.evaluateJavascript("(function(c){" + JS_BOX + JS_SEND + "var e=box(c);if(!e)return 'n';"
+                + "var n=0;setTimeout(function go(){var b=fs(c);if(b){tp(b);return;}if(++n<12)setTimeout(go,150);},120);return 'y';})("
+                + s.cfg + ")", v -> done.accept(v != null && v.contains("y")));
+    }
+
+    /** the text of the newest answer on the page, "" when there is none */
+    void lastReply(String id, java.util.function.Consumer<String> done) {
+        Site s = site(id);
+        if (s == null || s.web == null) { done.accept(""); return; }
+        s.web.evaluateJavascript("(function(c){" + JS_ALL + "var l=all(c.reply);return l.length?(l[l.length-1].innerText||''):'';})("
+                + s.cfg + ")", v -> done.accept(str(v)));
+    }
+
     Site site(String id) {
         for (Site s : sites) if (s.id.equals(id)) return s;
         return null;

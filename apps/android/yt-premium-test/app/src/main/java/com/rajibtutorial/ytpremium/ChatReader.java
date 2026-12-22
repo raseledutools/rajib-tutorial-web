@@ -20,6 +20,15 @@ public class ChatReader extends AccessibilityService {
     private static volatile String fromApp = "";
     private static volatile boolean on;
     private static ChatReader inst;
+    private static volatile String post = "";     // the last social screen that had no typing box: the post before its comments opened
+    private static volatile long postAt;
+    private static volatile String postApp = "";
+    private boolean sawBox;
+
+    /** the post screen seen before the comment box opened, or "" when stale or from another app */
+    static String post() {
+        return postApp.equals(fromApp) && System.currentTimeMillis() - postAt < 10 * 60 * 1000L ? post : "";
+    }
 
     static String app() { return fromApp; }
 
@@ -73,7 +82,7 @@ public class ChatReader extends AccessibilityService {
     protected void onServiceConnected() { on = true; inst = this; super.onServiceConnected(); }
 
     @Override
-    public boolean onUnbind(android.content.Intent i) { on = false; inst = null; last = ""; older = ""; hint = ""; keep.clear(); return super.onUnbind(i); }
+    public boolean onUnbind(android.content.Intent i) { on = false; inst = null; last = ""; older = ""; hint = ""; post = ""; keep.clear(); return super.onUnbind(i); }
 
     private long busyUntil;
     private boolean up, deeping;
@@ -177,6 +186,7 @@ public class ChatReader extends AccessibilityService {
             String[] box = {""};
             Rect screen = new Rect();
             root.getBoundsInScreen(screen);
+            sawBox = false;
             walk(root, found, screen.width(), 0, social, box);
             java.util.Collections.sort(found, (a, b) -> (Integer) a[0] - (Integer) b[0]);
             java.util.List<String> lines = new java.util.ArrayList<>();
@@ -211,6 +221,7 @@ public class ChatReader extends AccessibilityService {
             older = old.toString().trim();
             hint = box[0];
             at = now;
+            if (social && !sawBox) { post = last; postApp = p; postAt = now; }
         } catch (Exception ignored) {
         } finally { root.recycle(); }
     }
@@ -219,6 +230,7 @@ public class ChatReader extends AccessibilityService {
         if (n == null || depth > 40 || out.size() > 160) return;
         if (n.isPassword()) return;
         if (n.isEditable()) {                                   // never read what is typed; only keep the box's hint
+            if (n.isVisibleToUser()) sawBox = true;
             if (Build.VERSION.SDK_INT >= 26 && n.getHintText() != null && box[0].isEmpty()) box[0] = n.getHintText().toString().trim();
             return;
         }

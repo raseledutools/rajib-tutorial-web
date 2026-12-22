@@ -73,6 +73,8 @@ public class ReplySettingsActivity extends Activity {
         label(col, "Reply আর AI সেটিংস", 22, Color.WHITE, 0);
         label(col, "সব সুইচ আর লেখা শুধু এই ফোনে থাকে।", 12, 0xFF9A9A9A, 4);
 
+        sw(col, "ai_mode", "🤖 AI mode (Claude + ChatGPT)", "কিবোর্ডেই দুটো পেজ একসাথে দেখা যায়। যেটা হাইলাইট থাকে সেখানে টাইপ হয়। ➤ পাঠায়, ⧉ শেষ উত্তর চ্যাট বক্সে বসায়, 🔑 লগইন।", true);
+        sw(col, "post_btn", "📄 পোস্ট পড়ার বাটন", "কমেন্ট বা রিপ্লাই লেখার সময় কিবোর্ডের উপরে পোস্টটা পড়া যায়। Chat reader চালু থাকতে হবে।", true);
         sw(col, "human", "মানুষের মতো (humanize)", "রোবটের মতো না, ছোট আর স্বাভাবিক করে লেখে। “Sure!” বা “I hope this helps” থাকে না।", true);
         sw(col, "mixed", "বাংলা + English মিশিয়ে", "অফিসের কথা English-এ, বাকিটা বাংলায়। চ্যাটের হরফই ধরে (বাংলা বা Banglish)।", true);
         sw(col, "three", "একসাথে ৩টা উত্তর দেখাও", "Reply চাপলে ৩ রকম উত্তর আসবে, যেটা ভালো লাগে সেটা চাপো।", true);
