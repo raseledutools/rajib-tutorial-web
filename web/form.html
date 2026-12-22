@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -45,16 +45,16 @@ button:disabled{opacity:.6}
 <body>
 <div class="top">
   <div class="logo"><img src="logo.png" alt="Rajib E-Face"></div>
-  <h1>ভর্তি আগ্রহ ফর্ম</h1>
-  <p>নিচের তথ্যগুলো দিন, আমরা আপনার সাথে যোগাযোগ করব</p>
+  <h1>Admission Interest Form</h1>
+  <p>Fill in your details and we will contact you</p>
 </div>
 <div class="wrap">
   <form id="frm" novalidate><div id="fields"></div><button id="send" type="submit">Submit</button></form>
   <div class="card done" id="done">
     <div class="tick">✓</div>
-    <h2>ধন্যবাদ!</h2>
-    <p>আপনার তথ্য জমা হয়েছে।</p>
-    <button type="button" id="again">আরেকটি জমা দিন</button>
+    <h2>Thank you!</h2>
+    <p>Your information has been submitted.</p>
+    <button type="button" id="again">Submit another response</button>
   </div>
   <a class="back" href="index.html">← Rajib E-Face Home</a>
 </div>
@@ -70,9 +70,9 @@ let fields = [];
 const mark = f => f.required ? ' <i>*</i>' : ' <span>(optional)</span>';
 function control(f) {
   const id = 'x_' + esc(f.key), a = 'id="' + id + '" maxlength="300"';
-  if (f.type === 'checkbox') return '<div class="f" id="' + id + '"><label class="opt all"><input type="checkbox" class="pick-all">সব বাছাই করুন</label><div class="opts">' + (f.options || []).map(o => '<label class="opt"><input type="checkbox" value="' + esc(o) + '">' + esc(o) + '</label>').join('') + '</div><div class="msg"></div></div>';
+  if (f.type === 'checkbox') return '<div class="f" id="' + id + '"><label class="opt all"><input type="checkbox" class="pick-all">Select all</label><div class="opts">' + (f.options || []).map(o => '<label class="opt"><input type="checkbox" value="' + esc(o) + '">' + esc(o) + '</label>').join('') + '</div><div class="msg"></div></div>';
   const input = f.type === 'textarea' ? '<textarea rows="3" ' + a + '></textarea>'
-    : f.type === 'select' ? '<select ' + a + '><option value="">বাছাই করুন</option>' + (f.options || []).map(o => '<option>' + esc(o) + '</option>').join('') + '</select>'
+    : f.type === 'select' ? '<select ' + a + '><option value="">Select</option>' + (f.options || []).map(o => '<option>' + esc(o) + '</option>').join('') + '</select>'
     : '<input type="' + esc(f.type) + '" ' + (f.type === 'tel' ? 'inputmode="tel" placeholder="01XXXXXXXXX" ' : '') + a + '>';
   return '<div class="f"><label for="' + id + '">' + esc(f.label) + mark(f) + '</label>' + input + '<div class="msg"></div></div>';
 }
@@ -82,15 +82,14 @@ function draw(list) {
   fields = list;
   const personal = list.filter(f => f.type !== 'checkbox'), multi = list.filter(f => f.type === 'checkbox');
   $('fields').innerHTML = '<div class="card">' + head(1, 'Personal Information') + personal.map(control).join('') + '</div>' +
-    multi.map((f, i) => '<div class="card">' + head(i + 2, esc(f.label) + mark(f), '<span class="count" data-count="' + esc(f.key) + '">0 টি</span>') +
-      '<p class="hint">একাধিক সাবজেক্ট বাছাই করতে পারবেন</p>' + control(f) + '</div>').join('');
+    multi.map((f, i) => '<div class="card">' + head(i + 2, esc(f.label) + mark(f), '<span class="count" data-count="' + esc(f.key) + '">0 selected</span>') +
+      '<p class="hint">You can select more than one subject</p>' + control(f) + '</div>').join('');
   const name = $('x_nameEn');
   if (name) name.oninput = () => { const p = name.selectionStart; name.value = name.value.toUpperCase(); name.setSelectionRange(p, p); };
   recount();
 }
-const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 function recount() {
-  document.querySelectorAll('[data-count]').forEach(c => c.textContent = bn(document.querySelectorAll('#x_' + c.dataset.count + ' .opts input:checked').length) + ' টি');
+  document.querySelectorAll('[data-count]').forEach(c => c.textContent = document.querySelectorAll('#x_' + c.dataset.count + ' .opts input:checked').length + ' selected');
   document.querySelectorAll('.pick-all').forEach(a => { const all = [...a.closest('.f').querySelectorAll('.opts input')], n = all.filter(i => i.checked).length; a.checked = n > 0 && n === all.length; a.indeterminate = n > 0 && n < all.length; });
 }
 $('frm').addEventListener('change', e => {
@@ -104,9 +103,9 @@ const valueOf = f => f.type === 'checkbox'
 function check(f) {
   const el = $('x_' + f.key), v = valueOf(f);
   let msg = '';
-  if (f.required && !v) msg = f.type === 'checkbox' ? 'অন্তত একটি বাছাই করুন' : 'এই ঘরটি পূরণ করুন';
-  else if (v && f.type === 'tel' && !/^01[3-9]\d{8}$/.test(normPhone(v))) msg = 'সঠিক মোবাইল নম্বর দিন (যেমন 01712345678)';
-  else if (v && f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = 'সঠিক ইমেইল দিন';
+  if (f.required && !v) msg = f.type === 'checkbox' ? 'Please select at least one' : 'This field is required';
+  else if (v && f.type === 'tel' && !/^01[3-9]\d{8}$/.test(normPhone(v))) msg = 'Enter a valid mobile number (e.g. 01712345678)';
+  else if (v && f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = 'Enter a valid email address';
   const box = el.closest('.f');
   box.classList.toggle('err', !!msg); box.querySelector('.msg').textContent = msg;
   return !msg;
@@ -116,14 +115,14 @@ $('frm').onsubmit = async e => {
   e.preventDefault();
   const bad = fields.filter(f => !check(f))[0];
   if (bad) { const el = $('x_' + bad.key); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return (el.querySelector('input') || el).focus({ preventScroll: true }); }
-  const btn = $('send'); btn.disabled = true; btn.textContent = 'জমা হচ্ছে...';
+  const btn = $('send'); btn.disabled = true; btn.textContent = 'Submitting...';
   const data = { status: 'new', createdAt: serverTimestamp(), createdMs: Date.now() };
   fields.forEach(f => { const v = valueOf(f); data[f.key] = f.type === 'tel' ? normPhone(v) : v; });
   try {
     await authReady;
     await addDoc(submissions(), data);
     $('frm').style.display = 'none'; $('done').style.display = 'block';
-  } catch (err) { console.error(err); alert('জমা হয়নি, আবার চেষ্টা করুন। (' + (err.code || err.message) + ')'); }
+  } catch (err) { console.error(err); alert('Could not submit, please try again. (' + (err.code || err.message) + ')'); }
   btn.disabled = false; btn.textContent = 'Submit';
 };
 // 5 quick taps on the header opens the Form List (it asks for the password)

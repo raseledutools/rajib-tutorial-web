@@ -8,14 +8,14 @@ export const authReady = signInAnonymously(getAuth(app)).catch(e => console.erro
 const BASE = ['artifacts', 'rasel-mia-universal-sync', 'public', 'data'];
 export const submissions = () => collection(db, ...BASE, 'rajib_form_submissions');
 export const submissionDoc = id => doc(db, ...BASE, 'rajib_form_submissions', id);
-export const configDoc = () => doc(db, ...BASE, 'rajib_form_config', 'fields_v2');
+export const configDoc = () => doc(db, ...BASE, 'rajib_form_config', 'fields_v3');
 
 // locked = cannot be removed (every entry needs a name and a phone number)
 export const DEFAULT_FIELDS = [
-  { key: 'nameEn', label: 'শিক্ষার্থীর নাম', type: 'text', required: true, locked: true },
-  { key: 'phone', label: 'মোবাইল নম্বর', type: 'tel', required: true, locked: true },
-  { key: 'whatsapp', label: 'WhatsApp নম্বর (যদি আলাদা হয়)', type: 'tel', required: false },
-  { key: 'course', label: 'ডিপার্টমেন্ট', type: 'text', required: true },
+  { key: 'nameEn', label: 'Student Name', type: 'text', required: true, locked: true },
+  { key: 'phone', label: 'Mobile Number', type: 'tel', required: true, locked: true },
+  { key: 'whatsapp', label: 'WhatsApp Number (if different)', type: 'tel', required: false },
+  { key: 'course', label: 'Department', type: 'text', required: true },
   { key: 'subject', label: 'Subject Selection', type: 'checkbox', required: true,
     options: ['AC Machine', 'Digital Electronics', 'Control System', 'Transient', 'Measurement', 'Dependent Source', 'Telecommunication'] }
 ];
