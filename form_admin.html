@@ -117,7 +117,7 @@ td .en{font-size:12px;color:#6b6b80}
 
 <script type="module">
 import { onSnapshot, query, orderBy, updateDoc, deleteDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { authReady, submissions, submissionDoc, configDoc, fieldsFrom, DEFAULT_FIELDS, esc } from "./form-config.js";
+import { authReady, submissions, submissionDoc, configDoc, fieldsFrom, DEFAULT_FIELDS, esc } from "./form-config.js?v=3";
 
 const $ = id => document.getElementById(id);
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3000); }

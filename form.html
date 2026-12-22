@@ -60,7 +60,7 @@ button:disabled{opacity:.6}
 </div>
 <script type="module">
 import { addDoc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { authReady, submissions, configDoc, fieldsFrom, DEFAULT_FIELDS, esc } from "./form-config.js";
+import { authReady, submissions, configDoc, fieldsFrom, DEFAULT_FIELDS, esc } from "./form-config.js?v=3";
 
 const $ = id => document.getElementById(id);
 const bn2en = s => s.replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
