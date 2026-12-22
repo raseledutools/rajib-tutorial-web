@@ -2717,6 +2717,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
     <div class="sb-sign" id="sbSign" onclick="sbSignClick()">👤  Sign in</div>
   </div>
 
+  <style>/* hide the old menu until the new one is built (shown after 8s if that never happens) */#sidebar .sidebar-nav:not([data-sb]){visibility:hidden;animation:sbOld 0s 8s forwards}@keyframes sbOld{to{visibility:visible}}</style>
   <nav class="sidebar-nav">
     <div class="nav-label">Menu</div>
     <div class="nav-item active" id="navHome" onclick="goHome()">
