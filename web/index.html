@@ -2766,6 +2766,10 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
 
   <div class="admin-sidebar" id="adminSidebar">
     <div class="admin-section-label">Admin Panel</div>
+    <button class="btn-admin-action" onclick="goView('viewManage');closeSidebar()">🛠 Admin Panel</button>
+    <button class="btn-admin-action btn-logout" onclick="adminLogout()">⎋ Logout</button>
+    <!-- kept hidden: other scripts update the counters inside these -->
+    <div style="display:none">
     <button class="btn-admin-action" onclick="goView('viewManage');closeSidebar()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg> Manage Courses
     </button>
@@ -2795,6 +2799,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
     <button class="btn-admin-action btn-logout" onclick="adminLogout()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg> Logout
     </button>
+  </div>
   </div>
 
   <div class="sidebar-bottom">
@@ -9892,7 +9897,7 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     h+=rc.length?rc.map(function(r){return item("\uD83D\uDCC4","#0EA5B0",r.title||"Untitled",r.note||r.category||"",btn("\u270E","pri","resType=\'recent\';openResModal(\'"+r.id+"\')")+btn("\uD83D\uDDD1","del","confirmDelRes(\'"+r.id+"\')"),"openResLink(\'"+r.id+"\')")}).join(""):'<div class="ah-none">No question papers yet.</div>';
     // Other uploads
     h+='<div class="ah-head">Other uploads</div>';
-    [["book","\uD83D\uDCD8","#EA7B2C","Books"],["ebook","\uD83D\uDCF1","#0E9F8E","E-Books"],["circular","\uD83D\uDCBC","#DB2777","Job Circular"],["blog","\uD83D\uDCF0","#17915A","Blogs"],["link","\uD83D\uDD17","#0E9F8E","Important links"]].forEach(function(t){
+    [["book","\uD83D\uDCD8","#EA7B2C","Book Store"],["ebook","\uD83D\uDCF1","#0E9F8E","E-Book"],["qbank","\uD83D\uDCDA","#1D6FE0","Question Bank"],["circular","\uD83D\uDCBC","#DB2777","Job Circular"],["blog","\uD83D\uDCF0","#17915A","Blogs"],["link","\uD83D\uDD17","#0E9F8E","Important links"]].forEach(function(t){
       var n=resources.filter(function(r){return r.type===t[0]}).length;
       h+=item(t[1],t[2],t[3],n+" item"+(n===1?"":"s"),btn("+ Add","pri","resType=\'"+t[0]+"\';openResModal()")+btn("Open","","openRes(\'"+t[0]+"\')"),"openRes(\'"+t[0]+"\')");
     });
@@ -9907,6 +9912,14 @@ const NHI={'menu': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
     h+=item("\uD83D\uDCAC","#17915A","Feedback inbox","",'',"openFeedbackAdmin()");
     h+=item("\u25B6","#DB2777","Live class, exam & payment","",'',"openLiveSettings()");
     h+=item("\uD83D\uDDA5","#0E7C86","Server A / B control","",'',"openServerCtl()");
+    h+=item("\uD83D\uDCCB","#E5486F","Form List","",'',"location.href='form_admin.html'");
+    h+=item("\uD83D\uDCDD","#EA7B2C","Live Exam Admin","",'',"openExamAdmin('exams')");
+    h+=item("\uD83E\uDDFE","#0E8A55","Package Orders / Payments","",'',"openExamAdmin('orders')");
+    h+='<div class="ah-head">Tools</div>';
+    h+=item("\uD83C\uDFAC","#DB2777","YouTube Upload","",'',"openYtUpload()");
+    h+=item("\u25B6","#E11D48","YouTube","",'',"openInAppBrowser('https://m.youtube.com/','YouTube')");
+    h+=item("\uD83C\uDF9E","#7C3AED","YouTube Studio","",'',"openInAppBrowser('https://studio.youtube.com/','YouTube Studio')");
+    h+=item("\uD83D\uDD0D","#2563EB","Google","",'',"openInAppBrowser('https://www.google.com/','Google')");
     hub.innerHTML=h;
     sig=pk.length+"|"+rc.length+"|"+resources.length+"|"+ads.length+"|"+members.length;
   }
