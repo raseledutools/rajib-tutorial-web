@@ -2734,6 +2734,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
     <div class="nav-item" id="navCoursesTop" onclick="goHome()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg><span>Courses</span></div>
     <div class="nav-item" id="navCombo" onclick="comboCourseClick()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg><span>Combo Course</span></div>
     <div class="nav-item" id="navBooks" onclick="openBooksNav()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg><span>Books</span></div>
+    <div class="nav-item" id="navForm" onclick="location.href='form.html'"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/></svg><span>Form</span></div>
     <div class="nav-item" id="navAbout" onclick="showToast('Rajib E-Face — Diploma in EEE');closeSidebar()"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span>About</span></div>
     <div class="nav-item" onclick="openLive('class');closeSidebar()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>
@@ -2789,6 +2790,7 @@ html[data-nh=dark] body:has(#viewHome.active) .topbar .nh-logo-d{display:block!i
     <button class="btn-admin-action" onclick="openYtUpload();closeSidebar()">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1C4.5 20.4 12 20.4 12 20.4s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8z"/><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02" fill="#fff"/></svg> YouTube Upload
     </button>
+    <button class="btn-admin-action" onclick="location.href='form_admin.html'">📋 Form List</button>
     <button class="btn-admin-action btn-logout" onclick="adminLogout()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg> Logout
     </button>
@@ -6600,13 +6602,13 @@ window.openAdminLogin=function(){
 };
 window.doLogin=function(){
   if($("pwIn").value===ADMIN_PW){
-    adminIn=true;closeM("mLogin");
+    adminIn=true;try{sessionStorage.setItem("rj_admin","true")}catch(e){}closeM("mLogin");
     $("adminSidebar").classList.add("show");$("btnAdminLogin").style.display="none";
     renderManage();renderUser();if(curCourse)renderVlist();goView("viewManage");closeSidebar();showToast("Welcome to the admin panel");try{fbRefreshCount()}catch(e){}
   }else{$("pwErr").classList.remove("h");$("pwIn").value="";$("pwIn").focus()}
 };
 window.adminLogout=function(){
-  adminIn=false;$("adminSidebar").classList.remove("show");$("btnAdminLogin").style.display="";
+  adminIn=false;try{sessionStorage.removeItem("rj_admin")}catch(e){}$("adminSidebar").classList.remove("show");$("btnAdminLogin").style.display="";
   renderUser();goHome();showToast("Logged out");
 };
 window.clearPwErr=()=>$("pwErr").classList.add("h");

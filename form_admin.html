@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#7B2FF7">
+<title>Form List (Admin) - Rajib E-Face</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#f3f0fb;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali","Kalpurush",sans-serif;color:#1f1f2e;line-height:1.45}
+button,input,select{font-family:inherit}
+.top{background:#7B2FF7;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.top b{flex:1;font-size:18px}
+.top a,.top button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.page{max-width:1200px;margin:0 auto;padding:14px 12px 60px}
+.gate{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.gate input{padding:12px 14px;border:2px solid #d7d3e6;border-radius:10px;font-size:16px;width:240px;text-align:center}
+.gate button{background:#7B2FF7;color:#fff;border:0;border-radius:10px;padding:12px 30px;font-size:16px;font-weight:700;cursor:pointer}
+#app{display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+.st{background:#fff;border-radius:12px;padding:12px 14px;border:1px solid #e3dcf5}
+.st small{color:#6b6b80;font-size:12px}
+.st div{font-size:26px;font-weight:800;color:#5a1fd1}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.bar input[type=search]{flex:1;min-width:180px;padding:10px 14px;border:1px solid #d7d3e6;border-radius:22px;font-size:14px;outline:none}
+.bar select{padding:10px 12px;border:1px solid #d7d3e6;border-radius:22px;font-size:14px;background:#fff}
+.btn{background:#fff;border:1px solid #cfc3f0;color:#5a1fd1;border-radius:22px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer}
+.btn.pri{background:#7B2FF7;color:#fff;border-color:#7B2FF7}
+.tw{background:#fff;border:1px solid #e3dcf5;border-radius:12px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:900px}
+th{background:#f6f2ff;text-align:left;padding:10px 12px;font-size:12px;color:#5a1fd1;text-transform:uppercase;letter-spacing:.3px;position:sticky;top:0;white-space:nowrap}
+td{padding:10px 12px;border-top:1px solid #efeaf9;vertical-align:top}
+tr:hover td{background:#faf8ff}
+td.n{color:#8a84a3;width:36px}
+td .bn{font-weight:700}
+td .en{font-size:12px;color:#6b6b80}
+.tag{display:inline-block;border-radius:12px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;user-select:none;border:0}
+.tag.new{background:#fff3cd;color:#8a6100}
+.tag.done{background:#d9f5e3;color:#13763b}
+.del{background:none;border:0;color:#c5221f;cursor:pointer;font-size:16px}
+.empty{padding:40px;text-align:center;color:#8a84a3}
+.cards{display:none}
+@media(max-width:760px){
+  .tw{display:none}
+  .cards{display:block}
+  .c{background:#fff;border:1px solid #e3dcf5;border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:14px}
+  .c h4{margin:0;font-size:16px}
+  .c .en{font-size:12px;color:#6b6b80;margin-bottom:6px}
+  .c .kv{display:flex;gap:6px;margin:2px 0}
+  .c .kv span:first-child{color:#8a84a3;min-width:78px}
+  .c .ft{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#323232;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;display:none;z-index:9}
+@media print{.top,.bar,.stats,.del,.gate,#toast{display:none!important}.tw{display:block!important;border:0}.cards{display:none!important}body{background:#fff}table{min-width:0;font-size:11px}}
+</style>
+</head>
+<body>
+<div class="top">
+  <b>Form Responses</b>
+  <a href="form.html" target="_blank">View form</a>
+  <button id="copyLink">Copy link</button>
+  <a href="index.html">Home</a>
+</div>
+
+<div class="page">
+  <div class="gate" id="gate">
+    <div style="font-size:44px">🔒</div>
+    <div style="font-weight:700">Admin Access</div>
+    <input type="password" id="pw" placeholder="••••••••" autocomplete="current-password">
+    <button id="pwBtn">Login</button>
+    <div id="pwErr" style="color:#d93025;font-size:13px;min-height:18px"></div>
+  </div>
+
+  <div id="app">
+    <div class="stats">
+      <div class="st"><small>Total</small><div id="sTotal">0</div></div>
+      <div class="st"><small>Today</small><div id="sToday">0</div></div>
+      <div class="st"><small>Pending</small><div id="sNew">0</div></div>
+      <div class="st"><small>Done</small><div id="sDone">0</div></div>
+    </div>
+
+    <div class="bar">
+      <input type="search" id="q" placeholder="Search name, mobile, department, institute, roll">
+      <select id="fCourse"><option value="">All courses</option></select>
+      <select id="fStatus">
+        <option value="">All status</option>
+        <option value="new">Pending</option>
+        <option value="done">Done</option>
+      </select>
+      <button class="btn pri" id="csvBtn">Download Excel</button>
+      <button class="btn" id="printBtn">Print</button>
+    </div>
+
+    <div class="tw"><table>
+      <thead><tr>
+        <th>#</th><th>Name</th><th>Father</th><th>Date of birth</th><th>Mobile / Email</th>
+        <th>Department / Institute</th><th>Roll / Reg.</th><th>Note</th><th>Submitted</th><th>Status</th><th></th>
+      </tr></thead>
+      <tbody id="tb"></tbody>
+    </table></div>
+    <div class="cards" id="cards"></div>
+    <div class="empty" id="empty" style="display:none">No responses found</div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDGd3KAo45UuqmeGFALziz_oKm3htEASHY",
+  authDomain: "mywebtools-f8d53.firebaseapp.com",
+  projectId: "mywebtools-f8d53"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const COL = ['artifacts', 'rasel-mia-universal-sync', 'public', 'data', 'rajib_form_submissions'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3000); }
+
+/* Same admin password as the Rajib E-Face admin panel; logging in there also unlocks this page. */
+const SECRET_PASSWORD = "1111";
+let started = false;
+function unlock() {
+  $('gate').style.display = 'none'; $('app').style.display = 'block';
+  if (!started) { started = true; start(); }
+}
+if (sessionStorage.getItem('rj_admin') === 'true') unlock();
+function tryLogin() {
+  if ($('pw').value === SECRET_PASSWORD) { sessionStorage.setItem('rj_admin', 'true'); unlock(); }
+  else { $('pwErr').textContent = 'Wrong password'; $('pw').value = ''; }
+}
+$('pwBtn').onclick = tryLogin;
+$('pw').addEventListener('keypress', e => { if (e.key === 'Enter') tryLogin(); });
+
+$('copyLink').onclick = async () => {
+  const link = new URL('form.html', location.href).href;
+  try { await navigator.clipboard.writeText(link); toast('Form link copied'); }
+  catch (_) { prompt('Copy this link', link); }
+};
+
+let rows = [];
+function dateOf(r) { return r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : (r.createdMs || 0); }
+const fmtTime = ms => ms ? new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const fmtDob = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return d + '/' + m + '/' + y; };
+
+async function start() {
+  try { await signInAnonymously(auth); } catch (e) { console.error(e); }
+  onSnapshot(query(collection(db, ...COL), orderBy('createdMs', 'desc')), snap => {
+    rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    fillCourses(); render();
+  }, err => { console.error(err); toast('Could not load data: ' + (err.code || err.message)); });
+}
+
+function fillCourses() {
+  const cur = $('fCourse').value;
+  const set = [...new Set(rows.map(r => (r.course || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  $('fCourse').innerHTML = '<option value="">All courses</option>' + set.map(c => '<option>' + esc(c) + '</option>').join('');
+  if (set.includes(cur)) $('fCourse').value = cur;
+}
+
+function filtered() {
+  const q = $('q').value.trim().toLowerCase(), c = $('fCourse').value, s = $('fStatus').value;
+  return rows.filter(r => {
+    if (c && r.course !== c) return false;
+    if (s && (r.status || 'new') !== s) return false;
+    if (!q) return true;
+    return [r.nameBn, r.nameEn, r.father, r.phone, r.email, r.course, r.institute, r.roll, r.registration, r.note].join(' ').toLowerCase().includes(q);
+  });
+}
+
+function render() {
+  const list = filtered();
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  $('sTotal').textContent = rows.length;
+  $('sToday').textContent = rows.filter(r => dateOf(r) >= todayStart.getTime()).length;
+  $('sDone').textContent = rows.filter(r => r.status === 'done').length;
+  $('sNew').textContent = rows.length - rows.filter(r => r.status === 'done').length;
+  $('empty').style.display = list.length ? 'none' : 'block';
+
+  const tag = r => '<button class="tag ' + ((r.status || 'new') === 'done' ? 'done' : 'new') + '" data-st="' + r.id + '">' + ((r.status || 'new') === 'done' ? '✔ Done' : 'Pending') + '</button>';
+  $('tb').innerHTML = list.map((r, i) =>
+    '<tr><td class="n">' + (i + 1) + '</td>' +
+    '<td><div class="bn">' + esc(r.nameEn || r.nameBn) + '</div></td>' +
+    '<td>' + esc(r.father) + '</td>' +
+    '<td>' + esc(fmtDob(r.dob)) + '</td>' +
+    '<td>' + esc(r.phone) + '<div class="en">' + esc(r.email) + '</div></td>' +
+    '<td>' + esc(r.course) + '<div class="en">' + esc(r.institute) + '</div></td>' +
+    '<td>' + esc(r.roll) + '<div class="en">' + esc(r.registration) + '</div></td>' +
+    '<td>' + esc(r.note) + '</td>' +
+    '<td class="en" style="white-space:nowrap">' + esc(fmtTime(dateOf(r))) + '</td>' +
+    '<td>' + tag(r) + '</td>' +
+    '<td><button class="del" data-del="' + r.id + '" title="Delete">🗑</button></td></tr>').join('');
+
+  $('cards').innerHTML = list.map(r =>
+    '<div class="c"><h4>' + esc(r.nameEn || r.nameBn) + '</h4>' +
+    kv('Father', r.father) + kv('Born', fmtDob(r.dob)) + kv('Mobile', r.phone) + kv('Email', r.email) +
+    kv('Department', r.course) + kv('Institute', r.institute) + kv('Roll', r.roll) + kv('Registration', r.registration) + kv('Note', r.note) +
+    '<div class="ft"><span class="en">' + esc(fmtTime(dateOf(r))) + '</span><span>' + tag(r) + ' <button class="del" data-del="' + r.id + '">🗑</button></span></div></div>').join('');
+}
+const kv = (k, v) => v ? '<div class="kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
+
+['q', 'fCourse', 'fStatus'].forEach(id => $(id).addEventListener('input', render));
+
+document.addEventListener('click', async e => {
+  const st = e.target.closest('[data-st]'), del = e.target.closest('[data-del]');
+  if (st) {
+    const r = rows.find(x => x.id === st.dataset.st); if (!r) return;
+    try { await updateDoc(doc(db, ...COL, r.id), { status: r.status === 'done' ? 'new' : 'done' }); }
+    catch (err) { toast('Could not update'); }
+  }
+  if (del) {
+    const r = rows.find(x => x.id === del.dataset.del); if (!r) return;
+    if (!confirm('Delete the response of "' + (r.nameEn || r.nameBn) + '"?')) return;
+    try { await deleteDoc(doc(db, ...COL, r.id)); toast('Deleted'); }
+    catch (err) { toast('Could not delete'); }
+  }
+});
+
+$('csvBtn').onclick = async () => {
+  const list = filtered().slice().sort((a, b) => (a.createdMs || 0) - (b.createdMs || 0));   // oldest first, like the certificates
+  if (!list.length) return toast('Nothing to export');
+  try {
+    const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+    const head = ['No', 'Full Name', "Father's Name", 'Date of Birth', 'Mobile', 'Email', 'Diploma / Department', 'Institute', 'Roll', 'Registration', 'Note', 'Submitted', 'Status'];
+    const data = list.map((r, i) => [i + 1, r.nameEn || r.nameBn, r.father, fmtDob(r.dob), r.phone, r.email, r.course, r.institute, r.roll, r.registration, r.note,
+      fmtTime(dateOf(r)), r.status === 'done' ? 'Done' : 'Pending'].map(v => typeof v === 'number' ? v : String(v == null ? '' : v)));   // text keeps the leading 0 of phone numbers
+    const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
+    ws['!cols'] = head.map((h, c) => ({ wch: Math.min(40, Math.max(h.length, ...data.map(r => String(r[c]).length)) + 2) }));
+    ws['!autofilter'] = { ref: ws['!ref'] };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Responses');
+    XLSX.writeFile(wb, 'form-list-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  } catch (e) { toast('Excel export failed: ' + e.message); }
+};
+$('printBtn').onclick = () => window.print();
+
+</script>
+</body>
+</html>
