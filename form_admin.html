@@ -75,6 +75,18 @@ td .en{font-size:12px;color:#6b6b80}
   </div>
 
   <div id="app">
+    <details style="background:#fff;border:1px solid #e3dcf5;border-radius:12px;padding:12px 14px;margin-bottom:12px">
+      <summary style="cursor:pointer;font-weight:800;color:#5a1fd1">⚙️ ফর্মের ঘর (Field) যোগ / মুছুন</summary>
+      <div id="flist" style="margin:10px 0"></div>
+      <div class="bar" style="margin:0">
+        <input type="search" id="nLabel" placeholder="নতুন ঘরের নাম">
+        <select id="nType"><option value="text">Text</option><option value="textarea">Long text</option><option value="number">Number</option><option value="date">Date</option><option value="select">Dropdown</option></select>
+        <input type="search" id="nOpts" placeholder="Dropdown হলে অপশন, কমা দিয়ে" hidden>
+        <label style="font-size:13px;align-self:center"><input type="checkbox" id="nReq"> Required</label>
+        <button class="btn pri" id="nAdd">+ Add field</button>
+      </div>
+    </details>
+
     <div class="stats">
       <div class="st"><small>Total</small><div id="sTotal">0</div></div>
       <div class="st"><small>Today</small><div id="sToday">0</div></div>
@@ -83,8 +95,7 @@ td .en{font-size:12px;color:#6b6b80}
     </div>
 
     <div class="bar">
-      <input type="search" id="q" placeholder="Search name, mobile, department, institute, roll">
-      <select id="fCourse"><option value="">All courses</option></select>
+      <input type="search" id="q" placeholder="Search">
       <select id="fStatus">
         <option value="">All status</option>
         <option value="new">Pending</option>
@@ -95,10 +106,7 @@ td .en{font-size:12px;color:#6b6b80}
     </div>
 
     <div class="tw"><table>
-      <thead><tr>
-        <th>#</th><th>Name</th><th>Father</th><th>Date of birth</th><th>Mobile / Email</th>
-        <th>Department / Institute</th><th>Roll / Reg.</th><th>Note</th><th>Submitted</th><th>Status</th><th></th>
-      </tr></thead>
+      <thead id="th"></thead>
       <tbody id="tb"></tbody>
     </table></div>
     <div class="cards" id="cards"></div>
@@ -108,141 +116,94 @@ td .en{font-size:12px;color:#6b6b80}
 <div id="toast"></div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyDGd3KAo45UuqmeGFALziz_oKm3htEASHY",
-  authDomain: "mywebtools-f8d53.firebaseapp.com",
-  projectId: "mywebtools-f8d53"
-};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const COL = ['artifacts', 'rasel-mia-universal-sync', 'public', 'data', 'rajib_form_submissions'];
+import { onSnapshot, query, orderBy, updateDoc, deleteDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { authReady, submissions, submissionDoc, configDoc, fieldsFrom, DEFAULT_FIELDS, esc } from "./form-config.js";
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3000); }
 
-/* Same admin password as the Rajib E-Face admin panel; logging in there also unlocks this page. */
-const SECRET_PASSWORD = "1111";
-let started = false;
-function unlock() {
-  $('gate').style.display = 'none'; $('app').style.display = 'block';
-  if (!started) { started = true; start(); }
-}
-if (sessionStorage.getItem('rj_admin') === 'true') unlock();
+let started = false, rows = [], fields = DEFAULT_FIELDS, loaded = false;
+function unlock() { $('gate').style.display = 'none'; $('app').style.display = 'block'; if (!started) { started = true; start(); } }
 function tryLogin() {
-  if ($('pw').value === SECRET_PASSWORD) { sessionStorage.setItem('rj_admin', 'true'); unlock(); }
+  if ($('pw').value === '1111') { sessionStorage.setItem('rj_admin', 'true'); unlock(); }
   else { $('pwErr').textContent = 'Wrong password'; $('pw').value = ''; }
 }
 $('pwBtn').onclick = tryLogin;
 $('pw').addEventListener('keypress', e => { if (e.key === 'Enter') tryLogin(); });
-
 $('copyLink').onclick = async () => {
-  const link = new URL('form.html', location.href).href;
-  try { await navigator.clipboard.writeText(link); toast('Form link copied'); }
-  catch (_) { prompt('Copy this link', link); }
+  try { await navigator.clipboard.writeText(new URL('form.html', location.href).href); toast('Form link copied'); } catch (_) { toast('Copy failed'); }
 };
 
-let rows = [];
-function dateOf(r) { return r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : (r.createdMs || 0); }
+const dateOf = r => r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : (r.createdMs || 0);
 const fmtTime = ms => ms ? new Date(ms).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-const fmtDob = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return d + '/' + m + '/' + y; };
 
 async function start() {
-  try { await signInAnonymously(auth); } catch (e) { console.error(e); }
-  onSnapshot(query(collection(db, ...COL), orderBy('createdMs', 'desc')), snap => {
-    rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    fillCourses(); render();
-  }, err => { console.error(err); toast('Could not load data: ' + (err.code || err.message)); });
+  render();
+  await authReady;
+  onSnapshot(configDoc(), s => { fields = fieldsFrom(s); loaded = true; render(); }, err => toast('Field list load failed: ' + (err.code || err.message)));
+  onSnapshot(query(submissions(), orderBy('createdMs', 'desc')), snap => { rows = snap.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+    err => toast('Could not load data: ' + (err.code || err.message)));
 }
 
-function fillCourses() {
-  const cur = $('fCourse').value;
-  const set = [...new Set(rows.map(r => (r.course || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  $('fCourse').innerHTML = '<option value="">All courses</option>' + set.map(c => '<option>' + esc(c) + '</option>').join('');
-  if (set.includes(cur)) $('fCourse').value = cur;
+async function saveFields(list) {
+  if (!loaded) return toast('Field list এখনো load হয়নি');
+  try { await setDoc(configDoc(), { list }); toast('Form updated'); } catch (e) { toast('Save failed: ' + (e.code || e.message)); }
 }
+$('nType').onchange = () => { $('nOpts').hidden = $('nType').value !== 'select'; };
+$('nAdd').onclick = async () => {
+  const label = $('nLabel').value.trim(), type = $('nType').value;
+  const options = $('nOpts').value.split(',').map(x => x.trim()).filter(Boolean);
+  if (!label) return toast('ঘরের নাম লিখুন');
+  if (type === 'select' && !options.length) return toast('Dropdown-এর অপশন লিখুন');
+  await saveFields([...fields, { key: 'f' + Date.now(), label, type, required: $('nReq').checked, ...(type === 'select' ? { options } : {}) }]);
+  $('nLabel').value = ''; $('nOpts').value = ''; $('nReq').checked = false;
+};
 
 function filtered() {
-  const q = $('q').value.trim().toLowerCase(), c = $('fCourse').value, s = $('fStatus').value;
-  return rows.filter(r => {
-    if (c && r.course !== c) return false;
-    if (s && (r.status || 'new') !== s) return false;
-    if (!q) return true;
-    return [r.nameBn, r.nameEn, r.father, r.phone, r.email, r.course, r.institute, r.roll, r.registration, r.note].join(' ').toLowerCase().includes(q);
-  });
+  const q = $('q').value.trim().toLowerCase(), s = $('fStatus').value;
+  return rows.filter(r => (!s || (r.status || 'new') === s) && (!q || fields.map(f => r[f.key]).join(' ').toLowerCase().includes(q)));
 }
-
 function render() {
-  const list = filtered();
-  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-  $('sTotal').textContent = rows.length;
-  $('sToday').textContent = rows.filter(r => dateOf(r) >= todayStart.getTime()).length;
-  $('sDone').textContent = rows.filter(r => r.status === 'done').length;
-  $('sNew').textContent = rows.length - rows.filter(r => r.status === 'done').length;
+  const list = filtered(), today = new Date().setHours(0, 0, 0, 0), done = rows.filter(r => r.status === 'done').length;
+  $('sTotal').textContent = rows.length; $('sToday').textContent = rows.filter(r => dateOf(r) >= today).length;
+  $('sDone').textContent = done; $('sNew').textContent = rows.length - done;
   $('empty').style.display = list.length ? 'none' : 'block';
-
-  const tag = r => '<button class="tag ' + ((r.status || 'new') === 'done' ? 'done' : 'new') + '" data-st="' + r.id + '">' + ((r.status || 'new') === 'done' ? '✔ Done' : 'Pending') + '</button>';
-  $('tb').innerHTML = list.map((r, i) =>
-    '<tr><td class="n">' + (i + 1) + '</td>' +
-    '<td><div class="bn">' + esc(r.nameEn || r.nameBn) + '</div></td>' +
-    '<td>' + esc(r.father) + '</td>' +
-    '<td>' + esc(fmtDob(r.dob)) + '</td>' +
-    '<td>' + esc(r.phone) + '<div class="en">' + esc(r.email) + '</div></td>' +
-    '<td>' + esc(r.course) + '<div class="en">' + esc(r.institute) + '</div></td>' +
-    '<td>' + esc(r.roll) + '<div class="en">' + esc(r.registration) + '</div></td>' +
-    '<td>' + esc(r.note) + '</td>' +
-    '<td class="en" style="white-space:nowrap">' + esc(fmtTime(dateOf(r))) + '</td>' +
-    '<td>' + tag(r) + '</td>' +
-    '<td><button class="del" data-del="' + r.id + '" title="Delete">🗑</button></td></tr>').join('');
-
-  $('cards').innerHTML = list.map(r =>
-    '<div class="c"><h4>' + esc(r.nameEn || r.nameBn) + '</h4>' +
-    kv('Father', r.father) + kv('Born', fmtDob(r.dob)) + kv('Mobile', r.phone) + kv('Email', r.email) +
-    kv('Department', r.course) + kv('Institute', r.institute) + kv('Roll', r.roll) + kv('Registration', r.registration) + kv('Note', r.note) +
-    '<div class="ft"><span class="en">' + esc(fmtTime(dateOf(r))) + '</span><span>' + tag(r) + ' <button class="del" data-del="' + r.id + '">🗑</button></span></div></div>').join('');
+  $('flist').innerHTML = fields.map(f => '<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #efeaf9"><span style="flex:1;font-size:14px">' + esc(f.label) + (f.required ? ' *' : '') + '</span>' +
+    (f.locked ? '<small style="color:#8a84a3">স্থায়ী</small>' : '<button class="del" data-rm="' + esc(f.key) + '" title="Remove">🗑</button>') + '</div>').join('');
+  const tag = r => '<button class="tag ' + (r.status === 'done' ? 'done' : 'new') + '" data-st="' + r.id + '">' + (r.status === 'done' ? '✔ Done' : 'Pending') + '</button>';
+  const del = r => '<button class="del" data-del="' + r.id + '" title="Delete">🗑</button>';
+  $('th').innerHTML = '<tr><th>#</th>' + fields.map(f => '<th>' + esc(f.label) + '</th>').join('') + '<th>Submitted</th><th>Status</th><th></th></tr>';
+  $('tb').innerHTML = list.map((r, i) => '<tr><td class="n">' + (i + 1) + '</td>' + fields.map(f => '<td>' + esc(r[f.key]) + '</td>').join('') +
+    '<td>' + esc(fmtTime(dateOf(r))) + '</td><td>' + tag(r) + '</td><td>' + del(r) + '</td></tr>').join('');
+  $('cards').innerHTML = list.map(r => '<div class="c">' + fields.filter(f => r[f.key]).map(f => '<div class="kv"><span>' + esc(f.label) + '</span><span>' + esc(r[f.key]) + '</span></div>').join('') +
+    '<div class="ft"><span class="en">' + esc(fmtTime(dateOf(r))) + '</span><span>' + tag(r) + ' ' + del(r) + '</span></div></div>').join('');
 }
-const kv = (k, v) => v ? '<div class="kv"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
-
-['q', 'fCourse', 'fStatus'].forEach(id => $(id).addEventListener('input', render));
+['q', 'fStatus'].forEach(id => $(id).addEventListener('input', render));
 
 document.addEventListener('click', async e => {
-  const st = e.target.closest('[data-st]'), del = e.target.closest('[data-del]');
-  if (st) {
-    const r = rows.find(x => x.id === st.dataset.st); if (!r) return;
-    try { await updateDoc(doc(db, ...COL, r.id), { status: r.status === 'done' ? 'new' : 'done' }); }
-    catch (err) { toast('Could not update'); }
+  const st = e.target.closest('[data-st]'), d = e.target.closest('[data-del]'), rm = e.target.closest('[data-rm]');
+  if (rm) {
+    const f = fields.find(x => x.key === rm.dataset.rm);
+    if (f && confirm('"' + f.label + '" ঘরটি ফর্ম থেকে সরাবেন?')) saveFields(fields.filter(x => x !== f));
   }
-  if (del) {
-    const r = rows.find(x => x.id === del.dataset.del); if (!r) return;
-    if (!confirm('Delete the response of "' + (r.nameEn || r.nameBn) + '"?')) return;
-    try { await deleteDoc(doc(db, ...COL, r.id)); toast('Deleted'); }
-    catch (err) { toast('Could not delete'); }
-  }
+  if (st) { const r = rows.find(x => x.id === st.dataset.st); if (r) try { await updateDoc(submissionDoc(r.id), { status: r.status === 'done' ? 'new' : 'done' }); } catch (_) { toast('Could not update'); } }
+  if (d) { const r = rows.find(x => x.id === d.dataset.del); if (r && confirm('Delete the response of "' + r.nameEn + '"?')) try { await deleteDoc(submissionDoc(r.id)); toast('Deleted'); } catch (_) { toast('Could not delete'); } }
 });
 
 $('csvBtn').onclick = async () => {
-  const list = filtered().slice().sort((a, b) => (a.createdMs || 0) - (b.createdMs || 0));   // oldest first, like the certificates
+  const list = filtered().slice().sort((a, b) => (a.createdMs || 0) - (b.createdMs || 0));
   if (!list.length) return toast('Nothing to export');
   try {
     const XLSX = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
-    const head = ['No', 'Full Name', "Father's Name", 'Date of Birth', 'Mobile', 'Email', 'Diploma / Department', 'Institute', 'Roll', 'Registration', 'Note', 'Submitted', 'Status'];
-    const data = list.map((r, i) => [i + 1, r.nameEn || r.nameBn, r.father, fmtDob(r.dob), r.phone, r.email, r.course, r.institute, r.roll, r.registration, r.note,
-      fmtTime(dateOf(r)), r.status === 'done' ? 'Done' : 'Pending'].map(v => typeof v === 'number' ? v : String(v == null ? '' : v)));   // text keeps the leading 0 of phone numbers
-    const ws = XLSX.utils.aoa_to_sheet([head, ...data]);
-    ws['!cols'] = head.map((h, c) => ({ wch: Math.min(40, Math.max(h.length, ...data.map(r => String(r[c]).length)) + 2) }));
-    ws['!autofilter'] = { ref: ws['!ref'] };
+    const head = ['No', ...fields.map(f => f.label), 'Submitted', 'Status'];
+    const data = list.map((r, i) => [i + 1, ...fields.map(f => String(r[f.key] || '')), fmtTime(dateOf(r)), r.status === 'done' ? 'Done' : 'Pending']);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Responses');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...data]), 'Responses');
     XLSX.writeFile(wb, 'form-list-' + new Date().toISOString().slice(0, 10) + '.xlsx');
   } catch (e) { toast('Excel export failed: ' + e.message); }
 };
 $('printBtn').onclick = () => window.print();
-
+if (sessionStorage.getItem('rj_admin') === 'true') unlock();
 </script>
 </body>
 </html>
