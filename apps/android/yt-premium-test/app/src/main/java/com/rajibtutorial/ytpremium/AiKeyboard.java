@@ -1011,9 +1011,97 @@ public class AiKeyboard extends InputMethodService {
             commit(bangla ? "। " : ". ");
             lastSpace = 0;
         } else {
-            commit(" ");
+            if (!fixOnSpace(c)) commit(" ");
             lastSpace = now;
         }
+    }
+
+    // ── auto-correct (on space): only a word that is not known, with one clear close match ──
+    private String fixFrom, fixTo;
+    private static final java.util.Map<String, String> SHORT = new java.util.HashMap<>();
+    static {
+        String[] t = {"dont:don't", "cant:can't", "wont:won't", "im:I'm", "ive:I've", "youre:you're", "thats:that's", "isnt:isn't",
+            "didnt:didn't", "doesnt:doesn't", "wasnt:wasn't", "couldnt:couldn't", "shouldnt:shouldn't", "wouldnt:wouldn't",
+            "arent:aren't", "havent:haven't", "hasnt:hasn't", "theyre:they're", "whats:what's", "lets:let's", "teh:the", "adn:and",
+            "recieve:receive", "definately:definitely", "thier:their", "becuase:because", "wich:which", "tommorow:tomorrow", "freind:friend"};
+        for (String x : t) { int i = x.indexOf(':'); SHORT.put(x.substring(0, i), x.substring(i + 1)); }
+    }
+    private static final String BN_DICT = "আমি আমরা তুমি তোমরা আপনি আপনারা সে তারা এই ওই এটা ওটা কেন কখন কোথায় কিভাবে কেমন কত কাকে কার কিছু সবাই অনেক একটু একটা একটি দুই তিন চার পাঁচ ছয় সাত আট নয় দশ আছি আছে আছেন আছো থাকবো থাকবে থাকি করি করে করেন করো করবো করবে করছি করছে করছো করেছি করেছে করেছেন হয় হয়ে হবে হবো হচ্ছে হয়েছে হয়েছি হলো যাই যাবো যাবে যাচ্ছি যাচ্ছে গিয়েছি গিয়েছে এসেছি আসি আসবো আসবে আসছি আসছে সকাল দুপুর বিকাল সন্ধ্যা আজকে আগামীকাল গতকাল এখন তখন পরে আগে আবার এবং কিন্তু তাই যদি যখন কারণ জন্য সাথে সঙ্গে থেকে পর্যন্ত মধ্যে ভিতরে বাইরে উপর নিচে কাছে দূরে ভালো ভাল খারাপ সুন্দর বড় ছোট নতুন পুরাতন সত্যি মিথ্যা ঠিক ঠিকাছে হ্যাঁ নাই নেই লাগবে লাগে দরকার চাই চাইলে বলো বলি বলে বলেন বলবো বলেছি বলছি বলেছে শুনো শুনি শুনছি দেখো দেখি দেখবো দেখছি দেখেছি খাই খাবো খেয়েছি খেয়েছো খাওয়া পানি ভাত টাকা কাজ বাড়ি বাসা স্কুল কলেজ অফিস মানুষ মানুষের বন্ধু ভাই বোন আম্মু আব্বু বাবা ভাইয়া আপু দোয়া ধন্যবাদ সালাম আসসালামু আলাইকুম ওয়ালাইকুম সুপ্রভাত শুভেচ্ছা অভিনন্দন মোবাইল নাম্বার নম্বর মেসেজ ভিডিও ছবি লিংক পোস্ট কমেন্ট পেজ গ্রুপ ফেসবুক হোয়াটসঅ্যাপ ইউটিউব চ্যানেল সাবস্ক্রাইব লাইক শেয়ার পাঠাও পাঠান পাঠাচ্ছি পাঠিয়েছি পারি পারো পারে পারেন পারবো পারবেন পারছি জানি জানো জানেন জানাবেন জানাবো জানতে বুঝি বুঝেছি বুঝতে বুঝলাম সমস্যা সমাধান সাহায্য প্রশ্ন উত্তর তথ্য খবর সময় বছর মাস সপ্তাহ ঘণ্টা মিনিট আল্লাহ ইনশাআল্লাহ আলহামদুলিল্লাহ মাশাআল্লাহ";
+
+    private int bnCount(String w, java.util.Map<String, ?> mine) {
+        Object n = mine.get(w);
+        return n instanceof Integer ? (Integer) n : 0;
+    }
+
+    /** edit distance of at most 1: one letter changed, added, left out, or two neighbours swapped */
+    private static boolean near(String a, String b) {
+        int la = a.length(), lb = b.length();
+        if (Math.abs(la - lb) > 1 || a.equals(b)) return false;
+        int i = 0;
+        while (i < la && i < lb && a.charAt(i) == b.charAt(i)) i++;
+        if (la == lb) {
+            if (a.substring(i + 1).equals(b.substring(i + 1))) return true;
+            return i + 1 < la && a.charAt(i) == b.charAt(i + 1) && a.charAt(i + 1) == b.charAt(i) && a.substring(i + 2).equals(b.substring(i + 2));
+        }
+        return la > lb ? a.substring(i + 1).equals(b.substring(i)) : b.substring(i + 1).equals(a.substring(i));
+    }
+
+    /** the corrected word, or null to leave the word alone */
+    private String autoFix(String typed, boolean bn) {
+        if (typed.length() < 3 || typed.length() > 20) return null;
+        for (int i = 0; i < typed.length(); i++) if (Character.isDigit(typed.charAt(i))) return null;
+        final java.util.Map<String, ?> mine = getSharedPreferences("ytp_kb_words", MODE_PRIVATE).getAll();
+        if (!bn) {
+            if (Character.isUpperCase(typed.charAt(0))) { /* names and starts of sentences keep their capital */ }
+            String low = typed.toLowerCase(java.util.Locale.ROOT), sh = SHORT.get(low);
+            if (sh != null) return Character.isUpperCase(typed.charAt(0)) && !Character.isUpperCase(sh.charAt(0)) ? Character.toUpperCase(sh.charAt(0)) + sh.substring(1) : sh;
+            if (typed.chars().skip(1).anyMatch(Character::isUpperCase)) return null;        // iPhone, WhatsApp ...
+            if (java.util.Arrays.asList(SEED.split(" ")).contains(low) || bnCount(low, mine) >= 3) return null;
+            String best = null; int bestN = -1; boolean tie = false;
+            java.util.List<String> pool = new java.util.ArrayList<>(java.util.Arrays.asList(SEED.split(" ")));
+            for (String k : mine.keySet()) if (bnCount(k, mine) >= 3 && k.charAt(0) < 0x0980) pool.add(k);
+            for (String x : pool) {
+                if (x.length() < 3 || x.charAt(0) != low.charAt(0) || !near(low, x)) continue;
+                int n = bnCount(x, mine);
+                if (n > bestN) { best = x; bestN = n; tie = false; } else if (n == bestN && !x.equals(best)) tie = true;
+            }
+            if (best == null || tie) return null;
+            return Character.isUpperCase(typed.charAt(0)) ? Character.toUpperCase(best.charAt(0)) + best.substring(1) : best;
+        }
+        java.util.List<String> pool = new java.util.ArrayList<>(java.util.Arrays.asList(BN_DICT.split(" ")));
+        if (pool.contains(typed) || bnCount(typed, mine) >= 3) return null;
+        for (String k : mine.keySet()) if (bnCount(k, mine) >= 3 && k.charAt(0) >= 0x0980) pool.add(k);
+        String best = null; int bestN = -1; boolean tie = false;
+        for (String x : pool) {
+            if (x.charAt(0) != typed.charAt(0) || !near(typed, x)) continue;
+            int n = bnCount(x, mine);
+            if (n > bestN) { best = x; bestN = n; tie = false; } else if (n == bestN && !x.equals(best)) tie = true;
+        }
+        return best == null || tie ? null : best;
+    }
+
+    /** returns true when it corrected a word and typed the space itself */
+    private boolean fixOnSpace(InputConnection c) {
+        if (c == null || symbols || secret()) return false;
+        boolean composing = bangla && word.length() > 0;
+        String typed = composing ? Phonetic.convert(word.toString()) : lastWord();
+        if (typed.isEmpty()) return false;
+        String fix = autoFix(typed, bangla && (composing || typed.charAt(0) >= 0x0980));
+        if (fix == null || fix.equals(typed)) return false;
+        if (composing) {
+            c.setComposingText(fix, 1);
+            finishWord();
+        } else {
+            c.deleteSurroundingText(typed.length(), 0);
+            c.commitText(fix, 1);
+        }
+        c.commitText(" ", 1);
+        fixFrom = typed;
+        fixTo = fix;
+        learn(fix);
+        status.setText("✓ " + typed + " → " + fix);
+        suggest();
+        return true;
     }
 
     private static final String[] EMOJI_TABS = {"🕒", "😀", "👍", "❤", "🐶", "🍔", "⚽", "💡"};
@@ -1144,6 +1232,17 @@ public class AiKeyboard extends InputMethodService {
 
     private void erase() {
         InputConnection c = getCurrentInputConnection();
+        if (fixTo != null && c != null && word.length() == 0) {
+            CharSequence b = c.getTextBeforeCursor(fixTo.length() + 1, 0);
+            if (b != null && b.toString().equals(fixTo + " ")) {
+                c.deleteSurroundingText(fixTo.length() + 1, 0);
+                c.commitText(fixFrom, 1);               // the original word, no more correcting
+                fixTo = null;
+                suggest();
+                return;
+            }
+            fixTo = null;
+        }
         if (word.length() > 0 && c != null) {
             word.setLength(word.length() - 1);
             c.setComposingText(Phonetic.convert(word.toString()), 1);
@@ -1156,6 +1255,7 @@ public class AiKeyboard extends InputMethodService {
         InputConnection c = getCurrentInputConnection();
         if (c == null) return;
         stopVoice();
+        fixTo = null;
         if (imgUri != null || clipText != null) dropChip();
         if (bangla && !symbols && !secret() && Character.isLetter(x.charAt(0))) {
             word.append(x);
