@@ -992,6 +992,26 @@ async function hotspotKeep() {
     else if (h.reason !== hotLastError) { hotLastError = h.reason; netLog('hotspot error: ' + h.reason); }   // log a repeating error once
   } finally { hotBusy = false; }
 }
+let healthBusy = false;
+/* A PPPoE session can go dead while Windows still shows "Connected" (no LCP/link-down signal) — the interface
+   check alone misses this, which is why problems can start hours into a session rather than at startup. Every
+   5 minutes, actually test connectivity; if the link is a zombie, disconnect and redial (which, on success,
+   re-binds the hotspot too, via hotspotRebind in netConnect). Not every minute, so a working connection and any
+   phones already on the hotspot are not disrupted more than necessary. */
+async function netHealthCheck() {
+  if (healthBusy || !pref('netAuto', true) || Date.now() < netWaitUntil) return;
+  healthBusy = true;
+  try {
+    const s = await netState();
+    if (!s.entry || !s.connected) return;
+    if (await netOnline()) return;
+    netLog('internet silently বন্ধ হয়ে গেছে (Connected দেখাচ্ছে, কিন্তু কাজ করছে না), reconnect করা হচ্ছে');
+    await rasdial([s.name, '/DISCONNECT']).catch(() => {});
+    await new Promise((res) => setTimeout(res, 1500));
+    await netConnect();
+  } catch (e) { netLog('health check error: ' + e.message); }
+  finally { healthBusy = false; }
+}
 function netAutoStart() {
   if (process.platform !== 'win32') return;
   netLog('app চালু, auto connect ' + (pref('netAuto', true) ? 'on' : 'off'));
@@ -1001,6 +1021,7 @@ function netAutoStart() {
   const keep = () => hotspotKeep().catch((e) => netLog('app error: ' + e.message));
   keep();
   setInterval(keep, 60000);
+  setInterval(() => netHealthCheck(), 5 * 60000);
 }
 const netPublic = async () => { const { entry, ...s } = await netState(); return { ...s, online: await netOnline() }; };
 ipcMain.handle('net:state', (e) => trusted(e) ? netPublic() : null);
