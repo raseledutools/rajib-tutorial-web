@@ -7,24 +7,35 @@
 <link rel="icon" href="logo.png">
 <style>
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:'Inter','Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif;color:#2A1B20;background:linear-gradient(160deg,#E5486F 0,#D97757 300px,#FBF6F3 300px)}
-.wrap{max-width:560px;margin:0 auto;padding:22px 14px 40px}
-.card{background:#fff;border-radius:24px;box-shadow:0 18px 50px rgba(90,30,40,.18);overflow:hidden}
-.hero{user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;text-align:center;padding:26px 22px 10px}
-.hero img{width:210px;max-width:70%}
-.hero h1{margin:14px 0 4px;font-size:22px}
-.hero p{margin:0;color:#8A737B;font-size:14px}
-form,.done{padding:14px 22px 26px}
+body{margin:0;min-height:100vh;font-family:'Inter','Hind Siliguri','Noto Sans Bengali',system-ui,sans-serif;color:#2A1B20;background:#FBF6F3}
+.top{background:linear-gradient(135deg,#E5486F,#D97757);padding:26px 16px 62px;text-align:center;color:#fff;border-radius:0 0 32px 32px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.top .logo{display:inline-block;background:#fff;border-radius:18px;padding:8px 14px}
+.top img{display:block;width:150px}
+.top h1{margin:14px 0 4px;font-size:23px}
+.top p{margin:0;font-size:14px;opacity:.92}
+.wrap{max-width:560px;margin:-40px auto 0;padding:0 14px 36px}
+.card{background:#fff;border-radius:22px;box-shadow:0 10px 32px rgba(90,30,40,.10);padding:18px 18px 22px;margin-bottom:14px}
+.sec{display:flex;align-items:center;gap:10px}
+.sec b{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#E5486F,#D97757);color:#fff;display:grid;place-items:center;font-size:15px}
+.sec h2{margin:0;font-size:17px;flex:1}
+.hint{margin:8px 0 0;color:#8A737B;font-size:13px}
 .f{margin-top:16px}
-label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
-label i{color:#E5486F;font-style:normal}
-label span{color:#8A737B;font-weight:500;font-size:12px}
+.f>label,.lb{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+label i,.lb i{color:#E5486F;font-style:normal}
+label span,.lb span{color:#8A737B;font-weight:500;font-size:12px}
 input,select,textarea{width:100%;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid #EBDDE1;border-radius:14px;background:#FFFBFA;outline:none}
 input:focus,select:focus,textarea:focus{border-color:#E5486F;box-shadow:0 0 0 4px rgba(229,72,111,.13);background:#fff}
-.err input,.err select,.err textarea{border-color:#D92D20}
-.msg{display:none;color:#D92D20;font-size:12.5px;margin-top:5px}
+.opt.all{margin-bottom:10px;border-style:dashed}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.opt{display:flex;align-items:center;gap:10px;border:1.5px solid #EBDDE1;border-radius:14px;padding:13px 12px;background:#FFFBFA;cursor:pointer;font-size:14px;font-weight:600}
+.opt:last-child:nth-child(odd){grid-column:1/-1}
+.opt input{width:20px;height:20px;flex:none;margin:0;padding:0;accent-color:#E5486F}
+.opt:has(input:checked){border-color:#E5486F;background:#FDEBF0}
+.count{font-size:12px;font-weight:700;color:#E5486F;background:#FDEBF0;border-radius:20px;padding:4px 10px}
+.err input,.err select,.err textarea,.err .opt{border-color:#D92D20}
+.msg{display:none;color:#D92D20;font-size:12.5px;margin-top:6px}
 .err .msg{display:block}
-button{width:100%;margin-top:24px;border:0;border-radius:14px;padding:15px;font:800 16px inherit;font-family:inherit;color:#fff;background:linear-gradient(135deg,#E5486F,#D97757);cursor:pointer;box-shadow:0 10px 22px rgba(229,72,111,.3)}
+button{width:100%;margin-top:6px;border:0;border-radius:16px;padding:16px;font-weight:800;font-size:16px;font-family:inherit;color:#fff;background:linear-gradient(135deg,#E5486F,#D97757);cursor:pointer;box-shadow:0 10px 22px rgba(229,72,111,.3)}
 button:disabled{opacity:.6}
 .done{display:none;text-align:center}
 .tick{width:72px;height:72px;margin:8px auto 12px;border-radius:50%;background:#17915A;color:#fff;font-size:38px;line-height:72px}
@@ -32,20 +43,18 @@ button:disabled{opacity:.6}
 </style>
 </head>
 <body>
+<div class="top">
+  <div class="logo"><img src="logo.png" alt="Rajib E-Face"></div>
+  <h1>ভর্তি আগ্রহ ফর্ম</h1>
+  <p>নিচের তথ্যগুলো দিন, আমরা আপনার সাথে যোগাযোগ করব</p>
+</div>
 <div class="wrap">
-  <div class="card">
-    <div class="hero">
-      <img src="logo.png" alt="Rajib E-Face">
-      <h1>ভর্তি আগ্রহ ফর্ম</h1>
-      <p>নিচের তথ্যগুলো দিন, আমরা আপনার সাথে যোগাযোগ করব</p>
-    </div>
-    <form id="frm" novalidate><div id="fields"></div><button id="send" type="submit">Submit</button></form>
-    <div class="done" id="done">
-      <div class="tick">✓</div>
-      <h2>ধন্যবাদ!</h2>
-      <p>আপনার তথ্য জমা হয়েছে।</p>
-      <button type="button" id="again">আরেকটি জমা দিন</button>
-    </div>
+  <form id="frm" novalidate><div id="fields"></div><button id="send" type="submit">Submit</button></form>
+  <div class="card done" id="done">
+    <div class="tick">✓</div>
+    <h2>ধন্যবাদ!</h2>
+    <p>আপনার তথ্য জমা হয়েছে।</p>
+    <button type="button" id="again">আরেকটি জমা দিন</button>
   </div>
   <a class="back" href="index.html">← Rajib E-Face Home</a>
 </div>
@@ -58,23 +67,44 @@ const bn2en = s => s.replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'
 const normPhone = v => bn2en(v).replace(/[^\d+]/g, '').replace(/^(\+?880)/, '0');
 let fields = [];
 
+const mark = f => f.required ? ' <i>*</i>' : ' <span>(optional)</span>';
+function control(f) {
+  const id = 'x_' + esc(f.key), a = 'id="' + id + '" maxlength="300"';
+  if (f.type === 'checkbox') return '<div class="f" id="' + id + '"><label class="opt all"><input type="checkbox" class="pick-all">সব বাছাই করুন</label><div class="opts">' + (f.options || []).map(o => '<label class="opt"><input type="checkbox" value="' + esc(o) + '">' + esc(o) + '</label>').join('') + '</div><div class="msg"></div></div>';
+  const input = f.type === 'textarea' ? '<textarea rows="3" ' + a + '></textarea>'
+    : f.type === 'select' ? '<select ' + a + '><option value="">বাছাই করুন</option>' + (f.options || []).map(o => '<option>' + esc(o) + '</option>').join('') + '</select>'
+    : '<input type="' + esc(f.type) + '" ' + (f.type === 'tel' ? 'inputmode="tel" placeholder="01XXXXXXXXX" ' : '') + a + '>';
+  return '<div class="f"><label for="' + id + '">' + esc(f.label) + mark(f) + '</label>' + input + '<div class="msg"></div></div>';
+}
+const head = (n, title, extra = '') => '<div class="sec"><b>' + n + '</b><h2>' + title + '</h2>' + extra + '</div>';
+
 function draw(list) {
   fields = list;
-  $('fields').innerHTML = list.map(f => {
-    const a = 'id="x_' + esc(f.key) + '" maxlength="300"';
-    const input = f.type === 'textarea' ? '<textarea rows="3" ' + a + '></textarea>'
-      : f.type === 'select' ? '<select ' + a + '><option value="">বাছাই করুন</option>' + (f.options || []).map(o => '<option>' + esc(o) + '</option>').join('') + '</select>'
-      : '<input type="' + esc(f.type) + '" ' + a + '>';
-    return '<div class="f"><label for="x_' + esc(f.key) + '">' + esc(f.label) + (f.required ? ' <i>*</i>' : ' <span>(optional)</span>') + '</label>' + input + '<div class="msg"></div></div>';
-  }).join('');
+  const personal = list.filter(f => f.type !== 'checkbox'), multi = list.filter(f => f.type === 'checkbox');
+  $('fields').innerHTML = '<div class="card">' + head(1, 'Personal Information') + personal.map(control).join('') + '</div>' +
+    multi.map((f, i) => '<div class="card">' + head(i + 2, esc(f.label) + mark(f), '<span class="count" data-count="' + esc(f.key) + '">0 টি</span>') +
+      '<p class="hint">একাধিক সাবজেক্ট বাছাই করতে পারবেন</p>' + control(f) + '</div>').join('');
   const name = $('x_nameEn');
   if (name) name.oninput = () => { const p = name.selectionStart; name.value = name.value.toUpperCase(); name.setSelectionRange(p, p); };
+  recount();
 }
+const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+function recount() {
+  document.querySelectorAll('[data-count]').forEach(c => c.textContent = bn(document.querySelectorAll('#x_' + c.dataset.count + ' .opts input:checked').length) + ' টি');
+  document.querySelectorAll('.pick-all').forEach(a => { const all = [...a.closest('.f').querySelectorAll('.opts input')], n = all.filter(i => i.checked).length; a.checked = n > 0 && n === all.length; a.indeterminate = n > 0 && n < all.length; });
+}
+$('frm').addEventListener('change', e => {
+  if (e.target.classList.contains('pick-all')) e.target.closest('.f').querySelectorAll('.opts input').forEach(i => i.checked = e.target.checked);
+  recount();
+});
+const valueOf = f => f.type === 'checkbox'
+  ? [...document.querySelectorAll('#x_' + f.key + ' .opts input:checked')].map(i => i.value).join(', ')
+  : $('x_' + f.key).value.trim();
 
 function check(f) {
-  const el = $('x_' + f.key), v = el.value.trim();
+  const el = $('x_' + f.key), v = valueOf(f);
   let msg = '';
-  if (f.required && !v) msg = 'এই ঘরটি পূরণ করুন';
+  if (f.required && !v) msg = f.type === 'checkbox' ? 'অন্তত একটি বাছাই করুন' : 'এই ঘরটি পূরণ করুন';
   else if (v && f.type === 'tel' && !/^01[3-9]\d{8}$/.test(normPhone(v))) msg = 'সঠিক মোবাইল নম্বর দিন (যেমন 01712345678)';
   else if (v && f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = 'সঠিক ইমেইল দিন';
   const box = el.closest('.f');
@@ -85,10 +115,10 @@ function check(f) {
 $('frm').onsubmit = async e => {
   e.preventDefault();
   const bad = fields.filter(f => !check(f))[0];
-  if (bad) return $('x_' + bad.key).focus();
+  if (bad) { const el = $('x_' + bad.key); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return (el.querySelector('input') || el).focus({ preventScroll: true }); }
   const btn = $('send'); btn.disabled = true; btn.textContent = 'জমা হচ্ছে...';
   const data = { status: 'new', createdAt: serverTimestamp(), createdMs: Date.now() };
-  fields.forEach(f => { const v = $('x_' + f.key).value.trim(); data[f.key] = f.type === 'tel' ? normPhone(v) : v; });
+  fields.forEach(f => { const v = valueOf(f); data[f.key] = f.type === 'tel' ? normPhone(v) : v; });
   try {
     await authReady;
     await addDoc(submissions(), data);
@@ -98,11 +128,11 @@ $('frm').onsubmit = async e => {
 };
 // 5 quick taps on the header opens the Form List (it asks for the password)
 let taps = 0, last = 0;
-document.querySelector('.hero').addEventListener('click', () => {
+document.querySelector('.top').addEventListener('click', () => {
   const now = Date.now(); taps = now - last < 1500 ? taps + 1 : 1; last = now;
   if (taps >= 5) { taps = 0; location.href = 'form_admin.html'; }
 });
-$('again').onclick = () => { $('frm').reset(); $('done').style.display = 'none'; $('frm').style.display = ''; };
+$('again').onclick = () => { $('frm').reset(); recount(); $('done').style.display = 'none'; $('frm').style.display = ''; };
 
 // wait briefly for the admin's field list, fall back to the default one
 const timeout = new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 5000));
