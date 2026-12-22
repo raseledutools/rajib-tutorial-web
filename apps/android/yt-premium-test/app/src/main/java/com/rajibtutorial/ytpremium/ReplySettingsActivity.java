@@ -82,6 +82,7 @@ public class ReplySettingsActivity extends Activity {
         clear.setOnClickListener(v -> { sp.edit().remove("samples").apply(); showSamples(); });
         sw(col, "use_profile", "পেজ / ব্যবসার তথ্য ব্যবহার করো", "নিচের তথ্য জানা থাকলে উত্তরে ভুল বা এলোমেলো কথা কমবে।", true);
         profile = box(col, "profile", "যেমন: পেজের নাম, কী বিক্রি করি, দাম, ঠিকানা, ফোন, অফিস টাইম, নিয়ম…");
+        sw(col, "voice_bn", "ভয়েসে English শব্দ বাংলা হরফে", "বাংলা ভয়েস টাইপিংয়ে English শব্দ বললে (button, office, meeting…) সেটা “বাটন, অফিস, মিটিং” লেখা হবে।", true);
         sw(col, "boss_btn", "👔 Boss reply বাটন", "স্টাফ উল্টাপাল্টা বললে বস হিসেবে শান্ত কিন্তু শক্ত উত্তর দেয়। গালি, হুমকি বা অপমান থাকে না।", true);
         bossBox = box(col, "boss_profile", "যেমন: আমি অফিসের মালিক/ম্যানেজার, কাজের নিয়ম, অফিস টাইম, স্টাফের কাছে কী চাই…");
         sw(col, "deep", "📖 পড়ো বাটন (অনেক চ্যাট/কমেন্ট)", "চাপলে কিবোর্ড নিজে উপরে স্ক্রল করে পুরোনো মেসেজ পড়ে, তারপর আগের জায়গায় ফেরে। Accessibility চালু থাকতে হবে।", true);

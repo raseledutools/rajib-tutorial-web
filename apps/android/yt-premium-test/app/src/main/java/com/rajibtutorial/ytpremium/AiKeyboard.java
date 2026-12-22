@@ -422,8 +422,9 @@ public class AiKeyboard extends InputMethodService {
             found.remove(roman);
             found.remove(other);
             found.add(0, roman);
-            found.add(1, w);
-            if (!other.equals(w)) found.add(2, other);
+            String bn = EN2BN.get(roman.toLowerCase(java.util.Locale.ROOT));
+            if (bn != null) { found.remove(bn); found.add(1, bn); found.add(2, w); }      // button | বাটন | বুত্তন
+            else { found.add(1, w); if (!other.equals(w)) found.add(2, other); }
         } else found.add(0, low);             // the word as typed, then completions
         for (int i = 0; i < Math.min(3, found.size()); i++) {
             String x = found.get(i);
@@ -441,10 +442,16 @@ public class AiKeyboard extends InputMethodService {
     private void pick(String x) {
         InputConnection c = getCurrentInputConnection();
         if (c == null) return;
+        final String roman = bangla && word.length() > 0 && !secret() ? word.toString() : null;
         String prev = wordBefore(word.length() > 0 ? Phonetic.convert(word.toString()).length() : lastWord().length());
         if (word.length() == 0) c.deleteSurroundingText(lastWord().length(), 0);
         c.commitText(x + " ", 1);
         learnPair(prev, x);                       // replaces the Bangla word being composed, if any
+        if (roman != null) {                       // next time this typed word + space gives the same choice
+            android.content.SharedPreferences pk = getSharedPreferences("ytp_kb_pick", MODE_PRIVATE);
+            if (x.equals(Phonetic.convert(roman))) pk.edit().remove(roman).apply();
+            else pk.edit().putString(roman, x).apply();
+        }
         word.setLength(0);
         learn(x);
         suggest();
@@ -1041,6 +1048,21 @@ public class AiKeyboard extends InputMethodService {
     /** two quick spaces make a full stop */
     private void space() {
         stopVoice();
+        if (bangla && word.length() > 0 && !secret()) {                // a word whose choice was remembered (e.g. kept in English)
+            String roman = word.toString();
+            String mem = getSharedPreferences("ytp_kb_pick", MODE_PRIVATE).getString(roman, null);
+            InputConnection pc = getCurrentInputConnection();
+            if (mem != null && pc != null) {
+                if (imgUri != null || clipText != null) dropChip();
+                pc.setComposingText(mem, 1);
+                finishWord();
+                pc.commitText(" ", 1);
+                lastSpace = System.currentTimeMillis();
+                learn(mem.toLowerCase(java.util.Locale.ROOT));
+                suggest();
+                return;
+            }
+        }
         if (imgUri != null || clipText != null) dropChip();
         long now = System.currentTimeMillis();
         InputConnection c = getCurrentInputConnection();
@@ -1381,7 +1403,8 @@ public class AiKeyboard extends InputMethodService {
         mic.setRecognitionListener(new android.speech.RecognitionListener() {
             private String first(android.os.Bundle b) {
                 java.util.ArrayList<String> l = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                return l == null || l.isEmpty() ? "" : l.get(0);
+                String t = l == null || l.isEmpty() ? "" : l.get(0);
+                return bn && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("voice_bn", true) ? bnizeVoice(t) : t;
             }
             @Override public void onReadyForSpeech(android.os.Bundle b) { status.setText(bn ? "🎙 বলুন… (থামাতে আবার চাপুন)" : "🎙 Speak… (tap again to stop)"); }
             @Override public void onPartialResults(android.os.Bundle b) {
@@ -1534,6 +1557,47 @@ public class AiKeyboard extends InputMethodService {
                 insertReply(r, typed, part, act);
             });
         }).start();
+    }
+
+    // ── English words in Bangla letters (voice typing and suggestions) ──
+    private static final java.util.Map<String, String> EN2BN = new java.util.HashMap<>();
+    static {
+        String[] t = {"button:বাটন", "office:অফিস", "meeting:মিটিং", "update:আপডেট", "deadline:ডেডলাইন", "report:রিপোর্ট", "client:ক্লায়েন্ট", "payment:পেমেন্ট",
+            "mobile:মোবাইল", "phone:ফোন", "message:মেসেজ", "call:কল", "video:ভিডিও", "photo:ফটো", "picture:পিকচার", "link:লিংক", "post:পোস্ট", "comment:কমেন্ট",
+            "page:পেজ", "group:গ্রুপ", "facebook:ফেসবুক", "whatsapp:হোয়াটসঅ্যাপ", "youtube:ইউটিউব", "channel:চ্যানেল", "subscribe:সাবস্ক্রাইব", "like:লাইক",
+            "share:শেয়ার", "online:অনলাইন", "offline:অফলাইন", "internet:ইন্টারনেট", "wifi:ওয়াইফাই", "network:নেটওয়ার্ক", "app:অ্যাপ", "application:অ্যাপ্লিকেশন",
+            "software:সফটওয়্যার", "computer:কম্পিউটার", "laptop:ল্যাপটপ", "keyboard:কীবোর্ড", "mouse:মাউস", "screen:স্ক্রিন", "screenshot:স্ক্রিনশট",
+            "download:ডাউনলোড", "upload:আপলোড", "install:ইনস্টল", "setting:সেটিং", "settings:সেটিংস", "password:পাসওয়ার্ড", "account:অ্যাকাউন্ট", "login:লগইন",
+            "email:ইমেইল", "number:নম্বর", "problem:প্রবলেম", "solution:সলিউশন", "support:সাপোর্ট", "service:সার্ভিস", "customer:কাস্টমার", "order:অর্ডার",
+            "delivery:ডেলিভারি", "product:প্রোডাক্ট", "price:প্রাইস", "offer:অফার", "discount:ডিসকাউন্ট", "bill:বিল", "money:মানি", "cash:ক্যাশ", "bank:ব্যাংক",
+            "bkash:বিকাশ", "nagad:নগদ", "business:বিজনেস", "company:কোম্পানি", "manager:ম্যানেজার", "boss:বস", "staff:স্টাফ", "team:টিম", "work:ওয়ার্ক", "job:জব",
+            "salary:স্যালারি", "leave:লিভ", "time:টাইম", "date:ডেট", "schedule:শিডিউল", "plan:প্ল্যান", "project:প্রজেক্ট", "task:টাস্ক", "priority:প্রায়োরিটি",
+            "confirm:কনফার্ম", "cancel:ক্যানসেল", "request:রিকোয়েস্ট", "reply:রিপ্লাই", "send:সেন্ড", "ok:ওকে", "okay:ওকে", "sorry:সরি", "thanks:থ্যাঙ্কস",
+            "thank:থ্যাঙ্ক", "please:প্লিজ", "hello:হ্যালো", "hi:হাই", "bye:বাই", "good:গুড", "nice:নাইস", "great:গ্রেট", "super:সুপার", "school:স্কুল",
+            "college:কলেজ", "university:ইউনিভার্সিটি", "class:ক্লাস", "exam:এক্সাম", "result:রেজাল্ট", "marks:মার্কস", "student:স্টুডেন্ট", "teacher:টিচার",
+            "book:বুক", "pen:পেন", "paper:পেপার", "table:টেবিল", "chair:চেয়ার", "bus:বাস", "car:কার", "train:ট্রেন", "ticket:টিকেট", "hotel:হোটেল",
+            "restaurant:রেস্টুরেন্ট", "bike:বাইক", "ride:রাইড", "location:লোকেশন", "map:ম্যাপ", "address:অ্যাড্রেস", "game:গেম", "live:লাইভ", "voice:ভয়েস",
+            "audio:অডিও", "song:সং", "free:ফ্রি", "premium:প্রিমিয়াম", "pro:প্রো", "plus:প্লাস", "version:ভার্সন", "error:এরর", "bug:বাগ", "fix:ফিক্স", "test:টেস্ট",
+            "system:সিস্টেম", "server:সার্ভার", "data:ডাটা", "file:ফাইল", "folder:ফোল্ডার", "copy:কপি", "paste:পেস্ট", "delete:ডিলিট", "save:সেভ", "edit:এডিট",
+            "search:সার্চ", "open:ওপেন", "close:ক্লোজ", "start:স্টার্ট", "stop:স্টপ", "next:নেক্সট", "back:ব্যাক", "home:হোম", "menu:মেনু", "profile:প্রোফাইল",
+            "status:স্ট্যাটাস", "notification:নোটিফিকেশন", "camera:ক্যামেরা", "battery:ব্যাটারি", "charger:চার্জার", "charge:চার্জ", "sim:সিম", "recharge:রিচার্জ",
+            "package:প্যাকেজ", "balance:ব্যালেন্স", "presentation:প্রেজেন্টেশন", "email:ইমেইল", "contact:কন্টাক্ট", "feedback:ফিডব্যাক", "review:রিভিউ",
+            "follow:ফলো", "followup:ফলোআপ", "approve:অ্যাপ্রুভ", "approval:অ্যাপ্রুভাল", "target:টার্গেট", "sales:সেলস", "marketing:মার্কেটিং", "design:ডিজাইন",
+            "video call:ভিডিও কল", "tips:টিপস", "trick:ট্রিক", "tutorial:টিউটোরিয়াল", "course:কোর্স", "class:ক্লাস", "online class:অনলাইন ক্লাস"};
+        for (String x : t) { int i = x.indexOf(':'); EN2BN.put(x.substring(0, i), x.substring(i + 1)); }
+    }
+
+    /** voice typing in Bangla: English words that came out in English letters are written in Bangla letters */
+    private static String bnizeVoice(String t) {
+        StringBuilder out = new StringBuilder();
+        for (String tok : t.split("(?<=\\s)|(?=\\s)")) {
+            int a = 0, b = tok.length();
+            while (a < b && !Character.isLetter(tok.charAt(a))) a++;
+            while (b > a && !Character.isLetter(tok.charAt(b - 1))) b--;
+            String core = tok.substring(a, b), bn = core.matches("[A-Za-z']+") ? EN2BN.get(core.toLowerCase(java.util.Locale.ROOT)) : null;
+            out.append(bn == null ? tok : tok.substring(0, a) + bn + tok.substring(b));
+        }
+        return out.toString();
     }
 
     // ── Reply helpers: boss mode, style, three replies, deep read, learning how the person writes ──
