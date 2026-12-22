@@ -17,7 +17,9 @@ export const DEFAULT_FIELDS = [
   { key: 'whatsapp', label: 'WhatsApp Number (if different)', type: 'tel', required: false },
   { key: 'course', label: 'Department', type: 'text', required: true },
   { key: 'subject', label: 'Subject Selection', type: 'checkbox', required: true,
-    options: ['AC Machine', 'Digital Electronics', 'Control System', 'Transient', 'Measurement', 'Dependent Source', 'Telecommunication'] }
+    options: ['DC Circuit', 'AC Circuit', 'DC Machine', 'AC Machine', 'Power System', 'Electronics', 'Digital Electronics', 'Control System', 'Transient', 'Measurement', 'Dependent Source', 'Telecommunication'] }
 ];
-export const fieldsFrom = snap => { const d = snap.exists() ? snap.data() : null; return d && Array.isArray(d.list) && d.list.length ? d.list : DEFAULT_FIELDS; };
+// a list saved by the admin keeps its own fields, but still gets any newly added subjects
+const withSubjects = f => { if (f.key !== 'subject' || f.type !== 'checkbox') return f; const all = DEFAULT_FIELDS.find(d => d.key === 'subject').options; return { ...f, options: [...all, ...(f.options || []).filter(o => !all.includes(o))] }; };
+export const fieldsFrom = snap => { const d = snap.exists() ? snap.data() : null; return d && Array.isArray(d.list) && d.list.length ? d.list.map(withSubjects) : DEFAULT_FIELDS; };
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
