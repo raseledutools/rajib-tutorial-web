@@ -80,8 +80,8 @@ td .en{font-size:12px;color:#6b6b80}
       <div id="flist" style="margin:10px 0"></div>
       <div class="bar" style="margin:0">
         <input type="search" id="nLabel" placeholder="নতুন ঘরের নাম">
-        <select id="nType"><option value="text">Text</option><option value="textarea">Long text</option><option value="number">Number</option><option value="date">Date</option><option value="select">Dropdown</option></select>
-        <input type="search" id="nOpts" placeholder="Dropdown হলে অপশন, কমা দিয়ে" hidden>
+        <select id="nType"><option value="text">Text</option><option value="textarea">Long text</option><option value="number">Number</option><option value="date">Date</option><option value="select">Dropdown</option><option value="checkbox">Multi select</option></select>
+        <input type="search" id="nOpts" placeholder="Dropdown বা Multi select হলে অপশন, কমা দিয়ে" hidden>
         <label style="font-size:13px;align-self:center"><input type="checkbox" id="nReq"> Required</label>
         <button class="btn pri" id="nAdd">+ Add field</button>
       </div>
@@ -149,13 +149,13 @@ async function saveFields(list) {
   if (!loaded) return toast('Field list এখনো load হয়নি');
   try { await setDoc(configDoc(), { list }); toast('Form updated'); } catch (e) { toast('Save failed: ' + (e.code || e.message)); }
 }
-$('nType').onchange = () => { $('nOpts').hidden = $('nType').value !== 'select'; };
+$('nType').onchange = () => { $('nOpts').hidden = !['select', 'checkbox'].includes($('nType').value); };
 $('nAdd').onclick = async () => {
   const label = $('nLabel').value.trim(), type = $('nType').value;
   const options = $('nOpts').value.split(',').map(x => x.trim()).filter(Boolean);
   if (!label) return toast('ঘরের নাম লিখুন');
-  if (type === 'select' && !options.length) return toast('Dropdown-এর অপশন লিখুন');
-  await saveFields([...fields, { key: 'f' + Date.now(), label, type, required: $('nReq').checked, ...(type === 'select' ? { options } : {}) }]);
+  if (['select', 'checkbox'].includes(type) && !options.length) return toast('Dropdown-এর অপশন লিখুন');
+  await saveFields([...fields, { key: 'f' + Date.now(), label, type, required: $('nReq').checked, ...(['select', 'checkbox'].includes(type) ? { options } : {}) }]);
   $('nLabel').value = ''; $('nOpts').value = ''; $('nReq').checked = false;
 };
 
