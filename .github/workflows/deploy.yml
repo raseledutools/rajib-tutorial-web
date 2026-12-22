@@ -7,6 +7,8 @@ on:
     paths:
       - 'web/index.html'
       - 'web/call.html'
+      - 'web/form.html'
+      - 'web/form_admin.html'
       - 'web/callx.js'
       - 'web/study-tools.js'
       - 'web/firebase-messaging-sw.js'
