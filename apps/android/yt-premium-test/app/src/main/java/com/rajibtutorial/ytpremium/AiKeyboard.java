@@ -661,6 +661,10 @@ public class AiKeyboard extends InputMethodService {
         aiTool("💡 উত্তর", 9, 80);
         aiTool("🧒 সহজ", 10, 74);
         aiTool("👔 প্রফেশনাল", 11, 104);
+        aiTool("অ বাংলা", 12, 80);
+        aiTool("📣 গুছাও", 13, 80);
+        aiTool("🌡 টোন", 14, 70);
+        aiTool("🖼 ছবির উত্তর", 16, 100);
         TextView undo = tool(tools, "↩ Undo", v -> undoAi());
         undo.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 72), -1));
         TextView clip = tool(tools, "📋", v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
@@ -686,6 +690,9 @@ public class AiKeyboard extends InputMethodService {
         tools.addView(postBtn, 1);
         tools.removeView(longBtn);
         tools.addView(longBtn, 2);
+        TextView fightBtn = tool(tools, "🔥 ঝগড়া", v -> run(0, "FIGHT"));
+        tools.removeView(fightBtn);
+        tools.addView(fightBtn, 1);
         applySwitches();
         for (int i = 0; i < tools.getChildCount(); i++) {       // small, close together, no background
             TextView t = (TextView) tools.getChildAt(i);
@@ -697,6 +704,7 @@ public class AiKeyboard extends InputMethodService {
             t.setPadding(Ui.dp(this, 7), 0, Ui.dp(this, 7), 0);
             t.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
         }
+        refreshMyButtons();
         toolsBox = new android.widget.HorizontalScrollView(this);
         toolsBox.setHorizontalScrollBarEnabled(false);
         toolsBox.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -811,6 +819,51 @@ public class AiKeyboard extends InputMethodService {
                 && all.equals(e.hintText.toString().replaceAll("\\s", ""));
     }
 
+    /** the person's own buttons, one per settings line: name = instruction */
+    private void refreshMyButtons() {
+        if (tools == null) return;
+        for (int i = tools.getChildCount() - 1; i >= 0; i--) if ("mine".equals(tools.getChildAt(i).getTag())) tools.removeViewAt(i);
+        int at = 0;
+        for (String line : getSharedPreferences("ytp_reply", MODE_PRIVATE).getString("my_buttons", "").split("\n")) {
+            int eq = line.indexOf('=');
+            if (eq < 1 || at >= 6) continue;
+            String name = line.substring(0, eq).trim();
+            final String task = line.substring(eq + 1).trim();
+            if (name.isEmpty() || task.isEmpty()) continue;
+            TextView t = tool(tools, "⭐ " + name, v -> run(15, task));
+            t.setTag("mine");
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(14);
+            t.setSingleLine(true);
+            t.setPadding(Ui.dp(this, 7), 0, Ui.dp(this, 7), 0);
+            tools.removeView(t);
+            tools.addView(t, at++, new LinearLayout.LayoutParams(-2, -1));
+        }
+    }
+
+    /** the copied picture as a base64 JPEG no larger than about 1600px, or null */
+    private String clipImage() {
+        try {
+            ClipData d = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+            android.net.Uri u = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).getUri();
+            String type = u == null ? null : getContentResolver().getType(u);
+            if (type == null || !type.startsWith("image/")) return null;
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
+            o.inSampleSize = 1;
+            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1600) o.inSampleSize *= 2;
+            o.inJustDecodeBounds = false;
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(in, null, o);
+                if (bm == null) return null;
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out);
+                return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+            }
+        } catch (Exception e) { return null; }
+    }
+
     /** an AI key in the scrolling tools row */
     private void aiTool(String label, final int act, int widthDp) {
         TextView t = key(tools, label, 1f, v -> run(act, null));
@@ -844,6 +897,9 @@ public class AiKeyboard extends InputMethodService {
             case 8: return "Continue writing my message from where it stops. Give ONLY the new part that comes next, in the same language and script.";
             case 9: return "My message is a question or a task. Answer it briefly and clearly, in the same language and script.";
             case 10: return "Explain my message in very simple words anyone can understand, in the same language and script.";
+            case 12: return "My message is Banglish or mixed text. Rewrite it in correct, natural Bangla script, keeping the meaning.";
+            case 13: return "My message came from voice typing. Remove filler and repeated words, fix punctuation and mistakes, and make it a clear message, keeping its meaning, language and script.";
+            case 14: return "Check the tone of my message. If it is polite enough to send, answer only OK. If it sounds angry or rude, answer only with a softer version in the same language and script.";
             default: return "Rewrite my message in a professional, polished tone, keeping its meaning, language and script.";
         }
     }
@@ -1353,18 +1409,71 @@ public class AiKeyboard extends InputMethodService {
         draw();
     }
 
-    /** backspace: one delete on touch, keeps deleting while held */
+    /** backspace: one delete on touch, keeps deleting while held; swipe left to delete whole words, back right to restore */
     private void repeat(final TextView t) {
         final int[] count = {0};
+        final float[] startX = {0};
+        final boolean[] swiping = {false};
+        final java.util.ArrayList<CharSequence> gone = new java.util.ArrayList<>();   // what this swipe removed, newest last
+        final CharSequence[] first = {null};                                          // the character removed on touch
         final Runnable again = new Runnable() { @Override public void run() {
             if (++count[0] > 20 && eraseWord()) ui.postDelayed(this, 160);
             else { erase(); ui.postDelayed(this, 60); }
         } };
         t.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) { count[0] = 0; v.setPressed(true); erase(); ui.postDelayed(again, 400); }
-            else if (e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) { v.setPressed(false); ui.removeCallbacks(again); }
+            int act = e.getAction();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                count[0] = 0; startX[0] = e.getRawX(); swiping[0] = false; gone.clear();
+                first[0] = lastChar();
+                v.setPressed(true); erase(); ui.postDelayed(again, 400);
+            } else if (act == android.view.MotionEvent.ACTION_MOVE) {
+                float left = startX[0] - e.getRawX();
+                if (!swiping[0] && count[0] == 0 && left > Ui.dp(this, 32)) {
+                    swiping[0] = true;
+                    ui.removeCallbacks(again);
+                    finishWord();
+                    if (first[0] != null) gone.add(first[0]);
+                }
+                if (swiping[0]) {
+                    int extra = first[0] != null ? 1 : 0;
+                    int want = extra + Math.max(0, (int) (left / Ui.dp(this, 32)));
+                    InputConnection c = getCurrentInputConnection();
+                    while (gone.size() < want) {                 // further left: one more word
+                        CharSequence w = lastWordChunk();
+                        if (c == null || w.length() == 0) break;
+                        c.deleteSurroundingText(w.length(), 0);
+                        gone.add(w);
+                    }
+                    while (gone.size() > want && c != null) c.commitText(gone.remove(gone.size() - 1), 1);   // back right: restore
+                }
+            } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                v.setPressed(false);
+                ui.removeCallbacks(again);
+                if (swiping[0]) suggest();
+            }
             return true;
         });
+    }
+
+    /** the character the next backspace will remove (null when a selection or a Bangla word is being edited) */
+    private CharSequence lastChar() {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null || word.length() > 0 || fixTo != null || !android.text.TextUtils.isEmpty(c.getSelectedText(0))) return null;
+        CharSequence b = c.getTextBeforeCursor(2, 0);
+        if (b == null || b.length() == 0) return null;
+        int n = b.length() == 2 && Character.isSurrogatePair(b.charAt(0), b.charAt(1)) ? 2 : 1;
+        return b.subSequence(b.length() - n, b.length()).toString();
+    }
+
+    /** the last word before the cursor together with the spaces after it */
+    private CharSequence lastWordChunk() {
+        InputConnection c = getCurrentInputConnection();
+        CharSequence b = c == null ? null : c.getTextBeforeCursor(50, 0);
+        if (b == null) return "";
+        int i = b.length();
+        while (i > 0 && Character.isWhitespace(b.charAt(i - 1))) i--;
+        while (i > 0 && !Character.isWhitespace(b.charAt(i - 1))) i--;
+        return b.subSequence(i, b.length()).toString();
     }
 
     private boolean eraseWord() {
@@ -1562,6 +1671,7 @@ public class AiKeyboard extends InputMethodService {
         lastBox = "";
         if (secret()) closeExtra();
         applySwitches();
+        refreshMyButtons();
         if (ai != null && !warm && !busy && info != null && ChatReader.isChatApp(info.packageName) && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("prewarm", true)) {
             warm = true;                                       // open the AI page in the background, so the first reply is not slow
             final ChatGptWeb a = ai;
@@ -1603,7 +1713,7 @@ public class AiKeyboard extends InputMethodService {
         CharSequence before = c.getTextBeforeCursor(2000, 0), after = c.getTextAfterCursor(2000, 0);
         final CharSequence picked = c.getSelectedText(0);
         final boolean part = act != 0 && picked != null && picked.toString().trim().length() > 0;     // a selection: only that part is changed
-        final String typed = part ? picked.toString().trim() : ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString())).trim();
+        final String typed = act == 16 ? "" : part ? picked.toString().trim() : ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString())).trim();
         String text = typed;
         boolean chat = false;
         EditorInfo ei = getCurrentInputEditorInfo();
@@ -1616,7 +1726,12 @@ public class AiKeyboard extends InputMethodService {
             CharSequence clip = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).coerceToText(this);
             text = clip == null ? "" : clip.toString().trim();
         }
-        if (text.isEmpty()) { status.setText(act == 0 ? (ChatReader.enabled() ? "Chat pailam na, message ta copy koro" : "Message copy koro, ba ✨ chepe dhore Chat-read on koro") : "Age box e kichu likho"); return; }
+        if (act == 15 && text.isEmpty()) {          // own button on an empty box: work on the copied text
+            ClipData d = ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).getPrimaryClip();
+            CharSequence clip = d == null || d.getItemCount() == 0 || d.getItemAt(0).getUri() != null ? null : d.getItemAt(0).coerceToText(this);
+            text = clip == null ? "" : clip.toString().trim();
+        }
+        if (text.isEmpty() && act < 15) { status.setText(act == 0 ? (ChatReader.enabled() ? "Chat pailam na, message ta copy koro" : "Message copy koro, ba ✨ chepe dhore Chat-read on koro") : "Age box e kichu likho"); return; }
         final boolean longC = act == 0 && "LONG".equals(tone);
         if (longC && chat && !ChatReader.post().isEmpty()) text = "[The post, before the comments were opened]\n" + ChatReader.post() + "\n\n[On screen now: comments]\n" + text;
         final String boxHint = ChatReader.hint();
@@ -1625,14 +1740,20 @@ public class AiKeyboard extends InputMethodService {
                 + ". Write ONE short comment or reply I can post, that fits the post and the comment I am answering, in the language and script the comments use, friendly like a real person, no hashtags unless the post uses them.";
         final android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
         final boolean boss = act == 0 && "BOSS".equals(tone);
+        final boolean fight = act == 0 && "FIGHT".equals(tone);
         final boolean three = act == 0 && !longC && rp.getBoolean("three", true);
-        final String prompt = (longC ? "Below is text from my phone screen: a post and possibly its comments. First understand the post and analyse what the commenters are saying (ignore buttons, names and other posts). Then write ONE new, detailed comment of my own, 6 to 10 sentences, that adds a point the others have not made, in the language and script the comments use. Do not show the analysis." : boss ? bossTask(rp, chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message at the very bottom with the earlier messages in mind (ignore any text that is not part of this one conversation), in the language and script the chat uses, like a real person."
+        final String prompt = (longC ? "Below is text from my phone screen: a post and possibly its comments. First understand the post and analyse what the commenters are saying (ignore buttons, names and other posts). Then write ONE new, detailed comment of my own, 6 to 10 sentences, that adds a point the others have not made, in the language and script the comments use. Do not show the analysis." : boss ? bossTask(rp, chat) : fight ? fightTask(chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message at the very bottom with the earlier messages in mind (ignore any text that is not part of this one conversation), in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
-                : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)." : aiTask(act))
-                + (act == 0 && tone != null && !boss && !longC ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
+                : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)."
+                : act == 15 ? "Follow this instruction of mine and write the message I should send: " + tone + ". Any text below is what to work on."
+                : act == 16 ? "The attached screenshot shows a chat or post on my phone. Write ONE short reply I can send to the latest message, in the same language and script it uses."
+                : aiTask(act))
+                + (act == 0 && tone != null && !boss && !longC && !fight ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
                 + (longC ? " The comment must be long and detailed even if an instruction above asks for a short one." : "")
                 + (three ? " Give me THREE different replies that differ in wording and length. Output ONLY the three replies, separated by a line that contains only ###, with no numbering and no labels." : " Reply with ONLY the message text.") + "\n\n" + text;
+        final String shot = act == 16 ? clipImage() : null;
+        if (act == 16 && shot == null) { status.setText("Age ekta screenshot ba chhobi copy koro"); return; }
         busy = true;
         busySince = System.currentTimeMillis();
         status.setText("AI bhabche…");
@@ -1645,7 +1766,7 @@ public class AiKeyboard extends InputMethodService {
             ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
             String pe = null, rr = null;
-            try { pe = a.prepare(id, alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            try { pe = a.prepare(id, alive); if (pe == null && shot != null) pe = a.attachImage(id, shot, "image/jpeg", alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
             catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
             final String r = rr;
             final String e = pe != null ? pe : err[0];
@@ -1655,6 +1776,11 @@ public class AiKeyboard extends InputMethodService {
                 InputConnection now = getCurrentInputConnection();
                 if (r == null || r.trim().isEmpty()) { status.setText(e); return; }
                 if (at != field || now == null) { status.setText("Box bodle geche, abar chapo"); return; }
+                if (act == 14) {                          // tone check: never replaces the text by itself
+                    if (r.trim().replace(".", "").equalsIgnoreCase("OK")) status.setText("✅ টোন ঠিক আছে");
+                    else showVariants(java.util.Collections.singletonList(r.trim()), typed, part, at);
+                    return;
+                }
                 if (three) {
                     java.util.List<String> v = new java.util.ArrayList<>();
                     for (String x : r.split("#{3,}")) { String y = x.trim(); if (!y.isEmpty() && v.size() < 3) v.add(y); }
@@ -1716,8 +1842,15 @@ public class AiKeyboard extends InputMethodService {
                 + (me.isEmpty() ? "" : " About me and the office: " + me);
     }
 
+    private String fightTask(boolean chat) {
+        return "Someone is quarrelling with me. Below is " + (chat ? "the conversation or screen" : "their message")
+                + ". Write ONE comeback I can send: sharp, confident and witty, answering their actual points and showing where they are wrong. "
+                + "No swearing, slurs, threats, or attacks on their family, religion, looks or gender. Do not invent facts. Keep it short, in the same language and script they use."
+                + (chat && !ChatReader.social() ? " In the chat, \"Me\" is me and \"Them\" is the person I am arguing with." : "");
+    }
+
     private String styleExtras(android.content.SharedPreferences rp, int act) {
-        if (act != 0 && act != 8 && act != 9) return "";
+        if (act != 0 && act != 8 && act != 9 && act != 15 && act != 16) return "";
         StringBuilder x = new StringBuilder();
         if (rp.getBoolean("human", true))
             x.append(" Write like a real, educated Bangladeshi person typing on a phone: natural and to the point, never robotic. No \"Sure!\", \"Certainly\" or \"I hope this helps\", no bullet points or headings, no quotation marks around the reply, at most one emoji and only if it fits.");

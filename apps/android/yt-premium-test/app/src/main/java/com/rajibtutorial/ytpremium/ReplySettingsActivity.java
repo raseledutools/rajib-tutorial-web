@@ -15,7 +15,7 @@ import android.widget.TextView;
 /** Switches and notes for the keyboard's Reply and AI buttons. Everything stays on this phone. */
 public class ReplySettingsActivity extends Activity {
     private SharedPreferences sp;
-    private EditText profile, bossBox;
+    private EditText profile, bossBox, myBox;
     private TextView samples;
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -88,6 +88,9 @@ public class ReplySettingsActivity extends Activity {
         sw(col, "prewarm", "AI আগে থেকে তৈরি রাখো (দ্রুত উত্তর)", "চ্যাট অ্যাপ খুললে AI পেজ পিছনে খুলে রাখে, তাই প্রথম উত্তর কম দেরিতে আসে। ডেটা আর ব্যাটারি সামান্য বেশি লাগে।", true);
         sw(col, "boss_btn", "👔 Boss reply বাটন", "স্টাফ উল্টাপাল্টা বললে বস হিসেবে শান্ত কিন্তু শক্ত উত্তর দেয়। গালি, হুমকি বা অপমান থাকে না।", true);
         bossBox = box(col, "boss_profile", "যেমন: আমি অফিসের মালিক/ম্যানেজার, কাজের নিয়ম, অফিস টাইম, স্টাফের কাছে কী চাই…");
+        label(col, "⭐ আমার নিজের AI বাটন", 16, Color.WHITE, 14);
+        label(col, "প্রতি লাইনে একটা: নাম = নির্দেশ। সর্বোচ্চ ৬টা।", 12, 0xFF9A9A9A, 2);
+        myBox = box(col, "my_buttons", "যেমন: দাম = কাস্টমারকে ভদ্রভাবে দাম জানাও");
         sw(col, "deep", "📖 পড়ো বাটন (অনেক চ্যাট/কমেন্ট)", "চাপলে কিবোর্ড নিজে উপরে স্ক্রল করে পুরোনো মেসেজ পড়ে, তারপর আগের জায়গায় ফেরে। Accessibility চালু থাকতে হবে।", true);
         label(col, "Accessibility সেটিংসে “Ras AI Keyboard chat reader” চালু না থাকলে চ্যাট বা কমেন্ট পড়া যাবে না।", 12, 0xFF9A9A9A, 18);
         setContentView(sv);
@@ -102,7 +105,7 @@ public class ReplySettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
-        sp.edit().putString("profile", profile.getText().toString().trim()).putString("boss_profile", bossBox.getText().toString().trim()).apply();
+        sp.edit().putString("profile", profile.getText().toString().trim()).putString("boss_profile", bossBox.getText().toString().trim()).putString("my_buttons", myBox.getText().toString().trim()).apply();
         super.onPause();
     }
 }
