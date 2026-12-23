@@ -1924,11 +1924,11 @@ public class AiKeyboard extends InputMethodService {
         ownEdit = System.currentTimeMillis();
     }
 
-    static AiKeyboard live;              // for the notification's stop button
+    static AiKeyboard talkHost;          // for the notification's stop button
 
     /** a foreground service, so Android leaves the microphone on while the keyboard is closed */
     private void keepTalking() {
-        live = this;
+        talkHost = this;
         try { startService(new android.content.Intent(this, TalkService.class)); }
         catch (Exception e) { status.setText("Background voice চালু হলো না"); }
     }
@@ -2508,7 +2508,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onDestroy() {
         stopTalk();
-        live = null;
+        talkHost = null;
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (shots != null) getContentResolver().unregisterContentObserver(shots);
         closeExtra();

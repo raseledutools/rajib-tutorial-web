@@ -16,7 +16,7 @@ public class TalkService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int startId) {
         if (i == null || "stop".equals(i.getAction())) {
-            if (AiKeyboard.live != null) AiKeyboard.live.stopFromNotification();
+            if (AiKeyboard.talkHost != null) AiKeyboard.talkHost.stopFromNotification();
             stopSelf();
             return START_NOT_STICKY;
         }
