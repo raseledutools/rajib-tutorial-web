@@ -1241,7 +1241,8 @@ public class AiKeyboard extends InputMethodService {
         String icon = action == EditorInfo.IME_ACTION_SEARCH ? "🔍" : action == EditorInfo.IME_ACTION_SEND ? "➤"
                 : action == EditorInfo.IME_ACTION_GO ? "→" : action == EditorInfo.IME_ACTION_NEXT ? "⇥"
                 : action == EditorInfo.IME_ACTION_DONE ? "✓" : "↵";
-        TextView enter = key(r, icon, weight, v -> { finishWord(); if (aiPanel != null) { aiPanel.send(); return; } if (dotAsk()) return; if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        TextView enter = key(r, icon, weight, v -> { finishWord(); if (aiPanel != null) { aiPanel.send(); return; } if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        enter.setOnLongClickListener(v -> { if (aiPanel != null) return false; askBox(); return true; });
         enter.setBackground(face(0xFFA8C7FA, 26));
         enter.setTextSize(24);
         enter.setTextColor(0xFF1F2022);
@@ -1305,7 +1306,7 @@ public class AiKeyboard extends InputMethodService {
         android.net.Uri u = d.getItemAt(0).getUri();
         String type = u == null ? null : getContentResolver().getType(u);
         if (type != null && type.startsWith("image/")) { pasteImage(u, type); return; }
-        if (u != null && "content".equals(u.getScheme()) && AttachActivity.hold(this, u)) { status.setText("📎 File juktto holo, ..proshno likhun"); return; }
+        if (u != null && "content".equals(u.getScheme()) && AttachActivity.hold(this, u)) { status.setText("📎 File juktto holo, Enter chepe dhorun"); return; }
         CharSequence t = d.getItemAt(0).coerceToText(this);
         if (t != null) commit(t.toString());
     }
@@ -1317,8 +1318,8 @@ public class AiKeyboard extends InputMethodService {
         boolean ok = false;
         if (e != null && e.contentMimeTypes != null)
             for (String m : e.contentMimeTypes) if (android.content.ClipDescription.compareMimeTypes(type, m)) ok = true;
-        boolean held = AttachActivity.hold(this, from);          // the next ".." question takes this picture to the AI
-        if (!ok) { status.setText(held ? "📎 AI er jonno juktto holo, ..proshno likhun" : "Ei box image ney na"); return; }
+        boolean held = AttachActivity.hold(this, from);          // the next long press of Enter takes this picture to the AI
+        if (!ok) { status.setText(held ? "📎 AI er jonno juktto holo, Enter chepe dhorun" : "Ei box image ney na"); return; }
         try (java.io.InputStream in = getContentResolver().openInputStream(from);
              java.io.OutputStream out = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "kb_paste"))) {
             byte[] b = new byte[8192];
@@ -2160,25 +2161,22 @@ public class AiKeyboard extends InputMethodService {
         liveOk = false;
     }
 
-    /** type ".. your question" and press Enter: the line goes to the AI and the answer is written right there, in any app */
-    private boolean dotAsk() {
+    /** hold Enter: what is typed in the box (with any attached picture or file) goes to the AI, and the answer takes its place */
+    private void askBox() {
+        finishWord();
         final InputConnection c = getCurrentInputConnection();
-        if (c == null || secret()) return false;
-        CharSequence b = c.getTextBeforeCursor(2000, 0);
-        if (b == null) return false;
-        String all = b.toString();
-        int nl = all.lastIndexOf('\n');
-        final String line = all.substring(nl + 1);
-        String t = line.trim();
-        if (!t.startsWith("..") || t.startsWith("...")) return false;
-        final String q = t.substring(2).trim();
-        if (q.isEmpty()) return false;
-        if (busy) {                                             // never send the ".." line to the chat by accident
+        if (c == null || secret()) return;
+        CharSequence bc = c.getTextBeforeCursor(4000, 0), ac = c.getTextAfterCursor(4000, 0);
+        final String before = bc == null ? "" : bc.toString(), after = ac == null ? "" : ac.toString();
+        final String line = before + after;
+        final String q = line.trim();
+        if (q.isEmpty() && AttachActivity.held(this) == null) { status.setText("Age kichu likhun ba 📎 diye file din, tarpor Enter chepe dhorun"); refreshBar(); return; }
+        if (busy) {
             if (System.currentTimeMillis() - busySince > 45000) { aiGen++; busy = false; }
-            else { status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing… ektu opekkha"); return true; }
+            else { status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing… ektu opekkha"); return; }
         }
-        c.deleteSurroundingText(line.length(), 0);          // the question line is removed, the answer takes its place
-        final String prompt = "Answer the question below directly and briefly, in the same language and script the question is written in. No greeting, no introduction, no markdown symbols - just the answer.\n\n" + q;
+        c.deleteSurroundingText(before.length(), after.length());          // the question is removed, the answer takes its place
+        final String prompt = "Answer the question below directly and briefly, in the same language and script the question is written in. No greeting, no introduction, no markdown symbols - just the answer.\n\n" + (q.isEmpty() ? "Look at the attached file or picture and tell me what matters in it, in Bangla." : q);
         busy = true;
         busySince = System.currentTimeMillis();
         status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing…");
@@ -2213,7 +2211,6 @@ public class AiKeyboard extends InputMethodService {
                 status.setText("Uttor hoye geche");
             });
         }).start();
-        return true;
     }
 
     @Override

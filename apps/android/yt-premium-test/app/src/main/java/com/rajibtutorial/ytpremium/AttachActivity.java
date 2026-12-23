@@ -15,7 +15,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-/** Holds the one picture or file that the next ".." question takes to the AI, and lets the person pick it. */
+/** Holds the one picture or file that the next long press of Enter takes to the AI, and lets the person pick it. */
 public class AttachActivity extends Activity {
     private static final int MAX = 8 * 1024 * 1024;
     private static String name, mime;
@@ -75,7 +75,7 @@ public class AttachActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (res == RESULT_OK && data != null && data.getData() != null)
-            Toast.makeText(this, hold(this, data.getData()) ? "📎 যুক্ত হলো। এবার ..প্রশ্ন লিখে Enter চাপুন" : "ফাইলটা নেওয়া গেল না (৮ MB পর্যন্ত)", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, hold(this, data.getData()) ? "📎 যুক্ত হলো। প্রশ্ন লিখে Enter চেপে ধরুন" : "ফাইলটা নেওয়া গেল না (৮ MB পর্যন্ত)", Toast.LENGTH_LONG).show();
         finish();
     }
 }
