@@ -59,6 +59,7 @@ final class ChatGptWeb {
     private static final class Job {
         String prompt;
         int before, attempts, stable, same, resends, retype, polls;
+        boolean sawBusy;
         long created = System.currentTimeMillis(), started;
         String last = "", diag = "", result, error;
         boolean probedAfter;
@@ -126,7 +127,7 @@ final class ChatGptWeb {
     void lastReply(String id, java.util.function.Consumer<String> done) {
         Site s = site(id);
         if (s == null || s.web == null) { done.accept(""); return; }
-        s.web.evaluateJavascript("(function(c){" + JS_ALL + "var l=all(c.reply);return l.length?(l[l.length-1].innerText||''):'';})("
+        s.web.evaluateJavascript("(function(c){" + JS_ALL + JS_TEXT + "var l=all(c.reply);return l.length?tx(l[l.length-1]):'';})("
                 + s.cfg + ")", v -> done.accept(str(v)));
     }
 
@@ -328,9 +329,6 @@ final class ChatGptWeb {
             return null;
         }
         synchronized (s.lock) {
-            // a short, slightly random pause before each message, the way a person would take a moment
-            long pause = 100;
-            for (long w = 0; w < pause && alive.ok(); w += 250) sleep(250);
             final Job j = new Job();
             j.prompt = prompt;
             j.onPartial = partial;
@@ -405,6 +403,20 @@ final class ChatGptWeb {
     // ---------- driving the page (same technique as the AI group chat) ----------
 
     private static final String JS_ALL = "function oc(h,n){if(!n)return 0;var c=0,i=-1;while((i=h.indexOf(n,i+1))>=0)c++;return c;}function all(l){for(var i=0;i<l.length;i++){var e=document.querySelectorAll(l[i]);if(e.length)return e;}return [];}";
+
+    /** tx(el): the answer as plain text the way it looks: line breaks, list numbers and code kept, buttons left out */
+    private static final String JS_TEXT = ""
+            + "function tx(root){var out='';function nl(n){if(!out)return;var m=out.length-out.replace(/\\n+$/,'').length;while(m++<n)out+='\\n';}"
+            + "function walk(x){if(x.nodeType===3){var v=x.nodeValue.replace(/\\s+/g,' ');if(!out||/\\s$/.test(out))v=v.replace(/^ /,'');out+=v;return;}"
+            + "if(x.nodeType!==1)return;var g=x.tagName;if(/^(BUTTON|SVG|STYLE|SCRIPT)$/i.test(g)||x.getAttribute('aria-hidden')==='true'||/sr-only/.test(String(x.getAttribute('class')||'')))return;"
+            + "if(g==='BR'){out+='\\n';return;}if(g==='PRE'){nl(2);var c=x.querySelector('code')||x;out+=c.textContent.replace(/\\n+$/,'');nl(2);return;}"
+            + "if(g==='LI'){nl(1);var p=x.parentElement,d=0,q=p;while(q&&q!==root){if(q.tagName==='LI')d++;q=q.parentElement;}out+=new Array(d+1).join('  ');"
+            + "if(p&&p.tagName==='OL'){out+=((parseInt(p.getAttribute('start'))||1)+Array.prototype.indexOf.call(p.children,x))+'. ';}else out+='• ';"
+            + "for(var k=x.firstChild;k;k=k.nextSibling){if(k.nodeType===1&&k.tagName==='P'){for(var m=k.firstChild;m;m=m.nextSibling)walk(m);}else walk(k);}return;}"
+            + "var list=(g==='UL'||g==='OL'),para=/^(P|H[1-6]|TABLE|BLOCKQUOTE|HR)$/.test(g)||(list&&!(x.parentElement&&x.parentElement.tagName==='LI'));"
+            + "var block=para||list||/^(DIV|TR|SECTION|ARTICLE)$/.test(g);if(para)nl(2);else if(block)nl(1);if((g==='TD'||g==='TH')&&x.previousElementSibling)out+=' | ';"
+            + "for(var c=x.firstChild;c;c=c.nextSibling)walk(c);if(para)nl(2);else if(block)nl(1);}"
+            + "walk(root);return out.replace(/[ \\t]+\\n/g,'\\n').trim();}";
 
     /** fs(c): finds the visible, enabled send button (selectors first, then any send-like button near the input). tp(b): full pointer/mouse click sequence. */
     private static final String JS_SEND = "function vis(x){return x&&x.getClientRects&&x.getClientRects().length>0&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';}"
@@ -616,6 +628,7 @@ final class ChatGptWeb {
                     }
                 }
                 boolean busy = o.optBoolean("busy");
+                if (busy) j.sawBusy = true;
                 j.diag = "n=" + n + ", before=" + j.before + ", busy=" + busy + ", len=" + text.length()
                         + ", roles=" + o.optInt("roles") + ", art=" + o.optInt("art") + ", tcd=" + o.optInt("tcd");
                 if ((n > j.before || viaFb) && !text.isEmpty()) {
@@ -628,7 +641,7 @@ final class ChatGptWeb {
                         try { j.onPartial.accept(text); } catch (Throwable ignored) { }
                     }
                     // a "stop" button that never goes away must not block the reply forever
-                    if (j.stable >= (viaFb ? 28 : 4) || j.same >= 56) {
+                    if (j.stable >= (viaFb ? 28 : j.sawBusy ? 2 : 6) || j.same >= 56) {
                         finish(s, j, text, null);
                         return;
                     }
@@ -760,6 +773,7 @@ final class ChatGptWeb {
         st.setJavaScriptCanOpenWindowsAutomatically(true);
         st.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         if (android.os.Build.VERSION.SDK_INT >= 23) st.setOffscreenPreRaster(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) w.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);   // keep the hidden page at full speed
         st.setUserAgentString(WebSettings.getDefaultUserAgent(act)
                 .replace("; wv", "")
                 .replaceAll(" Version/\\d+\\.\\d+", ""));

@@ -1834,7 +1834,7 @@ public class AiKeyboard extends InputMethodService {
             ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
             String pe = null, rr = null;
-            try { pe = a.prepare(id, alive); if (pe == null && shot != null) pe = a.attachImage(id, shot, "image/jpeg", alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            try { pe = a.prepare(id, alive); if (pe == null && shot != null) pe = a.attachImage(id, shot, "image/jpeg", alive); if (pe == null) rr = a.ask(id, prompt, err, alive, p -> showLive(a, gen, p)); }
             catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
             final String r = rr;
             final String e = pe != null ? pe : err[0];
@@ -2025,6 +2025,15 @@ public class AiKeyboard extends InputMethodService {
         lastBox = now;
     }
 
+    /** the answer shows in the status line while it is still being written */
+    private void showLive(final ChatGptWeb a, final int gen, final String p) {
+        ui.post(() -> {
+            if (a != ai || gen != aiGen || !busy) return;
+            String t = p.replace('\n', ' ').trim();
+            status.setText(t.length() > 60 ? "…" + t.substring(t.length() - 60) : t);
+        });
+    }
+
     /** type ".. your question" and press Enter: the line goes to the AI and the answer is written right there, in any app */
     private boolean dotAsk() {
         final InputConnection c = getCurrentInputConnection();
@@ -2057,7 +2066,7 @@ public class AiKeyboard extends InputMethodService {
             ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
             String pe = null, rr = null;
-            try { pe = a.prepare(id, alive); if (pe == null && file != null) pe = a.attachFile(id, file[0], file[1], file[2], alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            try { pe = a.prepare(id, alive); if (pe == null && file != null) pe = a.attachFile(id, file[0], file[1], file[2], alive); if (pe == null) rr = a.ask(id, prompt, err, alive, p -> showLive(a, gen, p)); }
             catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
             final String r = rr;
             final String e = pe != null ? pe : err[0];
