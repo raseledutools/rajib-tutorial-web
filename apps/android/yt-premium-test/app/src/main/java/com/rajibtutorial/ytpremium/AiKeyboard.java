@@ -667,6 +667,7 @@ public class AiKeyboard extends InputMethodService {
 
     @Override
     public View onCreateInputView() {
+        stopTalk();                          // the hidden page is rebuilt below
         if (ai != null) ai.destroy();
         closeExtra();
         FrameLayout root = new FrameLayout(this);
@@ -1852,6 +1853,7 @@ public class AiKeyboard extends InputMethodService {
         }
         if (busy && System.currentTimeMillis() - busySince < 160000) { status.setText("AI typing… ektu opekkha"); return; }
         talking = true;
+        keepTalking();
         siteVoice = true;
         final int round = ++talkRound;
         final ChatGptWeb a = ai;
@@ -1892,7 +1894,8 @@ public class AiKeyboard extends InputMethodService {
     private void followVoice(final int round, final String id) {
         if (round != talkRound || ai == null) return;
         ai.replyState(id, (n, t) -> {
-            if (round != talkRound || secret()) return;
+            if (round != talkRound) return;
+            if (secret() || !isInputViewShown()) { typed = t; replyNo = n; return; }   // closed: hear it only
             if (n != replyNo) {                                 // a new answer
                 if (!typed.isEmpty() && typedField == field) typeAi("\n");
                 replyNo = n;
@@ -1916,10 +1919,21 @@ public class AiKeyboard extends InputMethodService {
 
     private void typeAi(String text) {
         InputConnection c = super.getCurrentInputConnection();
-        if (c == null || secret()) return;
+        if (c == null || secret() || !isInputViewShown()) return;
         c.commitText(text, 1);
         ownEdit = System.currentTimeMillis();
     }
+
+    static AiKeyboard live;              // for the notification's stop button
+
+    /** a foreground service, so Android leaves the microphone on while the keyboard is closed */
+    private void keepTalking() {
+        live = this;
+        try { startService(new android.content.Intent(this, TalkService.class)); }
+        catch (Exception e) { status.setText("Background voice চালু হলো না"); }
+    }
+
+    void stopFromNotification() { ui.post(this::stopTalk); }
 
     private void startTalk() {
         if (secret() || ai == null) return;
@@ -1931,6 +1945,7 @@ public class AiKeyboard extends InputMethodService {
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { status.setText("Ei phone e speech engine paini"); return; }
         talking = true;
+        keepTalking();
         silent = 0;
         said.clear();
         status.setKeepScreenOn(true);
@@ -1946,6 +1961,7 @@ public class AiKeyboard extends InputMethodService {
         if (!talking) return;
         talking = false;
         talkRound++;
+        stopService(new android.content.Intent(this, TalkService.class));
         if (siteVoice) {
             siteVoice = false;
             if (ai != null) ai.endVoice(AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)));
@@ -2071,7 +2087,7 @@ public class AiKeyboard extends InputMethodService {
 
     @Override
     public void onFinishInputView(boolean finishing) {
-        stopTalk();
+        // voice chat goes on with the keyboard closed or another app open; the mic key or the notification stops it
         stopVoice();
         preview(null, false);
         super.onFinishInputView(finishing);
@@ -2492,6 +2508,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onDestroy() {
         stopTalk();
+        live = null;
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (shots != null) getContentResolver().unregisterContentObserver(shots);
         closeExtra();
