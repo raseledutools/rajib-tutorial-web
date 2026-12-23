@@ -1816,16 +1816,8 @@ public class AiKeyboard extends InputMethodService {
         if (secret()) { status.setText("Password box e voice bondho"); return; }
         stopVoice();
         micKey.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
-        String pkg = "claude".equals(id) ? "com.anthropic.claude" : "gemini".equals(id) ? "com.google.android.apps.bard" : "com.openai.chatgpt";
-        android.content.Intent app = getPackageManager().getLaunchIntentForPackage(pkg);
-        if (app != null && ChatReader.enabled()) {             // the AI's own app, its voice button tapped for the person
-            startActivity(app.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            ChatReader.pressVoiceButton(pkg);
-            return;
-        }
         startActivity(new android.content.Intent(this, AiLoginActivity.class)
-                .putExtra("id", id)
+                .putExtra("id", AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)))
                 .putExtra("voice", true)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
     }
