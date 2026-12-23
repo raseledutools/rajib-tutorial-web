@@ -665,6 +665,7 @@ public class AiKeyboard extends InputMethodService {
         aiTool("📣 গুছাও", 13, 80);
         aiTool("🌡 টোন", 14, 70);
         aiTool("🖼 ছবির উত্তর", 16, 100);
+        tool(tools, "📎 ফাইল", v -> startActivity(new android.content.Intent(this, AttachActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
         TextView undo = tool(tools, "↩ Undo", v -> undoAi());
         undo.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 72), -1));
         TextView clip = tool(tools, "📋", v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
@@ -1161,6 +1162,7 @@ public class AiKeyboard extends InputMethodService {
         android.net.Uri u = d.getItemAt(0).getUri();
         String type = u == null ? null : getContentResolver().getType(u);
         if (type != null && type.startsWith("image/")) { pasteImage(u, type); return; }
+        if (u != null && "content".equals(u.getScheme()) && AttachActivity.hold(this, u)) { status.setText("📎 File juktto holo, ..proshno likhun"); return; }
         CharSequence t = d.getItemAt(0).coerceToText(this);
         if (t != null) commit(t.toString());
     }
@@ -1172,7 +1174,8 @@ public class AiKeyboard extends InputMethodService {
         boolean ok = false;
         if (e != null && e.contentMimeTypes != null)
             for (String m : e.contentMimeTypes) if (android.content.ClipDescription.compareMimeTypes(type, m)) ok = true;
-        if (!ok) { status.setText("Ei box image ney na"); return; }
+        boolean held = AttachActivity.hold(this, from);          // the next ".." question takes this picture to the AI
+        if (!ok) { status.setText(held ? "📎 AI er jonno juktto holo, ..proshno likhun" : "Ei box image ney na"); return; }
         try (java.io.InputStream in = getContentResolver().openInputStream(from);
              java.io.OutputStream out = new java.io.FileOutputStream(new java.io.File(getCacheDir(), "kb_paste"))) {
             byte[] b = new byte[8192];
@@ -1706,7 +1709,7 @@ public class AiKeyboard extends InputMethodService {
         if (c == null) return;
         if (busy) {
             if (System.currentTimeMillis() - busySince > 45000) { aiGen++; busy = false; }      // stuck: give up and start again
-            else { status.setText("AI ekhono bhabche… ektu opekkha"); return; }
+            else { status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing… ektu opekkha"); return; }
         }
         finishWord();
         if (secret()) { status.setText("Password box e AI bondho"); return; }
@@ -1756,7 +1759,7 @@ public class AiKeyboard extends InputMethodService {
         if (act == 16 && shot == null) { status.setText("Age ekta screenshot ba chhobi copy koro"); return; }
         busy = true;
         busySince = System.currentTimeMillis();
-        status.setText("AI bhabche…");
+        status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing…");
         final ChatGptWeb a = ai;
         final int at = field;
         SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
@@ -1972,23 +1975,24 @@ public class AiKeyboard extends InputMethodService {
         if (q.isEmpty()) return false;
         if (busy) {                                             // never send the ".." line to the chat by accident
             if (System.currentTimeMillis() - busySince > 45000) { aiGen++; busy = false; }
-            else { status.setText("AI ekhono bhabche… ektu opekkha"); return true; }
+            else { status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing… ektu opekkha"); return true; }
         }
         c.deleteSurroundingText(line.length(), 0);          // the question line is removed, the answer takes its place
         final String prompt = "Answer the question below directly and briefly, in the same language and script the question is written in. No greeting, no introduction, no markdown symbols - just the answer.\n\n" + q;
         busy = true;
         busySince = System.currentTimeMillis();
-        status.setText("AI bhabche…");
+        status.setText(AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE)) + " typing…");
         final ChatGptWeb a = ai;
         final int at = field;
         SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
         final String id = AiProvider.id(sp);
         final int gen = ++aiGen;
+        final String[] file = AttachActivity.held(this);
         new Thread(() -> {
             ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
             String pe = null, rr = null;
-            try { pe = a.prepare(id, alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            try { pe = a.prepare(id, alive); if (pe == null && file != null) pe = a.attachFile(id, file[0], file[1], file[2], alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
             catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
             final String r = rr;
             final String e = pe != null ? pe : err[0];
@@ -1998,6 +2002,7 @@ public class AiKeyboard extends InputMethodService {
                 InputConnection now = getCurrentInputConnection();
                 if (now == null || at != field) { status.setText("Box bodle geche, abar chapo"); return; }
                 if (r == null || r.trim().isEmpty()) { now.commitText(line, 1); status.setText(e); return; }   // failed: the typed line comes back
+                if (file != null) AttachActivity.clear(this);
                 String out = r.trim();
                 now.commitText(out, 1);
                 lastAi = out;

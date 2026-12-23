@@ -360,12 +360,17 @@ final class ChatGptWeb {
 
     /** Puts an image into the open chat's composer (the page's hidden file input) and waits until the upload shows. Returns null = ok, or an error text. */
     String attachImage(String id, final String b64, final String mime, Alive alive) {
+        return attachFile(id, b64, mime, "image.jpg", alive);
+    }
+
+    /** same as attachImage, for any file under its own name */
+    String attachFile(String id, final String b64, final String mime, final String fileName, Alive alive) {
         final Site s = site(id);
         if (s == null) return "অজানা AI";
-        final String js = "(function(b,m){var i=document.querySelector('input[type=file]');if(!i)return 'noinput';try{var bin=atob(b),u=new Uint8Array(bin.length);"
-                + "for(var k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);var f=new File([u],'image.jpg',{type:m});var dt=new DataTransfer();dt.items.add(f);"
+        final String js = "(function(b,m,n){var i=document.querySelector('input[type=file]');if(!i)return 'noinput';try{var bin=atob(b),u=new Uint8Array(bin.length);"
+                + "for(var k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);var f=new File([u],n,{type:m});var dt=new DataTransfer();dt.items.add(f);"
                 + "i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}catch(x){return 'err';}})("
-                + JSONObject.quote(b64) + "," + JSONObject.quote(mime) + ")";
+                + JSONObject.quote(b64) + "," + JSONObject.quote(mime) + "," + JSONObject.quote(fileName) + ")";
         final String[] res = {""};
         final CountDownLatch l = new CountDownLatch(1);
         ui.post(() -> {

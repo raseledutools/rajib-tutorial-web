@@ -73,6 +73,20 @@ public class ReplySettingsActivity extends Activity {
         label(col, "Reply আর AI সেটিংস", 22, Color.WHITE, 0);
         label(col, "সব সুইচ আর লেখা শুধু এই ফোনে থাকে।", 12, 0xFF9A9A9A, 4);
 
+        label(col, "কোন AI কাজ করবে", 16, Color.WHITE, 14);
+        final SharedPreferences main = getSharedPreferences("ytp", MODE_PRIVATE);
+        android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+        for (int i = 0; i < AiProvider.ALL.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(i + 1);
+            rb.setText(AiProvider.ALL[i][1]);
+            rb.setTextColor(Color.WHITE);
+            group.addView(rb);
+            if (AiProvider.ALL[i][0].equals(AiProvider.id(main))) group.check(i + 1);
+        }
+        group.setOnCheckedChangeListener((g, id) -> { if (id > 0) main.edit().putString(AiProvider.KEY, AiProvider.ALL[id - 1][0]).apply(); });
+        col.addView(group);
+        label(col, "যেটা বাছবেন, সেটায় লগইন থাকতে হবে।", 12, 0xFF9A9A9A, 2);
         sw(col, "ai_mode", "🤖 AI mode (Claude + ChatGPT)", "কিবোর্ডেই দুটো পেজ একসাথে দেখা যায়। যেটা হাইলাইট থাকে সেখানে টাইপ হয়। ➤ পাঠায়, ⧉ শেষ উত্তর চ্যাট বক্সে বসায়, 🔑 লগইন।", true);
         sw(col, "post_btn", "📄 পোস্ট পড়ার বাটন", "কমেন্ট বা রিপ্লাই লেখার সময় কিবোর্ডের উপরে পোস্টটা পড়া যায়। Chat reader চালু থাকতে হবে।", true);
         sw(col, "human", "মানুষের মতো (humanize)", "রোবটের মতো না, ছোট আর স্বাভাবিক করে লেখে। “Sure!” বা “I hope this helps” থাকে না।", true);

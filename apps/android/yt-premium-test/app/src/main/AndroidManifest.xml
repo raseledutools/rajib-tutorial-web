@@ -192,5 +192,6 @@
         </service>
         <activity android:name=".MicPermActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <provider android:name=".KbImageProvider" android:authorities="${applicationId}.kbimage" android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".AttachActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 </manifest>
