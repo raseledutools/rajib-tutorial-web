@@ -708,6 +708,11 @@ public class AiKeyboard extends InputMethodService {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         TextView grid = key(bar, "", 1f, v -> { toolsOpen = !toolsOpen; toneOpen = false; status.setText(""); refreshBar(); });
         ((Key) grid).icon = 2;
+        grid.setOnLongClickListener(v -> {                      // hold the four dots: pick a file for the AI
+            if (secret()) return true;
+            startActivity(new android.content.Intent(this, AttachActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        });
         grid.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         grid.setBackground(null);
         grid.setTextSize(13);

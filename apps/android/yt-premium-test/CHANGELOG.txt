@@ -1,3 +1,4 @@
+• Ras AI Keyboard: hold the four dots to attach a file, then hold Enter to send it with your text
 • Ras AI Keyboard: ".." is gone; type and hold Enter to ask the AI, attached picture or file included
 • Ras AI Keyboard: the blue button now works in WhatsApp, Telegram and Messenger too: reads the screen and writes a reply
 • Ras AI Keyboard: hold the blue Facebook button to pick Friendly, Formal, Informal, Friend or Relative; comments sound more natural
