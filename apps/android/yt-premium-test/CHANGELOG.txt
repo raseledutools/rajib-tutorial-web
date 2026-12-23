@@ -1,3 +1,4 @@
+• Ras AI Keyboard: hold the mic for the AI voice mode inside the keyboard; answers are typed into your chat box
 • Ras AI Keyboard: voice chat now uses the AI site's own Read aloud voice, phone voice only as a fallback
 • Ras AI Keyboard: hold the mic to talk with the AI inside the keyboard; the page stays hidden and the answer is read aloud
 • Ras AI Keyboard: hold the mic for AI voice chat (microphone now allowed); voice language moved to 🎤 BN/EN in the tools row

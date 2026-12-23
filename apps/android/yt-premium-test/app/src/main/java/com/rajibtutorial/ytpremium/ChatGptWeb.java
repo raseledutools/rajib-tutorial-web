@@ -157,6 +157,56 @@ final class ChatGptWeb {
         });
     }
 
+    // ---------- the site's voice mode, run inside the hidden page ----------
+
+    /** touches the site's voice button like a finger; done gets "ok", or "no:" and the buttons the page has */
+    void pressVoice(String id, final java.util.function.Consumer<String> done) {
+        final Site s = site(id);
+        if (s == null || s.web == null) { done.accept("no:"); return; }
+        final WebView w = s.web;
+        w.evaluateJavascript("(function(){var b=document.querySelectorAll('button,[role=button]'),seen=[];"
+                + "for(var i=0;i<b.length;i++){var r=b[i].getBoundingClientRect();if(!r.width||!r.height||b[i].disabled)continue;"
+                + "var l=(b[i].getAttribute('aria-label')||'')+' '+(b[i].getAttribute('data-testid')||'');"
+                + "if(/voice mode|start voice|use voice|voice-mode|speech-button/i.test(l)&&!/dictat|stop|end /i.test(l)){"
+                + "b[i].scrollIntoView({block:'center'});r=b[i].getBoundingClientRect();"
+                + "return 'xy:'+(r.left+r.width/2)/window.innerWidth+':'+(r.top+r.height/2)/window.innerHeight;}"
+                + "if(l.trim())seen.push(l.trim());}return 'no:'+seen.slice(-8).join(', ');})()", out -> {
+            String v = str(out);
+            if (!v.startsWith("xy:")) { done.accept(v); return; }
+            String[] p = v.split(":");
+            float x = Float.parseFloat(p[1]) * w.getWidth(), y = Float.parseFloat(p[2]) * w.getHeight();
+            long t = android.os.SystemClock.uptimeMillis();
+            for (int action : new int[]{android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP}) {
+                android.view.MotionEvent e = android.view.MotionEvent.obtain(t, action == android.view.MotionEvent.ACTION_UP ? t + 60 : t, action, x, y, 0);
+                w.dispatchTouchEvent(e);
+                e.recycle();
+            }
+            done.accept("ok");
+        });
+    }
+
+    /** how many answers the page shows and the text of the newest one */
+    void replyState(String id, final java.util.function.BiConsumer<Integer, String> done) {
+        Site s = site(id);
+        if (s == null || s.web == null) return;
+        s.web.evaluateJavascript("(function(c){" + JS_ALL + JS_TEXT + "var l=all(c.reply);return JSON.stringify({n:l.length,t:l.length?tx(l[l.length-1]):''});})("
+                + s.cfg + ")", v -> {
+            try {
+                JSONObject o = new JSONObject(str(v));
+                done.accept(o.optInt("n"), cleanReply(o.optString("t")));
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /** leaves voice mode: loading the home page again surely releases the microphone */
+    void endVoice(String id) {
+        Site s = site(id);
+        if (s == null || s.web == null) return;
+        s.ready = false;
+        s.web.loadUrl(s.home);
+    }
+
     // ---------- pages ----------
 
     /** Opens the page of an AI (kept alive behind the arena). Call on the UI thread. */

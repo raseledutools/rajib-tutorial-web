@@ -1811,15 +1811,91 @@ public class AiKeyboard extends InputMethodService {
     private int talkRound, silent;
     private final java.util.ArrayList<String> said = new java.util.ArrayList<>();   // the last few turns
 
-    /** full screen AI page with its voice mode switched on: talk to it directly */
+    private boolean siteVoice;
+    private String typed = "";          // what of the newest answer is already in the chat box
+    private int replyNo, typedField;
+
+    /** the AI site's voice mode in the hidden page: nothing opens, the answers are typed into the chat box */
     private void openVoiceMode() {
         if (secret()) { status.setText("Password box e voice bondho"); return; }
         stopVoice();
         micKey.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-        startActivity(new android.content.Intent(this, AiLoginActivity.class)
-                .putExtra("id", AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)))
-                .putExtra("voice", true)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        final String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
+        if ("gemini".equals(id)) { startTalk(); return; }      // Gemini's web page has dictation only
+        if (ai == null) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startActivity(new android.content.Intent(this, MicPermActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        if (busy && System.currentTimeMillis() - busySince < 160000) { status.setText("AI typing… ektu opekkha"); return; }
+        talking = true;
+        siteVoice = true;
+        final int round = ++talkRound;
+        final ChatGptWeb a = ai;
+        status.setKeepScreenOn(true);
+        status.setText("Voice mode চালু হচ্ছে… (থামাতে mic চাপুন)");
+        micKey.active = true;
+        micKey.invalidate();
+        new Thread(() -> {
+            final String fail = a.prepare(id, () -> a == ai && round == talkRound);
+            ui.post(() -> {
+                if (round != talkRound) return;
+                if (fail != null) { stopTalk(); status.setText(fail); }
+                else pressSiteVoice(round, id, 0);
+            });
+        }).start();
+    }
+
+    private void pressSiteVoice(final int round, final String id, final int tries) {
+        if (round != talkRound || ai == null) return;
+        ai.pressVoice(id, v -> {
+            if (round != talkRound) return;
+            if ("ok".equals(v)) {
+                status.setText("🎙 বলুন… (থামাতে mic চাপুন)");
+                typed = "";
+                typedField = field;
+                ai.replyState(id, (n, t) -> { replyNo = n; typed = t; followVoice(round, id); });
+            } else if (tries < 12) {
+                ui.postDelayed(() -> pressSiteVoice(round, id, tries + 1), 1000);
+            } else {                                            // no voice button: talk through the phone's mic instead
+                stopTalk();
+                android.widget.Toast.makeText(this, "Voice বাটন পাইনি: " + v, android.widget.Toast.LENGTH_LONG).show();
+                startTalk();
+            }
+        });
+    }
+
+    /** types the newest answer into the chat box while it grows */
+    private void followVoice(final int round, final String id) {
+        if (round != talkRound || ai == null) return;
+        ai.replyState(id, (n, t) -> {
+            if (round != talkRound || secret()) return;
+            if (n != replyNo) {                                 // a new answer
+                if (!typed.isEmpty() && typedField == field) typeAi("\n");
+                replyNo = n;
+                typed = "";
+            }
+            if (typedField != field) { typedField = field; typed = t; return; }   // other box: only what comes next
+            if (t.isEmpty() || t.equals(typed)) return;
+            InputConnection c = AiKeyboard.super.getCurrentInputConnection();
+            if (c == null) return;
+            if (t.startsWith(typed)) typeAi(t.substring(typed.length()));
+            else {                                              // the page rewrote it: replace only our own text
+                CharSequence before = c.getTextBeforeCursor(typed.length(), 0);
+                if (before == null || !typed.equals(before.toString())) return;
+                c.deleteSurroundingText(typed.length(), 0);
+                typeAi(t);
+            }
+            typed = t;
+        });
+        ui.postDelayed(() -> followVoice(round, id), 500);
+    }
+
+    private void typeAi(String text) {
+        InputConnection c = super.getCurrentInputConnection();
+        if (c == null || secret()) return;
+        c.commitText(text, 1);
+        ownEdit = System.currentTimeMillis();
     }
 
     private void startTalk() {
@@ -1847,6 +1923,10 @@ public class AiKeyboard extends InputMethodService {
         if (!talking) return;
         talking = false;
         talkRound++;
+        if (siteVoice) {
+            siteVoice = false;
+            if (ai != null) ai.endVoice(AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)));
+        }
         aiGen++;                                        // drop any answer still being written
         busy = false;
         if (ear != null) { ear.destroy(); ear = null; }
@@ -1917,6 +1997,8 @@ public class AiKeyboard extends InputMethodService {
                 said.add("Me: " + heard);
                 said.add("You: " + r.trim());
                 while (said.size() > 8) said.remove(0);
+                finishWord();
+                typeAi(r.trim());
                 siteSpeak(id, r.replaceAll("[*#`_>]", "").trim());
             });
         }).start();
