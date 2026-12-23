@@ -36,7 +36,10 @@ public class AiLoginActivity extends Activity {
 
     private void open() {
         ai.show(id);
-        if (voice) h.postDelayed(this::pressVoice, 1500);
+        if (voice) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            h.postDelayed(this::pressVoice, 1500);
+        }
     }
 
     /** taps the site's own voice button as soon as it appears */
@@ -45,7 +48,7 @@ public class AiLoginActivity extends Activity {
         if (s == null || s.web == null) return;
         s.web.evaluateJavascript("(function(){var b=document.querySelectorAll('button,[role=button]');for(var i=0;i<b.length;i++){"
                 + "var l=(b[i].getAttribute('aria-label')||'')+' '+(b[i].getAttribute('data-testid')||'');"
-                + "if(/voice mode|start voice|use voice|voice-mode|speech-button|microphone|dictat/i.test(l)&&b[i].offsetWidth&&!b[i].disabled){b[i].click();return 1;}}return 0;})()",
+                + "if(/" + ("gemini".equals(id) ? "microphone" : "voice mode|start voice|use voice|voice-mode|speech-button") + "/i.test(l)&&b[i].offsetWidth&&!b[i].disabled){b[i].click();return 1;}}return 0;})()",
                 r -> {
                     if ("1".equals(r)) return;
                     if (++tries < 20) h.postDelayed(this::pressVoice, 1000);
