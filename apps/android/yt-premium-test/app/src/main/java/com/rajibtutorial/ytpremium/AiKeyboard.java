@@ -1732,8 +1732,6 @@ public class AiKeyboard extends InputMethodService {
     private int quiet;                       // rounds in a row that heard nothing
 
     /** listens inside the keyboard (the phone's speech engine does the recognising), Bangla or English like the keyboard */
-    private void voice() { voice(true); }
-
     /** Google's recogniser (works over the internet, smoother), or null when the phone has none */
     private android.content.ComponentName googleSpeech() {
         java.util.List<android.content.pm.ResolveInfo> all = getPackageManager()
@@ -1745,7 +1743,7 @@ public class AiKeyboard extends InputMethodService {
         return null;
     }
 
-    private void voice(boolean online) {
+    private void voice() {
         if (talking) { stopTalk(); return; }
         finishWord();
         if (mic != null) { stopVoice(); status.setText("Voice bondho"); return; }
@@ -1754,7 +1752,8 @@ public class AiKeyboard extends InputMethodService {
             startActivity(new android.content.Intent(this, MicPermActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { status.setText("Ei phone e speech engine paini"); return; }
+        final android.content.ComponentName google = googleSpeech();   // online only: never the phone's offline engine
+        if (google == null) { status.setText("Voice typing er jonno Google app install/enable korun"); return; }
         final boolean bn = voiceIsBn();
         final String lang = bn ? "bn-BD" : "en-US";
         final int at = field;
@@ -1762,12 +1761,10 @@ public class AiKeyboard extends InputMethodService {
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, !online);
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
         quiet = 0;
         listenAgain = () -> { if (mic != null && at == field) mic.startListening(ask); };
-        final android.content.ComponentName google = online ? googleSpeech() : null;
-        mic = google != null ? android.speech.SpeechRecognizer.createSpeechRecognizer(this, google)
-                : android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this, google);
         refreshMic();
         mic.setRecognitionListener(new android.speech.RecognitionListener() {
             private String first(android.os.Bundle b) {
@@ -1786,21 +1783,22 @@ public class AiKeyboard extends InputMethodService {
                 String t = first(b);
                 if (c != null && at == field && !t.isEmpty()) c.commitText(t + " ", 1);
                 quiet = 0;
-                ui.postDelayed(listenAgain, 50);           // go on with the next sentence
+                ui.postDelayed(listenAgain, 10);           // go on with the next sentence
             }
             @Override public void onError(int code) {
                 InputConnection c = getCurrentInputConnection();
                 if (c != null) c.finishComposingText();    // keep what was already heard
-                // no internet, server trouble or Google cannot be used: go on with the phone's own engine
-                // (1, 2 network; 4 server; 9 permission; 12, 13 language)
-                if (online && (code == 1 || code == 2 || code == 4 || code == 9 || code == 12 || code == 13)) {
+                // 1, 2 network; 4 server; 9 permission; 12, 13 language: retrying will not help
+                if (code == 1 || code == 2 || code == 4 || code == 9 || code == 12 || code == 13) {
                     stopVoice();
-                    voice(false);
+                    status.setText(code == 9 ? "Google app ke mic permission din"
+                            : code == 12 || code == 13 ? "Ei bhasha online engine e pawa jacche na"
+                            : "Internet connection check korun");
                     return;
                 }
                 if (code != android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && ++quiet < 20) {
                     ui.removeCallbacks(listenAgain);
-                    ui.postDelayed(listenAgain, 250);      // a pause is not the end
+                    ui.postDelayed(listenAgain, 100);      // a pause is not the end
                     return;
                 }
                 stopVoice();
