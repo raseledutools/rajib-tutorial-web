@@ -26,6 +26,9 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="com.rajibtutorial.rasclone" />
+        <package android:name="com.anthropic.claude" />
+        <package android:name="com.openai.chatgpt" />
+        <package android:name="com.google.android.apps.bard" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="http" />

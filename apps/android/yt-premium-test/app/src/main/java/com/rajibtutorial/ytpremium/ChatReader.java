@@ -44,6 +44,29 @@ public class ChatReader extends AccessibilityService {
     static void deepRead(Done d) { if (inst == null) d.run(0); else inst.deep(d); }
     static boolean enabled() { return on; }
 
+    /** after the person holds the mic key: taps the voice mode button of the AI app that was just opened */
+    static void pressVoiceButton(String pkg) { if (inst != null) inst.pressVoice(pkg, 0); }
+
+    private void pressVoice(final String pkg, final int tries) {
+        h.postDelayed(() -> {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null && pkg.contentEquals(String.valueOf(root.getPackageName())) && tapVoice(root, 0)) return;
+            if (tries < 20) pressVoice(pkg, tries + 1);
+            else android.widget.Toast.makeText(this, "Voice বাটন পাইনি, নিজে চাপুন", android.widget.Toast.LENGTH_LONG).show();
+        }, 500);
+    }
+
+    private boolean tapVoice(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 40) return false;
+        String l = (n.getContentDescription() + " " + n.getText()).toLowerCase(java.util.Locale.US);
+        if (n.isVisibleToUser() && l.matches("(?s).*(voice mode|voice chat|start voice|use voice|gemini live|go live).*")) {
+            for (AccessibilityNodeInfo c = n; c != null; c = c.getParent())
+                if (c.isClickable()) return c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        for (int i = 0; i < n.getChildCount(); i++) if (tapVoice(n.getChild(i), depth + 1)) return true;
+        return false;
+    }
+
     /** apps with posts and comments (no left / right chat bubbles) */
     static boolean social() {
         String p = fromApp;
