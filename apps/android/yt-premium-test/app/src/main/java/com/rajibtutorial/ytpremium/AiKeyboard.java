@@ -1731,7 +1731,20 @@ public class AiKeyboard extends InputMethodService {
     private int quiet;                       // rounds in a row that heard nothing
 
     /** listens inside the keyboard (the phone's speech engine does the recognising), Bangla or English like the keyboard */
-    private void voice() {
+    private void voice() { voice(true); }
+
+    /** Google's recogniser (works over the internet, smoother), or null when the phone has none */
+    private android.content.ComponentName googleSpeech() {
+        java.util.List<android.content.pm.ResolveInfo> all = getPackageManager()
+                .queryIntentServices(new android.content.Intent("android.speech.RecognitionService"), 0);
+        for (String want : new String[]{"com.google.android.googlequicksearchbox", "com.google.android.tts"})
+            for (android.content.pm.ResolveInfo r : all)
+                if (want.equals(r.serviceInfo.packageName))
+                    return new android.content.ComponentName(want, r.serviceInfo.name);
+        return null;
+    }
+
+    private void voice(boolean online) {
         if (talking) { stopTalk(); return; }
         finishWord();
         if (mic != null) { stopVoice(); status.setText("Voice bondho"); return; }
@@ -1747,10 +1760,13 @@ public class AiKeyboard extends InputMethodService {
         final android.content.Intent ask = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, !online);
         quiet = 0;
         listenAgain = () -> { if (mic != null && at == field) mic.startListening(ask); };
-        mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        final android.content.ComponentName google = online ? googleSpeech() : null;
+        mic = google != null ? android.speech.SpeechRecognizer.createSpeechRecognizer(this, google)
+                : android.speech.SpeechRecognizer.createSpeechRecognizer(this);
         refreshMic();
         mic.setRecognitionListener(new android.speech.RecognitionListener() {
             private String first(android.os.Bundle b) {
@@ -1774,6 +1790,13 @@ public class AiKeyboard extends InputMethodService {
             @Override public void onError(int code) {
                 InputConnection c = getCurrentInputConnection();
                 if (c != null) c.finishComposingText();    // keep what was already heard
+                // no internet, server trouble or Google cannot be used: go on with the phone's own engine
+                // (1, 2 network; 4 server; 9 permission; 12, 13 language)
+                if (online && (code == 1 || code == 2 || code == 4 || code == 9 || code == 12 || code == 13)) {
+                    stopVoice();
+                    voice(false);
+                    return;
+                }
                 if (code != android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && ++quiet < 20) {
                     ui.removeCallbacks(listenAgain);
                     ui.postDelayed(listenAgain, 250);      // a pause is not the end
