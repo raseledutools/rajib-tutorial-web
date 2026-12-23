@@ -75,6 +75,54 @@ public class ChatReader extends AccessibilityService {
         return (older.isEmpty() ? "" : older + "\n") + last;
     }
 
+    interface Post { void got(String text, String shot); }
+
+    /** opens "See more", reads the post and the comments on screen, and takes one picture of the screen (Android 11+) */
+    static void readPost(final Post done) {
+        final ChatReader s = inst;
+        if (s == null) { done.got("", null); return; }
+        s.expand(s.appRoot(), 0);
+        s.h.postDelayed(() -> {
+            s.snapshot(true);
+            String p = post(), c = chat();
+            final String text = p.isEmpty() || c.contains(p) ? c : p + "\n\n[On screen now]\n" + c;
+            if (Build.VERSION.SDK_INT < 30) { done.got(text, null); return; }
+            try {
+                s.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, s.getMainExecutor(), new TakeScreenshotCallback() {
+                    @Override public void onSuccess(ScreenshotResult r) { done.got(text, jpeg(r)); }
+                    @Override public void onFailure(int code) { done.got(text, null); }
+                });
+            } catch (Exception e) { done.got(text, null); }        // service not yet allowed to take pictures
+        }, 700);
+    }
+
+    @android.annotation.TargetApi(30)
+    private static String jpeg(ScreenshotResult r) {
+        try (android.hardware.HardwareBuffer hb = r.getHardwareBuffer()) {
+            android.graphics.Bitmap hard = android.graphics.Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
+            if (hard == null) return null;
+            android.graphics.Bitmap bm = hard.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+            float k = 1600f / Math.max(bm.getWidth(), bm.getHeight());
+            if (k < 1) bm = android.graphics.Bitmap.createScaledBitmap(bm, Math.round(bm.getWidth() * k), Math.round(bm.getHeight() * k), true);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out);
+            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Exception e) { return null; }
+    }
+
+    /** taps the first "See more" on screen so the whole post can be read */
+    private boolean expand(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 40) return false;
+        CharSequence t = n.getText() != null ? n.getText() : n.getContentDescription();
+        if (n.isVisibleToUser() && t != null && t.length() < 20 && t.toString().trim().matches("(?i)(…|\\.\\.\\.)?\\s*(see more|আরও দেখুন|আরো দেখুন)")) {
+            if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+            AccessibilityNodeInfo p = n.getParent();
+            return p != null && p.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        for (int i = 0; i < n.getChildCount(); i++) if (expand(n.getChild(i), depth + 1)) return true;
+        return false;
+    }
+
     /** read the screen right now (the Reply button calls this so the text is fresh) */
     static void refresh() { if (inst != null) inst.snapshot(true); }
 

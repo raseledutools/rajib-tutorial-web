@@ -46,6 +46,8 @@ public class AiKeyboard extends InputMethodService {
     private TextView pvText;                     // magnified key preview, drawn inside the keyboard window
     private FrameLayout rootV, barBox;           // barBox = the ONE bar above the keys
     private LinearLayout tools, tones;           // tools = AI/Gboard buttons, tones = reply type chips
+    private TextView fbBtn;                                  // shown only inside Facebook
+    private String fbText = "", fbShot;
     private android.widget.HorizontalScrollView toolsBox;   // the tools row scrolls sideways, like Gboard's toolbar
     private java.util.List<String> variants;          // the three replies on offer
     private String varTyped, lastBox = "";
@@ -843,6 +845,18 @@ public class AiKeyboard extends InputMethodService {
         extra = new FrameLayout(this);
         extra.setVisibility(View.GONE);
         board.addView(extra, new LinearLayout.LayoutParams(-1, 0));
+        fbBtn = new TextView(this);
+        fbBtn.setText("f  পোস্ট পড়ে কমেন্ট লেখো");
+        fbBtn.setTextColor(Color.WHITE);
+        fbBtn.setTextSize(15);
+        fbBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        fbBtn.setGravity(android.view.Gravity.CENTER);
+        fbBtn.setBackground(face(0xFF1877F2, 9));
+        fbBtn.setVisibility(View.GONE);
+        fbBtn.setOnClickListener(v -> fbComment());
+        LinearLayout.LayoutParams fbLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 40));
+        fbLp.setMargins(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), 0);
+        board.addView(fbBtn, fbLp);
         board.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
         keys = new LinearLayout(this);
         keys.setOrientation(LinearLayout.VERTICAL);
@@ -883,6 +897,24 @@ public class AiKeyboard extends InputMethodService {
         EditorInfo e = getCurrentInputEditorInfo();
         return e != null && e.hintText != null && (before == null || before.length() == 0)
                 && all.equals(e.hintText.toString().replaceAll("\\s", ""));
+    }
+
+    /** one press: the keyboard steps aside, the post is read and pictured, then three comments are written */
+    private void fbComment() {
+        if (busy && System.currentTimeMillis() - busySince < 160000) return;
+        if (!ChatReader.enabled()) { status.setText("✨ chepe dhore Chat-read on koro, tarpor abar chapo"); refreshBar(); return; }
+        final int at = field;
+        final boolean shoot = android.os.Build.VERSION.SDK_INT >= 30;
+        if (shoot) requestHideSelf(0);                        // so the picture shows the post, not the keyboard
+        ui.postDelayed(() -> ChatReader.readPost((text, shot) -> {
+            if (shoot) requestShowSelf(0);
+            ui.postDelayed(() -> {
+                if (at != field) return;
+                fbText = text;
+                fbShot = shot;
+                run(17, null);
+            }, 500);
+        }), shoot ? 600 : 0);
     }
 
     /** the person's own buttons, one per settings line: name = instruction */
@@ -1740,6 +1772,8 @@ public class AiKeyboard extends InputMethodService {
         if (secret()) closeExtra();
         applySwitches();
         refreshMyButtons();
+        String pkg = info == null ? null : info.packageName;
+        if (fbBtn != null) fbBtn.setVisibility(!secret() && ("com.facebook.katana".equals(pkg) || "com.facebook.lite".equals(pkg)) ? View.VISIBLE : View.GONE);
         if (ai != null && !warm && !busy && info != null && ChatReader.isChatApp(info.packageName) && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("prewarm", true)) {
             warm = true;                                       // open the AI page in the background, so the first reply is not slow
             final ChatGptWeb a = ai;
@@ -1782,7 +1816,7 @@ public class AiKeyboard extends InputMethodService {
         final CharSequence picked = c.getSelectedText(0);
         final boolean part = act != 0 && picked != null && picked.toString().trim().length() > 0;     // a selection: only that part is changed
         final String typed = act == 16 ? "" : part ? picked.toString().trim() : ((before == null ? "" : before.toString()) + (after == null ? "" : after.toString())).trim();
-        String text = typed;
+        String text = act == 17 ? fbText : typed;
         boolean chat = false;
         EditorInfo ei = getCurrentInputEditorInfo();
         if (act == 0) ChatReader.refresh();
@@ -1809,18 +1843,21 @@ public class AiKeyboard extends InputMethodService {
         final android.content.SharedPreferences rp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
         final boolean boss = act == 0 && "BOSS".equals(tone);
         final boolean fight = act == 0 && "FIGHT".equals(tone);
-        final boolean three = act == 0 && !longC && rp.getBoolean("three", true);
+        final boolean three = act == 17 || (act == 0 && !longC && rp.getBoolean("three", true));
         final String prompt = (longC ? "Below is text from my phone screen: a post and possibly its comments. First understand the post and analyse what the commenters are saying (ignore buttons, names and other posts). Then write ONE new, detailed comment of my own, 6 to 10 sentences, that adds a point the others have not made, in the language and script the comments use. Do not show the analysis." : boss ? bossTask(rp, chat) : fight ? fightTask(chat) : act == 0 && chat && ChatReader.social() ? feed : act == 0 && chat ? "Below is a chat in " + ChatReader.appName() + " on my phone. \"Me\" is me and \"Them\" is the other person. Write ONE short reply I can send next, answering the latest message at the very bottom with the earlier messages in mind (ignore any text that is not part of this one conversation), in the language and script the chat uses, like a real person."
                 : act == 0 ? "Write ONE short reply I can send to this message, in the same language and script, like a real person."
                 : act == 1 ? "Fix the grammar and spelling of my message, keep its meaning and language."
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)."
                 : act == 15 ? "Follow this instruction of mine and write the message I should send: " + tone + ". Any text below is what to work on."
                 : act == 16 ? "The attached screenshot shows a chat or post on my phone. Write ONE short reply I can send to the latest message, in the same language and script it uses."
+                : act == 17 ? "Below is the text on my Facebook screen, and the attached picture (if any) is a screenshot of the same screen. Read the whole post, look closely at any photo in it, and understand what the person is saying and feeling. Then write comments the way a real person who paid attention would: mention one specific detail from the post or photo, no empty praise, no hashtags, nothing that sounds like AI, in the language and script of the post. Never claim to know the people or to have been there. The first comment is friendly, the second formal, the third casual and informal."
                 : aiTask(act))
                 + (act == 0 && tone != null && !boss && !longC && !fight ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
                 + (longC ? " The comment must be long and detailed even if an instruction above asks for a short one." : "")
                 + (three ? " Give me THREE different replies that differ in wording and length. Output ONLY the three replies, separated by a line that contains only ###, with no numbering and no labels." : " Reply with ONLY the message text.") + "\n\n" + text;
-        final String shot = act == 16 ? clipImage() : null;
+        final String shot = act == 16 ? clipImage() : act == 17 ? fbShot : null;
+        fbShot = null;
+        if (act == 17 && shot == null && fbText.isEmpty()) { status.setText("Post porte parlam na"); refreshBar(); return; }
         if (act == 16 && shot == null) { status.setText("Age ekta screenshot ba chhobi copy koro"); return; }
         busy = true;
         busySince = System.currentTimeMillis();
@@ -1834,7 +1871,7 @@ public class AiKeyboard extends InputMethodService {
             ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
             String[] err = {""};
             String pe = null, rr = null;
-            try { pe = a.prepare(id, alive); if (pe == null && shot != null) pe = a.attachImage(id, shot, "image/jpeg", alive); if (pe == null) rr = a.ask(id, prompt, err, alive, p -> showLive(a, gen, p)); }
+            try { pe = a.prepare(id, alive); if (pe == null && shot != null) { String up = a.attachImage(id, shot, "image/jpeg", alive); if (act != 17) pe = up; } if (pe == null) rr = a.ask(id, prompt, err, alive, p -> showLive(a, gen, p)); }
             catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + "), abar chapo"; }
             final String r = rr;
             final String e = pe != null ? pe : err[0];
@@ -1852,7 +1889,15 @@ public class AiKeyboard extends InputMethodService {
                 if (three) {
                     java.util.List<String> v = new java.util.ArrayList<>();
                     for (String x : r.split("#{3,}")) { String y = x.trim(); if (!y.isEmpty() && v.size() < 3) v.add(y); }
-                    if (v.size() >= 2) { showVariants(v, typed, part, at); return; }
+                    if (v.size() >= 2) {
+                        showVariants(v, typed, part, at);
+                        if (act == 17) {                       // the friendly one goes in at once; a tap swaps it
+                            useVariant(0);
+                            String[] tag = {"😊 ", "👔 ", "😎 "};
+                            for (int i = 0; i < v.size(); i++) ((TextView) varRow.getChildAt(i)).setText(tag[i] + v.get(i));
+                        }
+                        return;
+                    }
                 }
                 insertReply(r, typed, part, act);
             });
@@ -1918,7 +1963,7 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private String styleExtras(android.content.SharedPreferences rp, int act) {
-        if (act != 0 && act != 8 && act != 9 && act != 15 && act != 16) return "";
+        if (act != 0 && act != 8 && act != 9 && act != 15 && act != 16 && act != 17) return "";
         StringBuilder x = new StringBuilder();
         if (rp.getBoolean("human", true))
             x.append(" Write like a real, educated Bangladeshi person typing on a phone: natural and to the point, never robotic. No \"Sure!\", \"Certainly\" or \"I hope this helps\", no bullet points or headings, no quotation marks around the reply, at most one emoji and only if it fits.");
