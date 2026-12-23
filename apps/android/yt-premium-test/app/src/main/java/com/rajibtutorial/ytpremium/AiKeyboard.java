@@ -54,6 +54,13 @@ public class AiKeyboard extends InputMethodService {
             {"🤝 Friend", "as if the person who posted is my close friend: playful, informal forms (tumi or tui, following the post), a little teasing is fine when the post is not sad or serious"},
             {"🏠 Relative", "as if the person who posted is a relative of mine: warm, caring and respectful, without naming any relationship or inventing family details"}};
     private String fbText = "", fbShot;
+    private TextView fbGo;
+    private boolean fbChat;                                  // the button is in a messaging app, not on Facebook posts
+
+    private String fbLabel() {
+        int k = getSharedPreferences("ytp_reply", MODE_PRIVATE).getInt("fb_tone", 0) % FB_TONES.length;
+        return (fbChat ? "💬  মেসেজ পড়ে reply লেখো · " : "f  কমেন্ট লেখো · ") + FB_TONES[k][0];
+    }
     private android.widget.HorizontalScrollView toolsBox;   // the tools row scrolls sideways, like Gboard's toolbar
     private java.util.List<String> variants;          // the three replies on offer
     private String varTyped, lastBox = "";
@@ -859,7 +866,8 @@ public class AiKeyboard extends InputMethodService {
         LinearLayout row = new LinearLayout(this);
         picks.addView(row);
         picks.setVisibility(View.GONE);
-        go.setText("f  কমেন্ট লেখো · " + FB_TONES[fp.getInt("fb_tone", 0) % FB_TONES.length][0]);
+        fbGo = go;
+        go.setText(fbLabel());
         go.setTextColor(Color.WHITE);
         go.setTextSize(14);
         go.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -878,7 +886,7 @@ public class AiKeyboard extends InputMethodService {
             t.setBackground(face(0xFF3C3D40, 9));
             t.setOnClickListener(v -> {                      // choosing a tone writes the comment right away
                 fp.edit().putInt("fb_tone", k).apply();
-                go.setText("f  কমেন্ট লেখো · " + FB_TONES[k][0]);
+                go.setText(fbLabel());
                 picks.setVisibility(View.GONE);
                 fbComment();
             });
@@ -944,7 +952,7 @@ public class AiKeyboard extends InputMethodService {
         final int at = field;
         final boolean shoot = android.os.Build.VERSION.SDK_INT >= 30;
         if (shoot) requestHideSelf(0);                        // so the picture shows the post, not the keyboard
-        ui.postDelayed(() -> ChatReader.readPost((text, shot) -> {
+        ui.postDelayed(() -> ChatReader.readPost(fbChat, (text, shot) -> {
             if (shoot) requestShowSelf(0);
             ui.postDelayed(() -> {
                 if (at != field) return;
@@ -1811,7 +1819,13 @@ public class AiKeyboard extends InputMethodService {
         applySwitches();
         refreshMyButtons();
         String pkg = info == null ? null : info.packageName;
-        if (fbRow != null) fbRow.setVisibility(!secret() && ("com.facebook.katana".equals(pkg) || "com.facebook.lite".equals(pkg)) ? View.VISIBLE : View.GONE);
+        boolean posts = "com.facebook.katana".equals(pkg) || "com.facebook.lite".equals(pkg);
+        fbChat = pkg != null && (pkg.startsWith("com.whatsapp") || pkg.startsWith("org.telegram") || pkg.equals("org.thunderdog.challegram")
+                || pkg.equals("com.facebook.orca") || pkg.equals("com.facebook.mlite"));
+        if (fbRow != null) {
+            fbRow.setVisibility(!secret() && (posts || fbChat) ? View.VISIBLE : View.GONE);
+            fbGo.setText(fbLabel());
+        }
         if (ai != null && !warm && !busy && info != null && ChatReader.isChatApp(info.packageName) && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("prewarm", true)) {
             warm = true;                                       // open the AI page in the background, so the first reply is not slow
             final ChatGptWeb a = ai;
@@ -1888,6 +1902,7 @@ public class AiKeyboard extends InputMethodService {
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)."
                 : act == 15 ? "Follow this instruction of mine and write the message I should send: " + tone + ". Any text below is what to work on."
                 : act == 16 ? "The attached screenshot shows a chat or post on my phone. Write ONE short reply I can send to the latest message, in the same language and script it uses."
+                : act == 17 && fbChat ? "Below is the chat on my screen (\"Me\" is me, \"Them\" is the others), and the attached picture (if any) is a screenshot of it; trust the picture for who said what. Write ONE reply I can send now, answering the latest message with the earlier ones in mind, including any photo or sticker shown. It must read like a person typing on a phone, not an AI: short, everyday words, the same language, script and level of politeness as the chat, no dashes, quotation marks or lists, no restating their message. Never invent facts, plans or promises for me. Tone (where it mentions a poster, it means the person I am chatting with): " + FB_TONES[rp.getInt("fb_tone", 0) % FB_TONES.length][1] + "."
                 : act == 17 ? "Below is the text on my Facebook screen, and the attached picture (if any) is a screenshot of it. Read the whole post, look at any photo, and understand the mood. Write ONE comment that I will post under my own name. It must read like an ordinary person typed it quickly on a phone, not like an AI. So: one or two short sentences. React to one specific thing with a feeling, opinion or question. Do not summarise or repeat the post. Do not open with praise such as \"great post\" or \"অসাধারণ উদ্যোগ\". No balanced both-sides statements, no moral lesson, no closing good wishes. Use everyday spoken words, not bookish ones. No dashes, semicolons, quotation marks, bullet points or hashtags; at most one emoji and usually none. Use the language and script of the post. Never invent facts or experiences. Tone: " + FB_TONES[rp.getInt("fb_tone", 0) % FB_TONES.length][1] + "."
                 : aiTask(act))
                 + (act == 0 && tone != null && !boss && !longC && !fight ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
@@ -1895,7 +1910,7 @@ public class AiKeyboard extends InputMethodService {
                 + (three ? " Give me THREE different replies that differ in wording and length. Output ONLY the three replies, separated by a line that contains only ###, with no numbering and no labels." : " Reply with ONLY the message text.") + "\n\n" + text;
         final String shot = act == 16 ? clipImage() : act == 17 ? fbShot : null;
         fbShot = null;
-        if (act == 17 && shot == null && fbText.isEmpty()) { status.setText("Post porte parlam na"); refreshBar(); return; }
+        if (act == 17 && shot == null && fbText.isEmpty()) { status.setText("Porte parlam na, abar chapo"); refreshBar(); return; }
         if (act == 16 && shot == null) { status.setText("Age ekta screenshot ba chhobi copy koro"); return; }
         busy = true;
         busySince = System.currentTimeMillis();

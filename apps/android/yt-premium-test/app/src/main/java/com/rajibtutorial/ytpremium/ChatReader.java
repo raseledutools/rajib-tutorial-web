@@ -78,13 +78,13 @@ public class ChatReader extends AccessibilityService {
     interface Post { void got(String text, String shot); }
 
     /** opens "See more", reads the post and the comments on screen, and takes one picture of the screen (Android 11+) */
-    static void readPost(final Post done) {
+    static void readPost(final boolean chatApp, final Post done) {
         final ChatReader s = inst;
         if (s == null) { done.got("", null); return; }
-        s.expand(s.appRoot(), 0);
+        if (!chatApp) s.expand(s.appRoot(), 0);
         s.h.postDelayed(() -> {
             s.snapshot(true);
-            String p = post(), c = chat();
+            String p = chatApp ? "" : post(), c = chat();          // in a chat app an older screen may be another chat
             final String text = p.isEmpty() || c.contains(p) ? c : p + "\n\n[On screen now]\n" + c;
             if (Build.VERSION.SDK_INT < 30) { done.got(text, null); return; }
             try {
