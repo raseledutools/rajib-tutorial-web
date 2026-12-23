@@ -136,6 +136,27 @@ final class ChatGptWeb {
         return null;
     }
 
+    // ---------- the site's own voice ----------
+
+    /** presses "Read aloud" under the newest answer (directly or inside its ⋯ menu); done gets false when there is no such button */
+    void readAloud(String id, final java.util.function.Consumer<Boolean> done) {
+        final Site s = site(id);
+        if (s == null || s.web == null) { done.accept(false); return; }
+        final String head = "(function(){function hit(e){['pointerdown','mousedown','pointerup','mouseup'].forEach(function(t){"
+                + "e.dispatchEvent(new (t.indexOf('pointer')==0&&window.PointerEvent?PointerEvent:MouseEvent)(t,{bubbles:true,button:0}));});e.click();}"
+                + "function last(sel,re){var b=document.querySelectorAll(sel);for(var i=b.length-1;i>=0;i--){var x=b[i],"
+                + "l=((x.getAttribute('aria-label')||'')+'|'+(x.getAttribute('data-testid')||'')+'|'+(x.textContent||'').slice(0,30)).split('|');"
+                + "for(var k=0;k<l.length;k++)if(re.test(l[k].trim()))return x;}return null;}"
+                + "var R=/^(read aloud|read response aloud|listen|play|voice-play-turn-action-button|পড়ে শোনান)$/i;";
+        s.web.evaluateJavascript(head + "var r=last('button,[role=button],[role=menuitem]',R);if(r){hit(r);return 1;}"
+                + "var m=last('button',/^(more actions|more|show more options)$/i);if(m){hit(m);return 2;}return 0;})()", a -> {
+            if ("1".equals(a)) done.accept(true);
+            else if ("2".equals(a)) ui.postDelayed(() -> s.web.evaluateJavascript(
+                    head + "var r=last('[role=menuitem],button',R);if(r){hit(r);return 1;}return 0;})()", c -> done.accept("1".equals(c))), 700);
+            else done.accept(false);
+        });
+    }
+
     // ---------- pages ----------
 
     /** Opens the page of an AI (kept alive behind the arena). Call on the UI thread. */

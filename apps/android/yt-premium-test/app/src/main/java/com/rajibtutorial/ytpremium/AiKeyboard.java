@@ -1905,9 +1905,33 @@ public class AiKeyboard extends InputMethodService {
                 said.add("Me: " + heard);
                 said.add("You: " + r.trim());
                 while (said.size() > 8) said.remove(0);
-                speak(r.replaceAll("[*#`_>]", "").trim());
+                siteSpeak(id, r.replaceAll("[*#`_>]", "").trim());
             });
         }).start();
+    }
+
+    /** the AI site's own voice; the phone's voice only when the site offers none */
+    private void siteSpeak(final String id, final String text) {
+        final int round = talkRound;
+        status.setText("🔊 " + (text.length() > 60 ? text.substring(0, 60) + "…" : text));
+        ui.postDelayed(() -> {                           // the buttons under a new answer appear a moment later
+            if (round != talkRound || ai == null) return;
+            ai.readAloud(id, ok -> {
+                if (round != talkRound) return;
+                if (ok) waitForSound(round, text, 0, false, 0);
+                else speak(text);
+            });
+        }, 900);
+    }
+
+    /** listens again once the site's sound has started and then stopped */
+    private void waitForSound(final int round, final String text, final int ticks, final boolean heard, final int quietTicks) {
+        if (round != talkRound) return;
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        boolean on = am != null && am.isMusicActive();
+        if (!heard && !on && ticks > 24) { speak(text); return; }               // 12 s and no sound
+        if (heard && !on && quietTicks >= 4) { listen(); return; }              // 2 s of silence: it has finished
+        ui.postDelayed(() -> waitForSound(round, text, ticks + 1, heard || on, on ? 0 : quietTicks + 1), 500);
     }
 
     private void speak(String text) {
