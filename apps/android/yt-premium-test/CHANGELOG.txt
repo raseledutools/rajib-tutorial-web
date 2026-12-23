@@ -1,3 +1,4 @@
+• Ras AI Keyboard: hold the blue Facebook button to pick Friendly, Formal, Informal, Friend or Relative; comments sound more natural
 • Ras AI Keyboard: Facebook button writes one comment in the tone you pick; AI answers are typed into the box as they are written
 • Ras AI Keyboard: new blue button in Facebook reads the post and its photo and writes a friendly, formal or casual comment (turn Chat-read off and on once)
 • Ras AI Keyboard: ⧉ keeps line breaks, lists and code; answers show while being written and finish sooner

@@ -47,7 +47,12 @@ public class AiKeyboard extends InputMethodService {
     private FrameLayout rootV, barBox;           // barBox = the ONE bar above the keys
     private LinearLayout tools, tones;           // tools = AI/Gboard buttons, tones = reply type chips
     private View fbRow;                                      // shown only inside Facebook
-    private static final String[][] FB_TONES = {{"😊 Friendly", "friendly and warm"}, {"👔 Formal", "formal and polite"}, {"😎 Informal", "casual and informal"}};
+    private static final String[][] FB_TONES = {
+            {"😊 Friendly", "friendly and easy, like a regular follower of this page"},
+            {"👔 Formal", "polite and formal: shuddho language and respectful forms (apni), still short and natural, never like an official letter"},
+            {"😎 Informal", "very casual everyday spoken language, short and relaxed"},
+            {"🤝 Friend", "as if the person who posted is my close friend: playful, informal forms (tumi or tui, following the post), a little teasing is fine when the post is not sad or serious"},
+            {"🏠 Relative", "as if the person who posted is a relative of mine: warm, caring and respectful, without naming any relationship or inventing family details"}};
     private String fbText = "", fbShot;
     private android.widget.HorizontalScrollView toolsBox;   // the tools row scrolls sideways, like Gboard's toolbar
     private java.util.List<String> variants;          // the three replies on offer
@@ -847,31 +852,47 @@ public class AiKeyboard extends InputMethodService {
         extra.setVisibility(View.GONE);
         board.addView(extra, new LinearLayout.LayoutParams(-1, 0));
         LinearLayout fb = new LinearLayout(this);
+        fb.setOrientation(LinearLayout.VERTICAL);
         final android.content.SharedPreferences fp = getSharedPreferences("ytp_reply", MODE_PRIVATE);
-        final TextView go = new TextView(this), tone = new TextView(this);
-        go.setText("f  পোস্ট পড়ে কমেন্ট লেখো");
-        tone.setText(FB_TONES[fp.getInt("fb_tone", 0) % 3][0]);
-        for (TextView t : new TextView[]{go, tone}) {
+        final TextView go = new TextView(this);
+        final android.widget.HorizontalScrollView picks = new android.widget.HorizontalScrollView(this);
+        LinearLayout row = new LinearLayout(this);
+        picks.addView(row);
+        picks.setVisibility(View.GONE);
+        go.setText("f  কমেন্ট লেখো · " + FB_TONES[fp.getInt("fb_tone", 0) % FB_TONES.length][0]);
+        go.setTextColor(Color.WHITE);
+        go.setTextSize(14);
+        go.setTypeface(null, android.graphics.Typeface.BOLD);
+        go.setGravity(android.view.Gravity.CENTER);
+        go.setBackground(face(0xFF1877F2, 9));
+        go.setOnClickListener(v -> { picks.setVisibility(View.GONE); fbComment(); });
+        go.setOnLongClickListener(v -> { picks.setVisibility(picks.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); return true; });
+        for (int i = 0; i < FB_TONES.length; i++) {
+            final int k = i;
+            TextView t = new TextView(this);
+            t.setText(FB_TONES[i][0]);
             t.setTextColor(Color.WHITE);
             t.setTextSize(14);
-            t.setTypeface(null, android.graphics.Typeface.BOLD);
             t.setGravity(android.view.Gravity.CENTER);
+            t.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+            t.setBackground(face(0xFF3C3D40, 9));
+            t.setOnClickListener(v -> {                      // choosing a tone writes the comment right away
+                fp.edit().putInt("fb_tone", k).apply();
+                go.setText("f  কমেন্ট লেখো · " + FB_TONES[k][0]);
+                picks.setVisibility(View.GONE);
+                fbComment();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, Ui.dp(this, 36));
+            p.rightMargin = Ui.dp(this, 5);
+            row.addView(t, p);
         }
-        go.setBackground(face(0xFF1877F2, 9));
-        tone.setBackground(face(0xFF3C3D40, 9));
-        go.setOnClickListener(v -> fbComment());
-        tone.setOnClickListener(v -> {
-            int next = (fp.getInt("fb_tone", 0) + 1) % 3;
-            fp.edit().putInt("fb_tone", next).apply();
-            tone.setText(FB_TONES[next][0]);
-        });
-        fb.addView(go, new LinearLayout.LayoutParams(0, -1, 2.4f));
-        LinearLayout.LayoutParams toneLp = new LinearLayout.LayoutParams(0, -1, 1f);
-        toneLp.leftMargin = Ui.dp(this, 5);
-        fb.addView(tone, toneLp);
+        fb.addView(go, new LinearLayout.LayoutParams(-1, Ui.dp(this, 40)));
+        LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(-1, -2);
+        pickLp.topMargin = Ui.dp(this, 4);
+        fb.addView(picks, pickLp);
         fb.setVisibility(View.GONE);
         fbRow = fb;
-        LinearLayout.LayoutParams fbLp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 40));
+        LinearLayout.LayoutParams fbLp = new LinearLayout.LayoutParams(-1, -2);
         fbLp.setMargins(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), 0);
         board.addView(fb, fbLp);
         board.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
@@ -1867,7 +1888,7 @@ public class AiKeyboard extends InputMethodService {
                 : act == 2 ? "Translate my message into natural English." : act == 3 ? "Translate my message into natural Bangla (Bangla script)."
                 : act == 15 ? "Follow this instruction of mine and write the message I should send: " + tone + ". Any text below is what to work on."
                 : act == 16 ? "The attached screenshot shows a chat or post on my phone. Write ONE short reply I can send to the latest message, in the same language and script it uses."
-                : act == 17 ? "Below is the text on my Facebook screen, and the attached picture (if any) is a screenshot of the same screen. Read the whole post, look closely at any photo in it, and understand what the person is saying and feeling. Then write ONE comment the way a real person who paid attention would: mention one specific detail from the post or photo, no empty praise, no hashtags, nothing that sounds like AI, in the language and script of the post. Never claim to know the people or to have been there. The tone is " + FB_TONES[rp.getInt("fb_tone", 0) % 3][1] + "."
+                : act == 17 ? "Below is the text on my Facebook screen, and the attached picture (if any) is a screenshot of it. Read the whole post, look at any photo, and understand the mood. Write ONE comment that I will post under my own name. It must read like an ordinary person typed it quickly on a phone, not like an AI. So: one or two short sentences. React to one specific thing with a feeling, opinion or question. Do not summarise or repeat the post. Do not open with praise such as \"great post\" or \"অসাধারণ উদ্যোগ\". No balanced both-sides statements, no moral lesson, no closing good wishes. Use everyday spoken words, not bookish ones. No dashes, semicolons, quotation marks, bullet points or hashtags; at most one emoji and usually none. Use the language and script of the post. Never invent facts or experiences. Tone: " + FB_TONES[rp.getInt("fb_tone", 0) % FB_TONES.length][1] + "."
                 : aiTask(act))
                 + (act == 0 && tone != null && !boss && !longC && !fight ? " Tone of the reply: " + tone + "." : "") + styleExtras(rp, act)
                 + (longC ? " The comment must be long and detailed even if an instruction above asks for a short one." : "")
