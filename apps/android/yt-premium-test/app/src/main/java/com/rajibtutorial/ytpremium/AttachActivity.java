@@ -35,6 +35,8 @@ public class AttachActivity extends Activity {
             }
         } catch (Exception e) { return false; }
         String t = c.getContentResolver().getType(u);
+        if (t == null && u.getPath() != null)
+            t = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(u.getPath().substring(u.getPath().lastIndexOf('.') + 1));
         mime = t == null ? "application/octet-stream" : t;
         name = mime.startsWith("image/") ? "image." + mime.substring(6) : "file";
         try (Cursor q = c.getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {

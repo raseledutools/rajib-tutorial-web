@@ -1,3 +1,4 @@
+• Ras AI Keyboard: the clipboard now keeps copied pictures too (last 10); tap one to paste
 • Ras AI Keyboard: choose ChatGPT, Gemini or Claude in ⚙; send a picture or file with a .. question (📎 ফাইল or paste)
 • Ras AI Keyboard: swipe left on ⌫ to delete words; new 🔥 ঝগড়া, অ বাংলা, গুছাও, টোন, ছবির উত্তর buttons and your own AI buttons (⚙)
 • AI Keyboard: 📝 বড় কমেন্ট button reads the post and comments, then writes one long comment

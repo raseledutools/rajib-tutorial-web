@@ -177,7 +177,71 @@ public class AiKeyboard extends InputMethodService {
         } catch (Exception ignored) { }
     }
 
+    private java.io.File clipDir() { return new java.io.File(getFilesDir(), "clip_images"); }
+
+    /** newest first */
+    private java.io.File[] clipImages() {
+        java.io.File[] f = clipDir().listFiles((d, n) -> !n.endsWith(".tmp"));
+        if (f == null) return new java.io.File[0];
+        java.util.Arrays.sort(f, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return f;
+    }
+
+    /** keeps the last 10 copied pictures on this phone; the same picture is stored once */
+    private synchronized void keepImage(android.net.Uri u, String type) {
+        clipDir().mkdirs();
+        java.io.File tmp = new java.io.File(clipDir(), "new.tmp");
+        try (java.io.InputStream in = getContentResolver().openInputStream(u); java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+            byte[] b = new byte[8192];
+            int n, total = 0;
+            while ((n = in.read(b)) > 0) {
+                if ((total += n) > 8 * 1024 * 1024) throw new java.io.IOException("too big");
+                out.write(b, 0, n);
+                md.update(b, 0, n);
+            }
+            String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+            java.io.File f = new java.io.File(clipDir(), new java.math.BigInteger(1, md.digest()).toString(16) + "." + (ext == null ? "jpg" : ext));
+            if (tmp.renameTo(f)) f.setLastModified(System.currentTimeMillis());
+        } catch (Exception e) { tmp.delete(); return; }
+        java.io.File[] all = clipImages();
+        for (int i = 10; i < all.length; i++) all[i].delete();
+    }
+
+    private void drawImageClips(LinearLayout list) {
+        java.io.File[] files = clipImages();
+        if (files.length == 0) return;
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        LinearLayout strip = new LinearLayout(this);
+        hs.addView(strip);
+        for (final java.io.File f : files) {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
+            o.inSampleSize = 1;
+            while (Math.min(o.outWidth, o.outHeight) / o.inSampleSize > 200) o.inSampleSize *= 2;
+            o.inJustDecodeBounds = false;
+            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
+            if (bm == null) continue;
+            android.widget.ImageView v = new android.widget.ImageView(this);
+            v.setImageBitmap(bm);
+            v.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            v.setOnClickListener(x -> {
+                String n = f.getName();
+                String type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(n.substring(n.lastIndexOf('.') + 1));
+                clips = false;
+                draw();
+                pasteImage(android.net.Uri.fromFile(f), type == null ? "image/jpeg" : type);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72));
+            lp.setMargins(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
+            strip.addView(v, lp);
+        }
+        list.addView(hs);
+    }
+
     private void showImage(final android.net.Uri u, final String type) {
+        if (!secret()) new Thread(() -> keepImage(u, type)).start();
         if (imgBar == null || u.toString().equals(dismissed)) return;
         clipText = null;
         imgUri = u;
@@ -300,10 +364,11 @@ public class AiKeyboard extends InputMethodService {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(list);
+        drawImageClips(list);
         final java.util.List<String> pins = pinned();
         java.util.List<String> h = new java.util.ArrayList<>(pins);
         for (String x : history()) if (!pins.contains(x)) h.add(x);
-        if (h.isEmpty()) key(row(list), "Ekhono kichu copy koroni", 1f, v -> { });
+        if (h.isEmpty() && clipImages().length == 0) key(row(list), "Ekhono kichu copy koroni", 1f, v -> { });
         for (final String c : h) {
             LinearLayout line = row(list);
             TextView t = key(line, c.replace('\n', ' '), 6f, v -> commit(c));
@@ -322,7 +387,7 @@ public class AiKeyboard extends InputMethodService {
         keys.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 150)));
         LinearLayout r = row(keys);
         key(r, "ABC", 1f, v -> { clips = false; draw(); });
-        key(r, "🗑 Muche dao", 1.4f, v -> { store().edit().remove("clips").apply(); draw(); });
+        key(r, "🗑 Muche dao", 1.4f, v -> { store().edit().remove("clips").apply(); for (java.io.File f : clipImages()) f.delete(); draw(); });
         if (!mediaOk()) key(r, "📸 Screenshot auto-copy", 1.8f, v -> startActivity(new android.content.Intent(this, MicPermActivity.class).putExtra("media", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
     }
 
