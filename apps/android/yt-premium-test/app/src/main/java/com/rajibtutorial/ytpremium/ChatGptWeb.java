@@ -861,6 +861,21 @@ final class ChatGptWeb {
         w.setWebViewClient(makeClient());
         w.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onPermissionRequest(final android.webkit.PermissionRequest req) {     // microphone for voice chat
+                String host = req.getOrigin() == null ? "" : String.valueOf(req.getOrigin().getHost());
+                boolean ours = host.matches("(.*\\.)?(claude\\.ai|chatgpt\\.com|openai\\.com)|gemini\\.google\\.com");
+                boolean allowed = android.os.Build.VERSION.SDK_INT < 23
+                        || act.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                for (String r : req.getResources()) {
+                    if (ours && allowed && android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                        req.grant(new String[]{r});
+                        return;
+                    }
+                }
+                req.deny();
+            }
+
+            @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message msg) {
                 closePopup();
                 WebView pw = new WebView(act);

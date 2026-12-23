@@ -719,11 +719,16 @@ public class AiKeyboard extends InputMethodService {
         grid.setLineSpacing(0, 0.8f);
         barBox = new FrameLayout(this);
         bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
-        micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: talk, hold: voice language BN / EN
+        micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: talk, hold: voice chat with the AI
         micKey.icon = 1;
         micKey.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 50), -1));
         micKey.setBackground(face(0xFF3A3D42, 25));
-        micKey.setOnLongClickListener(v -> { switchVoice(); return true; });
+        micKey.setOnLongClickListener(v -> {
+            if (secret()) return true;
+            startActivity(new android.content.Intent(this, AiLoginActivity.class).putExtra("voice", true)
+                    .putExtra("id", AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        });
         refreshMic();
         tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER_VERTICAL);
@@ -748,6 +753,7 @@ public class AiKeyboard extends InputMethodService {
         aiTool("👔 প্রফেশনাল", 11, 104);
         aiTool("অ বাংলা", 12, 80);
         aiTool("📣 গুছাও", 13, 80);
+        tool(tools, "🎤 BN/EN", v -> switchVoice());
         aiTool("🌡 টোন", 14, 70);
         aiTool("🖼 ছবির উত্তর", 16, 100);
         tool(tools, "📎 ফাইল", v -> startActivity(new android.content.Intent(this, AttachActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
