@@ -719,16 +719,11 @@ public class AiKeyboard extends InputMethodService {
         grid.setLineSpacing(0, 0.8f);
         barBox = new FrameLayout(this);
         bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
-        micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: talk, hold: voice chat with the AI
+        micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: voice typing, hold: talk with the AI
         micKey.icon = 1;
         micKey.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 50), -1));
         micKey.setBackground(face(0xFF3A3D42, 25));
-        micKey.setOnLongClickListener(v -> {
-            if (secret()) return true;
-            startActivity(new android.content.Intent(this, AiLoginActivity.class).putExtra("voice", true)
-                    .putExtra("id", AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE))).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            return true;
-        });
+        micKey.setOnLongClickListener(v -> { if (talking) stopTalk(); else startTalk(); return true; });
         refreshMic();
         tools = new LinearLayout(this);
         tools.setGravity(Gravity.CENTER_VERTICAL);
@@ -1736,6 +1731,7 @@ public class AiKeyboard extends InputMethodService {
 
     /** listens inside the keyboard (the phone's speech engine does the recognising), Bangla or English like the keyboard */
     private void voice() {
+        if (talking) { stopTalk(); return; }
         finishWord();
         if (mic != null) { stopVoice(); status.setText("Voice bondho"); return; }
         if (secret()) { status.setText("Password box e voice bondho"); return; }
@@ -1805,8 +1801,136 @@ public class AiKeyboard extends InputMethodService {
         status.setText("");
     }
 
+    // ---------- voice chat with the hidden AI page ----------
+
+    private boolean talking;
+    private android.speech.SpeechRecognizer ear;
+    private android.speech.tts.TextToSpeech mouth;
+    private boolean mouthReady;
+    private int talkRound, silent;
+    private final java.util.ArrayList<String> said = new java.util.ArrayList<>();   // the last few turns
+
+    private void startTalk() {
+        if (secret() || ai == null) return;
+        stopVoice();
+        if (busy && System.currentTimeMillis() - busySince < 160000) { status.setText("AI typing… ektu opekkha"); return; }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            startActivity(new android.content.Intent(this, MicPermActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { status.setText("Ei phone e speech engine paini"); return; }
+        talking = true;
+        silent = 0;
+        said.clear();
+        status.setKeepScreenOn(true);
+        mouthReady = false;
+        mouth = new android.speech.tts.TextToSpeech(this, code -> ui.post(() -> {
+            if (!talking || mouth == null) return;
+            mouthReady = code == android.speech.tts.TextToSpeech.SUCCESS;
+            listen();
+        }));
+    }
+
+    private void stopTalk() {
+        if (!talking) return;
+        talking = false;
+        talkRound++;
+        aiGen++;                                        // drop any answer still being written
+        busy = false;
+        if (ear != null) { ear.destroy(); ear = null; }
+        if (mouth != null) { mouth.stop(); mouth.shutdown(); mouth = null; }
+        status.setKeepScreenOn(false);
+        status.setText("Voice chat বন্ধ");
+        if (micKey != null) { micKey.active = false; micKey.invalidate(); }
+    }
+
+    private void listen() {
+        if (!talking) return;
+        if (ear != null) ear.destroy();
+        final int round = ++talkRound;
+        ear = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        ear.setRecognitionListener(new android.speech.RecognitionListener() {
+            @Override public void onReadyForSpeech(android.os.Bundle b) { if (round == talkRound) status.setText("🎙 বলুন… (থামাতে mic চাপুন)"); }
+            @Override public void onPartialResults(android.os.Bundle b) { }
+            @Override public void onResults(android.os.Bundle b) {
+                if (round != talkRound) return;
+                java.util.ArrayList<String> l = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                if (l == null || l.isEmpty() || l.get(0).trim().isEmpty()) { listen(); return; }
+                silent = 0;
+                answer(l.get(0).trim());
+            }
+            @Override public void onError(int code) {
+                if (round != talkRound) return;
+                if (++silent < 6) ui.postDelayed(() -> { if (round == talkRound) listen(); }, 300);
+                else stopTalk();                        // nobody is talking
+            }
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float v) { }
+            @Override public void onBufferReceived(byte[] x) { }
+            @Override public void onEndOfSpeech() { }
+            @Override public void onEvent(int t, android.os.Bundle b) { }
+        });
+        if (micKey != null) { micKey.active = true; micKey.invalidate(); }
+        ear.startListening(new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, voiceIsBn() ? "bn-BD" : "en-US"));
+    }
+
+    private void answer(String heard) {
+        final ChatGptWeb a = ai;
+        final String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
+        final String name = AiProvider.name(getSharedPreferences("ytp", MODE_PRIVATE));
+        final int gen = ++aiGen;
+        final String prompt = "We are having a spoken conversation; your answer will be read aloud. Reply in the language I speak, in one to three short sentences, plain words, no lists, symbols or emoji."
+                + (said.isEmpty() ? "" : "\n\nSo far:\n" + android.text.TextUtils.join("\n", said)) + "\n\nMe: " + heard;
+        busy = true;
+        busySince = System.currentTimeMillis();
+        status.setText(name + " typing…");
+        new Thread(() -> {
+            ChatGptWeb.Alive alive = () -> a == ai && gen == aiGen;
+            String[] err = {""};
+            String pe = null, rr = null;
+            try { pe = a.prepare(id, alive); if (pe == null) rr = a.ask(id, prompt, err, alive); }
+            catch (Throwable x) { pe = "AI error (" + x.getClass().getSimpleName() + ")"; }
+            final String fail = pe, r = rr;
+            ui.post(() -> {
+                if (!talking || gen != aiGen) return;
+                busy = false;
+                if (fail != null || r == null || r.trim().isEmpty()) {
+                    String why = fail != null ? fail : err[0];
+                    stopTalk();
+                    status.setText(why);
+                    return;
+                }
+                said.add("Me: " + heard);
+                said.add("You: " + r.trim());
+                while (said.size() > 8) said.remove(0);
+                speak(r.replaceAll("[*#`_>]", "").trim());
+            });
+        }).start();
+    }
+
+    private void speak(String text) {
+        status.setText("🔊 " + (text.length() > 60 ? text.substring(0, 60) + "…" : text));
+        final int round = talkRound;
+        java.util.Locale want = text.matches("(?s).*[\\u0980-\\u09FF].*") ? new java.util.Locale("bn", "BD") : java.util.Locale.US;
+        if (!mouthReady || mouth == null || mouth.setLanguage(want) < 0) {      // no voice for this language on the phone
+            status.setText(text);
+            ui.postDelayed(() -> { if (round == talkRound) listen(); }, Math.min(12000, 2000 + text.length() * 60L));
+            return;
+        }
+        mouth.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            private void next() { ui.post(() -> { if (round == talkRound) listen(); }); }
+            @Override public void onStart(String u) { }
+            @Override public void onDone(String u) { next(); }
+            @Override public void onError(String u) { next(); }
+        });
+        mouth.speak(text.length() > 3500 ? text.substring(0, 3500) : text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "talk");
+    }
+
     @Override
     public void onFinishInputView(boolean finishing) {
+        stopTalk();
         stopVoice();
         preview(null, false);
         super.onFinishInputView(finishing);
@@ -2226,6 +2350,7 @@ public class AiKeyboard extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        stopTalk();
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (shots != null) getContentResolver().unregisterContentObserver(shots);
         closeExtra();
