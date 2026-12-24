@@ -14,7 +14,8 @@ import okhttp3.Response;
 
 /** Gemini answered through its API, used in place of the hidden gemini.google.com page. */
 final class GeminiApi {
-    private static final String[][] MODELS = {{"gemini-3.1-flash-lite", "minimal"}, {"gemini-3.8-flash", "low"}};
+    private static final String[][] MODELS = {{"gemini-3.1-flash-lite", "minimal"}, {"gemini-3.8-flash", "low"},
+            {"gemini-3.5-flash-lite", ""}, {"gemini-flash-latest", ""}};   // spares, with their own default thinking
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build();
 
@@ -56,10 +57,17 @@ final class GeminiApi {
                 files.clear();
             }
             parts.put(new JSONObject().put("text", prompt));
-            for (String[] m : MODELS) {
+            boolean busy = false;
+            for (int n = 0; n < MODELS.length * 2; n++) {
+                if (n == MODELS.length) {           // every model failed: once more, only if some were just busy
+                    if (!busy) break;
+                    Thread.sleep(3000);
+                }
+                if (!alive.ok()) return null;
+                String[] m = MODELS[n % MODELS.length];
                 JSONObject body = new JSONObject()
-                        .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)))
-                        .put("generationConfig", new JSONObject().put("thinkingConfig", new JSONObject().put("thinkingLevel", m[1])));
+                        .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)));
+                if (!m[1].isEmpty()) body.put("generationConfig", new JSONObject().put("thinkingConfig", new JSONObject().put("thinkingLevel", m[1])));
                 Request q = new Request.Builder()
                         .url("https://generativelanguage.googleapis.com/v1beta/models/" + m[0] + ":streamGenerateContent?alt=sse")
                         .header("x-goog-api-key", key)
@@ -72,6 +80,7 @@ final class GeminiApi {
                         String said = "";
                         try { said = new JSONObject(r.body().string()).getJSONObject("error").getString("message"); } catch (Exception ignored) { }
                         err[0] = c == 429 ? "Gemini free limit শেষ, একটু পরে চেষ্টা করুন" : "Gemini error " + c + ": " + said;
+                        if (c >= 500) busy = true;
                         if (c == 400 || c == 429 || c == 404 || c >= 500) continue;     // refused, busy or gone: try the next model
                         return null;
                     }
