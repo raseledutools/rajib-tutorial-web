@@ -14,9 +14,9 @@ import okhttp3.Response;
 
 /** Gemini answered through its API, used in place of the hidden gemini.google.com page. */
 final class GeminiApi {
-    private static final String[][] MODELS = {{"gemini-3.8-flash", "low"}, {"gemini-3.1-flash-lite", "minimal"}};
+    private static final String[][] MODELS = {{"gemini-3.1-flash-lite", "minimal"}, {"gemini-3.8-flash", "low"}};
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
-            .readTimeout(60, TimeUnit.SECONDS).callTimeout(150, TimeUnit.SECONDS).build();
+            .connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build();
 
     private final List<String[]> files = new ArrayList<>();   // {base64, mime type} for the next question
 
@@ -49,6 +49,7 @@ final class GeminiApi {
                         .header("x-goog-api-key", key)
                         .post(RequestBody.create(body.toString(), MediaType.parse("application/json")))
                         .build();
+                StringBuilder out = new StringBuilder();
                 try (Response r = HTTP.newCall(q).execute()) {
                     if (!r.isSuccessful() || r.body() == null) {
                         int c = r.code();
@@ -58,7 +59,6 @@ final class GeminiApi {
                         if (c == 429 || c == 404 || c >= 500) continue;     // busy or gone: try the next model
                         return null;
                     }
-                    StringBuilder out = new StringBuilder();
                     String line;
                     while ((line = r.body().source().readUtf8Line()) != null) {
                         if (!alive.ok()) return null;
@@ -74,6 +74,9 @@ final class GeminiApi {
                     if (out.length() == 0) { err[0] = "Gemini কোনো উত্তর দেয়নি"; return null; }
                     err[0] = "";
                     return out.toString();
+                } catch (java.io.IOException slow) {                // no answer in time: try the next model
+                    if (out.length() > 0) return out.toString();
+                    err[0] = "Gemini সাড়া দিচ্ছে না, internet check করে আবার চাপুন (" + slow.getClass().getSimpleName() + ")";
                 }
             }
         } catch (Exception e) {
