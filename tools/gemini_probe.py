@@ -1,7 +1,7 @@
-import os, json, base64, urllib.request, urllib.error, io, zipfile
+import os, time, json, base64, urllib.request, urllib.error, io, zipfile
 K = os.environ['GEMINI_API_KEY']; B = 'https://generativelanguage.googleapis.com/v1beta/'
 os.makedirs('out', exist_ok=True); log = []
-def call(path, body=None):
+def call(path, body=None, tries=5):
     r = urllib.request.Request(B + path, json.dumps(body).encode() if body else None,
                                {'x-goog-api-key': K, 'Content-Type': 'application/json'})
     try:
@@ -9,6 +9,8 @@ def call(path, body=None):
     except urllib.error.HTTPError as e:
         try: m = json.load(e)['error']['message']
         except Exception: m = ''
+        if e.code == 503 and tries > 1:
+            time.sleep(20); return call(path, body, tries - 1)
         return None, f'HTTP {e.code} {m[:160]}'.replace('\n', ' ')
     except Exception as e: return None, type(e).__name__
 def valid(n, d):
@@ -32,7 +34,7 @@ def run(tag, model, prompt, extra=None):
 j, err = call('models?pageSize=200')
 names = [m['name'].split('/')[1] for m in (j or {}).get('models', [])]
 log.append('models: ' + (err or ', '.join(n for n in names if 'gemini' in n)))
-for m in [n for n in names if 'image' in n and 'gemini' in n][:4]:
+for m in [n for n in names if ('image' in n or 'banana' in n) and 'gemini' in n]:
     run('image', m, 'Generate a picture of a red apple on a table.', {'generationConfig': {'responseModalities': ['TEXT', 'IMAGE']}})
 text = 'gemini-3.8-flash'
 tool = {'tools': [{'code_execution': {}}]}
