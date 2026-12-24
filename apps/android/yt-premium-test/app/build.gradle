@@ -15,6 +15,8 @@ android {
         versionName "1.0"
         // call-registry backend (CI secret PUSH_BACKEND_URL; empty = every number is treated as Paid)
         resValue "string", "ytp_call_backend", System.getenv("PUSH_BACKEND_URL") ?: ""
+        // Gemini voice typing key (CI secret GEMINI_API_KEY; a key saved in the keyboard takes its place)
+        resValue "string", "ytp_gemini_key", System.getenv("GEMINI_API_KEY") ?: ""
     }
 
     signingConfigs {

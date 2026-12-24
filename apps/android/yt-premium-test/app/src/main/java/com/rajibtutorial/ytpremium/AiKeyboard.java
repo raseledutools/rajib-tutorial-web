@@ -1742,6 +1742,7 @@ public class AiKeyboard extends InputMethodService {
             return;
         }
         String key = getSharedPreferences("ytp", MODE_PRIVATE).getString(GeminiKeyActivity.PREF, "");
+        if (key.isEmpty()) key = getString(R.string.ytp_gemini_key);   // built into the app
         if (key.isEmpty()) { askGeminiKey(); return; }
         final int at = field;
         stt = new GeminiLive(key, voiceIsBn() ? new String[]{"bn-BD", "en-US"} : new String[]{"en-US"}, new GeminiLive.Listener() {
