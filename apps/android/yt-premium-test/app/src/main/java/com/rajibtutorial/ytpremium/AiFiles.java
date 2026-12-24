@@ -64,24 +64,35 @@ final class AiFiles extends LinearLayout {
 
     /** the conversation as a list of turns: who spoke, the words, then pictures, files and code */
     private static final String SCAN = "(function(id){" + HOOK
-            + "var q={chatgpt:'[data-testid^=\"conversation-turn-\"],[data-message-author-role]',"
-            + "claude:'[data-test-render-count],[data-testid=\"user-message\"],.font-claude-response',"
-            + "gemini:'user-query,model-response'}[id];"
-            + "var all=[].slice.call(document.querySelectorAll(q)).filter(function(e){for(var p=e.parentElement;p;p=p.parentElement)if(p.matches(q))return false;return true;});"
-            + "if(!all.length){var m=document.querySelector('main');if(m)all=[m];}"
-            + "var n=0,out=[];all.slice(-20).forEach(function(e){"
-            + "var me=e.matches('user-query,[data-testid=\"user-message\"]')||!!e.querySelector('[data-testid=\"user-message\"],[data-message-author-role=\"user\"]')"
-            + "||e.getAttribute('data-turn')==='user'||e.getAttribute('data-message-author-role')==='user';"
-            + "var t=(e.innerText||''),parts=[];"
-            + "e.querySelectorAll('pre').forEach(function(p){var x=p.innerText;if(x.trim()){t=t.replace(x,'');parts.push({t:'code',u:x.slice(0,50000),n:x.trim().split('\\n')[0].slice(0,40)});}});"
-            + "e.querySelectorAll('img').forEach(function(i){if(i.naturalWidth>=200&&i.naturalHeight>=120)parts.push({t:'img',u:i.currentSrc||i.src,n:''});});"
-            + "e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{parts.push({t:'img',u:c.toDataURL(),n:''});}catch(x){}}});"
-            + "e.querySelectorAll('a[href]').forEach(function(a){var h=a.href;if(a.hasAttribute('download')||/^(blob:|sandbox:)|\\/files?\\/|\\.(pdf|zip|docx?|xlsx?|pptx?|csv|txt|apk|json|py|java|kt)($|\\?)/i.test(h))"
-            + "parts.push({t:'file',u:h,n:a.download||a.innerText.trim().slice(0,60)});});"
-            + "e.querySelectorAll('button,[role=button]').forEach(function(b){var s=(b.getAttribute('aria-label')||'')+' '+b.innerText;"
-            + "if(/download|ডাউনলোড|\\.(pdf|zip|docx|xlsx|pptx|csv)\\b/i.test(s)){b.setAttribute('data-rf',++n);parts.push({t:'btn',u:''+n,n:s.trim().slice(0,60)});}});"
-            + "out.push({me:me,x:t.trim().slice(0,8000),p:parts});});"
-            + "return JSON.stringify(out);})";
+            + "var q={chatgpt:'[data-testid^=\"conversation-turn-\"],[data-message-author-role]',claude:'[data-test-render-count],[data-testid=\"user-message\"],.font-claude-response',gemini:'user-query,model-response'}[id];\n"
+            + "var BODY={chatgpt:'.markdown,[data-message-author-role=\"user\"] .whitespace-pre-wrap',claude:'[data-testid=\"user-message\"],.standard-markdown,.progressive-markdown',gemini:'user-query .query-text,message-content'}[id];\n"
+            + "var SKIP='button,[role=button],[role=menu],nav,header,footer,svg,style,script,pre,form,details,model-thoughts,.thoughts-container,[data-testid*=\"thinking\"],[aria-hidden=\"true\"],.sr-only,.cdk-visually-hidden';\n"
+            + "var all=[].slice.call(document.querySelectorAll(q)).filter(function(e){for(var p=e.parentElement;p;p=p.parentElement)if(p.matches(q))return false;return true;});\n"
+            + "function tx(root){var out='';function nl(){if(out&&!/\\n$/.test(out))out+='\\n';}\n"
+            + "function walk(x){if(x.nodeType===3){var v=x.nodeValue.replace(/\\s+/g,' ');if(!out||/\\s$/.test(out))v=v.replace(/^ /,'');out+=v;return;}\n"
+            + "if(x.nodeType!==1||(x!==root&&x.matches(SKIP)))return;var g=x.tagName;if(g==='BR'){out+='\\n';return;}\n"
+            + "var b=/^(P|DIV|UL|OL|LI|H[1-6]|TABLE|TR|BLOCKQUOTE|SECTION|ARTICLE)$/.test(g);if(b)nl();if(g==='LI')out+='• ';\n"
+            + "if((g==='TD'||g==='TH')&&x.previousElementSibling)out+=' | ';for(var c=x.firstChild;c;c=c.nextSibling)walk(c);if(b)nl();}\n"
+            + "walk(root);return out.replace(/[ \\t]+\\n/g,'\\n').trim();}\n"
+            + "var n=0,out=[];all.slice(-20).forEach(function(e){\n"
+            + "var me=e.matches('user-query,[data-testid=\"user-message\"]')||!!e.querySelector('[data-testid=\"user-message\"],[data-message-author-role=\"user\"]')||e.getAttribute('data-turn')==='user'||e.getAttribute('data-message-author-role')==='user';\n"
+            + "var bodies=e.matches(BODY)?[e]:[].slice.call(e.querySelectorAll(BODY)).filter(function(x){if(x.closest('details,model-thoughts,.thoughts-container,[data-testid*=\"thinking\"]'))return false;for(var p=x.parentElement;p&&p!==e;p=p.parentElement)if(p.matches(BODY))return false;return true;});\n"
+            + "var t=(bodies.length?bodies:[e]).map(tx).filter(Boolean).join('\\n'),parts=[],seen={};\n"
+            + "function add(o){var k=o.t+o.u;if(!seen[k]){seen[k]=1;parts.push(o);}}\n"
+            + "e.querySelectorAll('pre').forEach(function(p){var x=(p.querySelector('code')||p).textContent.replace(/\\n+$/,'');if(x.trim())add({t:'code',u:x.slice(0,50000),n:x.trim().split('\\n')[0].slice(0,40)});});\n"
+            + "e.querySelectorAll('img').forEach(function(i){var u=i.currentSrc||i.src;if(!u||/favicon|avatar|\\/profile|gstatic\\.com\\/(images|lamda)|\\.svg($|\\?)/i.test(u))return;\n"
+            + "i.loading='eager';var w=i.naturalWidth||+i.getAttribute('width'),h=i.naturalHeight||+i.getAttribute('height');\n"
+            + "if((w&&w<100)||(h&&h<60))return;add({t:'img',u:u,n:''});});\n"
+            + "e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{add({t:'img',u:c.toDataURL(),n:''});}catch(x){}}});\n"
+            + "var EXT=/\\.(pdf|zip|docx?|xlsx?|pptx?|csv|txt|md|apk|json|html?|py|js|java|kt)($|\\?|\\s)/i;\n"
+            + "e.querySelectorAll('a[href]').forEach(function(a){var h=a.href;if(a.hasAttribute('download')||/^(blob:|sandbox:)|\\/files?\\//i.test(h)||EXT.test(h))add({t:'file',u:h,n:a.download||a.textContent.trim().slice(0,60)});});\n"
+            + "e.querySelectorAll('button,[role=button]').forEach(function(b){var s=((b.getAttribute('aria-label')||'')+' '+b.textContent).trim();\n"
+            + "var dl=/download|ডাউনলোড/i.test(s),card=!dl&&(EXT.test(s)||/artifact|preview contents|open (document|file)/i.test(s+' '+b.className));\n"
+            + "if(dl||card){b.setAttribute('data-rf',++n);add({t:dl?'btn':'card',u:''+n,n:s.slice(0,60)});}});\n"
+            + "if(e.querySelector('iframe,.artifact-block-cell'))add({t:'card',u:'',n:'চার্ট / আর্টিফ্যাক্ট'});\n"
+            + "if(t||parts.length)out.push({me:me,x:t.slice(0,8000),p:parts});});\n"
+            + "return JSON.stringify(out);\n"
+            + "})";
 
     /** Gemini answers from the API have no web page, so their chat is kept here */
     private static final List<String[]> API = new ArrayList<>();   // {"me" or "ai", text}
@@ -332,6 +343,13 @@ final class AiFiles extends LinearLayout {
         BitmapFactory.Options opt = new BitmapFactory.Options();
         opt.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, opt);
+        if (opt.outWidth <= 0) {   // not a bitmap the phone can draw (SVG, a login page...)
+            TextView t = text("🖼 ছবিটা এখানে দেখানো গেল না, চেপে পেজে দেখুন");
+            t.setOnClickListener(v -> page());
+            box.addView(t);
+            return;
+        }
+        final String real = opt.outMimeType == null ? mime : opt.outMimeType;
         opt.inSampleSize = Math.max(1, opt.outWidth / 700);
         opt.inJustDecodeBounds = false;
         ImageView im = new ImageView(getContext());
@@ -339,22 +357,22 @@ final class AiFiles extends LinearLayout {
         im.setImageBitmap(BitmapFactory.decodeByteArray(data, 0, data.length, opt));
         box.addView(im, new LayoutParams(-1, -2));
         LinearLayout row = new LinearLayout(getContext());
-        final String name = "ai_" + System.currentTimeMillis() + "." + ext(mime);
+        final String name = "ai_" + System.currentTimeMillis() + "." + ext(real);
         button(row, "অ্যাপে পাঠান", v -> {
             try {
                 File f = new File(getContext().getCacheDir(), "ai_send");
                 try (OutputStream out = new FileOutputStream(f)) { out.write(data); }
-                host.sendFile(Uri.fromFile(f), mime);
+                host.sendFile(Uri.fromFile(f), real);
             } catch (Exception e) { host.note("পাঠানো গেল না"); }
         });
-        button(row, "💾 সেভ", v -> host.note(save(getContext(), data, name, mime)));
+        button(row, "💾 সেভ", v -> host.note(save(getContext(), data, name, real)));
         box.addView(row, new LayoutParams(-1, Ui.dp(getContext(), 40)));
     }
 
     private void item(final WebView w, final JSONObject o) {
         final String type = o.optString("t"), u = o.optString("u"), n = o.optString("n");
         if (type.equals("code")) {
-            TextView t = text("📄 " + n + "\n(চাপলে অ্যাপের বক্সে বসবে)");
+            TextView t = text("📄 " + n);
             t.setOnClickListener(v -> host.toChat(u));
             list.addView(t);
         } else if (type.equals("img")) {
@@ -371,8 +389,15 @@ final class AiFiles extends LinearLayout {
                 picture(frame, data, mime);
                 bottom();
             });
+        } else if (type.equals("card")) {
+            TextView t = text("🗂 " + n);
+            t.setOnClickListener(v -> {
+                page();
+                if (!u.isEmpty()) w.evaluateJavascript("var b=document.querySelector('[data-rf=\\\"" + u + "\\\"]');if(b)b.click();", null);
+            });
+            list.addView(t);
         } else {
-            TextView t = text("📎 " + (n.isEmpty() ? "ফাইল" : n) + "\n(চাপলে ডাউনলোড)");
+            TextView t = text("📎 " + (n.isEmpty() ? "ফাইল" : n));
             t.setOnClickListener(v -> {
                 host.note("ডাউনলোড হচ্ছে…");
                 if (type.equals("file")) { fetchAndSave(getContext(), w, u, n, host); return; }
@@ -423,11 +448,21 @@ final class AiFiles extends LinearLayout {
 
     /** reads a link with the page's own login; falls back to a direct request when the page may not */
     private static void read(Context c, WebView w, String url, Got got) {
+        if (url.startsWith("data:")) {
+            int c0 = url.indexOf(',');
+            try {
+                got.done(Base64.decode(url.substring(c0 + 1), Base64.DEFAULT), url.substring(5, c0).split(";")[0]);
+            } catch (Exception e) { got.done(null, null); }
+            return;
+        }
         final String key = "k" + System.nanoTime();
         final String ua = WebSettings.getDefaultUserAgent(c);
-        w.evaluateJavascript(HOOK + "(function(u,k){fetch(u,{credentials:'include'}).then(function(r){if(!r.ok)throw 0;return r.blob()})"
-                + ".then(function(b){if(b.size>" + MAX + ")throw 0;var f=new FileReader();f.onload=function(){window.__rf.out[k]=f.result};f.readAsDataURL(b)})"
-                + ".catch(function(){window.__rf.out[k]='err'})})(" + JSONObject.quote(url) + ",'" + key + "')", null);
+        w.evaluateJavascript(HOOK + "(function(u,k){function get(c){return fetch(u,{credentials:c}).then(function(r){if(!r.ok)throw 0;return r.blob()})}"
+                + "function canvas(){try{var i=[].slice.call(document.images).filter(function(x){return (x.currentSrc||x.src)===u})[0];"
+                + "var c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);"
+                + "var d=c.toDataURL();window.__rf.out[k]=d.length>100?d:'err'}catch(x){window.__rf.out[k]='err'}}"
+                + "get('include').catch(function(){return get('omit')}).then(function(b){if(b.size>" + MAX + ")throw 0;var f=new FileReader();"
+                + "f.onload=function(){window.__rf.out[k]=f.result};f.readAsDataURL(b)}).catch(canvas)})(" + JSONObject.quote(url) + ",'" + key + "')", null);
         final int[] tries = {0};
         UI.postDelayed(new Runnable() {
             @Override public void run() {
@@ -437,7 +472,7 @@ final class AiFiles extends LinearLayout {
                     if (s.startsWith("data:") && comma > 0) {
                         String m = s.substring(5, comma).split(";")[0];
                         got.done(Base64.decode(s.substring(comma + 1), Base64.DEFAULT), m.isEmpty() ? "application/octet-stream" : m);
-                    } else if (s.equals("err") && url.startsWith("http")) direct(url, ua, got);
+                    } else if ((s.equals("err") || tries[0] > 20) && url.startsWith("http")) direct(url, ua, got);
                     else if (s.equals("err") || ++tries[0] > 40) got.done(null, null);
                     else UI.postDelayed(this, 500);
                 });
