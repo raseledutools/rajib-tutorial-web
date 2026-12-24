@@ -401,7 +401,13 @@ final class ChatGptWeb {
     }
 
     String ask(String id, String prompt, String[] err, Alive alive, java.util.function.Consumer<String> partial) {
-        if (viaApi(id)) return gemini.ask(GeminiApi.key(act), prompt, err, alive, partial);
+        if (viaApi(id)) {
+            String r = gemini.ask(GeminiApi.key(act), prompt, err, alive, partial);
+            final String why = err[0];   // the keyboard's status line cuts long errors off
+            if (r == null && why != null && !why.isEmpty())
+                ui.post(() -> android.widget.Toast.makeText(act, why, android.widget.Toast.LENGTH_LONG).show());
+            return r;
+        }
         final Site s = site(id);
         if (s == null) {
             err[0] = "অজানা AI";

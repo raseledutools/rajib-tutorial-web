@@ -30,13 +30,29 @@ final class GeminiApi {
 
     synchronized void attach(String b64, String mime) { files.add(new String[]{b64, mime}); }
 
+    /** the type to send a file as, null when the API cannot read it */
+    private static String accepted(String mime) {
+        String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT).split(";")[0].trim();
+        if (m.equals("image/jpg")) return "image/jpeg";
+        if (m.matches("image/(png|jpeg|webp|heic|heif)|application/pdf|(audio|video)/.+")) return m;
+        if (m.startsWith("text/") || m.matches("application/(json|xml|javascript|x-sh|csv|x-yaml|sql)")) return "text/plain";
+        return null;
+    }
+
     /** blocking, never on the UI thread. Returns null and fills err[0] when there is no answer. */
     String ask(String key, String prompt, String[] err, ChatGptWeb.Alive alive, java.util.function.Consumer<String> partial) {
         try {
             JSONArray parts = new JSONArray();
             synchronized (this) {
-                for (String[] f : files)
-                    parts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", f[1]).put("data", f[0])));
+                for (String[] f : files) {
+                    String mime = accepted(f[1]);
+                    if (mime == null) {   // sending it anyway fails the whole question with error 400
+                        err[0] = "Gemini এই ধরনের ফাইল পড়তে পারে না (" + f[1] + ")। PDF, ছবি বা text ফাইল দিন।";
+                        files.clear();
+                        return null;
+                    }
+                    parts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", f[0])));
+                }
                 files.clear();
             }
             parts.put(new JSONObject().put("text", prompt));
@@ -56,7 +72,7 @@ final class GeminiApi {
                         String said = "";
                         try { said = new JSONObject(r.body().string()).getJSONObject("error").getString("message"); } catch (Exception ignored) { }
                         err[0] = c == 429 ? "Gemini free limit শেষ, একটু পরে চেষ্টা করুন" : "Gemini error " + c + ": " + said;
-                        if (c == 429 || c == 404 || c >= 500) continue;     // busy or gone: try the next model
+                        if (c == 400 || c == 429 || c == 404 || c >= 500) continue;     // refused, busy or gone: try the next model
                         return null;
                     }
                     String line;
