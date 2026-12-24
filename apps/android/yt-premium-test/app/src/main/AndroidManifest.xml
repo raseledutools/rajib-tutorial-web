@@ -193,6 +193,7 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/chat_reader" />
         </service>
+        <activity android:name=".GeminiKeyActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
         <activity android:name=".MicPermActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <provider android:name=".KbImageProvider" android:authorities="${applicationId}.kbimage" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".AttachActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />

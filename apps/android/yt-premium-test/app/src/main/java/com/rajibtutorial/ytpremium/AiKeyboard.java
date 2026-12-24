@@ -858,7 +858,7 @@ public class AiKeyboard extends InputMethodService {
             @Override public void onTextChanged(CharSequence x, int a, int b, int c) { }
             @Override public void afterTextChanged(android.text.Editable e) {
                 ui.removeCallbacks(clearStatus);
-                if (e.length() > 0 && !busy && mic == null) ui.postDelayed(clearStatus, 2800);
+                if (e.length() > 0 && !busy && stt == null) ui.postDelayed(clearStatus, 2800);
                 refreshBar();
             }
         });
@@ -1713,13 +1713,13 @@ public class AiKeyboard extends InputMethodService {
     private void refreshMic() {
         if (micKey == null) return;
         micKey.hint = voiceIsBn() ? "BN" : "EN";
-        micKey.active = mic != null || dictState != 0;
+        micKey.active = stt != null;
         micKey.invalidate();
     }
 
     /** hold the mic: talk in the other language without changing the keyboard */
     private void switchVoice() {
-        boolean bn = !voiceIsBn(), listening = mic != null;
+        boolean bn = !voiceIsBn(), listening = stt != null;
         voiceBn = bn;
         refreshMic();
         if (listening) stopVoice();
@@ -1727,121 +1727,56 @@ public class AiKeyboard extends InputMethodService {
         if (listening) voice();
     }
 
-    private android.speech.SpeechRecognizer mic;
-    private Runnable listenAgain;            // restarts the recogniser after each sentence or pause
-    private int quiet;                       // rounds in a row that heard nothing
-
-    /** listens inside the keyboard (the phone's speech engine does the recognising), Bangla or English like the keyboard */
-    /** Google's recogniser (works over the internet, smoother), or null when the phone has none */
-    private android.content.ComponentName googleSpeech() {
-        java.util.List<android.content.pm.ResolveInfo> all = getPackageManager()
-                .queryIntentServices(new android.content.Intent("android.speech.RecognitionService"), 0);
-        for (String want : new String[]{"com.google.android.googlequicksearchbox", "com.google.android.tts"})
-            for (android.content.pm.ResolveInfo r : all)
-                if (want.equals(r.serviceInfo.packageName))
-                    return new android.content.ComponentName(want, r.serviceInfo.name);
-        return null;
-    }
-
-    /** mic tap: the AI site's own voice-to-text button in the hidden page; tap again to get the text */
+    /** mic tap: speech goes to Gemini live transcription and is typed while you talk; tap again to stop */
     private void voice() {
         if (talking) { stopTalk(); return; }
-        if (dictState == 2) { dictStop(); return; }
-        if (dictState != 0) { stopVoice(); status.setText("Voice bondho"); return; }
+        if (stt != null) {
+            if (stt.stopping()) stopVoice();
+            else { status.setText("শেষ হচ্ছে…"); stt.finish(); }
+            return;
+        }
         finishWord();
-        if (ai == null) return;
         if (secret()) { status.setText("Password box e voice bondho"); return; }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             startActivity(new android.content.Intent(this, MicPermActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        if (busy && System.currentTimeMillis() - busySince < 160000) { status.setText("AI typing… ektu opekkha"); return; }
-        final String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
-        final int round = ++dictRound;
-        final ChatGptWeb a = ai;
-        dictState = 1;
+        String key = getSharedPreferences("ytp", MODE_PRIVATE).getString(GeminiKeyActivity.PREF, "");
+        if (key.isEmpty()) { askGeminiKey(); return; }
+        final int at = field;
+        stt = new GeminiLive(key, voiceIsBn() ? new String[]{"bn-BD", "en-US"} : new String[]{"en-US"}, new GeminiLive.Listener() {
+            @Override public void ready() { status.setText("🎙 বলুন… (থামাতে mic চাপুন)"); }
+            @Override public void text(String t, boolean done) {
+                InputConnection c = getCurrentInputConnection();
+                if (c == null || at != field || secret()) { stopVoice(); return; }
+                if (done) c.commitText(t.trim() + " ", 1);
+                else c.setComposingText(t, 1);
+                ownEdit = System.currentTimeMillis();
+            }
+            @Override public void closed(String error, boolean badKey) {
+                stopVoice();
+                if (error != null) status.setText(error);
+                if (badKey) askGeminiKey();
+            }
+        });
         refreshMic();
-        status.setText("Voice চালু হচ্ছে…");
-        new Thread(() -> {
-            final String fail = a.prepare(id, () -> a == ai && round == dictRound);
-            ui.post(() -> {
-                if (round != dictRound) return;
-                if (fail != null) { stopVoice(); status.setText(fail); }
-                else dictStart(round, id, 0);
-            });
-        }).start();
+        status.setText("Gemini তে যুক্ত হচ্ছে…");
+        stt.start();
     }
 
-    private int dictState;                   // 0 off, 1 opening, 2 recording, 3 waiting for the text
-    private int dictRound;
-    private String dictId;
+    private GeminiLive stt;
 
-    private void dictStart(final int round, final String id, final int tries) {
-        if (round != dictRound || ai == null) return;
-        ai.mirror(id, "");
-        ai.pressDictation(id, true, v -> {
-            if (round != dictRound) return;
-            if ("ok".equals(v)) {
-                dictState = 2;
-                dictId = id;
-                status.setText("🎙 বলুন… শেষ হলে mic চাপুন");
-            } else if (tries < 8) {
-                ui.postDelayed(() -> dictStart(round, id, tries + 1), 700);
-            } else {
-                stopVoice();
-                android.widget.Toast.makeText(this, "Voice বাটন পাইনি: " + v, android.widget.Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    private void dictStop() {
-        final int round = dictRound, at = field;
-        final String id = dictId;
-        dictState = 3;
-        status.setText("লেখা আসছে…");
-        ai.pressDictation(id, false, v -> {
-            if (round != dictRound) return;
-            if (!"ok".equals(v)) {
-                stopVoice();
-                android.widget.Toast.makeText(this, "Voice শেষ করার বাটন পাইনি: " + v, android.widget.Toast.LENGTH_LONG).show();
-                return;
-            }
-            dictText(round, id, at, "", 0);
-        });
-    }
-
-    /** waits until the page's chat box stops changing, then types that text */
-    private void dictText(final int round, final String id, final int at, final String last, final int tries) {
-        ui.postDelayed(() -> {
-            if (round != dictRound || ai == null) return;
-            ai.boxText(id, t -> {
-                if (round != dictRound) return;
-                if (!t.isEmpty() && t.equals(last)) {
-                    InputConnection c = getCurrentInputConnection();
-                    ai.mirror(id, "");
-                    dictState = 0;
-                    refreshMic();
-                    status.setText("");
-                    if (c != null && at == field && !secret()) c.commitText(t + " ", 1);
-                } else if (tries < 40) dictText(round, id, at, t, tries + 1);
-                else { stopVoice(); status.setText("কোনো লেখা পাইনি, আবার চেষ্টা করুন"); }
-            });
-        }, 400);
+    private void askGeminiKey() {
+        status.setText("Gemini API key বসান");
+        startActivity(new android.content.Intent(this, GeminiKeyActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private void stopVoice() {
-        if (dictState != 0) {                   // drop the recording; reloading the page frees the microphone
-            dictState = 0;
-            dictRound++;
-            if (ai != null) ai.endVoice(AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)));
-            refreshMic();
-        }
-        if (mic == null) return;
-        ui.removeCallbacks(listenAgain);
+        if (stt == null) return;
+        stt.close();
+        stt = null;
         InputConnection c = getCurrentInputConnection();
         if (c != null) c.finishComposingText();       // keep what was already heard
-        mic.destroy();
-        mic = null;
         refreshMic();
         status.setText("");
     }

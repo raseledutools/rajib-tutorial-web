@@ -72,6 +72,7 @@ android {
 
 dependencies {
     implementation 'androidx.core:core:1.13.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'   // keyboard voice typing (Gemini live WebSocket)
     implementation 'androidx.webkit:webkit:1.11.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'   // Facebook mode pull-to-refresh
     // background update check while the app is closed
