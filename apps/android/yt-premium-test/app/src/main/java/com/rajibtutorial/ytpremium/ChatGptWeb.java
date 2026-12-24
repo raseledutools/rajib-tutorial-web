@@ -939,6 +939,7 @@ final class ChatGptWeb {
         WebView w = new QuietWebView(act);
         configure(w);
         w.setWebViewClient(makeClient());
+        w.setDownloadListener((url, ua, disposition, mime, length) -> AiFiles.download(act, w, url, disposition, mime));
         w.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final android.webkit.PermissionRequest req) {     // microphone for voice chat

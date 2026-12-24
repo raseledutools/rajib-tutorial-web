@@ -108,7 +108,27 @@ public class AiKeyboard extends InputMethodService {
         extra.requestLayout();
     }
 
+    private AiFiles filesPanel;
+
+    /** all pictures, files and code from the AI pages, inside the keyboard */
+    private void toggleFiles() {
+        if (filesPanel != null) { closeExtra(); return; }
+        if (secret()) { status.setText("Password box e AI bondho"); return; }
+        closeExtra();
+        finishWord();
+        filesPanel = new AiFiles(this, ai, new AiFiles.Host() {
+            @Override public void toChat(String text) { commit(text); closeExtra(); }
+            @Override public void sendFile(android.net.Uri file, String mime) { pasteImage(file, mime); }
+            @Override public void note(String text) { status.setText(text); }
+            @Override public void close() { closeExtra(); }
+        });
+        openExtra(filesPanel, 0.5f);
+        toolsOpen = false;
+        refreshBar();
+    }
+
     private void closeExtra() {
+        if (filesPanel != null) { filesPanel.release(); filesPanel = null; }
         if (aiPanel != null) {
             finishWord();
             aiPanel.release();
@@ -140,7 +160,7 @@ public class AiKeyboard extends InputMethodService {
 
     /** read the post while writing a comment or reply */
     private void togglePost() {
-        boolean wasPost = extra.getVisibility() == View.VISIBLE && aiPanel == null;
+        boolean wasPost = extra.getVisibility() == View.VISIBLE && aiPanel == null && filesPanel == null;
         closeExtra();
         if (wasPost) return;
         if (!ChatReader.enabled()) {
@@ -798,6 +818,9 @@ public class AiKeyboard extends InputMethodService {
         tools.addView(bossBtn, 2);
         tools.removeView(deepBtn);
         tools.addView(deepBtn, 3);
+        TextView got = tool(tools, "📥 AI ফাইল", v -> toggleFiles());
+        tools.removeView(got);
+        tools.addView(got, 1);
         aiModeBtn = tool(tools, "🤖 AI", v -> toggleAiMode());
         postBtn = tool(tools, "📄 পোস্ট", v -> togglePost());
         TextView longBtn = tool(tools, "📝 বড় কমেন্ট", v -> run(0, "LONG"));
