@@ -89,8 +89,16 @@ public class AiKeyboard extends InputMethodService {
     /** in AI mode every key goes into the highlighted AI page instead of the app */
     @Override
     public InputConnection getCurrentInputConnection() {
-        return aiPanel != null ? aiPanel.input() : super.getCurrentInputConnection();
+        if (aiPanel != null) return aiPanel.input();
+        InputConnection c = super.getCurrentInputConnection();
+        EditorInfo e = getCurrentInputEditorInfo();
+        // in this app's own pages every read from the page would freeze the keyboard: see OwnAppConnection
+        if (c == null || e == null || !getPackageName().equals(e.packageName)) return c;
+        if (own == null || own.base != c) own = new OwnAppConnection(c);
+        return own;
     }
+
+    private OwnAppConnection own;
 
     private void openExtra(View v, float share) {
         extra.removeAllViews();
@@ -2115,6 +2123,8 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onUpdateSelection(int os, int oe, int ns, int ne, int cs, int ce) {
         super.onUpdateSelection(os, oe, ns, ne, cs, ce);
+        // the box was emptied (sent) or the cursor was moved by hand: what is remembered no longer fits
+        if (own != null && System.currentTimeMillis() - own.wrote > 700 && (ne == 0 || Math.abs(ns - os) > 1)) own.forget();
         autoCap();
         watchSent();
         if (word.length() == 0) suggest();
@@ -2151,6 +2161,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public void onStartInput(EditorInfo info, boolean restarting) {
         super.onStartInput(info, restarting);
+        if (own != null && !restarting) own.forget();
         word.setLength(0);
         if (!restarting) field++;
         shift = !caps && !bangla && info != null && info.inputType != 0 && getCurrentInputConnection() != null
