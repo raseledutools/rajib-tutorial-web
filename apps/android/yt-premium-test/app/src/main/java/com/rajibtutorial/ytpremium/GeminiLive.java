@@ -27,7 +27,7 @@ final class GeminiLive extends WebSocketListener {
 
     private static final String URL = "https://generativelanguage.googleapis.com/ws/"
             + "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-    private static final String MODEL = "models/gemini-3.5-transcribe-live";
+    private static final String MODEL = "models/gemini-transcribe-live-1";
     private static final int RATE = 16000;
     private static final OkHttpClient HTTP = new OkHttpClient();
 
