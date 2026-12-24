@@ -1713,7 +1713,7 @@ public class AiKeyboard extends InputMethodService {
     private void refreshMic() {
         if (micKey == null) return;
         micKey.hint = voiceIsBn() ? "BN" : "EN";
-        micKey.active = mic != null;
+        micKey.active = mic != null || dictState != 0;
         micKey.invalidate();
     }
 
@@ -1743,77 +1743,99 @@ public class AiKeyboard extends InputMethodService {
         return null;
     }
 
+    /** mic tap: the AI site's own voice-to-text button in the hidden page; tap again to get the text */
     private void voice() {
         if (talking) { stopTalk(); return; }
+        if (dictState == 2) { dictStop(); return; }
+        if (dictState != 0) { stopVoice(); status.setText("Voice bondho"); return; }
         finishWord();
-        if (mic != null) { stopVoice(); status.setText("Voice bondho"); return; }
+        if (ai == null) return;
         if (secret()) { status.setText("Password box e voice bondho"); return; }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             startActivity(new android.content.Intent(this, MicPermActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
-        final android.content.ComponentName google = googleSpeech();   // online only: never the phone's offline engine
-        if (google == null) { status.setText("Voice typing er jonno Google app install/enable korun"); return; }
-        final boolean bn = voiceIsBn();
-        final String lang = bn ? "bn-BD" : "en-US";
-        final int at = field;
-        final android.content.Intent ask = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
-        quiet = 0;
-        listenAgain = () -> { if (mic != null && at == field) mic.startListening(ask); };
-        mic = android.speech.SpeechRecognizer.createSpeechRecognizer(this, google);
+        if (busy && System.currentTimeMillis() - busySince < 160000) { status.setText("AI typing… ektu opekkha"); return; }
+        final String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
+        final int round = ++dictRound;
+        final ChatGptWeb a = ai;
+        dictState = 1;
         refreshMic();
-        mic.setRecognitionListener(new android.speech.RecognitionListener() {
-            private String first(android.os.Bundle b) {
-                java.util.ArrayList<String> l = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                String t = l == null || l.isEmpty() ? "" : l.get(0);
-                return bn && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("voice_bn", true) ? bnizeVoice(t) : t;
-            }
-            @Override public void onReadyForSpeech(android.os.Bundle b) { status.setText(bn ? "🎙 বলুন… (থামাতে আবার চাপুন)" : "🎙 Speak… (tap again to stop)"); }
-            @Override public void onPartialResults(android.os.Bundle b) {
-                InputConnection c = getCurrentInputConnection();
-                String t = first(b);
-                if (c != null && at == field && !t.isEmpty()) c.setComposingText(t, 1);
-            }
-            @Override public void onResults(android.os.Bundle b) {
-                InputConnection c = getCurrentInputConnection();
-                String t = first(b);
-                if (c != null && at == field && !t.isEmpty()) c.commitText(t + " ", 1);
-                quiet = 0;
-                ui.postDelayed(listenAgain, 10);           // go on with the next sentence
-            }
-            @Override public void onError(int code) {
-                InputConnection c = getCurrentInputConnection();
-                if (c != null) c.finishComposingText();    // keep what was already heard
-                // 1, 2 network; 4 server; 9 permission; 12, 13 language: retrying will not help
-                if (code == 1 || code == 2 || code == 4 || code == 9 || code == 12 || code == 13) {
-                    stopVoice();
-                    status.setText(code == 9 ? "Google app ke mic permission din"
-                            : code == 12 || code == 13 ? "Ei bhasha online engine e pawa jacche na"
-                            : "Internet connection check korun");
-                    return;
-                }
-                if (code != android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && ++quiet < 20) {
-                    ui.removeCallbacks(listenAgain);
-                    ui.postDelayed(listenAgain, 100);      // a pause is not the end
-                    return;
-                }
+        status.setText("Voice চালু হচ্ছে…");
+        new Thread(() -> {
+            final String fail = a.prepare(id, () -> a == ai && round == dictRound);
+            ui.post(() -> {
+                if (round != dictRound) return;
+                if (fail != null) { stopVoice(); status.setText(fail); }
+                else dictStart(round, id, 0);
+            });
+        }).start();
+    }
+
+    private int dictState;                   // 0 off, 1 opening, 2 recording, 3 waiting for the text
+    private int dictRound;
+    private String dictId;
+
+    private void dictStart(final int round, final String id, final int tries) {
+        if (round != dictRound || ai == null) return;
+        ai.mirror(id, "");
+        ai.pressDictation(id, true, v -> {
+            if (round != dictRound) return;
+            if ("ok".equals(v)) {
+                dictState = 2;
+                dictId = id;
+                status.setText("🎙 বলুন… শেষ হলে mic চাপুন");
+            } else if (tries < 8) {
+                ui.postDelayed(() -> dictStart(round, id, tries + 1), 700);
+            } else {
                 stopVoice();
-                status.setText("Voice bondho holo (" + code + "), abar chapo");
+                android.widget.Toast.makeText(this, "Voice বাটন পাইনি: " + v, android.widget.Toast.LENGTH_LONG).show();
             }
-            @Override public void onBeginningOfSpeech() { }
-            @Override public void onRmsChanged(float v) { }
-            @Override public void onBufferReceived(byte[] x) { }
-            @Override public void onEndOfSpeech() { }
-            @Override public void onEvent(int t, android.os.Bundle b) { }
         });
-        mic.startListening(ask);
+    }
+
+    private void dictStop() {
+        final int round = dictRound, at = field;
+        final String id = dictId;
+        dictState = 3;
+        status.setText("লেখা আসছে…");
+        ai.pressDictation(id, false, v -> {
+            if (round != dictRound) return;
+            if (!"ok".equals(v)) {
+                stopVoice();
+                android.widget.Toast.makeText(this, "Voice শেষ করার বাটন পাইনি: " + v, android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            dictText(round, id, at, "", 0);
+        });
+    }
+
+    /** waits until the page's chat box stops changing, then types that text */
+    private void dictText(final int round, final String id, final int at, final String last, final int tries) {
+        ui.postDelayed(() -> {
+            if (round != dictRound || ai == null) return;
+            ai.boxText(id, t -> {
+                if (round != dictRound) return;
+                if (!t.isEmpty() && t.equals(last)) {
+                    InputConnection c = getCurrentInputConnection();
+                    ai.mirror(id, "");
+                    dictState = 0;
+                    refreshMic();
+                    status.setText("");
+                    if (c != null && at == field && !secret()) c.commitText(t + " ", 1);
+                } else if (tries < 40) dictText(round, id, at, t, tries + 1);
+                else { stopVoice(); status.setText("কোনো লেখা পাইনি, আবার চেষ্টা করুন"); }
+            });
+        }, 400);
     }
 
     private void stopVoice() {
+        if (dictState != 0) {                   // drop the recording; reloading the page frees the microphone
+            dictState = 0;
+            dictRound++;
+            if (ai != null) ai.endVoice(AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)));
+            refreshMic();
+        }
         if (mic == null) return;
         ui.removeCallbacks(listenAgain);
         InputConnection c = getCurrentInputConnection();

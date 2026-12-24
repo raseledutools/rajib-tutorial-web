@@ -159,6 +159,42 @@ final class ChatGptWeb {
 
     // ---------- the site's voice mode, run inside the hidden page ----------
 
+    /** taps the page's voice-to-text button (start) or the one that finishes the recording */
+    void pressDictation(String id, boolean start, final java.util.function.Consumer<String> done) {
+        final Site s = site(id);
+        if (s == null || s.web == null) { done.accept("no:"); return; }
+        final WebView w = s.web;
+        String want = start ? "[/dictat|voice input|record|microphone/i]"
+                : "[/(submit|stop|finish|accept|confirm|done).*(dictat|record|voice)/i,/^(done|submit|accept|confirm|stop)\\b/i,/microphone/i]";
+        String skip = start ? "/voice mode|stop|cancel|submit|send|read|end /i" : "/cancel|send|discard|voice mode|read|respon/i";
+        w.evaluateJavascript("(function(W,X){var b=document.querySelectorAll('button,[role=button]'),seen=[];"
+                + "function lb(e){return ((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('data-testid')||'')).trim();}"
+                + "for(var k=0;k<W.length;k++)for(var i=0;i<b.length;i++){var r=b[i].getBoundingClientRect();if(!r.width||!r.height||b[i].disabled)continue;"
+                + "var l=lb(b[i]);if(!W[k].test(l)||X.test(l))continue;b[i].scrollIntoView({block:'center'});r=b[i].getBoundingClientRect();"
+                + "return 'xy:'+(r.left+r.width/2)/window.innerWidth+':'+(r.top+r.height/2)/window.innerHeight;}"
+                + "for(var j=0;j<b.length;j++){if(lb(b[j]))seen.push(lb(b[j]));}return 'no:'+seen.slice(-8).join(', ');})(" + want + "," + skip + ")", out -> {
+            String v = str(out);
+            if (!v.startsWith("xy:")) { done.accept(v); return; }
+            String[] p = v.split(":");
+            float x = Float.parseFloat(p[1]) * w.getWidth(), y = Float.parseFloat(p[2]) * w.getHeight();
+            long t = android.os.SystemClock.uptimeMillis();
+            for (int action : new int[]{android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP}) {
+                android.view.MotionEvent e = android.view.MotionEvent.obtain(t, action == android.view.MotionEvent.ACTION_UP ? t + 60 : t, action, x, y, 0);
+                w.dispatchTouchEvent(e);
+                e.recycle();
+            }
+            done.accept("ok");
+        });
+    }
+
+    /** what is in the page's chat box */
+    void boxText(String id, java.util.function.Consumer<String> done) {
+        Site s = site(id);
+        if (s == null || s.web == null) { done.accept(""); return; }
+        s.web.evaluateJavascript("(function(c){" + JS_BOX + "var e=box(c);if(!e)return '';"
+                + "return String(e.tagName==='TEXTAREA'?e.value:e.innerText).trim();})(" + s.cfg + ")", v -> done.accept(str(v)));
+    }
+
     /** touches the site's voice button like a finger; done gets "ok", or "no:" and the buttons the page has */
     void pressVoice(String id, final java.util.function.Consumer<String> done) {
         final Site s = site(id);
