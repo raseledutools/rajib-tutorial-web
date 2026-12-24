@@ -21,7 +21,7 @@ import okio.ByteString;
 final class GeminiLive extends WebSocketListener {
     interface Listener {
         void ready();
-        void text(String t, boolean done);          // done = the final words of a sentence
+        void text(String commit, String composing);  // commit: finished words (or null); composing: still changing
         void closed(String error, boolean badKey);  // error null = finished normally
     }
 
@@ -38,6 +38,8 @@ final class GeminiLive extends WebSocketListener {
     private final List<String> early = new ArrayList<>();   // spoken before the server was ready
     private volatile boolean recording, open, over;
     private boolean setUp;
+    private final List<String[]> waiting = new ArrayList<>();   // {as heard, corrected or null}, in order
+    private String interim = "";
     private WebSocket ws;
 
     GeminiLive(String key, String[] langs, Listener out) {
@@ -62,7 +64,7 @@ final class GeminiLive extends WebSocketListener {
     /** stops the microphone and waits a moment for the last words */
     void finish() {
         recording = false;
-        ui.postDelayed(() -> end(null, false), 2500);
+        ui.postDelayed(() -> end(null, false), 5000);
     }
 
     void close() {
@@ -144,11 +146,64 @@ final class GeminiLive extends WebSocketListener {
             if (t.trim().isEmpty()) return;
             ui.post(() -> {
                 if (over) return;
-                out.text(t, last);
-                if (last && !recording) end(null, false);
+                if (!last) interim = t;
+                else {
+                    interim = "";
+                    final String[] s = {t.trim(), null};
+                    waiting.add(s);
+                    if (langs[0].startsWith("bn") && s[0].matches("(?s).*[\\u0980-\\u09FF].*"))
+                        new Thread(() -> {
+                            final String f = englishSpelling(s[0]);
+                            ui.post(() -> { s[1] = f; show(); });
+                        }).start();
+                    else s[1] = s[0];
+                }
+                show();
             });
         } catch (Exception ignored) {
         }
+    }
+
+    /** types what is ready, keeps the rest underlined */
+    private void show() {
+        if (over) return;
+        StringBuilder done = new StringBuilder(), rest = new StringBuilder();
+        while (!waiting.isEmpty() && waiting.get(0)[1] != null) done.append(waiting.remove(0)[1]).append(' ');
+        for (String[] s : waiting) rest.append(s[0]).append(' ');
+        rest.append(interim);
+        out.text(done.length() == 0 ? null : done.toString(), rest.toString());
+        if (!recording && rest.length() == 0) end(null, false);
+    }
+
+    /** English words the live model wrote in Bangla letters, back in English spelling; the same text if that fails */
+    private String englishSpelling(String heard) {
+        try {
+            JSONObject body = new JSONObject()
+                    .put("systemInstruction", parts("The text below was dictated in Bangla mixed with English. Rewrite every English word "
+                            + "that is spelled in Bangla letters in its normal English spelling; keep any Bangla suffix attached to it in Bangla. "
+                            + "Leave all Bangla words, word order and punctuation exactly as they are. Do not translate, answer or explain. "
+                            + "Return only the text."))
+                    .put("contents", new JSONArray().put(parts(heard)))
+                    .put("generationConfig", new JSONObject().put("temperature", 0)
+                            .put("thinkingConfig", new JSONObject().put("thinkingLevel", "minimal")));
+            Request q = new Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent")
+                    .header("x-goog-api-key", key)
+                    .post(okhttp3.RequestBody.create(body.toString(), okhttp3.MediaType.parse("application/json")))
+                    .build();
+            try (Response r = HTTP.newBuilder().callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build().newCall(q).execute()) {
+                if (!r.isSuccessful() || r.body() == null) return heard;
+                String f = new JSONObject(r.body().string()).getJSONArray("candidates").getJSONObject(0)
+                        .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim();
+                return f.isEmpty() || f.length() > heard.length() * 2 + 20 ? heard : f;
+            }
+        } catch (Exception e) {
+            return heard;
+        }
+    }
+
+    private static JSONObject parts(String text) throws org.json.JSONException {
+        return new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", text)));
     }
 
     @Override public void onClosing(WebSocket w, int code, String reason) {

@@ -1747,11 +1747,13 @@ public class AiKeyboard extends InputMethodService {
         final int at = field;
         stt = new GeminiLive(key, voiceIsBn() ? new String[]{"bn-BD", "en-US"} : new String[]{"en-US"}, new GeminiLive.Listener() {
             @Override public void ready() { status.setText("🎙 বলুন… (থামাতে mic চাপুন)"); }
-            @Override public void text(String t, boolean done) {
+            @Override public void text(String commit, String composing) {
                 InputConnection c = getCurrentInputConnection();
                 if (c == null || at != field || secret()) { stopVoice(); return; }
-                if (done) c.commitText(t.trim() + " ", 1);
-                else c.setComposingText(t, 1);
+                c.beginBatchEdit();
+                if (commit != null) c.commitText(commit, 1);          // replaces the underlined words
+                if (commit == null || !composing.isEmpty()) c.setComposingText(composing, 1);
+                c.endBatchEdit();
                 ownEdit = System.currentTimeMillis();
             }
             @Override public void closed(String error, boolean badKey) {
