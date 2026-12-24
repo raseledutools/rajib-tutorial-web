@@ -1,3 +1,4 @@
+• Ras AI Keyboard: the 💬 chat now finds answers and pictures even when the AI page changes its layout
 • Ras AI Keyboard: the 💬 chat shows only the messages, and more pictures and files now appear
 • Ras AI Keyboard: hold the mic for the AI voice mode inside the keyboard; answers are typed into your chat box
 • Ras AI Keyboard: voice chat now uses the AI site's own Read aloud voice, phone voice only as a fallback

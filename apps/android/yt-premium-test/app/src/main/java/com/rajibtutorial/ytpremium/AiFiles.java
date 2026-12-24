@@ -66,7 +66,7 @@ final class AiFiles extends LinearLayout {
     private static final String SCAN = "(function(id){" + HOOK
             + "var q={chatgpt:'[data-testid^=\"conversation-turn-\"],[data-message-author-role]',claude:'[data-test-render-count],[data-testid=\"user-message\"],.font-claude-response',gemini:'user-query,model-response'}[id];\n"
             + "var BODY={chatgpt:'.markdown,[data-message-author-role=\"user\"] .whitespace-pre-wrap',claude:'[data-testid=\"user-message\"],.standard-markdown,.progressive-markdown',gemini:'user-query .query-text,message-content'}[id];\n"
-            + "var SKIP='button,[role=button],[role=menu],nav,header,footer,svg,style,script,pre,form,details,model-thoughts,.thoughts-container,[data-testid*=\"thinking\"],[aria-hidden=\"true\"],.sr-only,.cdk-visually-hidden';\n"
+            + "var SKIP='button,[role=button],[role=menu],nav,header,footer,svg,style,script,pre,form,details,model-thoughts,.thoughts-container,[data-testid*=\"thinking\"],[aria-hidden=\"true\"],[contenteditable=\"true\"],textarea,.sr-only,.cdk-visually-hidden';\n"
             + "var all=[].slice.call(document.querySelectorAll(q)).filter(function(e){for(var p=e.parentElement;p;p=p.parentElement)if(p.matches(q))return false;return true;});\n"
             + "function tx(root){var out='';function nl(){if(out&&!/\\n$/.test(out))out+='\\n';}\n"
             + "function walk(x){if(x.nodeType===3){var v=x.nodeValue.replace(/\\s+/g,' ');if(!out||/\\s$/.test(out))v=v.replace(/^ /,'');out+=v;return;}\n"
@@ -74,15 +74,16 @@ final class AiFiles extends LinearLayout {
             + "var b=/^(P|DIV|UL|OL|LI|H[1-6]|TABLE|TR|BLOCKQUOTE|SECTION|ARTICLE)$/.test(g);if(b)nl();if(g==='LI')out+='• ';\n"
             + "if((g==='TD'||g==='TH')&&x.previousElementSibling)out+=' | ';for(var c=x.firstChild;c;c=c.nextSibling)walk(c);if(b)nl();}\n"
             + "walk(root);return out.replace(/[ \\t]+\\n/g,'\\n').trim();}\n"
+            + "function imgs(e,add){e.querySelectorAll('img').forEach(function(i){var u=i.currentSrc||i.src;if(!u||/favicon|avatar|\\/profile|gstatic\\.com\\/(images|lamda)|\\.svg($|\\?)/i.test(u))return;\n"
+            + "i.loading='eager';var w=i.naturalWidth||+i.getAttribute('width'),h=i.naturalHeight||+i.getAttribute('height');\n"
+            + "if((w&&w<100)||(h&&h<60))return;add({t:'img',u:u,n:''});});}\n"
             + "var n=0,out=[];all.slice(-20).forEach(function(e){\n"
             + "var me=e.matches('user-query,[data-testid=\"user-message\"]')||!!e.querySelector('[data-testid=\"user-message\"],[data-message-author-role=\"user\"]')||e.getAttribute('data-turn')==='user'||e.getAttribute('data-message-author-role')==='user';\n"
             + "var bodies=e.matches(BODY)?[e]:[].slice.call(e.querySelectorAll(BODY)).filter(function(x){if(x.closest('details,model-thoughts,.thoughts-container,[data-testid*=\"thinking\"]'))return false;for(var p=x.parentElement;p&&p!==e;p=p.parentElement)if(p.matches(BODY))return false;return true;});\n"
             + "var t=(bodies.length?bodies:[e]).map(tx).filter(Boolean).join('\\n'),parts=[],seen={};\n"
             + "function add(o){var k=o.t+o.u;if(!seen[k]){seen[k]=1;parts.push(o);}}\n"
             + "e.querySelectorAll('pre').forEach(function(p){var x=(p.querySelector('code')||p).textContent.replace(/\\n+$/,'');if(x.trim())add({t:'code',u:x.slice(0,50000),n:x.trim().split('\\n')[0].slice(0,40)});});\n"
-            + "e.querySelectorAll('img').forEach(function(i){var u=i.currentSrc||i.src;if(!u||/favicon|avatar|\\/profile|gstatic\\.com\\/(images|lamda)|\\.svg($|\\?)/i.test(u))return;\n"
-            + "i.loading='eager';var w=i.naturalWidth||+i.getAttribute('width'),h=i.naturalHeight||+i.getAttribute('height');\n"
-            + "if((w&&w<100)||(h&&h<60))return;add({t:'img',u:u,n:''});});\n"
+            + "imgs(e,add);\n"
             + "e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{add({t:'img',u:c.toDataURL(),n:''});}catch(x){}}});\n"
             + "var EXT=/\\.(pdf|zip|docx?|xlsx?|pptx?|csv|txt|md|apk|json|html?|py|js|java|kt)($|\\?|\\s)/i;\n"
             + "e.querySelectorAll('a[href]').forEach(function(a){var h=a.href;if(a.hasAttribute('download')||/^(blob:|sandbox:)|\\/files?\\//i.test(h)||EXT.test(h))add({t:'file',u:h,n:a.download||a.textContent.trim().slice(0,60)});});\n"
@@ -91,8 +92,22 @@ final class AiFiles extends LinearLayout {
             + "if(dl||card){b.setAttribute('data-rf',++n);add({t:dl?'btn':'card',u:''+n,n:s.slice(0,60)});}});\n"
             + "if(e.querySelector('iframe,.artifact-block-cell'))add({t:'card',u:'',n:'চার্ট / আর্টিফ্যাক্ট'});\n"
             + "if(t||parts.length)out.push({me:me,x:t.slice(0,8000),p:parts});});\n"
+            + "if(!out.length){var root=document.querySelector('main')||document.body,fp=[],got={};\n"
+            + "imgs(root,function(o){if(!got[o.u]){got[o.u]=1;fp.push(o);}});\n"
+            + "var M='.markdown,[class*=\"markdown\"],[class*=\"prose\"]';\n"
+            + "var bl=[].slice.call(root.querySelectorAll(M)).filter(function(x){if(x.closest('form,[contenteditable=\"true\"]'))return false;for(var p=x.parentElement;p&&p!==root;p=p.parentElement)if(p.matches(M))return false;return true;});\n"
+            + "var ft=bl.slice(-20).map(tx).filter(Boolean).join('\\n\\n');\n"
+            + "if(!ft&&/\\/(c|chat|app)\\/./.test(location.pathname))ft=tx(root);\n"
+            + "if(ft||fp.length)out.push({me:false,x:ft.slice(-8000),p:fp});}\n"
             + "return JSON.stringify(out);\n"
             + "})";
+
+    /** tag, data-* and class names of the page's elements, with no words from the chat */
+    private static final String LAYOUT = "(function(){var seen={};[].slice.call(document.querySelectorAll('main *,body > *')).forEach(function(e){"
+            + "var a=[].slice.call(e.attributes).filter(function(x){return x.name.indexOf('data-')===0}).map(function(x){return x.name+(/testid|role|turn$/.test(x.name)?'='+x.value.replace(/[0-9a-f-]{8,}/g,''):'')});"
+            + "var c=String(e.getAttribute('class')||'').split(' ').filter(function(x){return /markdown|prose|message|turn|response|image/i.test(x)});"
+            + "if(a.length||c.length||e.tagName==='IMG')seen[e.tagName.toLowerCase()+' '+a.join(' ')+' '+c.join('.')+(e.tagName==='IMG'?' '+e.naturalWidth+'x'+e.naturalHeight:'')]=1;});"
+            + "return location.hostname+'\\n'+Object.keys(seen).slice(0,80).join('\\n');})()";
 
     /** Gemini answers from the API have no web page, so their chat is kept here */
     private static final List<String[]> API = new ArrayList<>();   // {"me" or "ai", text}
@@ -317,7 +332,16 @@ final class AiFiles extends LinearLayout {
                     for (int k = 0; k < p.length(); k++) item(w, p.getJSONObject(k));
                 }
             } catch (Exception ignored) { }
-            if (list.getChildCount() == 0) list.addView(text("এখনো কিছু নেই। লগইন বা পুরনো চ্যাটের জন্য 👁 চাপুন।"));
+            if (list.getChildCount() == 0) {
+                list.addView(text("এখনো কিছু নেই। লগইন বা পুরনো চ্যাটের জন্য 👁 চাপুন।"));
+                TextView report = text("🔧 পেজে উত্তর আছে কিন্তু এখানে নেই? চেপে রিপোর্ট কপি করুন");
+                report.setOnClickListener(x -> w.evaluateJavascript(LAYOUT, r -> {
+                    ((android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE))
+                            .setPrimaryClip(android.content.ClipData.newPlainText("page", str(r)));
+                    host.note("রিপোর্ট কপি হয়েছে, পেস্ট করে পাঠান");
+                }));
+                list.addView(report);
+            }
             bottom();
         });
     }
