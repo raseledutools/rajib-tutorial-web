@@ -48,7 +48,7 @@ final class GeminiLive extends WebSocketListener {
 
     void start() {
         try {
-            ws = HTTP.newWebSocket(new Request.Builder().url(URL).header("x-goog-api-key", key).build(), this);
+            ws = HTTP.newWebSocket(new Request.Builder().url(URL + "?key=" + android.net.Uri.encode(key)).build(), this);
         } catch (IllegalArgumentException e) {      // the saved key has characters a header cannot carry
             ui.post(() -> end("API key ঠিক নেই", true));
             return;
@@ -153,14 +153,29 @@ final class GeminiLive extends WebSocketListener {
 
     @Override public void onClosing(WebSocket w, int code, String reason) {
         w.close(1000, null);
-        final boolean bad = reason.toLowerCase().contains("api key");
-        ui.post(() -> end(!recording ? null : bad ? "API key ঠিক নেই" : "Gemini বন্ধ করেছে: " + reason, bad));
+        final boolean bad = isKeyError(reason);
+        ui.post(() -> end(!recording && setUp ? null : "Gemini বন্ধ করেছে (" + code + "): " + reason, bad));
     }
 
     @Override public void onFailure(WebSocket w, Throwable t, Response r) {
         final int code = r == null ? 0 : r.code();
-        final boolean bad = !setUp && (code == 400 || code == 401 || code == 403);
-        ui.post(() -> end(bad ? "API key ঠিক নেই" : code == 429 ? "Free limit শেষ, একটু পরে চেষ্টা করুন"
-                : "Internet connection check korun", bad));
+        String said = "";
+        try {
+            if (r != null && r.body() != null) {
+                String body = r.peekBody(4000).string();
+                said = body;
+                said = new JSONObject(body).getJSONObject("error").getString("message");
+            }
+        } catch (Exception ignored) {
+        }
+        final String why = code == 0 ? "Internet connection check korun (" + t.getClass().getSimpleName() + ")"
+                : "Gemini error " + code + ": " + (said.length() > 300 ? said.substring(0, 300) : said);
+        final boolean bad = isKeyError(said);
+        ui.post(() -> end(why, bad));
+    }
+
+    private static boolean isKeyError(String s) {
+        String l = s.toLowerCase(java.util.Locale.US);
+        return l.contains("api key") || l.contains("api_key");
     }
 }

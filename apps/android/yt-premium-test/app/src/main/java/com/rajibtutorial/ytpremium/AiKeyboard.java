@@ -1756,8 +1756,16 @@ public class AiKeyboard extends InputMethodService {
             }
             @Override public void closed(String error, boolean badKey) {
                 stopVoice();
-                if (error != null) status.setText(error);
-                if (badKey) askGeminiKey();
+                if (error != null) {                    // the whole reason, long enough to read or screenshot
+                    status.setText(error);
+                    android.widget.Toast.makeText(AiKeyboard.this, error, android.widget.Toast.LENGTH_LONG).show();
+                }
+                if (badKey) {                           // forget a rejected key, the built-in one is tried next time
+                    android.content.SharedPreferences sp = getSharedPreferences("ytp", MODE_PRIVATE);
+                    boolean own = sp.contains(GeminiKeyActivity.PREF);
+                    sp.edit().remove(GeminiKeyActivity.PREF).apply();
+                    if (!own) askGeminiKey();
+                }
             }
         });
         refreshMic();
