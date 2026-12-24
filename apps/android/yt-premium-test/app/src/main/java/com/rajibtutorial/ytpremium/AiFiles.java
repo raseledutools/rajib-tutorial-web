@@ -2,6 +2,10 @@ package com.rajibtutorial.ytpremium;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.text.Editable;
+import android.view.KeyEvent;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.InputConnection;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
@@ -32,14 +36,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-/** Keyboard panel: the pictures, files and code of the AI pages, shown inside the keyboard. */
+/** Keyboard panel: a native chat of the AI pages, with their pictures, files and code. */
 final class AiFiles extends LinearLayout {
 
     interface Host {
         void toChat(String text);
         void sendFile(Uri file, String mime);
         void note(String text);
+        void beforeSend();
         void close();
     }
 
@@ -53,26 +62,71 @@ final class AiFiles extends LinearLayout {
             + "if(this.href&&(this.hasAttribute('download')||this.href.indexOf('blob:')===0||this.href.indexOf('data:')===0)){"
             + "window.__rf.name=this.download||'';if(window.__rf.cap){window.__rf.dl.push({u:this.href,n:this.download||''});return;}}return ck.call(this);};}";
 
-    private static final String SCAN = "(function(){" + HOOK
-            + "var r=[],seen={};function add(t,u,n){var k=t+u+n;if(!seen[k]){seen[k]=1;r.push({t:t,u:u,n:n});}}"
-            + "var m=document.querySelector('main')||document.body;"
-            + "m.querySelectorAll('img').forEach(function(i){if(i.naturalWidth>=200&&i.naturalHeight>=120)add('img',i.currentSrc||i.src,i.alt||'');});"
-            + "m.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{add('img',c.toDataURL(),'canvas');}catch(e){}}});"
-            + "m.querySelectorAll('a[href]').forEach(function(a){var h=a.href;if(a.hasAttribute('download')||/^(blob:|sandbox:)|\\/files?\\/|\\.(pdf|zip|docx?|xlsx?|pptx?|csv|txt|apk|json|py|java|kt)($|\\?)/i.test(h))"
-            + "add('file',h,a.download||a.innerText.trim().slice(0,60));});"
-            + "var n=0;m.querySelectorAll('button,[role=button]').forEach(function(b){var s=(b.getAttribute('aria-label')||'')+' '+b.innerText;"
-            + "if(/download|ডাউনলোড|\\.(pdf|zip|docx|xlsx|pptx|csv)\\b/i.test(s)){b.setAttribute('data-rf',++n);add('btn',''+n,s.trim().slice(0,60));}});"
-            + "m.querySelectorAll('pre').forEach(function(p){var x=p.innerText;if(x.trim())add('code',x.slice(0,100000),x.trim().split('\\n')[0].slice(0,50));});"
-            + "return JSON.stringify(r);})()";
+    /** the conversation as a list of turns: who spoke, the words, then pictures, files and code */
+    private static final String SCAN = "(function(id){" + HOOK
+            + "var q={chatgpt:'[data-testid^=\"conversation-turn-\"],[data-message-author-role]',"
+            + "claude:'[data-test-render-count],[data-testid=\"user-message\"],.font-claude-response',"
+            + "gemini:'user-query,model-response'}[id];"
+            + "var all=[].slice.call(document.querySelectorAll(q)).filter(function(e){for(var p=e.parentElement;p;p=p.parentElement)if(p.matches(q))return false;return true;});"
+            + "if(!all.length){var m=document.querySelector('main');if(m)all=[m];}"
+            + "var n=0,out=[];all.slice(-20).forEach(function(e){"
+            + "var me=e.matches('user-query,[data-testid=\"user-message\"]')||!!e.querySelector('[data-testid=\"user-message\"],[data-message-author-role=\"user\"]')"
+            + "||e.getAttribute('data-turn')==='user'||e.getAttribute('data-message-author-role')==='user';"
+            + "var t=(e.innerText||''),parts=[];"
+            + "e.querySelectorAll('pre').forEach(function(p){var x=p.innerText;if(x.trim()){t=t.replace(x,'');parts.push({t:'code',u:x.slice(0,50000),n:x.trim().split('\\n')[0].slice(0,40)});}});"
+            + "e.querySelectorAll('img').forEach(function(i){if(i.naturalWidth>=200&&i.naturalHeight>=120)parts.push({t:'img',u:i.currentSrc||i.src,n:''});});"
+            + "e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{parts.push({t:'img',u:c.toDataURL(),n:''});}catch(x){}}});"
+            + "e.querySelectorAll('a[href]').forEach(function(a){var h=a.href;if(a.hasAttribute('download')||/^(blob:|sandbox:)|\\/files?\\/|\\.(pdf|zip|docx?|xlsx?|pptx?|csv|txt|apk|json|py|java|kt)($|\\?)/i.test(h))"
+            + "parts.push({t:'file',u:h,n:a.download||a.innerText.trim().slice(0,60)});});"
+            + "e.querySelectorAll('button,[role=button]').forEach(function(b){var s=(b.getAttribute('aria-label')||'')+' '+b.innerText;"
+            + "if(/download|ডাউনলোড|\\.(pdf|zip|docx|xlsx|pptx|csv)\\b/i.test(s)){b.setAttribute('data-rf',++n);parts.push({t:'btn',u:''+n,n:s.trim().slice(0,60)});}});"
+            + "out.push({me:me,x:t.trim().slice(0,8000),p:parts});});"
+            + "return JSON.stringify(out);})";
+
+    /** Gemini answers from the API have no web page, so their chat is kept here */
+    private static final List<String[]> API = new ArrayList<>();   // {"me" or "ai", text}
+
+    /** the chat's own text box: the keyboard edits it like any other */
+    private final class Box extends BaseInputConnection {
+        Box(View v) { super(v, true); }
+        private boolean shown(boolean ok) { showInput(); return ok; }
+        @Override public boolean commitText(CharSequence t, int p) { return shown(super.commitText(t, p)); }
+        @Override public boolean setComposingText(CharSequence t, int p) { return shown(super.setComposingText(t, p)); }
+        @Override public boolean deleteSurroundingText(int a, int b) { return shown(super.deleteSurroundingText(a, b)); }
+        @Override public boolean performEditorAction(int action) { send(); return true; }
+        @Override public boolean sendKeyEvent(KeyEvent k) {
+            if (k.getAction() != KeyEvent.ACTION_DOWN) return true;
+            if (k.getKeyCode() == KeyEvent.KEYCODE_ENTER) send();
+            else if (k.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                Editable e = getEditable();
+                if (e != null && e.length() > 0) e.delete(Character.offsetByCodePoints(e, e.length(), -1), e.length());
+                showInput();
+            }
+            return true;
+        }
+    }
 
     private final ChatGptWeb ai;
     private final Host host;
     private final LinearLayout list;
     private final FrameLayout stage;
-    private String id = "chatgpt";
+    private final ScrollView scroll;
+    private final TextView input;
+    private final Box box;
+    private final TextView[] tabs = new TextView[3];
+    private final Map<String, Object[]> pictures = new HashMap<>();   // url -> {bytes, mime}
+    private String id = "chatgpt", drawn = "";
     private WebView lent;
     private ViewGroup home;
-    private boolean released;
+    private boolean released, sending;
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            if (released) return;
+            if (lent == null) scan();
+            UI.postDelayed(this, 2000);
+        }
+    };
 
     AiFiles(Context c, ChatGptWeb ai, Host host) {
         super(c);
@@ -80,24 +134,103 @@ final class AiFiles extends LinearLayout {
         this.host = host;
         setOrientation(VERTICAL);
         LinearLayout head = new LinearLayout(c);
-        for (final String[] s : new String[][]{{"chatgpt", "ChatGPT"}, {"gemini", "Gemini"}, {"claude", "Claude"}})
-            button(head, s[1], v -> { id = s[0]; scan(); });
-        button(head, "⟳", v -> scan());
-        button(head, "👁 পেজ", v -> page());
+        String[][] sites = {{"chatgpt", "ChatGPT"}, {"gemini", "Gemini"}, {"claude", "Claude"}};
+        for (int i = 0; i < 3; i++) {
+            final String s = sites[i][0];
+            tabs[i] = button(head, sites[i][1], v -> select(s));
+        }
+        button(head, "👁", v -> { if (lent == null) page(); else chat(); });
         button(head, "✕", v -> host.close());
-        addView(head, new LayoutParams(-1, Ui.dp(c, 40)));
+        addView(head, new LayoutParams(-1, Ui.dp(c, 36)));
         stage = new FrameLayout(c);
         addView(stage, new LayoutParams(-1, 0, 1f));
         list = new LinearLayout(c);
         list.setOrientation(VERTICAL);
+        scroll = new ScrollView(c);
+        scroll.addView(list);
+        LinearLayout foot = new LinearLayout(c);
+        input = text("");
+        input.setMaxLines(3);
+        input.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        input.setBackground(Ui.round(c, 0xFF38393C, 18));
+        foot.addView(input, new LayoutParams(0, -2, 1f));
+        TextView go = text("➤");
+        go.setTextSize(20);
+        go.setOnClickListener(v -> { host.beforeSend(); send(); });
+        foot.addView(go, new LayoutParams(-2, -2));
+        addView(foot, new LayoutParams(-1, -2));
+        box = new Box(input);
+        showInput();
+        select(id);
+        UI.postDelayed(poll, 2000);
+    }
+
+    InputConnection input() { return box; }
+
+    private void showInput() {
+        Editable e = box.getEditable();
+        input.setText(e == null || e.length() == 0 ? "▏মেসেজ লিখুন…" : e.toString() + "▏");
+    }
+
+    private boolean viaApi() { return id.equals("gemini") && !GeminiApi.key(getContext()).isEmpty(); }
+
+    private void select(String s) {
+        id = s;
+        String[] ids = {"chatgpt", "gemini", "claude"};
+        for (int i = 0; i < 3; i++) tabs[i].setBackground(Ui.round(getContext(), ids[i].equals(id) ? 0xFF5B6A8F : 0xFF3C3D40, 8));
+        chat();
+    }
+
+    private void chat() {
+        giveBack();
+        stage.removeAllViews();
+        stage.addView(scroll);
+        list.removeAllViews();
+        drawn = "";
+        list.addView(text("লোড হচ্ছে…"));
         scan();
     }
 
-    private void button(LinearLayout row, String label, View.OnClickListener l) {
+    private void send() {
+        final Editable e = box.getEditable();
+        if (sending || e == null || e.toString().trim().isEmpty()) return;
+        final String msg = e.toString(), asked = id;
+        if (lent != null) chat();
+        if (viaApi()) {
+            sending = true;
+            API.add(new String[]{"me", msg});
+            e.clear();
+            showInput();
+            drawn = "";
+            scan();
+            new Thread(() -> {
+                String[] err = {""};
+                String r = ai.ask("gemini", msg, err, () -> true);
+                UI.post(() -> {
+                    API.add(new String[]{"ai", r == null ? err[0] : r});
+                    sending = false;
+                    if (!released) scan();
+                });
+            }).start();
+            return;
+        }
+        if (web() == null) return;
+        sending = true;
+        ai.mirror(asked, msg);
+        UI.postDelayed(() -> ai.pressSend(asked, ok -> {
+            sending = false;
+            if (released) return;
+            if (ok) { e.clear(); showInput(); }
+            else host.note("পাঠানো গেল না, 👁 চেপে লগইন দেখুন");
+        }), 250);
+    }
+
+    private TextView button(LinearLayout row, String label, View.OnClickListener l) {
         TextView t = text(label);
         t.setGravity(Gravity.CENTER);
         t.setOnClickListener(l);
         row.addView(t, new LayoutParams(0, -1, label.length() > 2 ? 2f : 1f));
+        return t;
     }
 
     private TextView text(String s) {
@@ -105,7 +238,7 @@ final class AiFiles extends LinearLayout {
         t.setText(s);
         t.setTextColor(0xFFE3E3E3);
         t.setTextSize(14);
-        t.setPadding(Ui.dp(getContext(), 8), Ui.dp(getContext(), 8), Ui.dp(getContext(), 8), Ui.dp(getContext(), 8));
+        t.setPadding(Ui.dp(getContext(), 8), Ui.dp(getContext(), 6), Ui.dp(getContext(), 8), Ui.dp(getContext(), 6));
         return t;
     }
 
@@ -127,80 +260,116 @@ final class AiFiles extends LinearLayout {
 
     void release() {
         released = true;
+        UI.removeCallbacks(poll);
         giveBack();
     }
 
-    /** the real page, so anything the list misses (charts, artifacts) can still be seen */
+    /** the real page: login, choosing an old chat, artifacts and charts */
     private void page() {
         WebView w = web();
-        if (w == null || lent == w) return;
-        giveBack();
+        if (w == null) return;
+        ViewGroup parent = (ViewGroup) w.getParent();
+        if (parent == null) return;
         stage.removeAllViews();
-        home = (ViewGroup) w.getParent();
-        if (home == null) return;
+        home = parent;
         home.removeView(w);
         lent = w;
         stage.addView(w, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void scan() {
-        giveBack();
-        stage.removeAllViews();
-        ScrollView sv = new ScrollView(getContext());
-        if (list.getParent() != null) ((ViewGroup) list.getParent()).removeView(list);
-        sv.addView(list);
-        stage.addView(sv);
-        list.removeAllViews();
-        list.addView(text("খোঁজা হচ্ছে…"));
+        if (viaApi()) {
+            String state = "api" + API.size();
+            if (state.equals(drawn)) return;
+            drawn = state;
+            list.removeAllViews();
+            for (String[] m : API) words(m[0].equals("me"), m[1]);
+            if (API.isEmpty()) list.addView(text("নিচে মেসেজ লিখে ➤ চাপুন"));
+            bottom();
+            return;
+        }
         final String asked = id;
         final WebView w = web();
         if (w == null) return;
-        w.evaluateJavascript(SCAN, v -> {
-            if (released || !asked.equals(id)) return;
+        w.evaluateJavascript(SCAN + "('" + asked + "')", v -> {
+            if (released || !asked.equals(id) || lent != null) return;
+            String json = str(v);
+            if (json.equals(drawn)) return;
+            drawn = json;
             list.removeAllViews();
             try {
-                JSONArray a = new JSONArray(str(v));
-                for (int i = a.length() - 1; i >= 0; i--) item(w, a.getJSONObject(i));   // newest first
+                JSONArray a = new JSONArray(json);
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject turn = a.getJSONObject(i);
+                    words(turn.optBoolean("me"), turn.optString("x"));
+                    JSONArray p = turn.getJSONArray("p");
+                    for (int k = 0; k < p.length(); k++) item(w, p.getJSONObject(k));
+                }
             } catch (Exception ignored) { }
-            if (list.getChildCount() == 0)
-                list.addView(text("কিছু পাওয়া যায়নি। পেজ লোড হলে ⟳ চাপুন, অথবা 👁 পেজ খুলে চ্যাটটা বেছে নিন।"));
+            if (list.getChildCount() == 0) list.addView(text("এখনো কিছু নেই। লগইন বা পুরনো চ্যাটের জন্য 👁 চাপুন।"));
+            bottom();
         });
+    }
+
+    private void bottom() {
+        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    /** one chat bubble; hold it to put the words into the app's box */
+    private void words(boolean me, final String s) {
+        if (s.isEmpty()) return;
+        TextView t = text(s);
+        t.setBackground(Ui.round(getContext(), me ? 0xFF3B4A6B : 0xFF2C2D30, 14));
+        t.setOnLongClickListener(v -> { host.toChat(s); return true; });
+        LayoutParams p = new LayoutParams(-2, -2);
+        p.gravity = me ? Gravity.END : Gravity.START;
+        p.setMargins(Ui.dp(getContext(), me ? 40 : 4), Ui.dp(getContext(), 4), Ui.dp(getContext(), me ? 4 : 24), 0);
+        list.addView(t, p);
+    }
+
+    private void picture(final LinearLayout box, final byte[] data, final String mime) {
+        box.removeAllViews();
+        BitmapFactory.Options opt = new BitmapFactory.Options();
+        opt.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, opt);
+        opt.inSampleSize = Math.max(1, opt.outWidth / 700);
+        opt.inJustDecodeBounds = false;
+        ImageView im = new ImageView(getContext());
+        im.setAdjustViewBounds(true);
+        im.setImageBitmap(BitmapFactory.decodeByteArray(data, 0, data.length, opt));
+        box.addView(im, new LayoutParams(-1, -2));
+        LinearLayout row = new LinearLayout(getContext());
+        final String name = "ai_" + System.currentTimeMillis() + "." + ext(mime);
+        button(row, "অ্যাপে পাঠান", v -> {
+            try {
+                File f = new File(getContext().getCacheDir(), "ai_send");
+                try (OutputStream out = new FileOutputStream(f)) { out.write(data); }
+                host.sendFile(Uri.fromFile(f), mime);
+            } catch (Exception e) { host.note("পাঠানো গেল না"); }
+        });
+        button(row, "💾 সেভ", v -> host.note(save(getContext(), data, name, mime)));
+        box.addView(row, new LayoutParams(-1, Ui.dp(getContext(), 40)));
     }
 
     private void item(final WebView w, final JSONObject o) {
         final String type = o.optString("t"), u = o.optString("u"), n = o.optString("n");
         if (type.equals("code")) {
-            TextView t = text("📄 " + n + "\n(চাপলে বক্সে বসবে)");
+            TextView t = text("📄 " + n + "\n(চাপলে অ্যাপের বক্সে বসবে)");
             t.setOnClickListener(v -> host.toChat(u));
             list.addView(t);
         } else if (type.equals("img")) {
-            final LinearLayout box = new LinearLayout(getContext());
-            box.setOrientation(VERTICAL);
-            box.addView(text("🖼 লোড হচ্ছে…"));
-            list.addView(box);
+            final LinearLayout frame = new LinearLayout(getContext());
+            frame.setOrientation(VERTICAL);
+            list.addView(frame);
+            Object[] have = pictures.get(u);
+            if (have != null) { picture(frame, (byte[]) have[0], (String) have[1]); return; }
+            frame.addView(text("🖼 লোড হচ্ছে…"));
             read(getContext(), w, u, (data, mime) -> {
-                box.removeAllViews();
-                if (data == null) { box.addView(text("🖼 ছবি আনা গেল না, 👁 পেজ দিয়ে দেখুন")); return; }
-                BitmapFactory.Options opt = new BitmapFactory.Options();
-                opt.inJustDecodeBounds = true;
-                BitmapFactory.decodeByteArray(data, 0, data.length, opt);
-                opt.inSampleSize = Math.max(1, opt.outWidth / 700);
-                opt.inJustDecodeBounds = false;
-                ImageView im = new ImageView(getContext());
-                im.setAdjustViewBounds(true);
-                im.setImageBitmap(BitmapFactory.decodeByteArray(data, 0, data.length, opt));
-                box.addView(im, new LayoutParams(-1, -2));
-                LinearLayout row = new LinearLayout(getContext());
-                final String name = "ai_" + System.currentTimeMillis() + "." + ext(mime);
-                button(row, "চ্যাটে পাঠান", v -> {
-                    try {
-                        File f = new File(getContext().getCacheDir(), "ai_send");
-                        try (OutputStream out = new FileOutputStream(f)) { out.write(data); }
-                        host.sendFile(Uri.fromFile(f), mime);
-                    } catch (Exception e) { host.note("পাঠানো গেল না"); }
-                });
-                button(row, "💾 সেভ", v -> host.note(save(getContext(), data, name, mime)));
-                box.addView(row, new LayoutParams(-1, Ui.dp(getContext(), 40)));
+                if (released) return;
+                if (data == null) { frame.removeAllViews(); frame.addView(text("🖼 ছবি আনা গেল না, 👁 চেপে দেখুন")); return; }
+                pictures.put(u, new Object[]{data, mime});
+                picture(frame, data, mime);
+                bottom();
             });
         } else {
             TextView t = text("📎 " + (n.isEmpty() ? "ফাইল" : n) + "\n(চাপলে ডাউনলোড)");

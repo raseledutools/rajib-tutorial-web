@@ -90,6 +90,7 @@ public class AiKeyboard extends InputMethodService {
     @Override
     public InputConnection getCurrentInputConnection() {
         if (aiPanel != null) return aiPanel.input();
+        if (filesPanel != null) return filesPanel.input();
         InputConnection c = super.getCurrentInputConnection();
         EditorInfo e = getCurrentInputEditorInfo();
         // in this app's own pages every read from the page would freeze the keyboard: see OwnAppConnection
@@ -110,25 +111,26 @@ public class AiKeyboard extends InputMethodService {
 
     private AiFiles filesPanel;
 
-    /** all pictures, files and code from the AI pages, inside the keyboard */
+    /** the native AI chat with its pictures, files and code, inside the keyboard */
     private void toggleFiles() {
         if (filesPanel != null) { closeExtra(); return; }
         if (secret()) { status.setText("Password box e AI bondho"); return; }
         closeExtra();
         finishWord();
         filesPanel = new AiFiles(this, ai, new AiFiles.Host() {
-            @Override public void toChat(String text) { commit(text); closeExtra(); }
-            @Override public void sendFile(android.net.Uri file, String mime) { pasteImage(file, mime); }
+            @Override public void toChat(String text) { closeExtra(); commit(text); }
+            @Override public void sendFile(android.net.Uri file, String mime) { closeExtra(); pasteImage(file, mime); }
+            @Override public void beforeSend() { finishWord(); }
             @Override public void note(String text) { status.setText(text); }
             @Override public void close() { closeExtra(); }
         });
-        openExtra(filesPanel, 0.5f);
+        openExtra(filesPanel, 0.45f);
         toolsOpen = false;
         refreshBar();
     }
 
     private void closeExtra() {
-        if (filesPanel != null) { filesPanel.release(); filesPanel = null; }
+        if (filesPanel != null) { finishWord(); filesPanel.release(); filesPanel = null; }
         if (aiPanel != null) {
             finishWord();
             aiPanel.release();
@@ -766,6 +768,10 @@ public class AiKeyboard extends InputMethodService {
         grid.setBackground(null);
         grid.setTextSize(13);
         grid.setLineSpacing(0, 0.8f);
+        TextView chat = key(bar, "💬", 1f, v -> toggleFiles());   // always visible, right after the four dots
+        chat.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), -1));
+        chat.setBackground(null);
+        chat.setTextSize(20);
         barBox = new FrameLayout(this);
         bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
         micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: voice typing, hold: the AI site's own voice mode
@@ -818,9 +824,6 @@ public class AiKeyboard extends InputMethodService {
         tools.addView(bossBtn, 2);
         tools.removeView(deepBtn);
         tools.addView(deepBtn, 3);
-        TextView got = tool(tools, "📥 AI ফাইল", v -> toggleFiles());
-        tools.removeView(got);
-        tools.addView(got, 1);
         aiModeBtn = tool(tools, "🤖 AI", v -> toggleAiMode());
         postBtn = tool(tools, "📄 পোস্ট", v -> togglePost());
         TextView longBtn = tool(tools, "📝 বড় কমেন্ট", v -> run(0, "LONG"));
@@ -1300,8 +1303,8 @@ public class AiKeyboard extends InputMethodService {
         String icon = action == EditorInfo.IME_ACTION_SEARCH ? "🔍" : action == EditorInfo.IME_ACTION_SEND ? "➤"
                 : action == EditorInfo.IME_ACTION_GO ? "→" : action == EditorInfo.IME_ACTION_NEXT ? "⇥"
                 : action == EditorInfo.IME_ACTION_DONE ? "✓" : "↵";
-        TextView enter = key(r, icon, weight, v -> { finishWord(); if (aiPanel != null) { aiPanel.send(); return; } if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
-        enter.setOnLongClickListener(v -> { if (aiPanel != null) return false; askBox(); return true; });
+        TextView enter = key(r, icon, weight, v -> { finishWord(); if (aiPanel != null) { aiPanel.send(); return; } if (filesPanel != null) { filesPanel.input().performEditorAction(0); return; } if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER); });
+        enter.setOnLongClickListener(v -> { if (aiPanel != null || filesPanel != null) return false; askBox(); return true; });
         enter.setBackground(face(0xFFA8C7FA, 26));
         enter.setTextSize(24);
         enter.setTextColor(0xFF1F2022);
@@ -2449,7 +2452,7 @@ public class AiKeyboard extends InputMethodService {
     /** a message that vanished from the box in one step in a chat app was sent: keep it as an example of how the person writes */
     private void watchSent() {
         InputConnection c = getCurrentInputConnection();
-        if (aiPanel != null || c == null || secret()) return;
+        if (aiPanel != null || filesPanel != null || c == null || secret()) return;
         CharSequence b = c.getTextBeforeCursor(300, 0), a = c.getTextAfterCursor(300, 0);
         String now = ((b == null ? "" : b.toString()) + (a == null ? "" : a.toString())).trim();
         EditorInfo e = getCurrentInputEditorInfo();
