@@ -549,6 +549,26 @@ public class AiKeyboard extends InputMethodService {
         for (int i = 0; i < sug.getChildCount(); i++) sug.getChildAt(i).setVisibility(View.INVISIBLE);
         final String w = word.length() > 0 ? Phonetic.convert(word.toString()) : lastWord();
         if (secret()) return;
+        for (int i = 0; i < sug.getChildCount(); i++) ((TextView) sug.getChildAt(i)).setTypeface(null, android.graphics.Typeface.NORMAL);
+        InputConnection ic = getCurrentInputConnection();
+        if (w.isEmpty() && fixTo != null && ic != null) {                // just corrected: offer the typed word back
+            CharSequence b = ic.getTextBeforeCursor(fixTo.length() + 1, 0);
+            if (b != null && b.toString().equals(fixTo + " ")) {
+                chip(0, fixFrom, false, this::revertFix);
+                chip(1, fixTo, true, () -> { fixTo = null; suggest(); });
+                return;
+            }
+        }
+        final String fix = w.isEmpty() || symbols ? null : autoFix(w, bangla && (word.length() > 0 || w.charAt(0) >= 0x0980));
+        if (fix != null && !fix.equals(w)) {                              // space would change it: show both first
+            chip(0, w, false, () -> { keepAsTyped(w); pick(w); });
+            chip(1, fix, true, () -> pick(fix));
+            if (bangla && word.length() > 0) {
+                final String roman = word.toString();
+                chip(2, roman, false, () -> pick(roman));
+            }
+            return;
+        }
         if (w.isEmpty()) {                               // finished a word: show what usually comes next
             java.util.List<String> nx = nextWords();
             for (int i = 0; i < Math.min(3, nx.size()); i++) {
@@ -1406,10 +1426,43 @@ public class AiKeyboard extends InputMethodService {
         return la > lb ? a.substring(i + 1).equals(b.substring(i)) : b.substring(i + 1).equals(a.substring(i));
     }
 
+    /** a word the person chose as typed: it is never auto-corrected again */
+    private void keepAsTyped(String w) {
+        getSharedPreferences("ytp_kb_keep", MODE_PRIVATE).edit().putBoolean(w.toLowerCase(java.util.Locale.ROOT), true).apply();
+    }
+
+    /** one chip in the suggestion bar; bold = what space would type */
+    private void chip(int i, String shown, boolean bold, Runnable tap) {
+        TextView t = i < sug.getChildCount() ? (TextView) sug.getChildAt(i) : key(sug, "", 1f, v -> { });
+        t.setBackground(null);
+        t.setTextSize(18);
+        t.setSingleLine(true);
+        t.setTypeface(null, bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        t.setText(shown);
+        t.setVisibility(View.VISIBLE);
+        t.setOnClickListener(v -> tap.run());
+    }
+
+    /** after an auto-correction: take the typed word back */
+    private void revertFix() {
+        InputConnection c = getCurrentInputConnection();
+        if (c == null || fixTo == null) return;
+        CharSequence b = c.getTextBeforeCursor(fixTo.length() + 1, 0);
+        if (b != null && b.toString().equals(fixTo + " ")) {
+            c.deleteSurroundingText(fixTo.length() + 1, 0);
+            c.commitText(fixFrom + " ", 1);
+            keepAsTyped(fixFrom);
+            learn(fixFrom);
+        }
+        fixTo = null;
+        suggest();
+    }
+
     /** the corrected word, or null to leave the word alone */
     private String autoFix(String typed, boolean bn) {
         if (typed.length() < 3 || typed.length() > 20) return null;
         for (int i = 0; i < typed.length(); i++) if (Character.isDigit(typed.charAt(i))) return null;
+        if (getSharedPreferences("ytp_kb_keep", MODE_PRIVATE).contains(typed.toLowerCase(java.util.Locale.ROOT))) return null;
         final java.util.Map<String, ?> mine = getSharedPreferences("ytp_kb_words", MODE_PRIVATE).getAll();
         if (!bn) {
             if (Character.isUpperCase(typed.charAt(0))) { /* names and starts of sentences keep their capital */ }
@@ -1459,7 +1512,6 @@ public class AiKeyboard extends InputMethodService {
         fixFrom = typed;
         fixTo = fix;
         learn(fix);
-        status.setText("✓ " + typed + " → " + fix);
         suggest();
         return true;
     }
@@ -1650,6 +1702,7 @@ public class AiKeyboard extends InputMethodService {
             if (b != null && b.toString().equals(fixTo + " ")) {
                 c.deleteSurroundingText(fixTo.length() + 1, 0);
                 c.commitText(fixFrom, 1);               // the original word, no more correcting
+                keepAsTyped(fixFrom);
                 fixTo = null;
                 suggest();
                 return;
