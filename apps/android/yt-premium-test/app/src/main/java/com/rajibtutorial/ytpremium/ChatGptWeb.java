@@ -97,6 +97,11 @@ final class ChatGptWeb {
                 new String[]{"button[aria-label*=\"Stop\"]"}));
     }
 
+    /** Gemini goes through its API when there is a key; ChatGPT and Claude always use their page */
+    private boolean viaApi(String id) { return "gemini".equals(id) && !GeminiApi.key(act).isEmpty(); }
+
+    private final GeminiApi gemini = new GeminiApi();
+
     // ---------- keyboard AI mode: the visible page is typed into from our own keys ----------
 
     private static final String JS_BOX = "function box(c){for(var i=0;i<c.input.length;i++){var e=document.querySelector(c.input[i]);if(e)return e;}return null;}";
@@ -140,6 +145,7 @@ final class ChatGptWeb {
 
     /** presses "Read aloud" under the newest answer (directly or inside its ⋯ menu); done gets false when there is no such button */
     void readAloud(String id, final java.util.function.Consumer<Boolean> done) {
+        if (viaApi(id)) { done.accept(false); return; }           // no page: the phone's voice reads it
         final Site s = site(id);
         if (s == null || s.web == null) { done.accept(false); return; }
         final String head = "(function(){function hit(e){['pointerdown','mousedown','pointerup','mouseup'].forEach(function(t){"
@@ -313,6 +319,7 @@ final class ChatGptWeb {
     String prepare(final String id, Alive alive) {
         final Site s = site(id);
         if (s == null) return "অজানা AI";
+        if (viaApi(id)) { gemini.clear(); return null; }          // no page to open
         synchronized (s.lock) {
             if (s.web != null && s.ready) {                       // page is already open and logged in: new chat inside the page, no reload
                 final CountDownLatch fl = new CountDownLatch(1);
@@ -394,6 +401,7 @@ final class ChatGptWeb {
     }
 
     String ask(String id, String prompt, String[] err, Alive alive, java.util.function.Consumer<String> partial) {
+        if (viaApi(id)) return gemini.ask(GeminiApi.key(act), prompt, err, alive, partial);
         final Site s = site(id);
         if (s == null) {
             err[0] = "অজানা AI";
@@ -436,6 +444,7 @@ final class ChatGptWeb {
     String attachFile(String id, final String b64, final String mime, final String fileName, Alive alive) {
         final Site s = site(id);
         if (s == null) return "অজানা AI";
+        if (viaApi(id)) { gemini.attach(b64, mime); return null; }
         final String js = "(function(b,m,n){var i=document.querySelector('input[type=file]');if(!i)return 'noinput';try{var bin=atob(b),u=new Uint8Array(bin.length);"
                 + "for(var k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);var f=new File([u],n,{type:m});var dt=new DataTransfer();dt.items.add(f);"
                 + "i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));return 'ok';}catch(x){return 'err';}})("
