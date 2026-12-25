@@ -30,15 +30,15 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:mergeReleaseShaders FROM-CACHE
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets FROM-CACHE
-> Task :app:compressReleaseAssets FROM-CACHE
+> Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
+> Task :app:processReleaseManifestForPackage
+> Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
-> Task :app:processReleaseManifestForPackage
 > Task :app:processReleaseResources
 > Task :app:optimizeReleaseResources
 
@@ -46,29 +46,15 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 w: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/chat/ServerActivity.kt:116:62 'onBackPressed(): Unit' is deprecated. Deprecated in Java
 
 > Task :app:compileReleaseJavaWithJavac
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/AiKeyboard.java:2418: error: variable live is already defined in class AiKeyboard
-    private String live = "";                    // the unfinished answer now sitting in the box
-                   ^
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/TalkService.java:19: error: live has private access in AiKeyboard
-            if (AiKeyboard.live != null) AiKeyboard.live.stopFromNotification();
-                          ^
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/TalkService.java:19: error: live has private access in AiKeyboard
-            if (AiKeyboard.live != null) AiKeyboard.live.stopFromNotification();
-                                                   ^
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/TalkService.java:19: error: cannot find symbol
-            if (AiKeyboard.live != null) AiKeyboard.live.stopFromNotification();
-                                                        ^
-  symbol:   method stopFromNotification()
-  location: variable live of type String
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/AiKeyboard.java:1931: error: incompatible types: AiKeyboard cannot be converted to String
-        live = this;
-               ^
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/AiChatActivity.java:1303: error: incompatible types: View cannot be converted to TextView
+            TextView pv = action("▶ প্রিভিউ", v -> preview(src, lw.equals("svg")));
+                                ^
 Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
-5 errors
+1 error
 
 > Task :app:compileReleaseJavaWithJavac FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1798050143425.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1798211834986.json
 
 FAILURE: Build failed with an exception.
 
@@ -80,5 +66,5 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --info option to get more log output.
 > Run with --scan to get full insights.
 
-BUILD FAILED in 26s
-34 actionable tasks: 19 executed, 15 from cache
+BUILD FAILED in 38s
+34 actionable tasks: 21 executed, 13 from cache
