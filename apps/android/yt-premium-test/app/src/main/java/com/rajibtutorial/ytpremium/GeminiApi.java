@@ -27,7 +27,30 @@ final class GeminiApi {
         return k.isEmpty() ? c.getString(R.string.ytp_gemini_key) : k;
     }
 
+    /** the chat so far, {"user"|"model", text}: sent with every question so Gemini remembers what was said */
+    private final List<String[]> history = new ArrayList<>();
+    private static final int MAX_HISTORY_CHARS = 80000;
+
     synchronized void clear() { files.clear(); }
+
+    /** a new chat: forget the files and everything said before */
+    synchronized void reset() { files.clear(); history.clear(); }
+
+    private synchronized JSONArray contents(JSONArray nowParts) throws org.json.JSONException {
+        JSONArray all = new JSONArray();
+        for (String[] h : history)
+            all.put(new JSONObject().put("role", h[0]).put("parts", new JSONArray().put(new JSONObject().put("text", h[1]))));
+        return all.put(new JSONObject().put("role", "user").put("parts", nowParts));
+    }
+
+    private synchronized void remember(String asked, String answered, boolean withFile) {
+        history.add(new String[]{"user", withFile ? asked + "\n(এর সাথে একটা ফাইল ছিল)" : asked});
+        history.add(new String[]{"model", answered});
+        int total = 0;
+        for (String[] h : history) total += h[1].length();
+        while (total > MAX_HISTORY_CHARS && history.size() > 2) { total -= history.get(0)[1].length(); history.remove(0); }
+        if (!history.isEmpty() && history.get(0)[0].equals("model")) history.remove(0);        // a chat must start with the user
+    }
 
     synchronized void attach(String b64, String mime) { files.add(new String[]{b64, mime}); }
 
@@ -44,6 +67,7 @@ final class GeminiApi {
     String ask(String key, String prompt, String[] err, ChatGptWeb.Alive alive, java.util.function.Consumer<String> partial) {
         try {
             JSONArray parts = new JSONArray();
+            boolean hadFile = false;
             synchronized (this) {
                 for (String[] f : files) {
                     String mime = accepted(f[1]);
@@ -54,6 +78,7 @@ final class GeminiApi {
                     }
                     parts.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime).put("data", f[0])));
                 }
+                hadFile = !files.isEmpty();
                 files.clear();
             }
             parts.put(new JSONObject().put("text", prompt));
@@ -66,7 +91,7 @@ final class GeminiApi {
                 if (!alive.ok()) return null;
                 String[] m = MODELS[n % MODELS.length];
                 JSONObject body = new JSONObject()
-                        .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)));
+                        .put("contents", contents(parts));
                 if (!m[1].isEmpty()) body.put("generationConfig", new JSONObject().put("thinkingConfig", new JSONObject().put("thinkingLevel", m[1])));
                 Request q = new Request.Builder()
                         .url("https://generativelanguage.googleapis.com/v1beta/models/" + m[0] + ":streamGenerateContent?alt=sse")
@@ -98,9 +123,10 @@ final class GeminiApi {
                     }
                     if (out.length() == 0) { err[0] = "Gemini কোনো উত্তর দেয়নি"; return null; }
                     err[0] = "";
+                    remember(prompt, out.toString(), hadFile);
                     return out.toString();
                 } catch (java.io.IOException slow) {                // no answer in time: try the next model
-                    if (out.length() > 0) return out.toString();
+                    if (out.length() > 0) { remember(prompt, out.toString(), hadFile); return out.toString(); }
                     err[0] = "Gemini সাড়া দিচ্ছে না, internet check করে আবার চাপুন (" + slow.getClass().getSimpleName() + ")";
                 }
             }

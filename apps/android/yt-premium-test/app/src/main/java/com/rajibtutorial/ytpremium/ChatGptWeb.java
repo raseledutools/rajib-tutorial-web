@@ -319,7 +319,7 @@ final class ChatGptWeb {
     String prepare(final String id, Alive alive) {
         final Site s = site(id);
         if (s == null) return "অজানা AI";
-        if (viaApi(id)) { gemini.clear(); return null; }          // no page to open
+        if (viaApi(id)) { gemini.reset(); return null; }          // no page to open: a new chat just forgets the old one
         synchronized (s.lock) {
             if (s.web != null && s.ready) {                       // page is already open and logged in: new chat inside the page, no reload
                 final CountDownLatch fl = new CountDownLatch(1);

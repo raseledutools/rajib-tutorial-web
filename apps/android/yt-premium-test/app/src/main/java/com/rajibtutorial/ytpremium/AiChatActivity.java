@@ -594,7 +594,7 @@ public class AiChatActivity extends Activity {
     private void newChat() {
         ChatGptWeb.Site s = ai.site(id);
         if (s == null || s.web == null) return;
-        if (id.equals("gemini") && !GeminiApi.key(this).isEmpty()) AiFiles.API.clear();
+        if (id.equals("gemini") && !GeminiApi.key(this).isEmpty()) { AiFiles.API.clear(); ai.prepare("gemini", () -> true); }
         else s.web.loadUrl(s.home);
         drawn = "";
         clearTurns();
