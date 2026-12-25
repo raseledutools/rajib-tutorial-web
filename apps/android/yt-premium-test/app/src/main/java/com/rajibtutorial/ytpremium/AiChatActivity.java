@@ -632,14 +632,35 @@ public class AiChatActivity extends Activity {
     // ---------- the ⋮ menu: old chats, text size, report ----------
 
     private void menu() {
-        new AlertDialog.Builder(this).setItems(new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
+        new AlertDialog.Builder(this).setItems(new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🏠  হোম স্ক্রিনে শর্টকাট", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
             if (w == 0) history();
             else if (w == 1) pickHandoff();
             else if (w == 2) rotationMenu();
-            else if (w == 3) sizeMenu();
-            else if (w == 4) pageMode();
+            else if (w == 3) pinShortcut();
+            else if (w == 4) sizeMenu();
+            else if (w == 5) pageMode();
             else report();
         }).show();
+    }
+
+    /** puts an "AI Chat" icon on the home screen (the app's icon menu and the swipe-down panel have it too) */
+    private void pinShortcut() {
+        try {
+            if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+                toast("এই লঞ্চারে নেই। অ্যাপ আইকন চেপে ধরলে \"AI Chat\" আসবে, আর উপর থেকে নামানো প্যানেলেও টাইল আছে");
+                return;
+            }
+            Intent open = new Intent(this, AiChatActivity.class).setAction(Intent.ACTION_VIEW);
+            androidx.core.content.pm.ShortcutInfoCompat info = new androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "ai_chat_home")
+                    .setShortLabel("AI Chat")
+                    .setLongLabel("AI Chat")
+                    .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.drawable.ic_shortcut_chat))
+                    .setIntent(open)
+                    .build();
+            androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, info, null);
+        } catch (Throwable e) {
+            toast("শর্টকাট বসানো গেল না");
+        }
     }
 
     private void sizeMenu() {

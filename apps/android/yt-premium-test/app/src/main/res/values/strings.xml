@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="shortcut_chat_short">AI Chat</string>
+    <string name="shortcut_chat_long">AI Chat (ChatGPT, Claude, Gemini)</string>
+    <string name="tile_chat">AI Chat</string>
     <string name="app_name">YouTube Premium Test</string>
     <!-- Google Cloud → Credentials → OAuth client of type "Web application" (its client ID) -->
     <string name="google_web_client_id">979594414301-airali1i14gfi3bgpd5merc4gqshoklt.apps.googleusercontent.com</string>
