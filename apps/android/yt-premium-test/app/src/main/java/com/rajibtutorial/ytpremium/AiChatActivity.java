@@ -88,11 +88,19 @@ public class AiChatActivity extends Activity {
     private ObjectAnimator pulse;
     private boolean busy;                                    // the AI is writing right now (its own stop button is on the page)
     private long lastBusyCheck;
-    private byte[] attData;
-    private String attName, attMime;
-    private TextView attChip;
+    private static final class Att {                          // one file waiting to be sent
+        byte[] data;
+        String name, mime;
+        android.graphics.Bitmap thumb;
+    }
+    private final List<Att> atts = new ArrayList<>();
+    private LinearLayout attRow;
+    private HorizontalScrollView attScroll;
+    private static File shot;                                 // the photo the camera is writing
+    private TextView doing;                                   // "writing… 12s"
+    private long workStart;
     private float fs = 1f;                                   // text size
-    private static final int REQ_FILE = 71, REQ_VOICE = 72;
+    private static final int REQ_FILE = 71, REQ_VOICE = 72, REQ_CAMERA = 73, REQ_CAMERA_PERM = 74;
     private String limitJs;
     private long lastLimitCheck, limitShownAt, lastSwitch;
     private String handoffTo = "";
@@ -204,7 +212,7 @@ public class AiChatActivity extends Activity {
         typing = new LinearLayout(this);
         typing.setGravity(Gravity.CENTER_VERTICAL);
         typing.addView(new DotsView(this, true), new LinearLayout.LayoutParams(dp(30), dp(20)));
-        TextView writing = new TextView(this);
+        TextView writing = doing = new TextView(this);
         writing.setText("লিখছে…");
         writing.setTextColor(MUTED);
         writing.setTextSize(15);
@@ -310,18 +318,13 @@ public class AiChatActivity extends Activity {
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(BG);
         outer.setPadding(dp(10), dp(4), dp(10), dp(10));
-        attChip = new TextView(this);
-        attChip.setTextColor(TEXT);
-        attChip.setTextSize(13.5f);
-        attChip.setSingleLine(true);
-        attChip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        attChip.setBackground(Ui.round(this, BUBBLE, 14));
-        attChip.setPadding(dp(12), dp(8), dp(12), dp(8));
-        attChip.setVisibility(View.GONE);
-        attChip.setOnClickListener(v -> clearAttachment());
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
-        ap.bottomMargin = dp(6);
-        outer.addView(attChip, ap);
+        attScroll = new HorizontalScrollView(this);
+        attScroll.setHorizontalScrollBarEnabled(false);
+        attRow = new LinearLayout(this);
+        attRow.setPadding(dp(4), 0, dp(4), dp(6));
+        attScroll.addView(attRow);
+        attScroll.setVisibility(View.GONE);
+        outer.addView(attScroll, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout card = new LinearLayout(this);
         card.setGravity(Gravity.BOTTOM);
         android.graphics.drawable.GradientDrawable pill = Ui.round(this, SURFACE, 30);
@@ -364,7 +367,7 @@ public class AiChatActivity extends Activity {
 
     /** ↑ send, ■ stop (while the AI is writing) */
     private void updateSendBtn() {
-        boolean empty = input.getText().toString().trim().isEmpty() && attData == null;
+        boolean empty = input.getText().toString().trim().isEmpty() && atts.isEmpty();
         android.graphics.drawable.LayerDrawable bg = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
                 Ui.round(this, busy || !empty ? ACCENT : 0xFF55544F, 22), ClaudeUi.icon(busy ? ClaudeUi.STOP : ClaudeUi.UP, Color.WHITE)});
         bg.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
@@ -402,17 +405,137 @@ public class AiChatActivity extends Activity {
     // ---------- attach, voice ----------
 
     private void pickAttachment() {
-        ClaudeUi.sheet(this, null, new String[]{"🖼  ছবি", "📎  ফাইল"}, (d, w) -> {
-            Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType(w == 0 ? "image/*" : "*/*").addCategory(Intent.CATEGORY_OPENABLE);
-            try { startActivityForResult(i, REQ_FILE); } catch (ActivityNotFoundException e) { toast("ফাইল বাছার অ্যাপ নেই"); }
+        ClaudeUi.sheet(this, "যোগ করুন", new String[]{"📷  ক্যামেরা", "🖼  ছবি", "📎  ফাইল"}, (d, w) -> {
+            if (w == 0) openCamera();
+            else pick(w == 1 ? "image/*" : "*/*");
         });
     }
 
-    private void clearAttachment() {
-        attData = null;
-        attName = null;
-        attChip.setVisibility(View.GONE);
+    private void pick(String type) {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType(type).addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try { startActivityForResult(i, REQ_FILE); } catch (ActivityNotFoundException e) { toast("ফাইল বাছার অ্যাপ নেই"); }
+    }
+
+    private void openCamera() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.CAMERA}, REQ_CAMERA_PERM);
+            return;
+        }
+        try {
+            File dir = new File(getCacheDir(), "aicam");
+            dir.mkdirs();
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            shot = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+            Uri u = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", shot);
+            Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, u)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("photo", u));
+            startActivityForResult(i, REQ_CAMERA);
+        } catch (Exception e) { toast("ক্যামেরা খোলা গেল না"); }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        if (req != REQ_CAMERA_PERM) return;
+        if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) openCamera();
+        else toast("ক্যামেরার অনুমতি দেওয়া হয়নি");
+    }
+
+    /** the camera's photo, made smaller and turned the right way up */
+    private void takePhoto(final File f) {
+        new Thread(() -> {
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(f.getPath(), o);
+                o.inSampleSize = 1;
+                while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 2200) o.inSampleSize *= 2;
+                o.inJustDecodeBounds = false;
+                android.graphics.Bitmap bmp = BitmapFactory.decodeFile(f.getPath(), o);
+                int turn = new android.media.ExifInterface(f.getPath()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+                int deg = turn == 6 ? 90 : turn == 3 ? 180 : turn == 8 ? 270 : 0;
+                if (deg != 0) {
+                    Matrix m = new Matrix();
+                    m.postRotate(deg);
+                    bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                }
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bo);
+                final Att a = new Att();
+                a.data = bo.toByteArray();
+                a.name = f.getName();
+                a.mime = "image/jpeg";
+                a.thumb = thumbOf(a.data);
+                f.delete();
+                UI.post(() -> addAttachment(a));
+            } catch (Exception e) { UI.post(() -> toast("ছবি পাওয়া যায়নি")); }
+        }).start();
+    }
+
+    private static android.graphics.Bitmap thumbOf(byte[] data) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        if (o.outWidth <= 0) return null;
+        o.inSampleSize = Math.max(1, Math.min(o.outWidth, o.outHeight) / 160);
+        o.inJustDecodeBounds = false;
+        return BitmapFactory.decodeByteArray(data, 0, data.length, o);
+    }
+
+    private void addAttachment(Att a) {
+        if (released) return;
+        if (atts.size() >= 10) { toast("একবারে ১০টার বেশি নয়"); return; }
+        atts.add(a);
+        drawAttachments();
+    }
+
+    /** small previews above the text box; tap ✕ to take one out */
+    private void drawAttachments() {
+        attRow.removeAllViews();
+        for (final Att a : atts) {
+            FrameLayout f = new FrameLayout(this);
+            if (a.thumb != null) {
+                ImageView im = new ImageView(this);
+                im.setImageBitmap(a.thumb);
+                im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                im.setBackground(Ui.round(this, BUBBLE, 12));
+                im.setClipToOutline(true);
+                f.addView(im, new FrameLayout.LayoutParams(dp(72), dp(72)));
+            } else {
+                TextView t = new TextView(this);
+                t.setText(a.name);
+                t.setTextColor(TEXT);
+                t.setTextSize(12);
+                t.setMaxLines(3);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                t.setBackground(Ui.round(this, BUBBLE, 12));
+                t.setPadding(dp(8), dp(6), dp(8), dp(6));
+                f.addView(t, new FrameLayout.LayoutParams(dp(110), dp(72)));
+            }
+            TextView x = new TextView(this);
+            x.setText("✕");
+            x.setTextColor(Color.WHITE);
+            x.setTextSize(11);
+            x.setGravity(Gravity.CENTER);
+            x.setBackground(Ui.round(this, 0xCC000000, 11));
+            x.setOnClickListener(v -> { atts.remove(a); drawAttachments(); });
+            FrameLayout.LayoutParams xp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
+            xp.setMargins(0, dp(3), dp(3), 0);
+            f.addView(x, xp);
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-2, -2);
+            fp.rightMargin = dp(8);
+            attRow.addView(f, fp);
+        }
+        attScroll.setVisibility(atts.isEmpty() ? View.GONE : View.VISIBLE);
         updateSendBtn();
+    }
+
+    private void clearAttachment() {
+        atts.clear();
+        drawAttachments();
     }
 
     private void listen() {
@@ -426,6 +549,10 @@ public class AiChatActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_CAMERA) {
+            if (res == RESULT_OK && shot != null && shot.length() > 0) takePhoto(shot);
+            return;
+        }
         if (res != RESULT_OK || data == null) return;
         if (req == REQ_VOICE) {
             ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -434,37 +561,36 @@ public class AiChatActivity extends Activity {
                 input.setText(cur.isEmpty() ? r.get(0) : cur + " " + r.get(0));
                 input.setSelection(input.length());
             }
-        } else if (req == REQ_FILE && data.getData() != null) {
-            final Uri u = data.getData();
-            new Thread(() -> {
-                try {
-                    String name = "file";
-                    try (Cursor c = getContentResolver().query(u, null, null, null, null)) {
-                        if (c != null && c.moveToFirst()) { int ix = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (ix >= 0) name = c.getString(ix); }
-                    }
-                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-                    try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
-                        byte[] buf = new byte[16384];
-                        int n;
-                        while ((n = in.read(buf)) > 0) {
-                            bo.write(buf, 0, n);
-                            if (bo.size() > 20 * 1024 * 1024) { UI.post(() -> toast("ফাইল ২০ MB এর বেশি")); return; }
-                        }
-                    }
-                    final String fn = name;
-                    final String mime = getContentResolver().getType(u) == null ? "application/octet-stream" : getContentResolver().getType(u);
-                    final byte[] bytes = bo.toByteArray();
-                    UI.post(() -> {
-                        attData = bytes;
-                        attName = fn;
-                        attMime = mime;
-                        attChip.setText("📎 " + fn + "   ✕");
-                        attChip.setVisibility(View.VISIBLE);
-                        updateSendBtn();
-                    });
-                } catch (Exception e) { UI.post(() -> toast("ফাইল পড়া গেল না")); }
-            }).start();
+        } else if (req == REQ_FILE) {
+            final List<Uri> uris = new ArrayList<>();
+            if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+            else if (data.getData() != null) uris.add(data.getData());
+            new Thread(() -> { for (Uri u : uris) readFile(u); }).start();
         }
+    }
+
+    private void readFile(Uri u) {
+        try {
+            String name = "file";
+            try (Cursor c = getContentResolver().query(u, null, null, null, null)) {
+                if (c != null && c.moveToFirst()) { int ix = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (ix >= 0) name = c.getString(ix); }
+            }
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    bo.write(buf, 0, n);
+                    if (bo.size() > 20 * 1024 * 1024) { UI.post(() -> toast("ফাইল ২০ MB এর বেশি")); return; }
+                }
+            }
+            final Att a = new Att();
+            a.name = name;
+            a.mime = getContentResolver().getType(u) == null ? "application/octet-stream" : getContentResolver().getType(u);
+            a.data = bo.toByteArray();
+            if (a.mime.startsWith("image/")) a.thumb = thumbOf(a.data);
+            UI.post(() -> addAttachment(a));
+        } catch (Exception e) { UI.post(() -> toast("ফাইল পড়া গেল না")); }
     }
 
     // ---------- limit reached: carry the chat over to another AI / account ----------
@@ -741,6 +867,28 @@ public class AiChatActivity extends Activity {
         panel.addView(ClaudeUi.row(this, "পুরনো চ্যাট", MUTED, 13));
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
+        EditText find = new EditText(this);
+        find.setHint("চ্যাট খুঁজুন");
+        find.setHintTextColor(MUTED);
+        find.setTextColor(TEXT);
+        find.setTextSize(15);
+        find.setSingleLine(true);
+        find.setBackground(Ui.round(this, SURFACE, 14));
+        find.setPadding(dp(14), dp(10), dp(14), dp(10));
+        find.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) {
+                String q = e.toString().trim().toLowerCase();
+                for (int i = 0; i < items.getChildCount(); i++) {
+                    View row = items.getChildAt(i);
+                    row.setVisibility(q.isEmpty() || ((TextView) row).getText().toString().toLowerCase().contains(q) ? View.VISIBLE : View.GONE);
+                }
+            }
+        });
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+        fl.setMargins(dp(10), dp(2), dp(10), dp(6));
+        panel.addView(find, fl);
         ScrollView sv = new ScrollView(this);
         sv.addView(items);
         panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -771,7 +919,9 @@ public class AiChatActivity extends Activity {
         star.setGravity(Gravity.CENTER);
         welcomeBox.addView(star, new LinearLayout.LayoutParams(-1, -2));
         TextView hi = new TextView(this);
-        hi.setText("আজ কী করতে পারি?");
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        hi.setText(hour >= 5 && hour < 12 ? "সুপ্রভাত" : hour >= 12 && hour < 16 ? "শুভ দুপুর" : hour >= 16 && hour < 18 ? "শুভ বিকাল"
+                : hour >= 18 && hour < 22 ? "শুভ সন্ধ্যা" : "শুভ রাত্রি");
         hi.setTextColor(TEXT);
         hi.setTextSize(27);
         hi.setTypeface(ChatFonts.serif);
@@ -921,12 +1071,13 @@ public class AiChatActivity extends Activity {
     private void send() {
         if (busy && !sending) { stop(); return; }
         String typed = input.getText().toString().trim();
-        if ((typed.isEmpty() && attData == null) || sending) return;
+        if ((typed.isEmpty() && atts.isEmpty()) || sending) return;
         final String msg = typed.isEmpty() ? "এই ফাইলটা দেখো" : typed;
         final String asked = id;
-        final byte[] ad = attData;
-        final String an = attName, am = attMime;
-        final String shown = an == null ? msg : msg + "\n📎 " + an;
+        final List<Att> files = new ArrayList<>(atts);
+        StringBuilder sh = new StringBuilder(msg);
+        for (Att a : files) sh.append("\n📎 ").append(a.name);
+        final String shown = sh.toString();
         if (viaApi()) {
             sentOnce = true;
             lastChange = System.currentTimeMillis();
@@ -939,7 +1090,8 @@ public class AiChatActivity extends Activity {
             new Thread(() -> {
                 String[] err = {""};
                 String r = null;
-                String e = ad == null ? null : ai.attachFile("gemini", Base64.encodeToString(ad, Base64.NO_WRAP), am, an, () -> true);
+                String e = null;
+                for (Att a : files) if (e == null) e = ai.attachFile("gemini", Base64.encodeToString(a.data, Base64.NO_WRAP), a.mime, a.name, () -> true);
                 if (e != null) err[0] = e; else r = ai.ask("gemini", msg, err, () -> true);
                 final String ans = r;
                 UI.post(() -> {
@@ -959,12 +1111,14 @@ public class AiChatActivity extends Activity {
         clearAttachment();
         showPending(shown);                                      // like a native app: the message is there the moment you tap
         input.setText("");
-        if (ad == null) { dispatch(asked, msg); return; }
+        if (files.isEmpty()) { dispatch(asked, msg); return; }
         new Thread(() -> {
-            final String e = ai.attachFile(asked, Base64.encodeToString(ad, Base64.NO_WRAP), am, an, () -> !released);
+            String err = null;
+            for (Att a : files) if (err == null) err = ai.attachFile(asked, Base64.encodeToString(a.data, Base64.NO_WRAP), a.mime, a.name, () -> !released);
+            final String e = err;
             UI.post(() -> {
                 if (released) return;
-                if (e != null) { sending = false; dropPending(); input.setText(msg); toast(e); return; }
+                if (e != null) { sending = false; dropPending(); input.setText(msg); atts.addAll(files); drawAttachments(); toast(e); return; }
                 dispatch(asked, msg);
             });
         }).start();
@@ -1133,6 +1287,12 @@ public class AiChatActivity extends Activity {
     private void thinking() {
         boolean on = sending || busy || (hasTurns && System.currentTimeMillis() - lastChange < 2800);
         if (on && typing.getChildCount() > 0) typing.getChildAt(0).invalidate();
+        if (on) {
+            if (typing.getVisibility() != View.VISIBLE) workStart = System.currentTimeMillis();
+            long sec = (System.currentTimeMillis() - workStart) / 1000;
+            String line = (sending ? "পাঠানো হচ্ছে" : busy ? "উত্তর তৈরি হচ্ছে" : "লিখছে") + "  " + (sec < 60 ? sec + "s" : sec / 60 + "m " + sec % 60 + "s");
+            if (!line.contentEquals(doing.getText())) doing.setText(line);
+        }
         if (on == (typing.getVisibility() == View.VISIBLE)) return;
         typing.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) {
