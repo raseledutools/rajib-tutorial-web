@@ -56,7 +56,7 @@ final class AiFiles extends LinearLayout {
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
     /** keeps blob links alive and reports clicks on download links */
-    private static final String HOOK = "if(!window.__rf){window.__rf={out:{},dl:[]};"
+    static final String HOOK = "if(!window.__rf){window.__rf={out:{},dl:[]};"
             + "var rv=URL.revokeObjectURL.bind(URL);URL.revokeObjectURL=function(u){setTimeout(function(){rv(u)},60000)};"
             + "var ck=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){"
             + "if(this.href&&(this.hasAttribute('download')||this.href.indexOf('blob:')===0||this.href.indexOf('data:')===0)){"
@@ -123,7 +123,7 @@ final class AiFiles extends LinearLayout {
             + "return location.hostname+'\\n'+Object.keys(seen).slice(0,80).join('\\n');})()";
 
     /** Gemini answers from the API have no web page, so their chat is kept here */
-    private static final List<String[]> API = new ArrayList<>();   // {"me" or "ai", text}
+    static final List<String[]> API = new ArrayList<>();   // {"me" or "ai", text}
 
     /** the chat's own text box: the keyboard edits it like any other */
     private final class Box extends BaseInputConnection {
@@ -462,7 +462,7 @@ final class AiFiles extends LinearLayout {
         }, 500);
     }
 
-    private static void fetchAndSave(Context c, WebView w, String url, String name, Host host) {
+    static void fetchAndSave(Context c, WebView w, String url, String name, Host host) {
         read(c, w, url, (data, mime) -> {
             if (data == null) { host.note("ফাইল আনা গেল না (৮ MB পর্যন্ত)"); return; }
             String n = name.contains(".") ? name : "ai_" + System.currentTimeMillis() + "." + ext(mime);
@@ -479,12 +479,12 @@ final class AiFiles extends LinearLayout {
         }));
     }
 
-    private interface Got {
+    interface Got {
         void done(byte[] data, String mime);
     }
 
     /** reads a link with the page's own login; falls back to a direct request when the page may not */
-    private static void read(Context c, WebView w, String url, Got got) {
+    static void read(Context c, WebView w, String url, Got got) {
         if (url.startsWith("data:")) {
             int c0 = url.indexOf(',');
             try {
@@ -543,7 +543,7 @@ final class AiFiles extends LinearLayout {
         }).start();
     }
 
-    private static String save(Context c, byte[] data, String name, String mime) {
+    static String save(Context c, byte[] data, String name, String mime) {
         name = name.replaceAll("[\\\\/:*?\"<>|\\n]", "_");
         try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -561,12 +561,12 @@ final class AiFiles extends LinearLayout {
         } catch (Exception e) { return "সেভ করা গেল না"; }
     }
 
-    private static String ext(String mime) {
+    static String ext(String mime) {
         String e = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
         return e == null ? "bin" : e;
     }
 
-    private static String str(String js) {
+    static String str(String js) {
         try {
             Object o = new JSONTokener(js).nextValue();
             return o == null || o == JSONObject.NULL ? "" : String.valueOf(o);

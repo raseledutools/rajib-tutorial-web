@@ -111,6 +111,14 @@ public class AiKeyboard extends InputMethodService {
 
     private AiFiles filesPanel;
 
+    /** the one full-screen native chat for all AIs: whichever AI is chosen in the settings answers there */
+    private void openChatPage() {
+        if (secret()) { status.setText("Password box e AI bondho"); return; }
+        closeExtra();
+        finishWord();
+        startActivity(new android.content.Intent(this, AiChatActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
     /** the native AI chat with its pictures, files and code, inside the keyboard */
     private void toggleFiles() {
         if (filesPanel != null) { closeExtra(); return; }
@@ -768,7 +776,8 @@ public class AiKeyboard extends InputMethodService {
         grid.setBackground(null);
         grid.setTextSize(13);
         grid.setLineSpacing(0, 0.8f);
-        TextView chat = key(bar, "💬", 1f, v -> toggleFiles());   // always visible, right after the four dots
+        TextView chat = key(bar, "💬", 1f, v -> openChatPage());   // always visible, right after the four dots
+        chat.setOnLongClickListener(v -> { toggleFiles(); return true; });      // hold: the small chat panel inside the keyboard
         chat.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), -1));
         chat.setBackground(null);
         chat.setTextSize(20);
