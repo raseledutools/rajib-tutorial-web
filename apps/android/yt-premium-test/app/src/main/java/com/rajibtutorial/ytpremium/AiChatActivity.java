@@ -1202,8 +1202,8 @@ public class AiChatActivity extends Activity {
         // under the answer: copy / share (read when tapped, so they follow an answer that is still growing)
         LinearLayout acts = new LinearLayout(this);
         if (idx >= 0) {
-            acts.addView(action(ClaudeUi.COPY, v -> { String t = wholeOf(idx); if (!t.isEmpty()) { copy(t); toast("কপি হয়েছে"); } }));
-            acts.addView(action(ClaudeUi.RETRY, v -> {
+            acts.addView(iconAction(ClaudeUi.COPY, v -> { String t = wholeOf(idx); if (!t.isEmpty()) { copy(t); toast("কপি হয়েছে"); } }));
+            acts.addView(iconAction(ClaudeUi.RETRY, v -> {
                 for (int j = idx - 1; j >= 0; j--) {
                     JSONObject o = cur.optJSONObject(j);
                     if (o != null && o.optBoolean("me")) {
@@ -1215,7 +1215,7 @@ public class AiChatActivity extends Activity {
                     }
                 }
             }));
-            acts.addView(action(ClaudeUi.SHARE, v -> {
+            acts.addView(iconAction(ClaudeUi.SHARE, v -> {
                 Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, wholeOf(idx));
                 startActivity(Intent.createChooser(i, "শেয়ার"));
             }));
@@ -1224,7 +1224,19 @@ public class AiChatActivity extends Activity {
         return col;
     }
 
-    private View action(String strokes, View.OnClickListener l) {
+    private TextView action(String label, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(MUTED);
+        t.setTextSize(13);
+        t.setTypeface(ChatFonts.sans);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(0, 0, dp(16), 0);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private View iconAction(String strokes, View.OnClickListener l) {
         ImageView v = ClaudeUi.button(this, strokes, MUTED, l);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
         v.setPadding(dp(10), dp(8), dp(10), dp(8));
