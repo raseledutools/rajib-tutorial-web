@@ -2189,6 +2189,11 @@ public class AiKeyboard extends InputMethodService {
             final String id = AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE));
             new Thread(() -> { try { a.prepare(id, () -> a == ai); } catch (Throwable ignored) { } }).start();
         }
+        if (!AiChatHost.exists() && !secret() && getSharedPreferences("ytp_reply", MODE_PRIVATE).getBoolean("prewarm", true)) {
+            ui.postDelayed(() -> {                             // load the chat page's AI in the background once, so 💬 opens ready
+                if (!AiChatHost.exists()) AiChatHost.prewarm(this, AiProvider.id(getSharedPreferences("ytp", MODE_PRIVATE)));
+            }, 3000);
+        }
         watchShots();
         checkImageClip();
     }

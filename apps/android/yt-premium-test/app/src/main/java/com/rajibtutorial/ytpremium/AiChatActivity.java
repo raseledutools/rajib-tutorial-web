@@ -86,15 +86,50 @@ public class AiChatActivity extends Activity {
         @Override public void close() { finish(); }
     };
 
+    /** a counter that the page itself raises on every change: asking for it is cheap, so it is checked often */
+    private static final String WATCH = "(function(){if(!window.__rfObs){window.__rfV=0;try{window.__rfObs=new MutationObserver(function(){window.__rfV++});"
+            + "window.__rfObs.observe(document.documentElement,{childList:true,subtree:true,characterData:true});}catch(e){window.__rfObs=1;}}return ''+window.__rfV;})()";
+
+    private String lastVer = "";
+    private long lastFull, lastHeader;
+    private boolean scanning;
+    private View pending;                                    // the message just sent, shown at once before the page has it
+    private String pendingText = "";
+    private long pendingAt;
+    private final List<JSONObject> prev = new ArrayList<>();
+    private JSONArray cur = new JSONArray();
+
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (released) return;
-            if (!pageMode) scan();
-            header();
+            long now = System.currentTimeMillis();
+            if (!pageMode) watch(now);
+            if (pending != null && now - pendingAt > 20000) dropPending();
+            if (now - lastHeader > 1000) { lastHeader = now; header(); }
             thinking();
-            UI.postDelayed(this, 1000);
+            UI.postDelayed(this, 200);
         }
     };
+
+    private void watch(final long now) {
+        if (scanning) return;
+        if (viaApi()) {
+            if (now - lastFull > 600) { lastFull = now; scan(); }
+            return;
+        }
+        ChatGptWeb.Site s = ai.site(id);
+        if (s == null || s.web == null) return;
+        final String asked = id;
+        s.web.evaluateJavascript(WATCH, v -> {
+            if (released || !asked.equals(id)) return;
+            String ver = AiFiles.str(v);
+            if (!ver.equals(lastVer) || System.currentTimeMillis() - lastFull > 2500) {
+                lastVer = ver;
+                lastFull = System.currentTimeMillis();
+                scan();
+            }
+        });
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -109,9 +144,12 @@ public class AiChatActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setFitsSystemWindows(true);
-        webLayer = new FrameLayout(this);
-        popupLayer = new FrameLayout(this);
-        popupLayer.setVisibility(View.GONE);
+        ai = AiChatHost.get(this);                                // the pages live on between visits
+        AiChatHost.ctx.setBaseContext(this);
+        webLayer = AiChatHost.web;
+        popupLayer = AiChatHost.popup;
+        AiChatHost.detach(webLayer);
+        AiChatHost.detach(popupLayer);
         root.addView(webLayer, new FrameLayout.LayoutParams(-1, -1));      // the AI pages, hidden under the chat
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
@@ -159,10 +197,9 @@ public class AiChatActivity extends Activity {
         });
         buildComposer();
 
-        ai = new ChatGptWeb(this, webLayer, popupLayer);
         ai.start(java.util.Collections.singletonList(id));
         welcome();
-        UI.postDelayed(poll, 800);
+        UI.post(poll);
     }
 
     // ---------- pieces of the screen ----------
@@ -333,6 +370,9 @@ public class AiChatActivity extends Activity {
     private void clearTurns() {
         while (list.getChildCount() > 1) list.removeViewAt(0);
         sigs.clear();
+        prev.clear();
+        pending = null;
+        lastVer = "";
         hasTurns = false;
         welcomeBox.setVisibility(View.VISIBLE);
     }
@@ -429,13 +469,42 @@ public class AiChatActivity extends Activity {
         ChatGptWeb.Site s = ai.site(id);
         if (s == null || s.web == null) { toast("AI পেজ খুলছে, একটু পরে আবার চাপুন"); ai.start(java.util.Collections.singletonList(id)); return; }
         sending = true;
+        showPending(msg);                                        // like a native app: the message is there the moment you tap
+        input.setText("");
         ai.mirror(asked, msg);
         UI.postDelayed(() -> ai.pressSend(asked, ok -> {
             sending = false;
             if (released) return;
-            if (ok) { input.setText(""); lastChange = System.currentTimeMillis(); UI.postDelayed(this::scan, 700); }
-            else { toast("পাঠানো গেল না: আগে লগইন করুন"); pageMode(); }
-        }), 250);
+            if (ok) { lastChange = System.currentTimeMillis(); lastVer = ""; }
+            else {
+                dropPending();
+                input.setText(msg);
+                input.setSelection(input.length());
+                toast("পাঠানো গেল না: আগে লগইন করুন");
+                pageMode();
+            }
+        }), 120);
+    }
+
+    private void showPending(String msg) {
+        dropPending();
+        pendingText = msg;
+        pendingAt = System.currentTimeMillis();
+        JSONArray b = new JSONArray();
+        try { b.put(new JSONObject().put("t", "md").put("x", msg)); } catch (Exception ignored) { }
+        pending = turnView(null, true, b, -1);
+        list.addView(pending, Math.max(0, list.getChildCount() - 1), new LinearLayout.LayoutParams(-1, -2));
+        hasTurns = true;
+        welcomeBox.setVisibility(View.GONE);
+        pending.setAlpha(0f);
+        pending.setTranslationY(dp(10));
+        pending.animate().alpha(1f).translationY(0f).setDuration(160).start();
+        scroll.post(() -> scroll.smoothScrollTo(0, list.getHeight()));
+    }
+
+    private void dropPending() {
+        if (pending != null) { list.removeView(pending); pending = null; }
+        if (sigs.isEmpty() && list.getChildCount() <= 1) { hasTurns = false; welcomeBox.setVisibility(View.VISIBLE); }
     }
 
     // ---------- reading the AI page ----------
@@ -463,7 +532,9 @@ public class AiChatActivity extends Activity {
         ChatGptWeb.Site s = ai.site(id);
         if (s == null || s.web == null) return;
         final WebView w = s.web;
+        scanning = true;
         w.evaluateJavascript(AiFiles.HOOK + ";(" + scanJs.trim() + ")('" + asked + "'," + JSONObject.quote(replySel(asked)) + ")", v -> {
+            scanning = false;
             if (released || pageMode || !asked.equals(id)) return;
             String json = AiFiles.str(v);
             if (json.isEmpty() || json.equals(drawn)) return;
@@ -477,6 +548,9 @@ public class AiChatActivity extends Activity {
     /** only the turns that changed are redrawn, so nothing flickers while an answer grows */
     private void draw(WebView w, JSONArray turns) {
         if (turns.length() == 0) return;                          // keep the welcome page until there is a chat
+        boolean quiet = false;
+        if (pending != null && turns.length() > sigs.size()) { list.removeView(pending); pending = null; quiet = true; }   // the page has the message now
+        cur = turns;
         boolean stick = !hasTurns || atEnd(140);
         boolean changed = false;
         for (int i = 0; i < turns.length(); i++) {
@@ -487,30 +561,72 @@ public class AiChatActivity extends Activity {
             String sig = t.toString();
             boolean fresh = i >= sigs.size();
             if (!fresh && sigs.get(i).equals(sig)) continue;
-            View v = turnView(w, t.optBoolean("me"), b);
+            if (!fresh && patch(list.getChildAt(i), prev.get(i), t)) {      // the answer only grew: add the new words in place
+                sigs.set(i, sig);
+                prev.set(i, t);
+                changed = true;
+                continue;
+            }
+            View v = turnView(w, t.optBoolean("me"), b, i);
             if (fresh) {
                 list.addView(v, i, new LinearLayout.LayoutParams(-1, -2));
                 sigs.add(sig);
-                v.setAlpha(0f);
-                v.setTranslationY(dp(10));
-                v.animate().alpha(1f).translationY(0f).setDuration(220).start();
+                prev.add(t);
+                if (!quiet) {
+                    v.setAlpha(0f);
+                    v.setTranslationY(dp(10));
+                    v.animate().alpha(1f).translationY(0f).setDuration(200).start();
+                }
             } else {
                 list.removeViewAt(i);
                 list.addView(v, i, new LinearLayout.LayoutParams(-1, -2));
                 sigs.set(i, sig);
+                prev.set(i, t);
             }
             changed = true;
         }
         while (sigs.size() > turns.length()) {
             list.removeViewAt(sigs.size() - 1);
             sigs.remove(sigs.size() - 1);
+            prev.remove(prev.size() - 1);
             changed = true;
         }
         if (changed) {
             lastChange = System.currentTimeMillis();
             if (!hasTurns) { hasTurns = true; welcomeBox.setVisibility(View.GONE); }
-            if (stick) scroll.post(() -> scroll.smoothScrollTo(0, list.getHeight()));
+            if (stick) scroll.post(() -> scroll.scrollTo(0, list.getHeight()));
         }
+    }
+
+    /** same answer with more words at the end: only the last paragraph's text is replaced */
+    @SuppressWarnings("unchecked")
+    private boolean patch(View holder, JSONObject oldT, JSONObject nu) {
+        if (holder == null || oldT.optBoolean("me") || nu.optBoolean("me")) return false;
+        JSONArray ob = oldT.optJSONArray("b"), nb = nu.optJSONArray("b");
+        if (ob == null || nb == null || ob.length() != nb.length() || nb.length() == 0 || !(holder.getTag() instanceof List)) return false;
+        int last = nb.length() - 1;
+        for (int i = 0; i < last; i++) if (!String.valueOf(ob.opt(i)).equals(String.valueOf(nb.opt(i)))) return false;
+        JSONObject lo = ob.optJSONObject(last), ln = nb.optJSONObject(last);
+        if (lo == null || ln == null || !"md".equals(lo.optString("t")) || !"md".equals(ln.optString("t"))) return false;
+        List<View> bv = (List<View>) holder.getTag();
+        View v = last < bv.size() ? bv.get(last) : null;
+        if (!(v instanceof TextView)) return false;
+        ((TextView) v).setText(Md.render(this, ln.optString("x"), LINK));
+        return true;
+    }
+
+    /** the words of one turn as plain text (code in fences), for copy and share */
+    private String wholeOf(int idx) {
+        JSONObject t = cur == null ? null : cur.optJSONObject(idx);
+        JSONArray b = t == null ? null : t.optJSONArray("b");
+        StringBuilder all = new StringBuilder();
+        if (b != null) for (int i = 0; i < b.length(); i++) {
+            JSONObject o = b.optJSONObject(i);
+            if (o == null) continue;
+            if (o.optString("t").equals("md")) all.append(o.optString("x")).append("\n\n");
+            else if (o.optString("t").equals("code")) all.append("```").append(o.optString("lang")).append("\n").append(o.optString("x")).append("\n```\n\n");
+        }
+        return all.toString().trim();
     }
 
     /** the "writing…" sign: while a message is going out or the answer is still changing */
@@ -531,7 +647,7 @@ public class AiChatActivity extends Activity {
 
     // ---------- drawing ----------
 
-    private View turnView(WebView w, boolean me, JSONArray blocks) {
+    private View turnView(WebView w, boolean me, JSONArray blocks, final int idx) {
         if (me) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < blocks.length(); i++) {
@@ -559,28 +675,30 @@ public class AiChatActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(0, dp(18), 0, 0);
-        StringBuilder all = new StringBuilder();
+        List<View> bv = new ArrayList<>();
         for (int i = 0; i < blocks.length(); i++) {
             JSONObject o = blocks.optJSONObject(i);
-            if (o == null) continue;
-            String type = o.optString("t");
-            switch (type) {
-                case "md": words(col, o.optString("x")); all.append(o.optString("x")).append("\n\n"); break;
-                case "code": code(col, o.optString("lang"), o.optString("x")); all.append("```").append(o.optString("lang")).append("\n").append(o.optString("x")).append("\n```\n\n"); break;
-                case "table": table(col, o.optJSONArray("rows")); break;
-                case "img": picture(col, w, o.optString("u")); break;
-                case "card": card(col, w, o); break;
-                default: file(col, w, o); break;
+            int before = col.getChildCount();
+            if (o != null) {
+                switch (o.optString("t")) {
+                    case "md": words(col, o.optString("x")); break;
+                    case "code": code(col, o.optString("lang"), o.optString("x")); break;
+                    case "table": table(col, o.optJSONArray("rows")); break;
+                    case "img": picture(col, w, o.optString("u")); break;
+                    case "card": card(col, w, o); break;
+                    default: file(col, w, o); break;
+                }
             }
+            bv.add(col.getChildCount() > before ? col.getChildAt(col.getChildCount() - 1) : null);
         }
         if (col.getChildCount() == 0) return new View(this);
-        // under the answer: copy / share
+        col.setTag(bv);
+        // under the answer: copy / share (read when tapped, so they follow an answer that is still growing)
         LinearLayout acts = new LinearLayout(this);
-        final String whole = all.toString().trim();
-        if (!whole.isEmpty()) {
-            acts.addView(action("⧉ কপি", v -> { copy(whole); toast("কপি হয়েছে"); }));
+        if (idx >= 0) {
+            acts.addView(action("⧉ কপি", v -> { String t = wholeOf(idx); if (!t.isEmpty()) { copy(t); toast("কপি হয়েছে"); } }));
             acts.addView(action("↗ শেয়ার", v -> {
-                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, whole);
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, wholeOf(idx));
                 startActivity(Intent.createChooser(i, "শেয়ার"));
             }));
             TextView star = new TextView(this);
@@ -860,7 +978,10 @@ public class AiChatActivity extends Activity {
     protected void onDestroy() {
         released = true;
         UI.removeCallbacks(poll);
-        if (ai != null) ai.destroy();
+        AiChatHost.detach(webLayer);
+        AiChatHost.detach(popupLayer);
+        if (AiChatHost.ctx != null) AiChatHost.ctx.setBaseContext(getApplicationContext());   // do not hold this screen in memory
+        if (ai != null) { ai.quietAll(); ai.flush(); }
         super.onDestroy();
     }
 }
