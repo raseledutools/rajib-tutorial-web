@@ -23,7 +23,8 @@ public class AiLoginActivity extends Activity {
         setContentView(root);
         ai = new ChatGptWeb(this, web, popup);
         String want = getIntent().getStringExtra("id");
-        id = "chatgpt".equals(want) || "gemini".equals(want) ? want : "claude";
+        id = "claude";
+        for (String[] a : AiProvider.ALL) if (a[0].equals(want)) id = want;      // also the second accounts
         voice = getIntent().getBooleanExtra("voice", false);
         if (voice && android.os.Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)

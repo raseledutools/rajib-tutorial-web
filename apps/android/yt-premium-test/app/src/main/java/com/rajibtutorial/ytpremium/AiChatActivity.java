@@ -93,6 +93,7 @@ public class AiChatActivity extends Activity {
     private static final int REQ_FILE = 71, REQ_VOICE = 72;
     private String limitJs;
     private long lastLimitCheck, limitShownAt, lastSwitch;
+    private String handoffTo = "";
     private String pendingHandoff;                           // the summary waiting for the next AI's page to be ready
     private long handoffAt;
     private TextView banner;
@@ -241,6 +242,9 @@ public class AiChatActivity extends Activity {
 
         List<String> open = rotation();                          // the AIs chosen for switching stay open in the background
         if (!open.contains(id)) open.add(id);
+        for (String[] a : AiProvider.list())                      // so do the other logins of this same AI that were used before
+            if (main.getBoolean("chat_used_" + a[0], false) && AiProvider.base(a[0]).equals(AiProvider.base(id)) && !open.contains(a[0])) open.add(a[0]);
+        main.edit().putBoolean("chat_used_" + id, true).apply();
         ai.start(open);
         welcome();
         UI.post(poll);
@@ -499,32 +503,50 @@ public class AiChatActivity extends Activity {
         limitShownAt = now;
         main.edit().putLong("chat_lim_" + id, now).apply();
         header();
-        final String next = nextAi();
-        if (rotation().size() >= 2 && next != null) {
-            handoff(next, true);
-        } else if (next != null) {
-            showBanner("⚠ " + nameOf(id) + "-এর লিমিট শেষ। " + nameOf(next) + "-এ কথা চালিয়ে যাবেন? (চাপুন)", () -> handoff(next, false));
-        } else {
-            showBanner("⚠ " + nameOf(id) + "-এর লিমিট শেষ। ⋮ থেকে অন্য AI বা ২য় অ্যাকাউন্ট বাছুন", null);
-        }
+        final String was = nameOf(id);
+        showBanner("⚠ " + was + "-এর লিমিট শেষ। লগইন করা অন্য AI খুঁজছি…", null);
+        findNext(next -> {
+            if (released) return;
+            if (next == null) {
+                showBanner("⚠ " + was + "-এর লিমিট শেষ। লগইন করা অন্য AI পাওয়া যায়নি। ⋮ → AI বদলে অন্যটায় (বা ২য় অ্যাকাউন্টে) একবার লগইন করুন", null);
+            } else if (rotation().size() >= 2) {
+                handoff(next, true);
+            } else {
+                showBanner("⚠ " + was + "-এর লিমিট শেষ। " + nameOf(next) + "-এ (লগইন আছে) কথা চালিয়ে যাবেন? চাপুন", () -> handoff(next, false));
+            }
+        });
     }
 
-    /** the next AI in the list that is not out of limit and (when we can tell) is logged in */
-    private String nextAi() {
-        List<String> pool = rotation();
-        if (pool.size() < 2) {
-            pool = new ArrayList<>();
-            for (String[] a : AiProvider.list()) pool.add(a[0]);
-        }
-        int at = pool.indexOf(id);
-        for (int k = 1; k <= pool.size(); k++) {
-            String c = pool.get((Math.max(at, 0) + k) % pool.size());
-            if (c.equals(id) || isLimited(c)) continue;
-            ChatGptWeb.Site s = ai.site(c);
-            if (s != null && s.web != null && !s.ready && !(c.equals("gemini") && !GeminiApi.key(this).isEmpty())) continue;   // opened but not signed in
-            return c;
-        }
-        return null;
+    private boolean isUsable(String c) {
+        return (c.equals("gemini") && !GeminiApi.key(this).isEmpty()) || ai.isReady(c);
+    }
+
+    /**
+     * Who to move to: first the other account of the same AI, then the other AIs. Only those that were used before and are
+     * really signed in right now; their pages are opened in the background and given a few seconds to show it.
+     */
+    private void findNext(final java.util.function.Consumer<String> done) {
+        List<String> rot = rotation();
+        List<String> pool = new ArrayList<>();
+        if (rot.size() >= 2) pool.addAll(rot);
+        else for (String[] a : AiProvider.list()) pool.add(a[0]);
+        List<String> order = new ArrayList<>();
+        String base = AiProvider.base(id);
+        for (String c : pool) if (!c.equals(id) && AiProvider.base(c).equals(base)) order.add(c);
+        for (String c : pool) if (!c.equals(id) && !order.contains(c)) order.add(c);
+        final List<String> cands = new ArrayList<>();
+        for (String c : order) if (!isLimited(c) && (rot.contains(c) || main.getBoolean("chat_used_" + c, false))) cands.add(c);
+        if (cands.isEmpty()) { done.accept(null); return; }
+        ai.start(cands);
+        final long t0 = System.currentTimeMillis();
+        final Runnable[] r = new Runnable[1];
+        r[0] = () -> {
+            if (released) return;
+            for (String c : cands) if (isUsable(c)) { done.accept(c); return; }
+            if (System.currentTimeMillis() - t0 > 12000) { done.accept(null); return; }
+            UI.postDelayed(r[0], 700);
+        };
+        UI.postDelayed(r[0], 1200);
     }
 
     private void showBanner(String text, Runnable action) {
@@ -538,6 +560,7 @@ public class AiChatActivity extends Activity {
         String summary = buildHandoff();
         lastSwitch = System.currentTimeMillis();
         switchTo(to);
+        handoffTo = to;
         pendingHandoff = summary;
         handoffAt = lastSwitch;
         showBanner((auto ? "🔁 " : "↪ ") + nameOf(to) + "-এ কথা নিয়ে যাচ্ছি…", null);
@@ -545,17 +568,18 @@ public class AiChatActivity extends Activity {
 
     private void tryHandoff(long now) {
         if (sending || pageMode) return;
-        boolean ready = viaApi() || ai.isReady(id);
-        if (ready && now - handoffAt > 1500) {
+        if (!id.equals(handoffTo)) { pendingHandoff = null; return; }       // the person went somewhere else: never send into the wrong AI
+        if (isUsable(id) && now - handoffAt > 1500) {
             String text = pendingHandoff;
             pendingHandoff = null;
-            banner.setVisibility(View.GONE);
             input.setText(text);
             send();
-        } else if (now - handoffAt > 70000) {                    // that page never got ready: leave the text for the person
+            showBanner("✓ " + nameOf(id) + "-এ পাঠানো হয়েছে", null);
+            UI.postDelayed(() -> { if (!released && bannerAction == null) banner.setVisibility(View.GONE); }, 4000);
+        } else if (now - handoffAt > 9000) {                      // that AI is not signed in: keep the summary for the person
             input.setText(pendingHandoff);
             pendingHandoff = null;
-            showBanner("লগইন করে ↑ চাপুন: আগের চ্যাটের সারাংশ বাক্সে রাখা আছে", null);
+            showBanner("⚠ " + nameOf(id) + "-এ লগইন নেই। 👁 চেপে লগইন করুন, তারপর ↑ চাপুন (সারাংশ বাক্সে রাখা আছে)", null);
         }
     }
 
@@ -800,7 +824,7 @@ public class AiChatActivity extends Activity {
 
     /** makes another AI (or another account of it) the one used everywhere: the keyboard, the other screens and this page */
     private void switchTo(String pick) {
-        main.edit().putString(AiProvider.KEY, pick).apply();
+        main.edit().putString(AiProvider.KEY, pick).putBoolean("chat_used_" + pick, true).apply();
         id = pick;
         ai.start(java.util.Collections.singletonList(id));
         drawn = "";
