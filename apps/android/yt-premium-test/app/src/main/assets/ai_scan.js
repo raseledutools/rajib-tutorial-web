@@ -9,6 +9,17 @@ function outer(sel){var l;try{l=[].slice.call(document.querySelectorAll(sel));}c
 var all=outer(U+(replySel?','+replySel:''));
 if(!all.length)all=outer(q);
 var n=0,out=[];
+var STEP='details,model-thoughts,.thoughts-container,[data-testid*="thinking"],button[aria-expanded]:not([aria-haspopup])';
+function stepOf(el,add){
+  var head=el.matches('button')?el:el.querySelector('summary,button,[role=button]');
+  var label=((head||el).innerText||(head||el).textContent||'').trim().split('\n')[0].slice(0,120);
+  if(label.length<3||/^(copy|retry|edit|share|show more|show less)$/i.test(label))return;
+  var box=el;
+  if(el.matches('button')){var cid=el.getAttribute('aria-controls');box=(cid&&document.getElementById(cid))||el.nextElementSibling;}
+  var d=box?(box.textContent||'').trim():'';
+  if(d.indexOf(label)===0)d=d.slice(label.length).trim();
+  add({t:'step',x:label,d:d.slice(0,6000)});
+}
 document.querySelectorAll('[data-rf]').forEach(function(x){x.removeAttribute('data-rf')});
 
 /* one answer (or message) as ordered blocks: words as light markdown, code, tables, pictures */
@@ -87,7 +98,13 @@ all.slice(-30).forEach(function(e){
     for(var p=x.parentElement;p&&p!==e;p=p.parentElement)if(p.matches(BODY))return false;return true;});
   var parts=[],seen={};
   function add(o){var k=o.t+(o.u||(o.x||'').slice(0,300)||JSON.stringify(o.rows||'')+(o.n||''));if(o.t==='md'||!seen[k]){seen[k]=1;parts.push(o);}}
-  (bodies.length?bodies:[e]).forEach(function(b){blocks(b,add);});
+  var steps=[];
+  if(!me)steps=[].slice.call(e.querySelectorAll(STEP)).filter(function(s){
+    if(s.closest('pre'))return false;
+    for(var p=s.parentElement;p&&p!==e;p=p.parentElement)if(p.matches(STEP))return false;return true;});
+  var main=bodies.length?bodies:(steps.length?[]:[e]);
+  main.concat(steps).sort(function(a,b){return a===b?0:(a.compareDocumentPosition(b)&4?-1:1);}).forEach(function(b){
+    if(steps.indexOf(b)>=0)stepOf(b,add);else blocks(b,add);});
   e.querySelectorAll('pre').forEach(function(p){var c=p.querySelector('code'),x=(c||p).textContent.replace(/\n+$/,'');if(x.trim()&&!seen['code'+x.slice(0,300)])add({t:'code',x:x.slice(0,60000),lang:''});});
   e.querySelectorAll('img').forEach(function(i){img(i,add);});
   e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{add({t:'img',u:c.toDataURL()});}catch(x){}}});

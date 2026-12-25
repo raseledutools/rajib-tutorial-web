@@ -80,7 +80,8 @@ final class Md {
             } else if (m.group(2) != null) {
                 out.append(m.group(2));
                 out.setSpan(new TypefaceSpan("monospace"), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                out.setSpan(new BackgroundColorSpan(0xFF3A3935), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new android.text.style.ForegroundColorSpan(0xFF6FA8EA), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new BackgroundColorSpan(0xFF2C2C2C), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new ForegroundColorSpan(0xFFF2B8A2), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new RelativeSizeSpan(0.92f), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (m.group(3) != null) {

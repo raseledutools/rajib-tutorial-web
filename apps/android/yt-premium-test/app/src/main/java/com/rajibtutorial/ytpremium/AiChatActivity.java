@@ -65,7 +65,7 @@ import java.util.Map;
 public class AiChatActivity extends Activity {
 
     // Claude-app look
-    private static final int BG = 0xFF262624, SURFACE = 0xFF30302E, BUBBLE = 0xFF3A3935, TEXT = 0xFFF0EEE6, MUTED = 0xFF9C9A92,
+    private static final int BG = 0xFF1A1A1A, SURFACE = 0xFF212121, BUBBLE = 0xFF2C2C2C, TEXT = 0xFFF0EEE6, MUTED = 0xFF9C9A92,
             ACCENT = 0xFFD97757, CODE_BG = 0xFF1B1B1A, CODE_HEAD = 0xFF2B2B29, LINK = 0xFF7FB4E8;
 
     private static final Handler UI = new Handler(Looper.getMainLooper());
@@ -83,7 +83,8 @@ public class AiChatActivity extends Activity {
     private long lastChange;
     private final List<String> sigs = new ArrayList<>();           // what each drawn turn looked like: only changed turns are redrawn
     private LinearLayout footer, welcomeBox;
-    private TextView typing, fab;
+    private LinearLayout typing;
+    private TextView fab;
     private ObjectAnimator pulse;
     private boolean busy;                                    // the AI is writing right now (its own stop button is on the page)
     private long lastBusyCheck;
@@ -169,6 +170,7 @@ public class AiChatActivity extends Activity {
         limitJs = asset("ai_limit.js");
         fs = main.getFloat("chat_fs", 1f);
 
+        ChatFonts.load(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setFitsSystemWindows(true);
@@ -199,10 +201,16 @@ public class AiChatActivity extends Activity {
         scroll.addView(list, new ViewGroup.LayoutParams(-1, -2));
         stage.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         footer = new LinearLayout(this);                           // always the last row: the "writing…" sign
-        typing = new TextView(this);
-        typing.setText("✺  লিখছে…");
-        typing.setTextColor(ACCENT);
-        typing.setTextSize(15);
+        typing = new LinearLayout(this);
+        typing.setGravity(Gravity.CENTER_VERTICAL);
+        typing.addView(new DotsView(this, true), new LinearLayout.LayoutParams(dp(30), dp(20)));
+        TextView writing = new TextView(this);
+        writing.setText("লিখছে…");
+        writing.setTextColor(MUTED);
+        writing.setTextSize(15);
+        writing.setTypeface(ChatFonts.sans);
+        writing.setPadding(dp(10), 0, 0, 0);
+        typing.addView(writing);
         typing.setPadding(0, dp(14), 0, dp(4));
         typing.setVisibility(View.GONE);
         footer.addView(typing);
@@ -267,19 +275,20 @@ public class AiChatActivity extends Activity {
         title = new TextView(this);
         title.setTextColor(TEXT);
         title.setTextSize(17);
-        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        title.setTypeface(ChatFonts.sans);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sub = new TextView(this);
         sub.setTextColor(MUTED);
         sub.setTextSize(12);
         mid.addView(title);
         mid.addView(sub);
         bar.addView(mid, new LinearLayout.LayoutParams(0, dp(52), 1f));
-        bar.addView(ClaudeUi.button(this, ClaudeUi.PLUS, TEXT, v -> newChat()), new LinearLayout.LayoutParams(dp(44), dp(52)));
-        bar.addView(ClaudeUi.button(this, ClaudeUi.EYE, TEXT, v -> { if (pageMode) chatMode(); else pageMode(); }), new LinearLayout.LayoutParams(dp(44), dp(52)));
+        bar.addView(ClaudeUi.button(this, ClaudeUi.EDIT, TEXT, v -> newChat()), new LinearLayout.LayoutParams(dp(44), dp(52)));
         bar.addView(ClaudeUi.button(this, ClaudeUi.MORE, TEXT, v -> menu()), new LinearLayout.LayoutParams(dp(36), dp(52)));
         screen.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         View line = new View(this);
-        line.setBackgroundColor(0xFF3A3935);
+        line.setBackgroundColor(BG);
         screen.addView(line, new LinearLayout.LayoutParams(-1, 1));
         header();
     }
@@ -291,7 +300,8 @@ public class AiChatActivity extends Activity {
         if (modelChip != null) modelChip.setText(name + " ▾");
         boolean viaApi = id.equals("gemini") && !GeminiApi.key(this).isEmpty();
         boolean ready = viaApi || ai != null && ai.isReady(id);
-        sub.setText(isLimited(id) ? "⚠ লিমিট শেষ" : ready ? "● সংযুক্ত" : "○ লগইন লাগতে পারে, 👁 চাপুন");
+        sub.setText(isLimited(id) ? "⚠ লিমিট শেষ" : ready ? "● সংযুক্ত" : "○ লগইন লাগতে পারে: ⋮ → আসল পেজ");
+        sub.setVisibility(ready && !isLimited(id) ? View.GONE : View.VISIBLE);
         sub.setTextColor(isLimited(id) ? 0xFFE8A06A : ready ? 0xFF7BC47F : MUTED);
     }
 
@@ -313,36 +323,35 @@ public class AiChatActivity extends Activity {
         ap.bottomMargin = dp(6);
         outer.addView(attChip, ap);
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.round(this, SURFACE, 26));
-        card.setPadding(dp(4), dp(4), dp(6), dp(4));
+        card.setGravity(Gravity.BOTTOM);
+        android.graphics.drawable.GradientDrawable pill = Ui.round(this, SURFACE, 30);
+        pill.setStroke(dp(1), 0xFF3A3A3A);
+        card.setBackground(pill);
+        card.setPadding(dp(8), dp(8), dp(8), dp(8));
+        ImageView plus = ClaudeUi.button(this, ClaudeUi.PLUS, TEXT, v -> pickAttachment());
+        plus.setBackground(Ui.round(this, BUBBLE, 22));
+        card.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(44)));
         input = new EditText(this);
-        input.setHint("কিছু জিজ্ঞাসা করুন…");
+        input.setHint("উত্তর লিখুন…");
         input.setHintTextColor(MUTED);
         input.setTextColor(TEXT);
-        input.setTextSize(16.5f);
+        input.setTextSize(17);
+        input.setTypeface(ChatFonts.sans);
         input.setMaxLines(6);
+        input.setMinHeight(dp(44));
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setBackground(null);
-        input.setPadding(dp(14), dp(12), dp(14), dp(4));
-        card.addView(input, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout tools = new LinearLayout(this);
-        tools.setGravity(Gravity.CENTER_VERTICAL);
-        tools.addView(ClaudeUi.button(this, ClaudeUi.PLUS, MUTED, v -> pickAttachment()), new LinearLayout.LayoutParams(dp(44), dp(44)));
-        modelChip = ClaudeUi.row(this, "", MUTED, 13);
-        modelChip.setOnClickListener(v -> chooseAi());
-        tools.addView(modelChip);
-        tools.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        tools.addView(ClaudeUi.button(this, ClaudeUi.MIC, MUTED, v -> listen()), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        input.setPadding(dp(12), dp(9), dp(8), dp(9));
+        card.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView mic = ClaudeUi.button(this, ClaudeUi.MIC, TEXT, v -> listen());
+        mic.setBackground(Ui.round(this, BUBBLE, 22));
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        mp.rightMargin = dp(8);
+        card.addView(mic, mp);
         sendBtn = new TextView(this);
-        sendBtn.setTextColor(Color.WHITE);
-        sendBtn.setTypeface(Typeface.DEFAULT_BOLD);
         sendBtn.setGravity(Gravity.CENTER);
-        sendBtn.setOnClickListener(v -> send());
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
-        p.bottomMargin = dp(2);
-        tools.addView(sendBtn, p);
-        card.addView(tools, new LinearLayout.LayoutParams(-1, -2));
+        sendBtn.setOnClickListener(v -> { if (busy) stop(); else send(); });
+        card.addView(sendBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -697,7 +706,7 @@ public class AiChatActivity extends Activity {
         s.web.evaluateJavascript(js, v -> {
             try {
                 final JSONArray a = new JSONArray(AiFiles.str(v));
-                if (a.length() == 0) { list.addView(ClaudeUi.row(this, "তালিকা পাওয়া যায়নি: 👁 চেপে পেজের মেনু খুলুন", MUTED, 14)); return; }
+                if (a.length() == 0) { list.addView(ClaudeUi.row(this, "তালিকা পাওয়া যায়নি: ⋮ → আসল পেজ থেকে মেনু খুলুন", MUTED, 14)); return; }
                 for (int i = 0; i < a.length(); i++) {
                     final String url = a.getJSONObject(i).optString("u");
                     TextView t = ClaudeUi.row(this, Md.clean(a.getJSONObject(i).optString("t")), TEXT, 15);
@@ -765,7 +774,7 @@ public class AiChatActivity extends Activity {
         hi.setText("আজ কী করতে পারি?");
         hi.setTextColor(TEXT);
         hi.setTextSize(27);
-        hi.setTypeface(Typeface.SERIF);
+        hi.setTypeface(ChatFonts.serif);
         hi.setGravity(Gravity.CENTER);
         hi.setPadding(0, dp(8), 0, dp(4));
         welcomeBox.addView(hi, new LinearLayout.LayoutParams(-1, -2));
@@ -1123,15 +1132,10 @@ public class AiChatActivity extends Activity {
     /** the "writing…" sign: while a message is going out or the answer is still changing */
     private void thinking() {
         boolean on = sending || busy || (hasTurns && System.currentTimeMillis() - lastChange < 2800);
+        if (on && typing.getChildCount() > 0) typing.getChildAt(0).invalidate();
         if (on == (typing.getVisibility() == View.VISIBLE)) return;
         typing.setVisibility(on ? View.VISIBLE : View.GONE);
-        if (pulse != null) pulse.cancel();
         if (on) {
-            pulse = ObjectAnimator.ofFloat(typing, "alpha", 1f, 0.35f);
-            pulse.setDuration(650);
-            pulse.setRepeatMode(ObjectAnimator.REVERSE);
-            pulse.setRepeatCount(ObjectAnimator.INFINITE);
-            pulse.start();
             if (atEnd(160)) scroll.post(() -> scroll.smoothScrollTo(0, list.getHeight()));
         }
     }
@@ -1151,11 +1155,19 @@ public class AiChatActivity extends Activity {
             t.setTextColor(TEXT);
             t.setTextSize(16 * fs);
             t.setLineSpacing(0, 1.15f);
-            t.setTextIsSelectable(true);
+            t.setTypeface(ChatFonts.sans);
             final String mine = sb.toString();
-            t.setOnLongClickListener(v -> { input.setText(mine); input.setSelection(input.length()); input.requestFocus(); toast("এডিট করে আবার পাঠান"); return true; });
-            t.setBackground(Ui.round(this, BUBBLE, 18));
-            t.setPadding(dp(14), dp(10), dp(14), dp(10));
+            t.setOnLongClickListener(v -> {
+                ClaudeUi.sheet(this, null, new String[]{"কপি", "এডিট"}, (d, w2) -> {
+                    if (w2 == 0) { copy(mine); toast("কপি হয়েছে"); }
+                    else { input.setText(mine); input.setSelection(input.length()); input.requestFocus(); }
+                });
+                return true;
+            });
+            android.graphics.drawable.GradientDrawable mb = Ui.round(this, BUBBLE, 20);
+            mb.setStroke(dp(1), 0xFF3A3A3A);
+            t.setBackground(mb);
+            t.setPadding(dp(18), dp(14), dp(18), dp(14));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
             p.gravity = Gravity.END;
             p.topMargin = dp(18);
@@ -1174,6 +1186,7 @@ public class AiChatActivity extends Activity {
             int before = col.getChildCount();
             if (o != null) {
                 switch (o.optString("t")) {
+                    case "step": step(col, o.optString("x"), o.optString("d")); break;
                     case "md": words(col, o.optString("x")); break;
                     case "code": code(col, o.optString("lang"), o.optString("x")); break;
                     case "table": table(col, o.optJSONArray("rows")); break;
@@ -1189,8 +1202,8 @@ public class AiChatActivity extends Activity {
         // under the answer: copy / share (read when tapped, so they follow an answer that is still growing)
         LinearLayout acts = new LinearLayout(this);
         if (idx >= 0) {
-            acts.addView(action("⧉ কপি", v -> { String t = wholeOf(idx); if (!t.isEmpty()) { copy(t); toast("কপি হয়েছে"); } }));
-            acts.addView(action("↻ আবার", v -> {
+            acts.addView(action(ClaudeUi.COPY, v -> { String t = wholeOf(idx); if (!t.isEmpty()) { copy(t); toast("কপি হয়েছে"); } }));
+            acts.addView(action(ClaudeUi.RETRY, v -> {
                 for (int j = idx - 1; j >= 0; j--) {
                     JSONObject o = cur.optJSONObject(j);
                     if (o != null && o.optBoolean("me")) {
@@ -1202,30 +1215,60 @@ public class AiChatActivity extends Activity {
                     }
                 }
             }));
-            acts.addView(action("↗ শেয়ার", v -> {
+            acts.addView(action(ClaudeUi.SHARE, v -> {
                 Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, wholeOf(idx));
                 startActivity(Intent.createChooser(i, "শেয়ার"));
             }));
-            TextView star = new TextView(this);
-            star.setText("✺");
-            star.setTextColor(ACCENT);
-            star.setTextSize(18);
-            star.setPadding(dp(14), 0, 0, 0);
-            acts.addView(star);
             col.addView(acts, new LinearLayout.LayoutParams(-2, dp(36)));
         }
         return col;
     }
 
-    private TextView action(String label, View.OnClickListener l) {
-        TextView t = new TextView(this);
-        t.setText(label);
-        t.setTextColor(MUTED);
-        t.setTextSize(13);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(0, 0, dp(16), 0);
-        t.setOnClickListener(l);
-        return t;
+    private View action(String strokes, View.OnClickListener l) {
+        ImageView v = ClaudeUi.button(this, strokes, MUTED, l);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(36)));
+        v.setPadding(dp(10), dp(8), dp(10), dp(8));
+        return v;
+    }
+
+    private final java.util.Set<String> openSteps = new java.util.HashSet<>();
+
+    /** one thinking / running-command row: dots, what it is doing, and the details when tapped */
+    private void step(LinearLayout col, final String label, final String detail) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        row.addView(new DotsView(this, false), new LinearLayout.LayoutParams(dp(30), dp(20)));
+        final TextView name = new TextView(this);
+        name.setTextColor(MUTED);
+        name.setTextSize(15.5f * fs);
+        name.setTypeface(ChatFonts.sans);
+        name.setPadding(dp(10), 0, 0, 0);
+        row.addView(name, new LinearLayout.LayoutParams(-2, -2));
+        final TextView more = new TextView(this);
+        more.setText(detail);
+        more.setTextColor(MUTED);
+        more.setTextSize(13 * fs);
+        more.setTypeface(ChatFonts.mono);
+        more.setTextIsSelectable(true);
+        more.setBackground(Ui.round(this, SURFACE, 12));
+        more.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final boolean has = !detail.isEmpty();
+        boolean open = has && openSteps.contains(label);
+        more.setVisibility(open ? View.VISIBLE : View.GONE);
+        name.setText(label + (has ? (open ? "  ⌄" : "  ›") : ""));
+        row.setOnClickListener(v -> {
+            if (!has) return;
+            boolean show = more.getVisibility() != View.VISIBLE;
+            if (show) openSteps.add(label); else openSteps.remove(label);
+            more.setVisibility(show ? View.VISIBLE : View.GONE);
+            name.setText(label + (show ? "  ⌄" : "  ›"));
+        });
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(row);
+        box.addView(more, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(box, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void words(LinearLayout col, String md) {
@@ -1235,7 +1278,7 @@ public class AiChatActivity extends Activity {
         t.setTextColor(TEXT);
         t.setTextSize(16.5f * fs);
         t.setLineSpacing(0, 1.25f);
-        t.setTypeface(Typeface.SERIF);
+        t.setTypeface(ChatFonts.serif);
         t.setLinkTextColor(LINK);
         t.setTextIsSelectable(true);
         t.setMovementMethod(LinkMovementMethod.getInstance());      // links stay tappable
@@ -1269,7 +1312,7 @@ public class AiChatActivity extends Activity {
         hs.setHorizontalScrollBarEnabled(false);
         TextView body = new TextView(this);
         body.setText(Hl.color(src, lang));
-        body.setTypeface(Typeface.MONOSPACE);
+        body.setTypeface(ChatFonts.mono);
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13 * fs);
         body.setTextColor(0xFFE6E4DC);
         body.setTextIsSelectable(true);
