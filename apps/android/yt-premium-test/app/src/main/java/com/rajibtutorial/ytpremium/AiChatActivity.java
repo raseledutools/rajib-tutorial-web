@@ -75,7 +75,8 @@ public class AiChatActivity extends Activity {
     private LinearLayout screen, list;
     private ScrollView scroll;
     private EditText input;
-    private TextView title, sub, sendBtn;
+    private TextView title, sub, sendBtn, modelChip;
+    private FrameLayout drawer;
     private SharedPreferences main;
     private String id, scanJs, drawn = "";
     private boolean pageMode, sending, released, sentOnce, hasTurns;
@@ -257,7 +258,7 @@ public class AiChatActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(BG);
         bar.setPadding(dp(4), 0, dp(4), 0);
-        TextView back = icon("←", v -> onBackPressed());
+        ImageView back = ClaudeUi.button(this, ClaudeUi.MENU, TEXT, v -> openDrawer());
         bar.addView(back, new LinearLayout.LayoutParams(dp(44), dp(52)));
         LinearLayout mid = new LinearLayout(this);
         mid.setOrientation(LinearLayout.VERTICAL);
@@ -273,9 +274,9 @@ public class AiChatActivity extends Activity {
         mid.addView(title);
         mid.addView(sub);
         bar.addView(mid, new LinearLayout.LayoutParams(0, dp(52), 1f));
-        bar.addView(icon("＋", v -> newChat()), new LinearLayout.LayoutParams(dp(44), dp(52)));
-        bar.addView(icon("👁", v -> { if (pageMode) chatMode(); else pageMode(); }), new LinearLayout.LayoutParams(dp(44), dp(52)));
-        bar.addView(icon("⋮", v -> menu()), new LinearLayout.LayoutParams(dp(36), dp(52)));
+        bar.addView(ClaudeUi.button(this, ClaudeUi.PLUS, TEXT, v -> newChat()), new LinearLayout.LayoutParams(dp(44), dp(52)));
+        bar.addView(ClaudeUi.button(this, ClaudeUi.EYE, TEXT, v -> { if (pageMode) chatMode(); else pageMode(); }), new LinearLayout.LayoutParams(dp(44), dp(52)));
+        bar.addView(ClaudeUi.button(this, ClaudeUi.MORE, TEXT, v -> menu()), new LinearLayout.LayoutParams(dp(36), dp(52)));
         screen.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         View line = new View(this);
         line.setBackgroundColor(0xFF3A3935);
@@ -287,20 +288,11 @@ public class AiChatActivity extends Activity {
         String name = AiProvider.name(main);
         for (String[] a : AiProvider.ALL) if (a[0].equals(id)) name = a[1];
         title.setText(name + " ▾");
+        if (modelChip != null) modelChip.setText(name + " ▾");
         boolean viaApi = id.equals("gemini") && !GeminiApi.key(this).isEmpty();
         boolean ready = viaApi || ai != null && ai.isReady(id);
         sub.setText(isLimited(id) ? "⚠ লিমিট শেষ" : ready ? "● সংযুক্ত" : "○ লগইন লাগতে পারে, 👁 চাপুন");
         sub.setTextColor(isLimited(id) ? 0xFFE8A06A : ready ? 0xFF7BC47F : MUTED);
-    }
-
-    private TextView icon(String s, View.OnClickListener l) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextColor(TEXT);
-        t.setTextSize(21);
-        t.setGravity(Gravity.CENTER);
-        t.setOnClickListener(l);
-        return t;
     }
 
     private void buildComposer() {
@@ -321,16 +313,9 @@ public class AiChatActivity extends Activity {
         ap.bottomMargin = dp(6);
         outer.addView(attChip, ap);
         LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.BOTTOM);
+        card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.round(this, SURFACE, 26));
         card.setPadding(dp(4), dp(4), dp(6), dp(4));
-        TextView plus = new TextView(this);
-        plus.setText("＋");
-        plus.setTextColor(MUTED);
-        plus.setTextSize(24);
-        plus.setGravity(Gravity.CENTER);
-        plus.setOnClickListener(v -> pickAttachment());
-        card.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(44)));
         input = new EditText(this);
         input.setHint("কিছু জিজ্ঞাসা করুন…");
         input.setHintTextColor(MUTED);
@@ -339,14 +324,16 @@ public class AiChatActivity extends Activity {
         input.setMaxLines(6);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setBackground(null);
-        input.setPadding(dp(4), dp(10), dp(8), dp(10));
-        card.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView mic = new TextView(this);
-        mic.setText("🎤");
-        mic.setTextSize(19);
-        mic.setGravity(Gravity.CENTER);
-        mic.setOnClickListener(v -> listen());
-        card.addView(mic, new LinearLayout.LayoutParams(dp(40), dp(44)));
+        input.setPadding(dp(14), dp(12), dp(14), dp(4));
+        card.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.addView(ClaudeUi.button(this, ClaudeUi.PLUS, MUTED, v -> pickAttachment()), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        modelChip = ClaudeUi.row(this, "", MUTED, 13);
+        modelChip.setOnClickListener(v -> chooseAi());
+        tools.addView(modelChip);
+        tools.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        tools.addView(ClaudeUi.button(this, ClaudeUi.MIC, MUTED, v -> listen()), new LinearLayout.LayoutParams(dp(44), dp(44)));
         sendBtn = new TextView(this);
         sendBtn.setTextColor(Color.WHITE);
         sendBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -354,7 +341,8 @@ public class AiChatActivity extends Activity {
         sendBtn.setOnClickListener(v -> send());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(44), dp(44));
         p.bottomMargin = dp(2);
-        card.addView(sendBtn, p);
+        tools.addView(sendBtn, p);
+        card.addView(tools, new LinearLayout.LayoutParams(-1, -2));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -368,9 +356,10 @@ public class AiChatActivity extends Activity {
     /** ↑ send, ■ stop (while the AI is writing) */
     private void updateSendBtn() {
         boolean empty = input.getText().toString().trim().isEmpty() && attData == null;
-        sendBtn.setText(busy ? "■" : "↑");
-        sendBtn.setTextSize(busy ? 16 : 22);
-        sendBtn.setBackground(Ui.round(this, busy || !empty ? ACCENT : 0xFF55544F, 22));
+        android.graphics.drawable.LayerDrawable bg = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                Ui.round(this, busy || !empty ? ACCENT : 0xFF55544F, 22), ClaudeUi.icon(busy ? ClaudeUi.STOP : ClaudeUi.UP, Color.WHITE)});
+        bg.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
+        sendBtn.setBackground(bg);
         float sc = busy || !empty ? 1.08f : 1f;
         sendBtn.animate().scaleX(sc).scaleY(sc).setDuration(120).start();
     }
@@ -404,10 +393,10 @@ public class AiChatActivity extends Activity {
     // ---------- attach, voice ----------
 
     private void pickAttachment() {
-        new AlertDialog.Builder(this).setItems(new String[]{"🖼  ছবি", "📎  ফাইল"}, (d, w) -> {
+        ClaudeUi.sheet(this, null, new String[]{"🖼  ছবি", "📎  ফাইল"}, (d, w) -> {
             Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType(w == 0 ? "image/*" : "*/*").addCategory(Intent.CATEGORY_OPENABLE);
             try { startActivityForResult(i, REQ_FILE); } catch (ActivityNotFoundException e) { toast("ফাইল বাছার অ্যাপ নেই"); }
-        }).show();
+        });
     }
 
     private void clearAttachment() {
@@ -630,7 +619,7 @@ public class AiChatActivity extends Activity {
         List<String> names = new ArrayList<>();
         final List<String> ids = new ArrayList<>();
         for (String[] a : all) if (!a[0].equals(id)) { ids.add(a[0]); names.add(a[1] + (isLimited(a[0]) ? "  ⚠" : "")); }
-        new AlertDialog.Builder(this).setTitle("এই চ্যাট কোথায় নেবেন?").setItems(names.toArray(new String[0]), (d, w) -> handoff(ids.get(w), false)).show();
+        ClaudeUi.sheet(this, "এই চ্যাট কোথায় নেবেন?", names.toArray(new String[0]), (d, w) -> handoff(ids.get(w), false));
     }
 
     private void rotationMenu() {
@@ -656,15 +645,15 @@ public class AiChatActivity extends Activity {
     // ---------- the ⋮ menu: old chats, text size, report ----------
 
     private void menu() {
-        new AlertDialog.Builder(this).setItems(new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🏠  হোম স্ক্রিনে শর্টকাট", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
-            if (w == 0) history();
+        ClaudeUi.sheet(this, null, new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🏠  হোম স্ক্রিনে শর্টকাট", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
+            if (w == 0) openDrawer();
             else if (w == 1) pickHandoff();
             else if (w == 2) rotationMenu();
             else if (w == 3) pinShortcut();
             else if (w == 4) sizeMenu();
             else if (w == 5) pageMode();
             else report();
-        }).show();
+        });
     }
 
     /** puts an "AI Chat" icon on the home screen (the app's icon menu and the swipe-down panel have it too) */
@@ -689,17 +678,17 @@ public class AiChatActivity extends Activity {
 
     private void sizeMenu() {
         final float[] v = {0.88f, 1f, 1.15f, 1.3f};
-        new AlertDialog.Builder(this).setTitle("লেখার সাইজ").setItems(new String[]{"ছোট", "স্বাভাবিক", "বড়", "আরও বড়"}, (d, w) -> {
+        ClaudeUi.sheet(this, "লেখার সাইজ", new String[]{"ছোট", "স্বাভাবিক", "বড়", "আরও বড়"}, (d, w) -> {
             fs = v[w];
             main.edit().putFloat("chat_fs", fs).apply();
             drawn = "";
             clearTurns();
             welcome();
             lastVer = "";
-        }).show();
+        });
     }
 
-    private void history() {
+    private void history(final LinearLayout list) {
         final ChatGptWeb.Site s = ai.site(id);
         if (s == null || s.web == null) return;
         String js = "(function(id){var sel={chatgpt:'a[href*=\"/c/\"]',claude:'a[href*=\"/chat/\"]',gemini:'a[href*=\"/app/\"]'}[id];var seen={},o=[];"
@@ -708,18 +697,58 @@ public class AiChatActivity extends Activity {
         s.web.evaluateJavascript(js, v -> {
             try {
                 final JSONArray a = new JSONArray(AiFiles.str(v));
-                if (a.length() == 0) { toast("তালিকা পাওয়া যায়নি: 👁 চেপে পেজের মেনু খুলুন"); return; }
-                String[] names = new String[a.length()];
-                for (int i = 0; i < names.length; i++) names[i] = Md.clean(a.getJSONObject(i).optString("t"));
-                new AlertDialog.Builder(this).setTitle("পুরনো চ্যাট").setItems(names, (d, w) -> {
-                    s.web.loadUrl(a.optJSONObject(w).optString("u"));
-                    drawn = "";
-                    clearTurns();
-                    welcome();
-                    chatMode();
-                }).show();
-            } catch (Exception e) { toast("তালিকা পাওয়া যায়নি: 👁 চেপে পেজের মেনু খুলুন"); }
+                if (a.length() == 0) { list.addView(ClaudeUi.row(this, "তালিকা পাওয়া যায়নি: 👁 চেপে পেজের মেনু খুলুন", MUTED, 14)); return; }
+                for (int i = 0; i < a.length(); i++) {
+                    final String url = a.getJSONObject(i).optString("u");
+                    TextView t = ClaudeUi.row(this, Md.clean(a.getJSONObject(i).optString("t")), TEXT, 15);
+                    t.setSingleLine(true);
+                    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    t.setOnClickListener(x -> {
+                        closeDrawer();
+                        s.web.loadUrl(url);
+                        drawn = "";
+                        clearTurns();
+                        welcome();
+                        chatMode();
+                    });
+                    list.addView(t);
+                }
+            } catch (Exception e) { list.addView(ClaudeUi.row(this, "তালিকা পাওয়া যায়নি", MUTED, 14)); }
         });
+    }
+
+    private void openDrawer() {
+        closeDrawer();
+        drawer = new FrameLayout(this);
+        drawer.setBackgroundColor(0x99000000);
+        drawer.setOnClickListener(v -> closeDrawer());
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(CODE_BG);
+        panel.setClickable(true);
+        TextView fresh = ClaudeUi.row(this, "＋  নতুন চ্যাট", ACCENT, 17);
+        fresh.setOnClickListener(v -> { closeDrawer(); newChat(); });
+        panel.addView(fresh);
+        panel.addView(ClaudeUi.row(this, "পুরনো চ্যাট", MUTED, 13));
+        LinearLayout items = new LinearLayout(this);
+        items.setOrientation(LinearLayout.VERTICAL);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(items);
+        panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView exit = ClaudeUi.row(this, "←  চ্যাট থেকে বের হোন", TEXT, 15);
+        exit.setOnClickListener(v -> finish());
+        panel.addView(exit);
+        int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.8f);
+        drawer.addView(panel, new FrameLayout.LayoutParams(width, -1, Gravity.START));
+        ((FrameLayout) screen.getParent()).addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+        panel.setTranslationX(-width);
+        panel.animate().translationX(0).setDuration(180).start();
+        history(items);
+    }
+
+    private void closeDrawer() {
+        if (drawer != null) ((ViewGroup) drawer.getParent()).removeView(drawer);
+        drawer = null;
     }
 
     private void welcome() {
@@ -813,13 +842,11 @@ public class AiChatActivity extends Activity {
             names[i] = all.get(i)[1] + (isLimited(all.get(i)[0]) ? "  ⚠" : "");
             if (all.get(i)[0].equals(id)) cur = i;
         }
-        new AlertDialog.Builder(this).setTitle("কোন AI")
-                .setSingleChoiceItems(names, cur, (d, w) -> {
-                    d.dismiss();
-                    String pick = all.get(w)[0];
-                    if (pick.equals(id)) return;
-                    switchTo(pick);
-                }).show();
+        names[cur] += "   ✓";
+        ClaudeUi.sheet(this, "কোন AI", names, (d, w) -> {
+            String pick = all.get(w)[0];
+            if (!pick.equals(id)) switchTo(pick);
+        });
     }
 
     /** makes another AI (or another account of it) the one used everywhere: the keyboard, the other screens and this page */
@@ -870,6 +897,7 @@ public class AiChatActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (drawer != null) { closeDrawer(); return; }
         if (pageMode) {
             if (!ai.onBack(id)) chatMode();
             return;
