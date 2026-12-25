@@ -763,7 +763,7 @@ final class ChatGptWeb {
         j.done.countDown();
     }
 
-    private void clickStop(Site s) {
+    void clickStop(Site s) {
         if (s.web == null) return;
         s.web.evaluateJavascript("(function(c){for(var i=0;i<c.stop.length;i++){var e=document.querySelector(c.stop[i]);"
                 + "if(e&&e.click){e.click();return 'x';}}return '';})(" + s.cfg + ")", null);

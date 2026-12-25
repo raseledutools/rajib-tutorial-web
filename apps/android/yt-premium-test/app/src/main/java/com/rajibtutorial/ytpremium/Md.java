@@ -21,11 +21,16 @@ import java.util.regex.Pattern;
 final class Md {
     private Md() { }
 
+    /** the AI sites draw some icons with private-use characters that no phone font has: they show as broken boxes */
+    static String clean(String s) {
+        return s == null ? "" : s.replaceAll("[\\uE000-\\uF8FF\\uFFFD\\u200B-\\u200F\\uFEFF]", "").replaceAll("[ \\t]{2,}", " ").trim();
+    }
+
     private static final Pattern INLINE = Pattern.compile("\\*\\*(.+?)\\*\\*|`([^`\\n]+)`|~~(.+?)~~|\\[([^\\]]+)\\]\\((https?://[^)\\s]+)\\)|(?<![\\w*])\\*([^*\\n]+?)\\*(?![\\w*])");
 
     static CharSequence render(Context c, String md, int linkColor) {
         SpannableStringBuilder out = new SpannableStringBuilder();
-        String[] lines = md.split("\n", -1);
+        String[] lines = clean0(md).split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
             String l = lines[i];
             int start = out.length();
@@ -57,6 +62,10 @@ final class Md {
             if (i < lines.length - 1) out.append('\n');
         }
         return out;
+    }
+
+    private static String clean0(String s) {
+        return s.replaceAll("[\\uE000-\\uF8FF\\uFFFD\\u200B-\\u200F\\uFEFF]", "");
     }
 
     private static void inline(SpannableStringBuilder out, String s, int linkColor) {
