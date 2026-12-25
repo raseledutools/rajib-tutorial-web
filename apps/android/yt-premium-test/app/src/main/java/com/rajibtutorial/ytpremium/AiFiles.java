@@ -116,7 +116,7 @@ final class AiFiles extends LinearLayout {
             + "})";
 
     /** tag, data-* and class names of the page's elements, with no words from the chat */
-    private static final String LAYOUT = "(function(){var seen={};[].slice.call(document.querySelectorAll('main *,body > *')).forEach(function(e){"
+    static final String LAYOUT = "(function(){var seen={};[].slice.call(document.querySelectorAll('main *,body > *')).forEach(function(e){"
             + "var a=[].slice.call(e.attributes).filter(function(x){return x.name.indexOf('data-')===0}).map(function(x){return x.name+(/testid|role|turn$/.test(x.name)?'='+x.value.replace(/[0-9a-f-]{8,}/g,''):'')});"
             + "var c=String(e.getAttribute('class')||'').split(' ').filter(function(x){return /markdown|prose|message|turn|response|image/i.test(x)});"
             + "if(a.length||c.length||e.tagName==='IMG')seen[e.tagName.toLowerCase()+' '+a.join(' ')+' '+c.join('.')+(e.tagName==='IMG'?' '+e.naturalWidth+'x'+e.naturalHeight:'')]=1;});"

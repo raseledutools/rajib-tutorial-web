@@ -1,8 +1,13 @@
-(function(id){
+(function(id,replySel){
 var q={chatgpt:'[data-testid^="conversation-turn-"],[data-message-author-role]',claude:'[data-test-render-count],[data-testid="user-message"],.font-claude-response',gemini:'user-query,model-response'}[id];
 var BODY={chatgpt:'.markdown,[data-message-author-role="user"] .whitespace-pre-wrap',claude:'[data-testid="user-message"],.standard-markdown,.progressive-markdown',gemini:'user-query .query-text,message-content'}[id];
 var SKIP='button,[role=button],[role=menu],nav,header,footer,svg,style,script,form,details,model-thoughts,.thoughts-container,[data-testid*="thinking"],[aria-hidden="true"],[contenteditable="true"],textarea,.sr-only,.cdk-visually-hidden,.katex-html,.copy-button,code-block-decoration';
-var all=[].slice.call(document.querySelectorAll(q)).filter(function(e){for(var p=e.parentElement;p;p=p.parentElement)if(p.matches(q))return false;return true;});
+var U={chatgpt:'[data-message-author-role="user"]',claude:'[data-testid="user-message"]',gemini:'user-query'}[id];
+function outer(sel){var l;try{l=[].slice.call(document.querySelectorAll(sel));}catch(x){return [];}
+  return l.filter(function(e){for(var p=e.parentElement;p;p=p.parentElement)if(p.matches(sel))return false;return true;});}
+/* every single message (yours or the AI's) in order: your own kind first, then the selectors the sending code already trusts */
+var all=outer(U+(replySel?','+replySel:''));
+if(!all.length)all=outer(q);
 var n=0,out=[];
 document.querySelectorAll('[data-rf]').forEach(function(x){x.removeAttribute('data-rf')});
 
@@ -76,7 +81,7 @@ function files(root,add){
     if(c&&c!==root&&root.contains(c)&&!c.closest(OFF)&&!c.querySelector('[data-rf]'))mark(c,'card',NAME.test(v)?v:c.textContent.trim());}
 }
 all.slice(-30).forEach(function(e){
-  var me=e.matches('user-query,[data-testid="user-message"]')||!!e.querySelector('[data-testid="user-message"],[data-message-author-role="user"]')||e.getAttribute('data-turn')==='user'||e.getAttribute('data-message-author-role')==='user';
+  var me=e.matches(U)||!!e.querySelector(U)||e.matches('user-query,[data-testid="user-message"]')||!!e.querySelector('[data-testid="user-message"],[data-message-author-role="user"]')||e.getAttribute('data-turn')==='user'||e.getAttribute('data-message-author-role')==='user';
   var bodies=e.matches(BODY)?[e]:[].slice.call(e.querySelectorAll(BODY)).filter(function(x){
     if(x.closest('details,model-thoughts,.thoughts-container,[data-testid*="thinking"]'))return false;
     for(var p=x.parentElement;p&&p!==e;p=p.parentElement)if(p.matches(BODY))return false;return true;});
