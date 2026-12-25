@@ -22,6 +22,7 @@ import android.widget.TextView;
 public class AiKeyboard extends InputMethodService {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private ChatGptWeb ai;
+    private FrameLayout rootView;
     private LinearLayout keys;
     private TextView status;
     private boolean shift, caps, symbols, symbols2, emoji, bangla, busy;
@@ -725,19 +726,18 @@ public class AiKeyboard extends InputMethodService {
 
     @Override
     public View onCreateInputView() {
-        stopTalk();                          // the hidden page is rebuilt below
-        if (ai != null) ai.destroy();
+        stopTalk();
         closeExtra();
+        if (rootView != null) AiChatHost.leaveHome(rootView);
         FrameLayout root = new FrameLayout(this);
-        FrameLayout web = new FrameLayout(this), popup = new FrameLayout(this);
-        popup.setVisibility(View.GONE);
+        rootView = root;
         LinearLayout board = new LinearLayout(this);
         board.setOrientation(LinearLayout.VERTICAL);
         board.setBackgroundColor(0xFF1F2022);      // opaque: hides the AI page working behind it
         board.setPadding(Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3), Ui.dp(this, 8));
-        root.addView(web, new FrameLayout.LayoutParams(-1, Ui.dp(this, 250)));
         root.addView(board, new FrameLayout.LayoutParams(-1, -2));
-        ai = new ChatGptWeb(this, web, popup);
+        ai = AiChatHost.get(this);                               // the same AI pages as the chat screen: what you ask here shows there
+        AiChatHost.setHome(root, Ui.dp(this, 250));
 
         imgBar = new LinearLayout(this);
         imgBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -2568,6 +2568,7 @@ public class AiKeyboard extends InputMethodService {
                 if (file != null) AttachActivity.clear(this);
                 String out = r.trim();
                 now.commitText(out, 1);
+                if (id.equals("gemini") && !GeminiApi.key(this).isEmpty()) { AiFiles.API.add(new String[]{"me", q}); AiFiles.API.add(new String[]{"ai", out}); }
                 lastAi = out;
                 lastOrig = "";
                 status.setText("Uttor hoye geche");
@@ -2582,7 +2583,8 @@ public class AiKeyboard extends InputMethodService {
         ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).removePrimaryClipChangedListener(clipWatch);
         if (shots != null) getContentResolver().unregisterContentObserver(shots);
         closeExtra();
-        if (ai != null) { ai.destroy(); ai = null; }
+        if (rootView != null) AiChatHost.leaveHome(rootView);
+        ai = null;
         super.onDestroy();
     }
 }

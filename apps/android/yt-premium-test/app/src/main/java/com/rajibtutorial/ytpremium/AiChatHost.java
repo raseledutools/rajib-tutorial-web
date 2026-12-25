@@ -16,6 +16,9 @@ final class AiChatHost {
     static ChatGptWeb ai;
     static FrameLayout web, popup;
     static MutableContextWrapper ctx;
+    static FrameLayout home;                 // the keyboard's own view, where the pages sit while the chat screen is closed
+    static int homeHeight;
+    static boolean owned;                    // the chat screen is showing the pages right now
 
     static synchronized ChatGptWeb get(Context c) {
         if (ai == null) {
@@ -29,6 +32,23 @@ final class AiChatHost {
     }
 
     static boolean exists() { return ai != null; }
+
+    /** the keyboard keeps the pages under its keys; the chat screen borrows them and gives them back */
+    static void setHome(FrameLayout root, int heightPx) {
+        home = root;
+        homeHeight = heightPx;
+        goHome();
+    }
+
+    static void goHome() {
+        if (web == null || home == null || owned) return;
+        detach(web);
+        home.addView(web, 0, new FrameLayout.LayoutParams(-1, homeHeight));
+    }
+
+    static void leaveHome(FrameLayout root) {
+        if (home == root) { if (!owned) detach(web); home = null; }
+    }
 
     /** loads the chosen AI's page in the background so the chat screen opens ready */
     static void prewarm(Context c, String id) {

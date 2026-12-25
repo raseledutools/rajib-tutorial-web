@@ -167,6 +167,7 @@ public class AiChatActivity extends Activity {
         popupLayer = AiChatHost.popup;
         AiChatHost.detach(webLayer);
         AiChatHost.detach(popupLayer);
+        AiChatHost.owned = true;                                 // the pages move here from under the keyboard
         root.addView(webLayer, new FrameLayout.LayoutParams(-1, -1));      // the AI pages, hidden under the chat
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
@@ -1230,6 +1231,8 @@ public class AiChatActivity extends Activity {
         UI.removeCallbacks(poll);
         AiChatHost.detach(webLayer);
         AiChatHost.detach(popupLayer);
+        AiChatHost.owned = false;
+        AiChatHost.goHome();                                      // back under the keyboard, still on the same chat
         if (AiChatHost.ctx != null) AiChatHost.ctx.setBaseContext(getApplicationContext());   // do not hold this screen in memory
         if (ai != null) { ai.quietAll(); ai.flush(); }
         super.onDestroy();
