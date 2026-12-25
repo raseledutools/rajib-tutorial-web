@@ -91,6 +91,12 @@ public class AiChatActivity extends Activity {
     private TextView attChip;
     private float fs = 1f;                                   // text size
     private static final int REQ_FILE = 71, REQ_VOICE = 72;
+    private String limitJs;
+    private long lastLimitCheck, limitShownAt, lastSwitch;
+    private String pendingHandoff;                           // the summary waiting for the next AI's page to be ready
+    private long handoffAt;
+    private TextView banner;
+    private Runnable bannerAction;
     private final Map<String, Object[]> pictures = new HashMap<>();   // url -> {bytes, mime}
 
     private final AiFiles.Host host = new AiFiles.Host() {
@@ -121,6 +127,8 @@ public class AiChatActivity extends Activity {
             if (!pageMode) watch(now);
             if (pending != null && now - pendingAt > 20000) dropPending();
             if (!pageMode && now - lastBusyCheck > 500) { lastBusyCheck = now; checkBusy(); }
+            if (!pageMode && now - lastLimitCheck > 2500) { lastLimitCheck = now; checkLimit(); }
+            if (pendingHandoff != null) tryHandoff(now);
             if (now - lastHeader > 1000) { lastHeader = now; header(); }
             thinking();
             UI.postDelayed(this, 200);
@@ -156,6 +164,7 @@ public class AiChatActivity extends Activity {
         main = getSharedPreferences("ytp", MODE_PRIVATE);
         id = AiProvider.id(main);                                  // the AI chosen in the settings
         scanJs = asset("ai_scan.js");
+        limitJs = asset("ai_limit.js");
         fs = main.getFloat("chat_fs", 1f);
 
         FrameLayout root = new FrameLayout(this);
@@ -213,9 +222,26 @@ public class AiChatActivity extends Activity {
         scroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
             if (fab != null) fab.setVisibility(hasTurns && !atEnd(160) ? View.VISIBLE : View.GONE);
         });
+        banner = new TextView(this);
+        banner.setTextColor(0xFFFFE9DF);
+        banner.setTextSize(14);
+        banner.setBackground(Ui.round(this, 0xFF5A3A2E, 14));
+        banner.setPadding(dp(14), dp(10), dp(14), dp(10));
+        banner.setVisibility(View.GONE);
+        banner.setOnClickListener(v -> {
+            Runnable a = bannerAction;
+            banner.setVisibility(View.GONE);
+            bannerAction = null;
+            if (a != null) a.run();
+        });
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.setMargins(dp(12), dp(4), dp(12), dp(4));
+        screen.addView(banner, bp);
         buildComposer();
 
-        ai.start(java.util.Collections.singletonList(id));
+        List<String> open = rotation();                          // the AIs chosen for switching stay open in the background
+        if (!open.contains(id)) open.add(id);
+        ai.start(open);
         welcome();
         UI.post(poll);
     }
@@ -259,8 +285,8 @@ public class AiChatActivity extends Activity {
         title.setText(name + " ▾");
         boolean viaApi = id.equals("gemini") && !GeminiApi.key(this).isEmpty();
         boolean ready = viaApi || ai != null && ai.isReady(id);
-        sub.setText(ready ? "● সংযুক্ত" : "○ লগইন লাগতে পারে, 👁 চাপুন");
-        sub.setTextColor(ready ? 0xFF7BC47F : MUTED);
+        sub.setText(isLimited(id) ? "⚠ লিমিট শেষ" : ready ? "● সংযুক্ত" : "○ লগইন লাগতে পারে, 👁 চাপুন");
+        sub.setTextColor(isLimited(id) ? 0xFFE8A06A : ready ? 0xFF7BC47F : MUTED);
     }
 
     private TextView icon(String s, View.OnClickListener l) {
@@ -439,13 +465,179 @@ public class AiChatActivity extends Activity {
         }
     }
 
+    // ---------- limit reached: carry the chat over to another AI / account ----------
+
+    private static final long LIMIT_HOURS = 4;
+
+    private boolean isLimited(String pid) {
+        long t = main.getLong("chat_lim_" + pid, 0);
+        return t > 0 && System.currentTimeMillis() - t < LIMIT_HOURS * 3600_000L;
+    }
+
+    private List<String> rotation() {
+        List<String> out = new ArrayList<>();
+        String csv = main.getString("chat_rot", "");
+        for (String[] a : AiProvider.list()) if (("," + csv + ",").contains("," + a[0] + ",")) out.add(a[0]);
+        return out;
+    }
+
+    private void checkLimit() {
+        if (viaApi()) return;
+        ChatGptWeb.Site s = ai.site(id);
+        if (s == null || s.web == null) return;
+        final String asked = id;
+        s.web.evaluateJavascript(limitJs, v -> {
+            if (released || !asked.equals(id) || pageMode) return;
+            if (v != null && v.contains("y")) onLimit();
+        });
+    }
+
+    /** this AI says its free limit is over */
+    private void onLimit() {
+        long now = System.currentTimeMillis();
+        if (now - limitShownAt < 60000) return;                  // already dealt with
+        limitShownAt = now;
+        main.edit().putLong("chat_lim_" + id, now).apply();
+        header();
+        final String next = nextAi();
+        if (rotation().size() >= 2 && next != null) {
+            handoff(next, true);
+        } else if (next != null) {
+            showBanner("⚠ " + nameOf(id) + "-এর লিমিট শেষ। " + nameOf(next) + "-এ কথা চালিয়ে যাবেন? (চাপুন)", () -> handoff(next, false));
+        } else {
+            showBanner("⚠ " + nameOf(id) + "-এর লিমিট শেষ। ⋮ থেকে অন্য AI বা ২য় অ্যাকাউন্ট বাছুন", null);
+        }
+    }
+
+    /** the next AI in the list that is not out of limit and (when we can tell) is logged in */
+    private String nextAi() {
+        List<String> pool = rotation();
+        if (pool.size() < 2) {
+            pool = new ArrayList<>();
+            for (String[] a : AiProvider.list()) pool.add(a[0]);
+        }
+        int at = pool.indexOf(id);
+        for (int k = 1; k <= pool.size(); k++) {
+            String c = pool.get((Math.max(at, 0) + k) % pool.size());
+            if (c.equals(id) || isLimited(c)) continue;
+            ChatGptWeb.Site s = ai.site(c);
+            if (s != null && s.web != null && !s.ready && !(c.equals("gemini") && !GeminiApi.key(this).isEmpty())) continue;   // opened but not signed in
+            return c;
+        }
+        return null;
+    }
+
+    private void showBanner(String text, Runnable action) {
+        banner.setText(text);
+        bannerAction = action;
+        banner.setVisibility(View.VISIBLE);
+    }
+
+    /** moves the talk to another AI: a summary of this chat (and the unanswered question) is sent as its first message */
+    private void handoff(String to, boolean auto) {
+        String summary = buildHandoff();
+        lastSwitch = System.currentTimeMillis();
+        switchTo(to);
+        pendingHandoff = summary;
+        handoffAt = lastSwitch;
+        showBanner((auto ? "🔁 " : "↪ ") + nameOf(to) + "-এ কথা নিয়ে যাচ্ছি…", null);
+    }
+
+    private void tryHandoff(long now) {
+        if (sending || pageMode) return;
+        boolean ready = viaApi() || ai.isReady(id);
+        if (ready && now - handoffAt > 1500) {
+            String text = pendingHandoff;
+            pendingHandoff = null;
+            banner.setVisibility(View.GONE);
+            input.setText(text);
+            send();
+        } else if (now - handoffAt > 70000) {                    // that page never got ready: leave the text for the person
+            input.setText(pendingHandoff);
+            pendingHandoff = null;
+            showBanner("লগইন করে ↑ চাপুন: আগের চ্যাটের সারাংশ বাক্সে রাখা আছে", null);
+        }
+    }
+
+    /** the main points of this chat, as one message another AI can pick up from */
+    private String buildHandoff() {
+        JSONArray t = cur == null ? new JSONArray() : cur;
+        int n = t.length();
+        String lastQuestion = "";
+        int upTo = n;
+        JSONObject last = n > 0 ? t.optJSONObject(n - 1) : null;
+        if (last != null && last.optBoolean("me")) { lastQuestion = turnText(last, 1500); upTo = n - 1; }
+        StringBuilder tr = new StringBuilder();
+        for (int i = Math.max(0, upTo - 10); i < upTo; i++) {
+            JSONObject o = t.optJSONObject(i);
+            if (o == null) continue;
+            String x = turnText(o, 900);
+            if (!x.isEmpty()) tr.append(o.optBoolean("me") ? "আমি: " : "AI: ").append(x).append("\n\n");
+        }
+        String body = tr.toString();
+        if (body.length() > 6000) body = "…" + body.substring(body.length() - 6000);
+        StringBuilder out = new StringBuilder("আগের একটা AI-র সাথে আমার কথা হচ্ছিল, তার লিমিট শেষ হয়ে গেছে। এখান থেকে চালিয়ে যাও।\n");
+        if (!body.trim().isEmpty()) out.append("\nএখন পর্যন্ত কথার মূল অংশ:\n").append(body.trim()).append("\n");
+        if (!lastQuestion.isEmpty()) out.append("\nআমার শেষ প্রশ্ন, এর উত্তর দাও: ").append(lastQuestion);
+        else out.append("\nএটা মাথায় রেখে আমার পরের প্রশ্নের উত্তর দিও।");
+        return out.toString().trim();
+    }
+
+    /** one turn as short plain text: words in full, code only by its first lines */
+    private String turnText(JSONObject turn, int max) {
+        JSONArray b = turn.optJSONArray("b");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; b != null && i < b.length(); i++) {
+            JSONObject o = b.optJSONObject(i);
+            if (o == null) continue;
+            String ty = o.optString("t");
+            if (ty.equals("md")) sb.append(o.optString("x")).append("\n");
+            else if (ty.equals("code")) {
+                String c = o.optString("x");
+                sb.append("[কোড ").append(o.optString("lang")).append(": ").append(c.length() > 300 ? c.substring(0, 300) + "…" : c).append("]\n");
+            }
+        }
+        String r = Md.clean(sb.toString());
+        return r.length() > max ? r.substring(0, max) + "…" : r;
+    }
+
+    private void pickHandoff() {
+        final List<String[]> all = AiProvider.list();
+        List<String> names = new ArrayList<>();
+        final List<String> ids = new ArrayList<>();
+        for (String[] a : all) if (!a[0].equals(id)) { ids.add(a[0]); names.add(a[1] + (isLimited(a[0]) ? "  ⚠" : "")); }
+        new AlertDialog.Builder(this).setTitle("এই চ্যাট কোথায় নেবেন?").setItems(names.toArray(new String[0]), (d, w) -> handoff(ids.get(w), false)).show();
+    }
+
+    private void rotationMenu() {
+        final List<String[]> all = AiProvider.list();
+        final String[] names = new String[all.size()];
+        final boolean[] on = new boolean[all.size()];
+        List<String> cur0 = rotation();
+        for (int i = 0; i < names.length; i++) { names[i] = all.get(i)[1]; on[i] = cur0.contains(all.get(i)[0]); }
+        new AlertDialog.Builder(this).setTitle("লিমিট শেষ হলে এগুলোর মধ্যে ঘুরবে")
+                .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("সেভ", (d, w) -> {
+                    StringBuilder sb = new StringBuilder();
+                    List<String> ids = new ArrayList<>();
+                    for (int i = 0; i < on.length; i++) if (on[i]) { sb.append(sb.length() > 0 ? "," : "").append(all.get(i)[0]); ids.add(all.get(i)[0]); }
+                    main.edit().putString("chat_rot", sb.toString()).apply();
+                    if (!ids.contains(id)) ids.add(id);
+                    ai.start(ids);                              // open their pages in the background so that we can tell who is signed in
+                    toast(ids.size() >= 3 || sb.indexOf(",") >= 0 ? "অটো সুইচ চালু। না-লগইন AI গুলোতে একবার 👁 দিয়ে লগইন করে রাখুন" : "অন্তত দুটো বাছুন");
+                })
+                .setNegativeButton("বাতিল", null).show();
+    }
+
     // ---------- the ⋮ menu: old chats, text size, report ----------
 
     private void menu() {
-        new AlertDialog.Builder(this).setItems(new String[]{"🕘  পুরনো চ্যাট", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
+        new AlertDialog.Builder(this).setItems(new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
             if (w == 0) history();
-            else if (w == 1) sizeMenu();
-            else if (w == 2) pageMode();
+            else if (w == 1) pickHandoff();
+            else if (w == 2) rotationMenu();
+            else if (w == 3) sizeMenu();
+            else if (w == 4) pageMode();
             else report();
         }).show();
     }
@@ -569,26 +761,38 @@ public class AiChatActivity extends Activity {
     // ---------- choosing the AI, a new chat, the real page ----------
 
     private void chooseAi() {
-        final String[] names = new String[AiProvider.ALL.length];
+        final List<String[]> all = AiProvider.list();
+        String[] names = new String[all.size()];
         int cur = 0;
         for (int i = 0; i < names.length; i++) {
-            names[i] = AiProvider.ALL[i][1];
-            if (AiProvider.ALL[i][0].equals(id)) cur = i;
+            names[i] = all.get(i)[1] + (isLimited(all.get(i)[0]) ? "  ⚠" : "");
+            if (all.get(i)[0].equals(id)) cur = i;
         }
         new AlertDialog.Builder(this).setTitle("কোন AI")
                 .setSingleChoiceItems(names, cur, (d, w) -> {
                     d.dismiss();
-                    String pick = AiProvider.ALL[w][0];
+                    String pick = all.get(w)[0];
                     if (pick.equals(id)) return;
-                    main.edit().putString(AiProvider.KEY, pick).apply();      // the same setting the keyboard and the other screens use
-                    id = pick;
-                    ai.start(java.util.Collections.singletonList(id));
-                    drawn = "";
-                    clearTurns();
-                    welcome();
-                    chatMode();
-                    header();
+                    switchTo(pick);
                 }).show();
+    }
+
+    /** makes another AI (or another account of it) the one used everywhere: the keyboard, the other screens and this page */
+    private void switchTo(String pick) {
+        main.edit().putString(AiProvider.KEY, pick).apply();
+        id = pick;
+        ai.start(java.util.Collections.singletonList(id));
+        drawn = "";
+        lastVer = "";
+        clearTurns();
+        welcome();
+        chatMode();
+        header();
+    }
+
+    private String nameOf(String pid) {
+        for (String[] a : AiProvider.ALL) if (a[0].equals(pid)) return a[1];
+        return pid;
     }
 
     private void newChat() {
@@ -660,6 +864,7 @@ public class AiChatActivity extends Activity {
                     AiFiles.API.add(new String[]{"ai", ans == null ? err[0] : ans});
                     sending = false;
                     if (!released) scan();
+                    if (ans == null && err[0].contains("limit")) onLimit();
                 });
             }).start();
             return;
@@ -746,7 +951,7 @@ public class AiChatActivity extends Activity {
         if (s == null || s.web == null) return;
         final WebView w = s.web;
         scanning = true;
-        w.evaluateJavascript(AiFiles.HOOK + ";(" + scanJs.trim() + ")('" + asked + "'," + JSONObject.quote(replySel(asked)) + ")", v -> {
+        w.evaluateJavascript(AiFiles.HOOK + ";(" + scanJs.trim() + ")('" + AiProvider.base(asked) + "'," + JSONObject.quote(replySel(asked)) + ")", v -> {
             scanning = false;
             if (released || pageMode || !asked.equals(id)) return;
             String json = AiFiles.str(v);

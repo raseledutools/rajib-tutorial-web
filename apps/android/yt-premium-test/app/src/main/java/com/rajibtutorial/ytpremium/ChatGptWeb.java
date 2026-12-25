@@ -43,6 +43,7 @@ final class ChatGptWeb {
         volatile boolean ready;
         final Object lock = new Object();   // one question at a time per site
         Job job;
+        String profile;                     // another account of the same site lives in its own WebView profile
 
         Site(String id, String name, String home, String[] input, String[] send, String[] reply, String[] stop) {
             this.id = id;
@@ -51,6 +52,19 @@ final class ChatGptWeb {
             try {
                 cfg.put("input", new JSONArray(input)).put("send", new JSONArray(send))
                         .put("reply", new JSONArray(reply)).put("stop", new JSONArray(stop));
+            } catch (Exception ignored) {
+            }
+        }
+
+        /** the same site again for a second account */
+        Site(Site b, String suffix, String label) {
+            this.id = b.id + suffix;
+            this.name = b.name + " " + label;
+            this.home = b.home;
+            this.profile = "acct" + suffix;
+            try {
+                java.util.Iterator<String> it = b.cfg.keys();
+                while (it.hasNext()) { String k = it.next(); cfg.put(k, b.cfg.get(k)); }
             } catch (Exception ignored) {
             }
         }
@@ -95,7 +109,18 @@ final class ChatGptWeb {
                 new String[]{"button[aria-label=\"Send message\"]", "button[aria-label*=\"Send\"]"},
                 new String[]{"div.font-claude-response", "[data-is-streaming]", "div.font-claude-message"},
                 new String[]{"button[aria-label*=\"Stop\"]"}));
+        for (Site b : new ArrayList<>(sites)) sites.add(new Site(b, "2", "২"));
     }
+
+    /** the cookies of the profile this page belongs to (a second account has its own) */
+    private static CookieManager cookies(WebView w) {
+        if (AiProvider.multi()) {
+            try { return androidx.webkit.WebViewCompat.getProfile(w).getCookieManager(); } catch (Throwable ignored) { }
+        }
+        return CookieManager.getInstance();
+    }
+
+    private final java.util.Map<WebView, String> profiles = new java.util.WeakHashMap<>();
 
     /** Gemini goes through its API when there is a key; ChatGPT and Claude always use their page */
     private boolean viaApi(String id) { return "gemini".equals(id) && !GeminiApi.key(act).isEmpty(); }
@@ -218,7 +243,7 @@ final class ChatGptWeb {
     /** Opens the page of an AI (kept alive behind the arena). Call on the UI thread. */
     void ensureWeb(Site s) {
         if (s.web != null) return;
-        s.web = makeWeb();
+        s.web = makeWeb(s.profile);
         s.web.loadUrl(s.home);
         webLayer.addView(s.web, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -288,6 +313,7 @@ final class ChatGptWeb {
     void flush() {
         try {
             CookieManager.getInstance().flush();
+            for (Site s : sites) if (s.profile != null && s.web != null) cookies(s.web).flush();
         } catch (Throwable ignored) {
         }
     }
@@ -863,7 +889,7 @@ final class ChatGptWeb {
         st.setUserAgentString(WebSettings.getDefaultUserAgent(act)
                 .replace("; wv", "")
                 .replaceAll(" Version/\\d+\\.\\d+", ""));
-        CookieManager cm = CookieManager.getInstance();
+        CookieManager cm = cookies(w);
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(w, true);
     }
@@ -941,8 +967,11 @@ final class ChatGptWeb {
         }
     }
 
-    private WebView makeWeb() {
+    private WebView makeWeb(String profile) {
         WebView w = new QuietWebView(act);
+        if (profile != null && AiProvider.multi()) {
+            try { androidx.webkit.WebViewCompat.setProfile(w, profile); profiles.put(w, profile); } catch (Throwable ignored) { }
+        }
         configure(w);
         w.setWebViewClient(makeClient());
         w.setDownloadListener((url, ua, disposition, mime, length) -> AiFiles.download(act, w, url, disposition, mime));
@@ -966,6 +995,10 @@ final class ChatGptWeb {
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message msg) {
                 closePopup();
                 WebView pw = new WebView(act);
+                String pf = profiles.get(view);
+                if (pf != null && AiProvider.multi()) {                // a sign-in window opened by a second account stays in that account
+                    try { androidx.webkit.WebViewCompat.setProfile(pw, pf); profiles.put(pw, pf); } catch (Throwable ignored) { }
+                }
                 configure(pw);
                 pw.setBackgroundColor(Color.WHITE);
                 pw.setWebViewClient(makeClient());
