@@ -13,6 +13,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -59,7 +62,8 @@ final class PdfReaderDialog {
     private int stage = 1;
     private float scrollAcc = 0f;
     private TextView badge;
-    private int sbH;
+    private int sbH, navInset;
+    private FrameLayout.LayoutParams bottomLp, badgeLp;
     private String fullText;
     private float textSize = 16f;
 
@@ -118,10 +122,7 @@ final class PdfReaderDialog {
         // ── header ──
         topBar = W.row(a);
         topBar.setBackgroundColor(0xEE181A1F);
-        TextView close = W.text(a, "✕", 20, 0xFFFFFFFF, false);
-        close.setGravity(Gravity.CENTER);
-        close.setOnClickListener(v -> d.dismiss());
-        topBar.addView(close, W.lp(W.dp(a, 52), W.dp(a, 52)));
+        topBar.setPadding(W.dp(a, 16), 0, 0, 0);
         TextView title = W.text(a, name, 15, 0xFFFFFFFF, true);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -142,7 +143,8 @@ final class PdfReaderDialog {
         bottomBar.addView(tab(2, "👓", "Reading", v -> enterReading()), tabLp());
         bottomBar.addView(tab(3, "🔢", "Go to", v -> goToDialog()), tabLp());
         bottomBar.addView(tab(4, "⋯", "More", v -> moreMenu()), tabLp());
-        root.addView(bottomBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 58), Gravity.BOTTOM));
+        bottomLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 58), Gravity.BOTTOM);
+        root.addView(bottomBar, bottomLp);
 
         // ── exit pill (reading mode) ──
         exitPill = W.text(a, "✕  Exit reading mode", 13.5f, 0xFFFFFFFF, true);
@@ -168,7 +170,22 @@ final class PdfReaderDialog {
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
         blp.leftMargin = W.dp(a, 20);
         blp.bottomMargin = W.dp(a, 24);
+        badgeLp = blp;
         root.addView(badge, blp);
+
+        // The layout always extends under the navigation bar, so hiding/showing it never moves the page;
+        // the bottom bar and badge are lifted by the real nav-bar height while it is visible.
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            int nb = ins.getSystemWindowInsetBottom();
+            if (nb != navInset) {
+                navInset = nb;
+                bottomLp.bottomMargin = nb;
+                badgeLp.bottomMargin = W.dp(a, 24) + nb;
+                bottomBar.setLayoutParams(bottomLp);
+                badge.setLayoutParams(badgeLp);
+            }
+            return ins;
+        });
 
         view = new PdfReaderView(a, renderer, pfd, pdf, new PdfReaderView.Host() {
             @Override public void onPage(int page, int count) {
@@ -220,7 +237,8 @@ final class PdfReaderDialog {
             // The system navigation bar (with its Back button) always stays visible.
             d.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
             d.getWindow().setStatusBarColor(0xFF000000);
-            applyStatusBar(true);
+            d.getWindow().setNavigationBarColor(0xFF000000);
+            applyBars(true);
         }
         showPages();
     }
@@ -269,10 +287,12 @@ final class PdfReaderDialog {
     }
 
     // ═════════════════════════ header / footer visibility (3 stages) ═════════════════════════
-    private void applyStatusBar(boolean show) {
+    /** show = status bar + navigation bar both visible; otherwise both slide away (immersive). */
+    private void applyBars(boolean show) {
         if (d == null || d.getWindow() == null) return;
-        int f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
-        if (!show) f |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+        int f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (!show) f |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
         d.getWindow().getDecorView().setSystemUiVisibility(f);
     }
 
@@ -282,20 +302,20 @@ final class PdfReaderDialog {
         scrollAcc = 0f;
         if (s == 1) {
             chrome = true;
-            applyStatusBar(true);
+            applyBars(true);
             fadeIn(topBar);
             fadeIn(bottomBar);
             badge.animate().cancel();
-            badge.animate().alpha(0f).setDuration(150).withEndAction(() -> { if (stage == 1) badge.setVisibility(View.GONE); }).start();
+            badge.animate().alpha(0f).setDuration(220).withEndAction(() -> { if (stage == 1) badge.setVisibility(View.GONE); }).start();
             view.setThumbWide(true);
         } else {
             chrome = false;
             fadeOut(topBar);
             fadeOut(bottomBar);
-            applyStatusBar(s == 2);
+            applyBars(s == 2);
             badge.animate().cancel();
             badge.setVisibility(View.VISIBLE);
-            badge.animate().alpha(s == 2 ? 1f : 0.45f).setDuration(200).start();
+            badge.animate().alpha(s == 2 ? 1f : 0.45f).setDuration(260).start();
             view.setThumbWide(false);
         }
     }
@@ -313,17 +333,27 @@ final class PdfReaderDialog {
         setStage(2);
     }
 
+    private float hiddenShift(View v) {
+        return v == topBar ? -(W.dp(a, 52) + sbH) : (W.dp(a, 58) + navInset);
+    }
+
     private void fadeIn(View v) {
         v.animate().cancel();
-        v.setVisibility(View.VISIBLE);
-        v.animate().alpha(1f).setDuration(160).start();
+        if (v.getVisibility() != View.VISIBLE) {
+            v.setAlpha(0f);
+            v.setTranslationY(hiddenShift(v) * 0.5f);
+            v.setVisibility(View.VISIBLE);
+        }
+        v.animate().alpha(1f).translationY(0f).setDuration(280)
+            .setInterpolator(new DecelerateInterpolator(1.6f)).withEndAction(null).start();
     }
 
     private void fadeOut(final View v) {
         v.animate().cancel();
-        v.animate().alpha(0f).setDuration(200).withEndAction(() -> {
-            if (!chrome) v.setVisibility(View.GONE);
-        }).start();
+        v.animate().alpha(0f).translationY(hiddenShift(v) * 0.5f).setDuration(240)
+            .setInterpolator(new AccelerateInterpolator(1.2f)).withEndAction(() -> {
+                if (!chrome) v.setVisibility(View.GONE);
+            }).start();
     }
 
     private void showPill() {
@@ -352,7 +382,7 @@ final class PdfReaderDialog {
         topBar.setVisibility(View.GONE);
         bottomBar.setVisibility(View.GONE);
         view.setReadingMode(true);
-        applyStatusBar(false);
+        applyBars(false);
         badge.setVisibility(View.GONE);
         view.setThumbWide(false);
         a.toast("Reading mode — tap the screen for the exit button");
@@ -399,7 +429,7 @@ final class PdfReaderDialog {
 
     private void buildTextScreen() {
         textMode = true;
-        applyStatusBar(true);
+        applyBars(true);
         badge.setVisibility(View.GONE);
         view.setThumbWide(false);
         hh.removeCallbacks(hideR);
@@ -419,7 +449,7 @@ final class PdfReaderDialog {
         }
 
         LinearLayout col = W.column(a);
-        col.setPadding(0, sbH + W.dp(a, 52), 0, W.dp(a, 58));
+        col.setPadding(0, sbH + W.dp(a, 52), 0, W.dp(a, 58) + navInset);
 
         LinearLayout tools = W.row(a);
         tools.setBackgroundColor(0xFF1F2227);
