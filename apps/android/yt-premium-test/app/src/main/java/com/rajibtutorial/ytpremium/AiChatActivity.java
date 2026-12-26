@@ -406,6 +406,15 @@ public class AiChatActivity extends Activity {
         mid.addView(title);
         mid.addView(sub);
         bar.addView(mid, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        TextView vid = new TextView(this);                       // the video built by GitHub Actions
+        vid.setText("▶ ভিডিও");
+        vid.setTextColor(TEXT);
+        vid.setTextSize(13);
+        vid.setGravity(Gravity.CENTER);
+        vid.setPadding(dp(10), 0, dp(10), 0);
+        vid.setBackground(Ui.round(this, BUBBLE, 18));
+        vid.setOnClickListener(v -> startActivity(new Intent(this, VideoActivity.class)));
+        bar.addView(vid, new LinearLayout.LayoutParams(-2, dp(34)));
         bar.addView(ClaudeUi.button(this, ClaudeUi.EDIT, TEXT, v -> newChat()), new LinearLayout.LayoutParams(dp(44), dp(52)));
         bar.addView(ClaudeUi.button(this, ClaudeUi.MORE, TEXT, v -> menu()), new LinearLayout.LayoutParams(dp(36), dp(52)));
         screen.addView(bar, new LinearLayout.LayoutParams(-1, -2));

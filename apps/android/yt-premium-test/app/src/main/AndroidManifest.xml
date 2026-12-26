@@ -184,6 +184,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <activity android:name=".VideoActivity" android:exported="false" android:screenOrientation="fullSensor" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:theme="@android:style/Theme.Black.NoTitleBar" />
         <service android:name=".AiChatTile" android:exported="true" android:label="@string/tile_chat" android:icon="@drawable/ic_shortcut_chat"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

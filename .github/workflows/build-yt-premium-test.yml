@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'apps/android/yt-premium-test/**'
+      - '!apps/android/yt-premium-test/video/**'
       - '.github/workflows/build-yt-premium-test.yml'
   workflow_dispatch:
 

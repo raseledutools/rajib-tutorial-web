@@ -1,0 +1,42 @@
+name: Build YTP Video
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android/yt-premium-test/video/**'
+      - '.github/workflows/build-ytp-video.yml'
+  workflow_dispatch:
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: apps/android/yt-premium-test/video
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install tools and voice model
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install --quiet kokoro-onnx soundfile pillow
+          B=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -sSfL -O $B/kokoro-v1.0.onnx -O $B/voices-v1.0.bin
+      - name: Build video
+        run: |
+          python make_video.py
+          echo "${{ github.run_number }}" > video-version.txt
+      - name: Publish (fixed tag, never "latest")
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ytp-video
+          name: "YouTube Premium video"
+          files: |
+            apps/android/yt-premium-test/video/presentation.mp4
+            apps/android/yt-premium-test/video/video-version.txt
+          make_latest: false
