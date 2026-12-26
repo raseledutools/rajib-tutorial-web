@@ -143,7 +143,7 @@ public class AiChatActivity extends Activity {
             if (!pageMode && now - lastBusyCheck > 500) { lastBusyCheck = now; checkBusy(); }
             if (!pageMode && now - lastLimitCheck > 2500) { lastLimitCheck = now; checkLimit(); }
             if (pendingHandoff != null) tryHandoff(now);
-            if (now - lastHeader > 1000) { lastHeader = now; header(); }
+            if (now - lastHeader > 1000) { lastHeader = now; header(); if (!pageMode && !viaApi()) noteChat(); }
             thinking();
             UI.postDelayed(this, 200);
         }
@@ -900,33 +900,163 @@ public class AiChatActivity extends Activity {
         });
     }
 
-    private void history(final LinearLayout list) {
-        final ChatGptWeb.Site s = ai.site(id);
-        if (s == null || s.web == null) return;
+    // ---------- the side bar: old chats with stars, own names and days ----------
+
+    private final List<String[]> chats = new ArrayList<>();       // {url, title} as the AI's page lists them
+    private LinearLayout chatList;
+    private String chatQuery = "";
+
+    private JSONObject stored(String key) {
+        try { return new JSONObject(main.getString(key + id, "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+
+    /** what you added to a chat here: n = your name for it, s = star, h = hidden, d = when last open */
+    private JSONObject meta(String url) {
+        JSONObject o = stored("chatmeta_").optJSONObject(url);
+        return o == null ? new JSONObject() : o;
+    }
+
+    private void setMeta(String url, String key, Object value) {
+        try {
+            JSONObject all = stored("chatmeta_"), o = all.optJSONObject(url);
+            if (o == null) o = new JSONObject();
+            o.put(key, value);
+            all.put(url, o);
+            main.edit().putString("chatmeta_" + id, all.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private static boolean isChatUrl(String u) { return u != null && u.matches(".*/(c|chat|app)/[\\w-]{6,}.*"); }
+
+    private static long dayStart(int back) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        c.add(java.util.Calendar.DATE, -back);
+        return c.getTimeInMillis();
+    }
+
+    private String currentUrl() {
+        ChatGptWeb.Site site = ai.site(id);
+        String u = site == null || site.web == null ? null : site.web.getUrl();
+        return u == null ? "" : u.split("[?#]")[0];
+    }
+
+    /** remembers that this chat was open today, for the "today / yesterday" groups */
+    private void noteChat() {
+        String u = currentUrl();
+        if (isChatUrl(u) && meta(u).optLong("d") < System.currentTimeMillis() - 600000) setMeta(u, "d", System.currentTimeMillis());
+    }
+
+    private void loadCache() {
+        chats.clear();
+        try {
+            JSONArray a = new JSONArray(main.getString("chats_" + id, "[]"));
+            for (int i = 0; i < a.length(); i++) chats.add(new String[]{a.getJSONObject(i).optString("u"), a.getJSONObject(i).optString("t")});
+        } catch (Exception ignored) { }
+    }
+
+    private void history() {
+        final ChatGptWeb.Site site = ai.site(id);
+        if (site == null || site.web == null) return;
+        final String asked = id;
         String js = "(function(id){var sel={chatgpt:'a[href*=\"/c/\"]',claude:'a[href*=\"/chat/\"]',gemini:'a[href*=\"/app/\"]'}[id];var seen={},o=[];"
-                + "document.querySelectorAll(sel).forEach(function(a){var h=a.href,t=(a.innerText||a.textContent||'').trim().split('\\n')[0];"
-                + "if(!t||seen[h]||/\\/(chat|app)\\/?$/.test(h))return;seen[h]=1;o.push({u:h,t:t.slice(0,70)});});return JSON.stringify(o.slice(0,40));})('" + id + "')";
-        s.web.evaluateJavascript(js, v -> {
+                + "document.querySelectorAll(sel).forEach(function(a){var h=a.href.split(/[?#]/)[0],t=(a.innerText||a.textContent||'').trim().split('\\n')[0];"
+                + "if(!t||seen[h]||/\\/(chat|app)\\/?$/.test(h))return;seen[h]=1;o.push({u:h,t:t.slice(0,70)});});return JSON.stringify(o.slice(0,60));})('" + AiProvider.base(id) + "')";
+        site.web.evaluateJavascript(js, v -> {
+            if (released || !asked.equals(id)) return;
             try {
-                final JSONArray a = new JSONArray(AiFiles.str(v));
-                if (a.length() == 0) { list.addView(ClaudeUi.row(this, "তালিকা পাওয়া যায়নি: ⋮ → আসল পেজ থেকে মেনু খুলুন", MUTED, 14)); return; }
+                JSONArray a = new JSONArray(AiFiles.str(v));
+                if (a.length() == 0) return;                                  // keep what was saved last time
+                List<String[]> old = new ArrayList<>(chats);
+                chats.clear();
+                java.util.Set<String> have = new java.util.HashSet<>();
                 for (int i = 0; i < a.length(); i++) {
-                    final String url = a.getJSONObject(i).optString("u");
-                    TextView t = ClaudeUi.row(this, Md.clean(a.getJSONObject(i).optString("t")), TEXT, 15);
-                    t.setSingleLine(true);
-                    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    t.setOnClickListener(x -> {
-                        closeDrawer();
-                        s.web.loadUrl(url);
-                        drawn = "";
-                        clearTurns();
-                        welcome();
-                        chatMode();
-                    });
-                    list.addView(t);
+                    String u = a.getJSONObject(i).optString("u");
+                    chats.add(new String[]{u, Md.clean(a.getJSONObject(i).optString("t"))});
+                    have.add(u);
                 }
-            } catch (Exception e) { list.addView(ClaudeUi.row(this, "তালিকা পাওয়া যায়নি", MUTED, 14)); }
+                for (String[] c : old) if (!have.contains(c[0]) && meta(c[0]).optBoolean("s")) chats.add(c);   // starred ones stay
+                JSONArray save = new JSONArray();
+                for (String[] c : chats) save.put(new JSONObject().put("u", c[0]).put("t", c[1]));
+                main.edit().putString("chats_" + id, save.toString()).apply();
+                listChats();
+            } catch (Exception ignored) { }
         });
+    }
+
+    private void listChats() {
+        if (chatList == null) return;
+        chatList.removeAllViews();
+        String[] heads = {"★ তারা দেওয়া", "আজ", "গতকাল", "আগের"};
+        List<List<View>> groups = new ArrayList<>();
+        for (int i = 0; i < heads.length; i++) groups.add(new ArrayList<>());
+        String open = currentUrl(), q = chatQuery.trim().toLowerCase();
+        long today = dayStart(0), yesterday = dayStart(1);
+        for (final String[] c : chats) {
+            JSONObject m = meta(c[0]);
+            if (m.optBoolean("h")) continue;
+            final String name = m.optString("n").isEmpty() ? c[1] : m.optString("n");
+            if (!q.isEmpty() && !name.toLowerCase().contains(q)) continue;
+            TextView t = ClaudeUi.row(this, name, TEXT, 15);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (c[0].equals(open)) t.setBackground(Ui.round(this, BUBBLE, 12));
+            t.setOnClickListener(x -> openChat(c[0]));
+            t.setOnLongClickListener(x -> { chatOptions(c[0], name); return true; });
+            long d = m.optLong("d");
+            groups.get(m.optBoolean("s") ? 0 : d >= today ? 1 : d >= yesterday ? 2 : 3).add(t);
+        }
+        for (int i = 0; i < heads.length; i++) {
+            if (groups.get(i).isEmpty()) continue;
+            chatList.addView(ClaudeUi.row(this, heads[i], MUTED, 12.5f));
+            for (View v : groups.get(i)) chatList.addView(v);
+        }
+        if (chatList.getChildCount() == 0)
+            chatList.addView(ClaudeUi.row(this, q.isEmpty() ? "তালিকা পাওয়া যায়নি: ⋮ → আসল পেজ থেকে মেনু খুলুন" : "কিছু মেলেনি", MUTED, 14));
+    }
+
+    private void openChat(String url) {
+        ChatGptWeb.Site site = ai.site(id);
+        closeDrawer();
+        if (site == null || site.web == null) return;
+        site.web.loadUrl(url);
+        setMeta(url, "d", System.currentTimeMillis());
+        drawn = "";
+        clearTurns();
+        welcome();
+        chatMode();
+    }
+
+    /** long press on a chat */
+    private void chatOptions(final String url, final String name) {
+        final boolean star = meta(url).optBoolean("s");
+        ClaudeUi.sheet(this, name, new String[]{star ? "☆  তারা সরান" : "★  তারা দিন", "✏  নাম বদলান", "🗑  Delete করতে আসল পেজে যান", "🙈  তালিকা থেকে লুকান"}, (d, w) -> {
+            if (w == 0) setMeta(url, "s", !star);
+            else if (w == 1) { rename(url, name); return; }
+            else if (w == 2) { openChat(url); pageMode(); return; }
+            else setMeta(url, "h", true);
+            listChats();
+        });
+    }
+
+    private void rename(final String url, String name) {
+        final EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setText(name);
+        new android.app.AlertDialog.Builder(this).setTitle("চ্যাটের নাম (শুধু এই ফোনে)").setView(e)
+                .setPositiveButton("সেভ", (d, w) -> { setMeta(url, "n", e.getText().toString().trim()); listChats(); })
+                .setNegativeButton("বাতিল", null).show();
+    }
+
+    private void openSitePage(String url) {
+        ChatGptWeb.Site site = ai.site(id);
+        closeDrawer();
+        if (site == null || site.web == null) return;
+        site.web.loadUrl(url);
+        pageMode();
     }
 
     private void openDrawer() {
@@ -941,9 +1071,13 @@ public class AiChatActivity extends Activity {
         TextView fresh = ClaudeUi.row(this, "＋  নতুন চ্যাট", ACCENT, 17);
         fresh.setOnClickListener(v -> { closeDrawer(); newChat(); });
         panel.addView(fresh);
-        panel.addView(ClaudeUi.row(this, "পুরনো চ্যাট", MUTED, 13));
-        LinearLayout items = new LinearLayout(this);
-        items.setOrientation(LinearLayout.VERTICAL);
+        if ("claude".equals(AiProvider.base(id))) {
+            TextView projects = ClaudeUi.row(this, "▤  Projects", TEXT, 15), made = ClaudeUi.row(this, "◇  Artifacts", TEXT, 15);
+            projects.setOnClickListener(v -> openSitePage("https://claude.ai/projects"));
+            made.setOnClickListener(v -> openSitePage("https://claude.ai/artifacts"));
+            panel.addView(projects);
+            panel.addView(made);
+        }
         EditText find = new EditText(this);
         find.setTypeface(ChatFonts.sans);
         find.setHint("চ্যাট খুঁজুন");
@@ -953,22 +1087,19 @@ public class AiChatActivity extends Activity {
         find.setSingleLine(true);
         find.setBackground(Ui.round(this, SURFACE, 14));
         find.setPadding(dp(14), dp(10), dp(14), dp(10));
+        chatQuery = "";
         find.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable e) {
-                String q = e.toString().trim().toLowerCase();
-                for (int i = 0; i < items.getChildCount(); i++) {
-                    View row = items.getChildAt(i);
-                    row.setVisibility(q.isEmpty() || ((TextView) row).getText().toString().toLowerCase().contains(q) ? View.VISIBLE : View.GONE);
-                }
-            }
+            @Override public void afterTextChanged(Editable e) { chatQuery = e.toString(); listChats(); }
         });
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
         fl.setMargins(dp(10), dp(2), dp(10), dp(6));
         panel.addView(find, fl);
+        chatList = new LinearLayout(this);
+        chatList.setOrientation(LinearLayout.VERTICAL);
         ScrollView sv = new ScrollView(this);
-        sv.addView(items);
+        sv.addView(chatList);
         panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         TextView exit = ClaudeUi.row(this, "←  চ্যাট থেকে বের হোন", TEXT, 15);
         exit.setOnClickListener(v -> finish());
@@ -976,14 +1107,24 @@ public class AiChatActivity extends Activity {
         int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.8f);
         drawer.addView(panel, new FrameLayout.LayoutParams(width, -1, Gravity.START));
         ((FrameLayout) screen.getParent()).addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+        drawer.setAlpha(0f);
+        drawer.animate().alpha(1f).setDuration(200).start();
         panel.setTranslationX(-width);
-        panel.animate().translationX(0).setDuration(180).start();
-        history(items);
+        panel.animate().translationX(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        loadCache();
+        listChats();
+        history();
     }
 
     private void closeDrawer() {
-        if (drawer != null) ((ViewGroup) drawer.getParent()).removeView(drawer);
+        final FrameLayout old = drawer;
         drawer = null;
+        chatList = null;
+        if (old == null) return;
+        View panel = old.getChildAt(0);
+        panel.animate().translationX(-panel.getWidth()).setDuration(180).start();
+        old.setClickable(false);
+        old.animate().alpha(0f).setDuration(180).withEndAction(() -> { ViewGroup p = (ViewGroup) old.getParent(); if (p != null) p.removeView(old); }).start();
     }
 
     private void welcome() {
@@ -1313,6 +1454,15 @@ public class AiChatActivity extends Activity {
                     v.animate().alpha(1f).translationY(0f).setDuration(200).start();
                 }
             } else {
+                JSONArray had = prev.get(i).optJSONArray("b");
+                if (!t.optBoolean("me") && had != null && b.length() > had.length() && v.getTag() instanceof List) {
+                    List<?> views = (List<?>) v.getTag();
+                    for (int k = had.length(); k < views.size(); k++) {
+                        View part = (View) views.get(k);
+                        part.setAlpha(0f);
+                        part.animate().alpha(1f).setDuration(300).start();
+                    }
+                }
                 list.removeViewAt(i);
                 list.addView(v, i, new LinearLayout.LayoutParams(-1, -2));
                 sigs.set(i, sig);
@@ -1346,8 +1496,35 @@ public class AiChatActivity extends Activity {
         List<View> bv = (List<View>) holder.getTag();
         View v = last < bv.size() ? bv.get(last) : null;
         if (!(v instanceof TextView)) return false;
-        ((TextView) v).setText(Md.render(this, ln.optString("x"), LINK));
+        fadeIn((TextView) v, Md.render(this, ln.optString("x"), LINK));
         return true;
+    }
+
+    private static final class Fade extends android.text.style.CharacterStyle implements android.text.style.UpdateAppearance {
+        float alpha;
+        @Override public void updateDrawState(android.text.TextPaint p) { p.setAlpha((int) (p.getAlpha() * alpha)); }
+    }
+
+    /** shows the new text with only the words that were not there before fading in */
+    private void fadeIn(final TextView t, CharSequence next) {
+        String before = t.getText().toString(), after = next.toString();
+        int same = 0, max = Math.min(before.length(), after.length());
+        while (same < max && before.charAt(same) == after.charAt(same)) same++;
+        t.setText(next, TextView.BufferType.SPANNABLE);
+        if (same >= after.length() || !(t.getText() instanceof android.text.Spannable)) return;
+        final android.text.Spannable text = (android.text.Spannable) t.getText();
+        final Fade fade = new Fade();
+        final int from = same, to = text.length();
+        text.setSpan(fade, from, to, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        android.animation.ValueAnimator run = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        run.setDuration(420);
+        run.addUpdateListener(a -> {
+            if (t.getText() != text) { a.cancel(); return; }
+            fade.alpha = (float) a.getAnimatedValue();
+            text.setSpan(fade, from, to, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);      // setting it again redraws
+            if (fade.alpha >= 1f) text.removeSpan(fade);
+        });
+        run.start();
     }
 
     /** the words of one turn as plain text (code in fences), for copy and share */

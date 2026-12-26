@@ -86,6 +86,7 @@ final class ClaudeUi {
         if (w == null) return;
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.setGravity(Gravity.BOTTOM);
+        w.setWindowAnimations(android.R.style.Animation_InputMethod);        // slides up from the bottom
         w.setLayout(-1, -2);
     }
 
