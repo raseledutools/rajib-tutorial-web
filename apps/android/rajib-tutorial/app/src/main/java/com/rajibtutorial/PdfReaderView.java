@@ -54,6 +54,8 @@ final class PdfReaderView extends View {
         void onTap();
         /** The user started scrolling / zooming. */
         void onScrollStart();
+        /** Distance (px) the page just moved vertically while scrolling / flinging / dragging the thumb. */
+        void onScrolled(float dyPx);
     }
 
     // ───────── text model (positions are fractions of the page, 0..1, origin top-left) ─────────
@@ -129,6 +131,13 @@ final class PdfReaderView extends View {
     private HashMap<String, Bitmap> pinned = new HashMap<>();
     private boolean hiMode = false;
 
+    // fast-scroll thumb at the right edge (WPS-like): thin while scrolling, big "≡" handle on the first screen
+    private boolean thumbWide = false, thumbShown = false, thumbDrag = false;
+    private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint thumbIcon = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF thumbRect = new RectF();
+    private final Runnable thumbHideR = () -> { if (!thumbWide && !thumbDrag) { thumbShown = false; invalidate(); } };
+
     private final File file;
     private PDDocument doc;
     private boolean docFailed;
@@ -192,6 +201,10 @@ final class PdfReaderView extends View {
         barText.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14, c.getResources().getDisplayMetrics()));
         barText.setTypeface(Typeface.DEFAULT_BOLD);
         barLine.setColor(0x33FFFFFF);
+        thumbPaint.setColor(0xCC8A8F98);
+        thumbIcon.setColor(0xFFFFFFFF);
+        thumbIcon.setStrokeWidth(W.dp(c, 2));
+        thumbIcon.setStrokeCap(Paint.Cap.ROUND);
 
         long mem = Math.min(96L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 6);
         cache = new LruCache<String, Bitmap>((int) mem) {
@@ -232,9 +245,11 @@ final class PdfReaderView extends View {
             }
             @Override public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
                 notifyScroll();
+                float before = offY;
                 panX -= dx;
                 offY -= dy;
                 clamp();
+                reportScrolled(offY - before);
                 invalidate();
                 return true;
             }
@@ -275,6 +290,63 @@ final class PdfReaderView extends View {
                 invalidate();
             });
         });
+    }
+
+    private void reportScrolled(float dy) {
+        if (dy == 0f) return;
+        showThumb();
+        if (host != null) host.onScrolled(dy);
+    }
+
+    /** Shows the scroll thumb; it fades away 1.5 s after the last movement (unless the big handle is on). */
+    void showThumb() {
+        thumbShown = true;
+        h.removeCallbacks(thumbHideR);
+        if (!thumbWide) h.postDelayed(thumbHideR, 1500);
+    }
+
+    /** true on the first (toolbar) screen: big "≡" handle that stays visible. */
+    void setThumbWide(boolean wide) {
+        thumbWide = wide;
+        h.removeCallbacks(thumbHideR);
+        if (wide) thumbShown = true; else showThumb();
+        invalidate();
+    }
+
+    private boolean scrollable() { return totalH * scale > getHeight() + 1; }
+
+    private void layoutThumb() {
+        float H = getHeight(), W_ = getWidth();
+        float total = totalH * scale;
+        float th = thumbWide ? W.dp(getContext(), 56) : Math.max(W.dp(getContext(), 40), H * H / Math.max(1f, total));
+        float tw = thumbWide ? W.dp(getContext(), 40) : W.dp(getContext(), 5);
+        float range = Math.max(1f, total - H);
+        float frac = Math.max(0f, Math.min(1f, -offY / range));
+        float y = frac * (H - th);
+        float mr = thumbWide ? W.dp(getContext(), 2) : W.dp(getContext(), 3);
+        thumbRect.set(W_ - tw - mr, y, W_ - mr, y + th);
+    }
+
+    private void drawThumb(Canvas cv) {
+        if (!thumbShown || !scrollable()) return;
+        layoutThumb();
+        float r = thumbRect.width() / 2f;
+        cv.drawRoundRect(thumbRect, r, r, thumbPaint);
+        if (thumbWide) {
+            float cx = thumbRect.centerX(), cy = thumbRect.centerY(), hw = W.dp(getContext(), 9);
+            for (int i = -1; i <= 1; i++) cv.drawLine(cx - hw, cy + i * W.dp(getContext(), 6), cx + hw, cy + i * W.dp(getContext(), 6), thumbIcon);
+        }
+    }
+
+    private void dragThumb(float y) {
+        float H = getHeight(), total = totalH * scale;
+        float th = thumbRect.height();
+        float frac = Math.max(0f, Math.min(1f, (y - th / 2f) / Math.max(1f, H - th)));
+        float before = offY;
+        offY = -frac * Math.max(0f, total - H);
+        clamp();
+        reportScrolled(offY - before);
+        invalidate();
     }
 
     private void notifyScroll() {
@@ -512,11 +584,26 @@ final class PdfReaderView extends View {
             scrollNotified = false;
             scroller.forceFinished(true);
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            if (thumbShown && scrollable() && e.getX() > getWidth() - W.dp(getContext(), 44)) {
+                layoutThumb();
+                if (e.getY() >= thumbRect.top - W.dp(getContext(), 14) && e.getY() <= thumbRect.bottom + W.dp(getContext(), 14)) {
+                    thumbDrag = true;
+                    h.removeCallbacks(thumbHideR);
+                    notifyScroll();
+                    dragThumb(e.getY());
+                    return true;
+                }
+            }
             if (selPage >= 0) {
                 dragHandle = hitHandle(e.getX(), e.getY());
                 barTouch = dragHandle == 0 ? hitBar(e.getX(), e.getY()) : -1;
                 if (dragHandle != 0 || barTouch >= 0) return true;
             }
+        }
+        if (thumbDrag) {
+            if (act == MotionEvent.ACTION_MOVE) dragThumb(e.getY());
+            else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { thumbDrag = false; showThumb(); }
+            return true;
         }
         if (dragHandle != 0) {
             if (act == MotionEvent.ACTION_MOVE) moveDrag(e.getX(), e.getY());
@@ -538,9 +625,11 @@ final class PdfReaderView extends View {
 
     @Override public void computeScroll() {
         if (scroller.computeScrollOffset()) {
+            float before = offY;
             panX = scroller.getCurrX();
             offY = scroller.getCurrY();
             clamp();
+            reportScrolled(offY - before);
             postInvalidateOnAnimation();
         }
     }
@@ -593,6 +682,7 @@ final class PdfReaderView extends View {
         }
         if (selPage >= 0) drawSelection(canvas);
         else barShown = false;
+        drawThumb(canvas);
     }
 
     private void drawSelection(Canvas cv) {

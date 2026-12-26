@@ -55,6 +55,11 @@ final class PdfReaderDialog {
     private final TextView[] tabLbl = new TextView[5];
 
     private boolean chrome = true, reading = false, textMode = false;
+    /** 1 = toolbars + status bar (first screen), 2 = scrolling: toolbars gone, page badge, 3 = deep scroll: full page. */
+    private int stage = 1;
+    private float scrollAcc = 0f;
+    private TextView badge;
+    private int sbH;
     private String fullText;
     private float textSize = 16f;
 
@@ -101,6 +106,8 @@ final class PdfReaderDialog {
             return;
         }
 
+        int sbId = a.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        sbH = sbId > 0 ? a.getResources().getDimensionPixelSize(sbId) : W.dp(a, 24);
         d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout root = new FrameLayout(a);
         root.setBackgroundColor(0xFF15171B);
@@ -122,7 +129,9 @@ final class PdfReaderDialog {
         ind = W.text(a, "", 13, 0xCCFFFFFF, false);
         ind.setPadding(W.dp(a, 8), 0, W.dp(a, 16), 0);
         topBar.addView(ind);
-        root.addView(topBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 52), Gravity.TOP));
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 52), Gravity.TOP);
+        tlp.topMargin = sbH;   // the status bar is visible on the first screen
+        root.addView(topBar, tlp);
 
         // ── bottom tab bar ──
         bottomBar = W.row(a);
@@ -147,9 +156,24 @@ final class PdfReaderDialog {
         plp.topMargin = W.dp(a, 40);
         root.addView(exitPill, plp);
 
+        // ── page-number badge (bottom-left, shown while scrolling) ──
+        badge = W.text(a, "1", 22, 0xFFFFFFFF, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setMinWidth(W.dp(a, 52));
+        badge.setPadding(W.dp(a, 12), W.dp(a, 8), W.dp(a, 12), W.dp(a, 8));
+        W.ripple(badge, 0xDD555A62, 8);
+        badge.setVisibility(View.GONE);
+        badge.setAlpha(0f);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        blp.leftMargin = W.dp(a, 20);
+        blp.bottomMargin = W.dp(a, 24);
+        root.addView(badge, blp);
+
         view = new PdfReaderView(a, renderer, pfd, pdf, new PdfReaderView.Host() {
             @Override public void onPage(int page, int count) {
                 if (!textMode) ind.setText(page + " / " + count);
+                badge.setText(String.valueOf(page));
             }
             @Override public void onCopy(String text) { a.copyText(text); }
             @Override public void onShare(String text) {
@@ -163,10 +187,16 @@ final class PdfReaderDialog {
             @Override public void onNote(String msg) { a.toast(msg); }
             @Override public void onTap() {
                 if (reading) showPill();
-                else if (chrome) hideChrome();
-                else showChrome();
+                else if (textMode) { /* text screen keeps its bars */ }
+                else if (stage == 1) setStage(3);     // tap on the first screen -> clean full page
+                else setStage(1);                     // tap anywhere else -> back to the first screen
             }
-            @Override public void onScrollStart() { hideChrome(); }
+            @Override public void onScrollStart() { if (stage == 1) hideChrome(); }
+            @Override public void onScrolled(float dy) {
+                if (stage != 2) return;
+                scrollAcc += Math.abs(dy);
+                if (scrollAcc > W.dp(a, 700)) setStage(3);   // scrolled a lot -> full page, status bar gone too
+            }
         });
 
         d.setContentView(root);
@@ -186,10 +216,11 @@ final class PdfReaderDialog {
         d.show();
         if (d.getWindow() != null) {
             d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            // Only the status bar is hidden: the system navigation bar (with its Back button) must stay visible.
-            d.getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            // Layout stays edge-to-edge so nothing jumps when the status bar is shown/hidden by the stages.
+            // The system navigation bar (with its Back button) always stays visible.
+            d.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            d.getWindow().setStatusBarColor(0xFF000000);
+            applyStatusBar(true);
         }
         showPages();
     }
@@ -237,26 +268,49 @@ final class PdfReaderDialog {
         }
     }
 
-    // ═════════════════════════ header / footer visibility ═════════════════════════
-    private void scheduleHide() {
-        hh.removeCallbacks(hideR);
-        if (!textMode && !reading) hh.postDelayed(hideR, AUTO_HIDE_MS);
+    // ═════════════════════════ header / footer visibility (3 stages) ═════════════════════════
+    private void applyStatusBar(boolean show) {
+        if (d == null || d.getWindow() == null) return;
+        int f = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        if (!show) f |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+        d.getWindow().getDecorView().setSystemUiVisibility(f);
     }
+
+    private void setStage(int s) {
+        if (reading || textMode) return;
+        stage = s;
+        scrollAcc = 0f;
+        if (s == 1) {
+            chrome = true;
+            applyStatusBar(true);
+            fadeIn(topBar);
+            fadeIn(bottomBar);
+            badge.animate().cancel();
+            badge.animate().alpha(0f).setDuration(150).withEndAction(() -> { if (stage == 1) badge.setVisibility(View.GONE); }).start();
+            view.setThumbWide(true);
+        } else {
+            chrome = false;
+            fadeOut(topBar);
+            fadeOut(bottomBar);
+            applyStatusBar(s == 2);
+            badge.animate().cancel();
+            badge.setVisibility(View.VISIBLE);
+            badge.animate().alpha(s == 2 ? 1f : 0.45f).setDuration(200).start();
+            view.setThumbWide(false);
+        }
+    }
+
+    private void scheduleHide() { /* the bars stay until the user scrolls or taps (like WPS) */ }
 
     private void showChrome() {
         if (reading) return;
-        chrome = true;
-        fadeIn(topBar);
-        fadeIn(bottomBar);
-        scheduleHide();
+        if (textMode) { chrome = true; fadeIn(topBar); fadeIn(bottomBar); return; }
+        setStage(1);
     }
 
     private void hideChrome() {
         if (textMode || reading || !chrome) return;
-        chrome = false;
-        hh.removeCallbacks(hideR);
-        fadeOut(topBar);
-        fadeOut(bottomBar);
+        setStage(2);
     }
 
     private void fadeIn(View v) {
@@ -298,6 +352,9 @@ final class PdfReaderDialog {
         topBar.setVisibility(View.GONE);
         bottomBar.setVisibility(View.GONE);
         view.setReadingMode(true);
+        applyStatusBar(false);
+        badge.setVisibility(View.GONE);
+        view.setThumbWide(false);
         a.toast("Reading mode — tap the screen for the exit button");
     }
 
@@ -305,6 +362,7 @@ final class PdfReaderDialog {
         reading = false;
         view.setReadingMode(false);
         exitPill.setVisibility(View.GONE);
+        stage = 3;          // so showChrome() below is a real change
         showChrome();
     }
 
@@ -341,6 +399,9 @@ final class PdfReaderDialog {
 
     private void buildTextScreen() {
         textMode = true;
+        applyStatusBar(true);
+        badge.setVisibility(View.GONE);
+        view.setThumbWide(false);
         hh.removeCallbacks(hideR);
         chrome = true;
         fadeIn(topBar);
@@ -358,7 +419,7 @@ final class PdfReaderDialog {
         }
 
         LinearLayout col = W.column(a);
-        col.setPadding(0, W.dp(a, 52), 0, W.dp(a, 58));
+        col.setPadding(0, sbH + W.dp(a, 52), 0, W.dp(a, 58));
 
         LinearLayout tools = W.row(a);
         tools.setBackgroundColor(0xFF1F2227);
