@@ -119,18 +119,39 @@ final class PdfReaderDialog {
         content = new FrameLayout(a);
         root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // ── header ──
+        // ── header (WPS-style): title · grid · page box · close ──
         topBar = W.row(a);
-        topBar.setBackgroundColor(0xEE181A1F);
-        topBar.setPadding(W.dp(a, 16), 0, 0, 0);
-        TextView title = W.text(a, name, 15, 0xFFFFFFFF, true);
+        topBar.setBackgroundColor(0xFF1F2023);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(W.dp(a, 18), 0, W.dp(a, 6), 0);
+        TextView title = W.text(a, name, 19, 0xFFFFFFFF, false);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         topBar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ind = W.text(a, "", 13, 0xCCFFFFFF, false);
-        ind.setPadding(W.dp(a, 8), 0, W.dp(a, 16), 0);
-        topBar.addView(ind);
-        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 52), Gravity.TOP);
+
+        HeaderIcon grid = new HeaderIcon(a, 0);
+        grid.setOnClickListener(v -> goToDialog());
+        topBar.addView(grid, W.lp(W.dp(a, 48), W.dp(a, 48)));
+
+        ind = W.text(a, "", 16, 0xFFFFFFFF, false);
+        ind.setGravity(Gravity.CENTER);
+        ind.setMinWidth(W.dp(a, 36));
+        ind.setPadding(W.dp(a, 6), W.dp(a, 5), W.dp(a, 6), W.dp(a, 5));
+        android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
+        box.setColor(0x00000000);
+        box.setStroke(W.dp(a, 2), 0xFFFFFFFF);
+        box.setCornerRadius(W.dp(a, 5));
+        ind.setBackground(box);
+        ind.setOnClickListener(v -> goToDialog());
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ilp.leftMargin = W.dp(a, 10);
+        ilp.rightMargin = W.dp(a, 10);
+        topBar.addView(ind, ilp);
+
+        HeaderIcon x = new HeaderIcon(a, 1);
+        x.setOnClickListener(v -> d.dismiss());
+        topBar.addView(x, W.lp(W.dp(a, 48), W.dp(a, 48)));
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 56), Gravity.TOP);
         tlp.topMargin = sbH;   // the status bar is visible on the first screen
         root.addView(topBar, tlp);
 
@@ -189,7 +210,7 @@ final class PdfReaderDialog {
 
         view = new PdfReaderView(a, renderer, pfd, pdf, new PdfReaderView.Host() {
             @Override public void onPage(int page, int count) {
-                if (!textMode) ind.setText(page + " / " + count);
+                if (!textMode) ind.setText(String.valueOf(page));
                 badge.setText(String.valueOf(page));
             }
             @Override public void onCopy(String text) { a.copyText(text); }
@@ -241,6 +262,40 @@ final class PdfReaderDialog {
             applyBars(true);
         }
         showPages();
+    }
+
+    /** Thin line icons drawn in code: 0 = 2x2 grid, 1 = close (X). */
+    private static final class HeaderIcon extends View {
+        private final int type;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF r = new android.graphics.RectF();
+
+        HeaderIcon(android.content.Context c, int type) {
+            super(c);
+            this.type = type;
+            p.setColor(0xFFFFFFFF);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(W.dp(c, 2));
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            W.ripple(this, 0x22FFFFFF, 24);
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, u = W.dp(getContext(), 1);
+            if (type == 1) {
+                float h = 9 * u;
+                cv.drawLine(cx - h, cy - h, cx + h, cy + h, p);
+                cv.drawLine(cx - h, cy + h, cx + h, cy - h, p);
+            } else {
+                float s = 8 * u, g = 3 * u;
+                for (int i = 0; i < 2; i++)
+                    for (int j = 0; j < 2; j++) {
+                        float l = cx - g / 2 - s + i * (s + g), t = cy - g / 2 - s + j * (s + g);
+                        r.set(l, t, l + s, t + s);
+                        cv.drawRoundRect(r, 1.5f * u, 1.5f * u, p);
+                    }
+            }
+        }
     }
 
     private LinearLayout.LayoutParams tabLp() {
@@ -334,7 +389,7 @@ final class PdfReaderDialog {
     }
 
     private float hiddenShift(View v) {
-        return v == topBar ? -(W.dp(a, 52) + sbH) : (W.dp(a, 58) + navInset);
+        return v == topBar ? -(W.dp(a, 56) + sbH) : (W.dp(a, 58) + navInset);
     }
 
     private void fadeIn(View v) {
@@ -369,6 +424,8 @@ final class PdfReaderDialog {
         content.setPadding(0, 0, 0, 0);
         content.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         highlight(0);
+        ind.setVisibility(View.VISIBLE);
+        ind.setText(String.valueOf(view.currentPage()));
         if (!reading) showChrome();
     }
 
@@ -436,7 +493,7 @@ final class PdfReaderDialog {
         chrome = true;
         fadeIn(topBar);
         fadeIn(bottomBar);
-        ind.setText("");
+        ind.setVisibility(View.GONE);
         highlight(1);
         content.removeAllViews();
 
@@ -449,7 +506,7 @@ final class PdfReaderDialog {
         }
 
         LinearLayout col = W.column(a);
-        col.setPadding(0, sbH + W.dp(a, 52), 0, W.dp(a, 58) + navInset);
+        col.setPadding(0, sbH + W.dp(a, 56), 0, W.dp(a, 58) + navInset);
 
         LinearLayout tools = W.row(a);
         tools.setBackgroundColor(0xFF1F2227);
