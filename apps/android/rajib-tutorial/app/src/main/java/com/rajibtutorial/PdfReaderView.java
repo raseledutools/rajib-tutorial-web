@@ -132,6 +132,15 @@ final class PdfReaderView extends View {
     private boolean hiMode = false;
 
     // fast-scroll thumb at the right edge (WPS-like): thin while scrolling, big "≡" handle on the first screen
+    // per-page number badges (bottom-left of every page): visible 2 s after any touch/scroll, then fade out
+    private float badgeAlpha = 1f;
+    private boolean badgeTarget = true;
+    private ValueAnimator badgeAnim;
+    private final Paint badgeBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint badgeTx = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF badgeRect = new RectF();
+    private final Runnable badgeHideR = () -> { badgeTarget = false; animateBadge(0f, 450); };
+
     private boolean thumbWide = false, thumbShown = false, thumbDrag = false;
     private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint thumbIcon = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -201,6 +210,11 @@ final class PdfReaderView extends View {
         barText.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14, c.getResources().getDisplayMetrics()));
         barText.setTypeface(Typeface.DEFAULT_BOLD);
         barLine.setColor(0x33FFFFFF);
+        badgeBg.setColor(0xFF5E5E5E);
+        badgeTx.setColor(Color.WHITE);
+        badgeTx.setTextAlign(Paint.Align.CENTER);
+        badgeTx.setTypeface(Typeface.DEFAULT_BOLD);
+        badgeTx.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 15, c.getResources().getDisplayMetrics()));
         thumbPaint.setColor(0xCC8A8F98);
         thumbIcon.setColor(0xFFFFFFFF);
         thumbIcon.setStrokeWidth(W.dp(c, 2));
@@ -237,6 +251,7 @@ final class PdfReaderView extends View {
             }
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
                 if (tapClearedSel) { tapClearedSel = false; return false; }
+                showBadges();
                 if (host != null) host.onTap();
                 return true;
             }
@@ -273,6 +288,8 @@ final class PdfReaderView extends View {
             }
         });
 
+        showBadges();
+
         ex.execute(() -> {
             try {
                 for (int i = 0; i < count; i++) {
@@ -292,8 +309,37 @@ final class PdfReaderView extends View {
         });
     }
 
+    /** Page numbers appear (quick fade-in) and fade away again 2 s after the last touch / scroll. */
+    void showBadges() {
+        h.removeCallbacks(badgeHideR);
+        if (!badgeTarget) { badgeTarget = true; animateBadge(1f, 180); }
+        h.postDelayed(badgeHideR, 2000);
+    }
+
+    private void animateBadge(float to, long ms) {
+        if (badgeAnim != null) badgeAnim.cancel();
+        badgeAnim = ValueAnimator.ofFloat(badgeAlpha, to);
+        badgeAnim.setDuration(ms);
+        badgeAnim.addUpdateListener(an -> { badgeAlpha = (Float) an.getAnimatedValue(); invalidate(); });
+        badgeAnim.start();
+    }
+
+    private void drawBadge(Canvas cv, int page, float pageLeft, float pageBottom) {
+        if (badgeAlpha <= 0.01f || readingMode) return;
+        String t = String.valueOf(page + 1);
+        float u = W.dp(getContext(), 1);
+        float w = Math.max(28 * u, badgeTx.measureText(t) + 18 * u), hgt = 26 * u;
+        float l = Math.max(pageLeft, 0f) + 7 * u, b = pageBottom - 9 * u;
+        badgeRect.set(l, b - hgt, l + w, b);
+        badgeBg.setAlpha((int) (235 * badgeAlpha));
+        badgeTx.setAlpha((int) (255 * badgeAlpha));
+        cv.drawRoundRect(badgeRect, 4 * u, 4 * u, badgeBg);
+        cv.drawText(t, badgeRect.centerX(), badgeRect.centerY() - (badgeTx.ascent() + badgeTx.descent()) / 2f, badgeTx);
+    }
+
     private void reportScrolled(float dy) {
         if (dy == 0f) return;
+        showBadges();
         showThumb();
         if (host != null) host.onScrolled(dy);
     }
@@ -668,6 +714,7 @@ final class PdfReaderView extends View {
             if (bm == null) { bk = key(i, 1 - want); bm = lookup(bk); }
             if (bm != null) { canvas.drawBitmap(bm, null, dst, bmPaint); drawn.put(bk, bm); }
             if (exact == null) request(i, want);
+            drawBadge(canvas, i, panX, t + hgt);
         }
         pinned = drawn;
         if (first >= 0) {
@@ -782,6 +829,8 @@ final class PdfReaderView extends View {
     /** Frees the renderer, the PDFBox document and bitmaps. */
     void release() {
         closed = true;
+        h.removeCallbacks(badgeHideR);
+        if (badgeAnim != null) badgeAnim.cancel();
         ex.shutdownNow();
         tx.shutdownNow();
         synchronized (lock) {

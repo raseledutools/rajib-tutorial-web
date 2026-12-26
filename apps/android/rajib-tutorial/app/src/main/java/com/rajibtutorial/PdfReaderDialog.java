@@ -61,9 +61,8 @@ final class PdfReaderDialog {
     /** 1 = toolbars + status bar (first screen), 2 = scrolling: toolbars gone, page badge, 3 = deep scroll: full page. */
     private int stage = 1;
     private float scrollAcc = 0f;
-    private TextView badge;
     private int sbH, navInset;
-    private FrameLayout.LayoutParams bottomLp, badgeLp;
+    private FrameLayout.LayoutParams bottomLp;
     private String fullText;
     private float textSize = 16f;
 
@@ -148,9 +147,9 @@ final class PdfReaderDialog {
         ilp.rightMargin = W.dp(a, 10);
         topBar.addView(ind, ilp);
 
-        HeaderIcon x = new HeaderIcon(a, 1);
-        x.setOnClickListener(v -> d.dismiss());
-        topBar.addView(x, W.lp(W.dp(a, 48), W.dp(a, 48)));
+        HeaderIcon closeIcon = new HeaderIcon(a, 1);
+        closeIcon.setOnClickListener(v -> d.dismiss());
+        topBar.addView(closeIcon, W.lp(W.dp(a, 48), W.dp(a, 48)));
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, W.dp(a, 56), Gravity.TOP);
         tlp.topMargin = sbH;   // the status bar is visible on the first screen
         root.addView(topBar, tlp);
@@ -179,31 +178,15 @@ final class PdfReaderDialog {
         plp.topMargin = W.dp(a, 40);
         root.addView(exitPill, plp);
 
-        // ── page-number badge (bottom-left, shown while scrolling) ──
-        badge = W.text(a, "1", 22, 0xFFFFFFFF, true);
-        badge.setGravity(Gravity.CENTER);
-        badge.setMinWidth(W.dp(a, 52));
-        badge.setPadding(W.dp(a, 12), W.dp(a, 8), W.dp(a, 12), W.dp(a, 8));
-        W.ripple(badge, 0xDD555A62, 8);
-        badge.setVisibility(View.GONE);
-        badge.setAlpha(0f);
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-        blp.leftMargin = W.dp(a, 20);
-        blp.bottomMargin = W.dp(a, 24);
-        badgeLp = blp;
-        root.addView(badge, blp);
 
         // The layout always extends under the navigation bar, so hiding/showing it never moves the page;
-        // the bottom bar and badge are lifted by the real nav-bar height while it is visible.
+        // the bottom bar is lifted by the real nav-bar height while it is visible.
         root.setOnApplyWindowInsetsListener((v, ins) -> {
             int nb = ins.getSystemWindowInsetBottom();
             if (nb != navInset) {
                 navInset = nb;
                 bottomLp.bottomMargin = nb;
-                badgeLp.bottomMargin = W.dp(a, 24) + nb;
                 bottomBar.setLayoutParams(bottomLp);
-                badge.setLayoutParams(badgeLp);
             }
             return ins;
         });
@@ -211,7 +194,6 @@ final class PdfReaderDialog {
         view = new PdfReaderView(a, renderer, pfd, pdf, new PdfReaderView.Host() {
             @Override public void onPage(int page, int count) {
                 if (!textMode) ind.setText(String.valueOf(page));
-                badge.setText(String.valueOf(page));
             }
             @Override public void onCopy(String text) { a.copyText(text); }
             @Override public void onShare(String text) {
@@ -360,17 +342,12 @@ final class PdfReaderDialog {
             applyBars(true);
             fadeIn(topBar);
             fadeIn(bottomBar);
-            badge.animate().cancel();
-            badge.animate().alpha(0f).setDuration(220).withEndAction(() -> { if (stage == 1) badge.setVisibility(View.GONE); }).start();
             view.setThumbWide(true);
         } else {
             chrome = false;
             fadeOut(topBar);
             fadeOut(bottomBar);
             applyBars(s == 2);
-            badge.animate().cancel();
-            badge.setVisibility(View.VISIBLE);
-            badge.animate().alpha(s == 2 ? 1f : 0.45f).setDuration(260).start();
             view.setThumbWide(false);
         }
     }
@@ -440,7 +417,6 @@ final class PdfReaderDialog {
         bottomBar.setVisibility(View.GONE);
         view.setReadingMode(true);
         applyBars(false);
-        badge.setVisibility(View.GONE);
         view.setThumbWide(false);
         a.toast("Reading mode — tap the screen for the exit button");
     }
@@ -487,7 +463,6 @@ final class PdfReaderDialog {
     private void buildTextScreen() {
         textMode = true;
         applyBars(true);
-        badge.setVisibility(View.GONE);
         view.setThumbWide(false);
         hh.removeCallbacks(hideR);
         chrome = true;
