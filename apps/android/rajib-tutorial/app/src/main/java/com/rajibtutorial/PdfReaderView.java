@@ -124,6 +124,10 @@ final class PdfReaderView extends View {
     private final LruCache<String, Bitmap> cache;
     private final Set<String> pending = new HashSet<>();
     private final Set<String> failed = new HashSet<>();
+    /** Bitmaps drawn in the last frame are held strongly so the LruCache can never evict a page that is on screen
+     *  (that eviction made the sharp and blurry versions fight each other = flicker when zooming slightly). */
+    private HashMap<String, Bitmap> pinned = new HashMap<>();
+    private boolean hiMode = false;
 
     private final File file;
     private PDDocument doc;
@@ -544,11 +548,20 @@ final class PdfReaderView extends View {
     // ═════════════════════════ drawing ═════════════════════════
     private static String key(int page, int lvl) { return page + "@" + lvl; }
 
+    private Bitmap lookup(String k) {
+        Bitmap b = pinned.get(k);
+        return b != null ? b : cache.get(k);
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (baseW <= 0 || count == 0) return;
         final int vh = getHeight();
-        final int want = scale > 1.3f ? 1 : 0;
+        // hysteresis: the sharp level switches on above 1.35x and off below 1.15x, so it can't toggle while pinching
+        if (!hiMode && scale > 1.35f) hiMode = true;
+        else if (hiMode && scale < 1.15f) hiMode = false;
+        final int want = hiMode ? 1 : 0;
+        final HashMap<String, Bitmap> drawn = new HashMap<>();
         int first = -1, lastVis = -1, centerPage = 0;
         for (int i = 0; i < count; i++) {
             float t = offY + top[i] * scale;
@@ -560,11 +573,14 @@ final class PdfReaderView extends View {
             lastVis = i;
             dst.set(panX, t, panX + baseW * scale, t + hgt);
             canvas.drawRect(dst, paperPaint);
-            Bitmap exact = cache.get(key(i, want));
-            Bitmap bm = exact != null ? exact : cache.get(key(i, 1 - want));
-            if (bm != null) canvas.drawBitmap(bm, null, dst, bmPaint);
+            Bitmap exact = lookup(key(i, want));
+            Bitmap bm = exact;
+            String bk = key(i, want);
+            if (bm == null) { bk = key(i, 1 - want); bm = lookup(bk); }
+            if (bm != null) { canvas.drawBitmap(bm, null, dst, bmPaint); drawn.put(bk, bm); }
             if (exact == null) request(i, want);
         }
+        pinned = drawn;
         if (first >= 0) {
             visFirst = first;
             visLast = lastVis;
@@ -663,7 +679,7 @@ final class PdfReaderView extends View {
                 h.post(() -> {
                     pending.remove(k);
                     if (closed) return;
-                    if (fb != null) { cache.put(k, fb); invalidate(); }
+                    if (fb != null) { cache.put(k, fb); pinned.put(k, fb); invalidate(); }
                     else if (!sk) failed.add(k);
                     else invalidate();
                 });
@@ -688,5 +704,6 @@ final class PdfReaderView extends View {
         doc = null;
         if (d != null) new Thread(() -> { try { d.close(); } catch (Throwable ignored) { } }).start();
         cache.evictAll();
+        pinned = new HashMap<>();
     }
 }

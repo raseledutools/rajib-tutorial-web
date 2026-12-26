@@ -127,6 +127,7 @@ final class PdfReaderDialog {
         // ── bottom tab bar ──
         bottomBar = W.row(a);
         bottomBar.setBackgroundColor(0xF01F2227);
+        bottomBar.addView(backTab(), tabLp());
         bottomBar.addView(tab(0, "📖", "Read", v -> { if (reading) exitReading(); showPages(); }), tabLp());
         bottomBar.addView(tab(1, "Aa", "Text", v -> { if (reading) exitReading(); showTextScreen(); }), tabLp());
         bottomBar.addView(tab(2, "👓", "Reading", v -> enterReading()), tabLp());
@@ -185,10 +186,10 @@ final class PdfReaderDialog {
         d.show();
         if (d.getWindow() != null) {
             d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            // Only the status bar is hidden: the system navigation bar (with its Back button) must stay visible.
             d.getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
         }
         showPages();
     }
@@ -210,6 +211,21 @@ final class PdfReaderDialog {
         tabLbl[i] = lb;
         W.ripple(t, 0x00000000, 0);
         t.setOnClickListener(v -> { scheduleHide(); l.onClick(v); });
+        return t;
+    }
+
+    /** Always-available Back button at the left of the bottom bar: closes the reader (or leaves reading mode). */
+    private View backTab() {
+        LinearLayout t = W.column(a);
+        t.setGravity(Gravity.CENTER);
+        TextView ic = W.text(a, "◀", 18, 0xFFFFFFFF, true);
+        ic.setGravity(Gravity.CENTER);
+        TextView lb = W.text(a, "Back", 10.5f, 0xFFFFFFFF, false);
+        lb.setGravity(Gravity.CENTER);
+        t.addView(ic);
+        t.addView(lb);
+        W.ripple(t, 0x00000000, 0);
+        t.setOnClickListener(v -> { if (reading) exitReading(); else d.dismiss(); });
         return t;
     }
 
