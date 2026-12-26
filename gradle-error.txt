@@ -36,14 +36,20 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libtwilio_voice_android_so.so.
 
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:checkReleaseDuplicateClasses
 > Task :app:processReleaseResources
 > Task :app:expandReleaseL8ArtProfileWildcards
 
-> Task :app:compileReleaseJavaWithJavac FAILED
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/rajib-tutorial/app/src/main/java/com/rajibtutorial/PackageDetailScreen.java:77: error: unclosed string literal
-        root.addView(Ui.tv(a, "Exams in this package ( + p.exams.size() + ")", 20, 0xFF1F2430, true), Ui.lpm(a, MATCH, WRAP, 0, 22, 0, 12));
-                                                                            ^
+> Task :app:compileReleaseJavaWithJavac
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/rajib-tutorial/app/src/main/java/com/rajibtutorial/PdfReaderDialog.java:248: error: variable x is already defined in method open()
+        d.setOnDismissListener(x -> {
+                               ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
 1 error
+
+> Task :app:compileReleaseJavaWithJavac FAILED
 
 FAILURE: Build failed with an exception.
 
@@ -55,5 +61,5 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --info option to get more log output.
 > Run with --scan to get full insights.
 
-BUILD FAILED in 18s
-23 actionable tasks: 23 executed
+BUILD FAILED in 19s
+25 actionable tasks: 25 executed
