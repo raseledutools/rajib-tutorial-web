@@ -987,35 +987,83 @@ public class AiChatActivity extends Activity {
         });
     }
 
+    private boolean allChats;
+
     private void listChats() {
         if (chatList == null) return;
         chatList.removeAllViews();
-        String[] heads = {"★ তারা দেওয়া", "আজ", "গতকাল", "আগের"};
-        List<List<View>> groups = new ArrayList<>();
-        for (int i = 0; i < heads.length; i++) groups.add(new ArrayList<>());
+        List<View> starred = new ArrayList<>(), recents = new ArrayList<>();
         String open = currentUrl(), q = chatQuery.trim().toLowerCase();
-        long today = dayStart(0), yesterday = dayStart(1);
         for (final String[] c : chats) {
             JSONObject m = meta(c[0]);
             if (m.optBoolean("h")) continue;
             final String name = m.optString("n").isEmpty() ? c[1] : m.optString("n");
             if (!q.isEmpty() && !name.toLowerCase().contains(q)) continue;
-            TextView t = ClaudeUi.row(this, name, TEXT, 15);
-            t.setSingleLine(true);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            if (c[0].equals(open)) t.setBackground(Ui.round(this, BUBBLE, 12));
+            TextView t = drawerRow(ClaudeUi.CHAT, name);
+            if (c[0].equals(open)) t.setBackground(Ui.round(this, light ? 0xFFE8E6DC : 0xFF3D3D3D, 16));
             t.setOnClickListener(x -> openChat(c[0]));
             t.setOnLongClickListener(x -> { chatOptions(c[0], name); return true; });
-            long d = m.optLong("d");
-            groups.get(m.optBoolean("s") ? 0 : d >= today ? 1 : d >= yesterday ? 2 : 3).add(t);
+            (m.optBoolean("s") ? starred : recents).add(t);
         }
-        for (int i = 0; i < heads.length; i++) {
-            if (groups.get(i).isEmpty()) continue;
-            chatList.addView(ClaudeUi.row(this, heads[i], MUTED, 12.5f));
-            for (View v : groups.get(i)) chatList.addView(v);
+        for (View v : starred) chatList.addView(v, drawerLp());
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(ClaudeUi.row(this, "Recents", MUTED, 15), new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView filter = ClaudeUi.button(this, ClaudeUi.FILTER, MUTED, v -> {
+            boolean show = searchBox.getVisibility() != View.VISIBLE;
+            searchBox.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show) searchBox.setText("");
+            else searchBox.requestFocus();
+        });
+        filter.setContentDescription("খুঁজুন");
+        head.addView(filter, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout.LayoutParams hp = drawerLp();
+        hp.topMargin = dp(8);
+        chatList.addView(head, hp);
+        int shown = allChats || !q.isEmpty() ? recents.size() : Math.min(10, recents.size());
+        for (int i = 0; i < shown; i++) chatList.addView(recents.get(i), drawerLp());
+        if (shown < recents.size()) {
+            TextView all = ClaudeUi.row(this, "View all  ›", MUTED, 15);
+            all.setOnClickListener(v -> { allChats = true; listChats(); });
+            chatList.addView(all, drawerLp());
         }
-        if (chatList.getChildCount() == 0)
-            chatList.addView(ClaudeUi.row(this, q.isEmpty() ? "তালিকা পাওয়া যায়নি: ⋮ → আসল পেজ থেকে মেনু খুলুন" : "কিছু মেলেনি", MUTED, 14));
+        if (starred.isEmpty() && recents.isEmpty())
+            chatList.addView(ClaudeUi.row(this, q.isEmpty() ? "তালিকা পাওয়া যায়নি: ⋮ → আসল পেজ থেকে মেনু খুলুন" : "কিছু মেলেনি", MUTED, 14), drawerLp());
+    }
+
+    private LinearLayout.LayoutParams drawerLp() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.leftMargin = p.rightMargin = dp(12);
+        return p;
+    }
+
+    /** an icon and one line of words, like the rows of the Claude app's side bar */
+    private TextView drawerRow(String icon, String words) {
+        TextView t = ClaudeUi.row(this, words, TEXT, 16);
+        android.graphics.drawable.Drawable d = ClaudeUi.icon(icon, MUTED);
+        d.setBounds(0, 0, dp(20), dp(20));
+        t.setCompoundDrawables(d, null, null, null);
+        t.setCompoundDrawablePadding(dp(18));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** the round button at the bottom left: your name's first letter */
+    private void accountSheet() {
+        ClaudeUi.sheet(this, null, new String[]{"⚙  মেনু", "✏  আপনার নাম", "←  চ্যাট থেকে বের হোন"}, (d, w) -> {
+            if (w == 0) { closeDrawer(); menu(); }
+            else if (w == 2) finish();
+            else {
+                final EditText e = new EditText(this);
+                e.setSingleLine(true);
+                e.setText(main.getString("chat_name", ""));
+                new android.app.AlertDialog.Builder(this).setTitle("আপনার নাম").setView(e)
+                        .setPositiveButton("সেভ", (x, y) -> { main.edit().putString("chat_name", e.getText().toString().trim()).apply(); closeDrawer(); })
+                        .setNegativeButton("বাতিল", null).show();
+            }
+        });
     }
 
     private void openChat(String url) {
@@ -1059,58 +1107,94 @@ public class AiChatActivity extends Activity {
         pageMode();
     }
 
+    private EditText searchBox;
+
     private void openDrawer() {
         closeDrawer();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(), 0);
         drawer = new FrameLayout(this);
-        drawer.setBackgroundColor(0x99000000);
+        drawer.setBackgroundColor(0x66000000);
         drawer.setOnClickListener(v -> closeDrawer());
+        int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.85f);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(light ? 0xFFF5F4ED : CODE_BG);
+        android.graphics.drawable.GradientDrawable back = new android.graphics.drawable.GradientDrawable();
+        back.setColor(light ? 0xFFF5F4ED : 0xFF121212);
+        float r = dp(28);
+        back.setCornerRadii(new float[]{0, 0, r, r, r, r, 0, 0});
+        back.setStroke(dp(1), EDGE);
+        panel.setBackground(back);
         panel.setClickable(true);
-        TextView fresh = ClaudeUi.row(this, "＋  নতুন চ্যাট", ACCENT, 17);
-        fresh.setOnClickListener(v -> { closeDrawer(); newChat(); });
-        panel.addView(fresh);
-        if ("claude".equals(AiProvider.base(id))) {
-            TextView projects = ClaudeUi.row(this, "▤  Projects", TEXT, 15), made = ClaudeUi.row(this, "◇  Artifacts", TEXT, 15);
-            projects.setOnClickListener(v -> openSitePage("https://claude.ai/projects"));
-            made.setOnClickListener(v -> openSitePage("https://claude.ai/artifacts"));
-            panel.addView(projects);
-            panel.addView(made);
-        }
-        EditText find = new EditText(this);
-        find.setTypeface(ChatFonts.sans);
-        find.setHint("চ্যাট খুঁজুন");
-        find.setHintTextColor(MUTED);
-        find.setTextColor(TEXT);
-        find.setTextSize(15);
-        find.setSingleLine(true);
-        find.setBackground(Ui.round(this, SURFACE, 14));
-        find.setPadding(dp(14), dp(10), dp(14), dp(10));
+        searchBox = new EditText(this);
+        searchBox.setTypeface(ChatFonts.sans);
+        searchBox.setHint("চ্যাট খুঁজুন");
+        searchBox.setHintTextColor(MUTED);
+        searchBox.setTextColor(TEXT);
+        searchBox.setTextSize(15);
+        searchBox.setSingleLine(true);
+        searchBox.setBackground(Ui.round(this, SURFACE, 14));
+        searchBox.setPadding(dp(14), dp(10), dp(14), dp(10));
+        searchBox.setVisibility(View.GONE);
         chatQuery = "";
-        find.addTextChangedListener(new TextWatcher() {
+        allChats = false;
+        searchBox.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable e) { chatQuery = e.toString(); listChats(); }
         });
-        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
-        fl.setMargins(dp(10), dp(2), dp(10), dp(6));
-        panel.addView(find, fl);
+        LinearLayout.LayoutParams fl = drawerLp();
+        fl.topMargin = dp(10);
+        panel.addView(searchBox, fl);
+        LinearLayout inside = new LinearLayout(this);
+        inside.setOrientation(LinearLayout.VERTICAL);
+        inside.setPadding(0, dp(6), 0, dp(6));
+        if ("claude".equals(AiProvider.base(id))) {
+            TextView projects = drawerRow(ClaudeUi.FOLDER, "Projects"), made = drawerRow(ClaudeUi.SHAPES, "Artifacts");
+            projects.setOnClickListener(v -> openSitePage("https://claude.ai/projects"));
+            made.setOnClickListener(v -> openSitePage("https://claude.ai/artifacts"));
+            inside.addView(projects, drawerLp());
+            inside.addView(made, drawerLp());
+        }
         chatList = new LinearLayout(this);
         chatList.setOrientation(LinearLayout.VERTICAL);
+        inside.addView(chatList);
         ScrollView sv = new ScrollView(this);
-        sv.addView(chatList);
+        sv.addView(inside);
         panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView exit = ClaudeUi.row(this, "←  চ্যাট থেকে বের হোন", TEXT, 15);
-        exit.setOnClickListener(v -> finish());
-        panel.addView(exit);
-        int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.8f);
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(dp(18), dp(8), dp(18), dp(14));
+        String who = main.getString("chat_name", "");
+        TextView me = new TextView(this);
+        me.setText(who.isEmpty() ? "☺" : who.substring(0, who.offsetByCodePoints(0, 1)).toUpperCase());
+        me.setTextColor(Color.WHITE);
+        me.setTextSize(17);
+        me.setGravity(Gravity.CENTER);
+        me.setTypeface(ChatFonts.sans);
+        me.setBackground(Ui.round(this, ACCENT, 25));
+        me.setContentDescription("মেনু");
+        me.setOnClickListener(v -> accountSheet());
+        foot.addView(me, new LinearLayout.LayoutParams(dp(50), dp(50)));
+        foot.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView add = new TextView(this);
+        add.setText("＋  New chat");
+        add.setTextColor(light ? Color.WHITE : 0xFF121212);
+        add.setTextSize(16);
+        add.setTypeface(ChatFonts.sans);
+        add.setGravity(Gravity.CENTER);
+        add.setPadding(dp(24), 0, dp(26), 0);
+        add.setBackground(Ui.round(this, light ? 0xFF1F1E1D : Color.WHITE, 25));
+        add.setOnClickListener(v -> { closeDrawer(); newChat(); });
+        foot.addView(add, new LinearLayout.LayoutParams(-2, dp(50)));
+        panel.addView(foot, new LinearLayout.LayoutParams(-1, -2));
         drawer.addView(panel, new FrameLayout.LayoutParams(width, -1, Gravity.START));
         ((FrameLayout) screen.getParent()).addView(drawer, new FrameLayout.LayoutParams(-1, -1));
+        android.view.animation.DecelerateInterpolator ease = new android.view.animation.DecelerateInterpolator(1.6f);
         drawer.setAlpha(0f);
         drawer.animate().alpha(1f).setDuration(200).start();
         panel.setTranslationX(-width);
-        panel.animate().translationX(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        panel.animate().translationX(0).setDuration(240).setInterpolator(ease).start();
+        screen.animate().translationX(width).setDuration(240).setInterpolator(ease).start();     // the chat slides aside
         loadCache();
         listChats();
         history();
@@ -1123,6 +1207,7 @@ public class AiChatActivity extends Activity {
         if (old == null) return;
         View panel = old.getChildAt(0);
         panel.animate().translationX(-panel.getWidth()).setDuration(180).start();
+        screen.animate().translationX(0).setDuration(180).start();
         old.setClickable(false);
         old.animate().alpha(0f).setDuration(180).withEndAction(() -> { ViewGroup p = (ViewGroup) old.getParent(); if (p != null) p.removeView(old); }).start();
     }
