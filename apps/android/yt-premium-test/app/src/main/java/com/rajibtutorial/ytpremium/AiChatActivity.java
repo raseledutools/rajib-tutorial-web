@@ -103,7 +103,7 @@ public class AiChatActivity extends Activity {
     private boolean stepsOpen;
     private long workStart;
     private float fs = 1f;                                   // text size
-    private static final int REQ_FILE = 71, REQ_VOICE = 72, REQ_CAMERA = 73, REQ_CAMERA_PERM = 74, REQ_TALK = 75;
+    private static final int REQ_FILE = 71, REQ_VOICE = 72, REQ_CAMERA = 73, REQ_CAMERA_PERM = 74, REQ_TALK = 75, REQ_MIC_PERM = 76;
     private String limitJs;
     private long lastLimitCheck, limitShownAt, lastSwitch;
     private String handoffTo = "";
@@ -500,6 +500,11 @@ public class AiChatActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
+        if (req == REQ_MIC_PERM) {
+            if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) siteTalk();
+            else toast("মাইকের অনুমতি দেওয়া হয়নি");
+            return;
+        }
         if (req != REQ_CAMERA_PERM) return;
         if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) openCamera();
         else toast("ক্যামেরার অনুমতি দেওয়া হয়নি");
@@ -1123,6 +1128,7 @@ public class AiChatActivity extends Activity {
     }
 
     private void chatMode() {
+        endLive();
         pageMode = false;
         ai.quietAll();
         screen.setVisibility(View.VISIBLE);
@@ -1386,10 +1392,69 @@ public class AiChatActivity extends Activity {
 
     private void toggleTalk() {
         if (talking) { endTalk(); toast("ভয়েস কথা বন্ধ"); return; }
+        if (!viaApi()) { siteTalk(); return; }                  // the AI's own voice, live, on its own page
         talking = true;
         wave.setBackground(Ui.round(this, ACCENT, 22));
         if (tts == null) tts = new android.speech.tts.TextToSpeech(getApplicationContext(), status -> { });
         talkListen();
+    }
+
+    private boolean liveVoice;                                // the AI site's voice mode is on
+    private int liveRound;
+
+    /** ChatGPT and Claude: open the real page and press its voice button, so their own voice is heard live */
+    private void siteTalk() {
+        if (id.equals("gemini")) {
+            ClaudeUi.sheet(this, "Gemini-র ওয়েব পেজে লাইভ ভয়েস নেই", new String[]{"Gemini অ্যাপ খুলুন", "অন্য AI বাছুন"}, (d, w) -> {
+                if (w == 1) { chooseAi(); return; }
+                Intent g = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.bard");
+                if (g == null) toast("Gemini অ্যাপ ফোনে নেই"); else startActivity(g);
+            });
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC_PERM);
+            return;
+        }
+        if (ai.site(id) == null) return;
+        final String asked = id;
+        final int round = ++liveRound;
+        final ChatGptWeb a = ai;
+        pageMode();
+        toast("ভয়েস মোড চালু হচ্ছে… থামাতে ← চাপুন");
+        new Thread(() -> {
+            final String fail = a.prepare(asked, () -> !released && round == liveRound);
+            UI.post(() -> {
+                if (released || round != liveRound || !pageMode) return;
+                if (fail != null) toast(fail); else pressLive(round, asked, 0);
+            });
+        }).start();
+    }
+
+    private void pressLive(final int round, final String asked, final int tries) {
+        if (released || round != liveRound || !pageMode || !asked.equals(id)) return;
+        ai.pressVoice(asked, v -> {
+            if (released || round != liveRound) return;
+            if ("ok".equals(v)) liveVoice = true;
+            else if (tries < 8) UI.postDelayed(() -> pressLive(round, asked, tries + 1), 800);
+            else toast("Voice বাটন খুঁজে পাইনি, পেজের বাটনটা নিজে চাপুন");
+            if (!"ok".equals(v) && tries >= 8) liveVoice = true;       // pressed by hand: still release the mic on leaving
+        });
+    }
+
+    /** reloading the page surely releases the microphone, and keeps the same chat */
+    private void endLive() {
+        liveRound++;
+        if (!liveVoice) return;
+        liveVoice = false;
+        ChatGptWeb.Site site = ai.site(id);
+        if (site != null && site.web != null) site.web.reload();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (liveVoice) chatMode();
     }
 
     private void talkListen() {
@@ -1873,6 +1938,7 @@ public class AiChatActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        endLive();
         released = true;
         UI.removeCallbacks(poll);
         if (tts != null) tts.shutdown();
