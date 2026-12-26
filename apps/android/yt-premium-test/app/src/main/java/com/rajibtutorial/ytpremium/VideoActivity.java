@@ -3,46 +3,68 @@ package com.rajibtutorial.ytpremium;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.database.Cursor;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.text.InputType;
 import android.util.Base64;
-import android.widget.Button;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.Toast;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import java.io.ByteArrayOutputStream;
-import java.io.FileInputStream;
-import android.graphics.Color;
-import android.os.Bundle;
-import android.view.Gravity;
-import android.view.WindowManager;
-import android.widget.FrameLayout;
-import android.widget.MediaController;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.widget.VideoView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** Downloads the video built by GitHub Actions (release "ytp-video") once, then plays it, offline too. */
+/** Video library of the release "ytp-video": play, keep offline, upload, and control the Actions build. */
 public class VideoActivity extends Activity {
-    private static final String BASE = "https://github.com/raseledutools/rajib-tutorial-web/releases/download/ytp-video/";
-    private static final String API = "https://api.github.com/repos/raseledutools/rajib-tutorial-web";
+    private static final String REPO = "raseledutools/rajib-tutorial-web";
+    private static final String API = "https://api.github.com/repos/" + REPO;
+    private static final String BASE = "https://github.com/" + REPO + "/releases/download/ytp-video/";
     private static final String SCRIPT = "/contents/apps/android/yt-premium-test/video/narration.txt";
-    private volatile boolean loading;
+    private static final int PICK = 7;
+    private static final int BG = 0xFF0F0F0F, CARD = 0xFF212121, RED = 0xFFE53935, MUTED = 0xFFAAAAAA;
+
+    /** name -> {asset id, size}; files that are only on the phone have id 0 */
+    private final Map<String, long[]> videos = new LinkedHashMap<>();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private LinearLayout root, stage, side, list;
+    private HorizontalScrollView tools;
     private VideoView video;
-    private TextView status;
+    private SeekBar seek;
+    private TextView time, playBtn, status;
+    private String current = "", busyName = "";
+    private boolean full, dragging, uploading;
     private volatile boolean closed;
     private int position;
 
@@ -50,63 +72,361 @@ public class VideoActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        build_ui();
+        File old = new File(getFilesDir(), "presentation.mp4");
+        if (old.exists()) old.renameTo(local("presentation.mp4"));
+        addLocal();
+        draw();
+        refresh();
+        ui.post(tick);
+    }
+
+    private File local(String name) {
+        File dir = new File(getFilesDir(), "videos");
+        dir.mkdirs();
+        return new File(dir, name);
+    }
+
+    private TextView chip(String text, int color, View.OnClickListener l) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(14);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(Ui.dp(this, 14), Ui.dp(this, 9), Ui.dp(this, 14), Ui.dp(this, 9));
+        t.setBackground(Ui.round(this, color, 20));
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void addChip(LinearLayout row, String text, int color, View.OnClickListener l) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        row.addView(chip(text, color, l), p);
+    }
+
+    private void build_ui() {
+        root = new LinearLayout(this);
+        root.setBackgroundColor(BG);
+        stage = new LinearLayout(this);
+        stage.setOrientation(LinearLayout.VERTICAL);
+
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackgroundColor(Color.BLACK);
         video = new VideoView(this);
-        root.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        screen.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         status = new TextView(this);
-        status.setTextColor(Color.WHITE);
-        status.setTextSize(16);
+        status.setTextColor(MUTED);
         status.setGravity(Gravity.CENTER);
-        status.setText("ভিডিও আনা হচ্ছে…");
-        root.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(Color.BLACK);
-        page.addView(root, new LinearLayout.LayoutParams(-1, 0, 1f));
+        status.setText("তালিকা থেকে একটি ভিডিও বাছুন");
+        screen.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        screen.setOnClickListener(v -> toggle());
+        video.setOnPreparedListener(m -> { seek.setMax(video.getDuration()); status.setText(""); });
+        video.setOnCompletionListener(m -> playBtn.setText("▶"));
+        video.setOnErrorListener((m, a, b) -> { status.setText("ভিডিওটি চালানো গেল না"); return true; });
+        stage.addView(screen, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        seek = new SeekBar(this);
+        seek.getProgressDrawable().setTint(RED);
+        seek.getThumb().setTint(RED);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int p, boolean user) { if (user) video.seekTo(p); }
+            @Override public void onStartTrackingTouch(SeekBar b) { dragging = true; }
+            @Override public void onStopTrackingTouch(SeekBar b) { dragging = false; }
+        });
+        stage.addView(seek, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 6));
+        addChip(controls, "−10", CARD, v -> video.seekTo(Math.max(0, video.getCurrentPosition() - 10000)));
+        playBtn = chip("▶", RED, v -> toggle());
+        controls.addView(playBtn, new LinearLayout.LayoutParams(Ui.dp(this, 58), -2));
+        addChip(controls, "+10", CARD, v -> video.seekTo(video.getCurrentPosition() + 10000));
+        time = new TextView(this);
+        time.setTextColor(MUTED);
+        time.setTextSize(12);
+        time.setGravity(Gravity.CENTER);
+        controls.addView(time, new LinearLayout.LayoutParams(0, -2, 1f));
+        addChip(controls, "⛶", CARD, v -> setFull(!full));
+        stage.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+
+        side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView head = new TextView(this);
+        head.setText("ভিডিও");
+        head.setTextColor(Color.WHITE);
+        head.setTextSize(19);
+        head.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        top.addView(head, new LinearLayout.LayoutParams(0, -2, 1f));
+        addChip(top, "⟳", CARD, v -> refresh());
+        addChip(top, "⬆ আপলোড", RED, v -> pick());
+        side.addView(top);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        side.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout bar = new LinearLayout(this);
-        button(bar, "🔑 টোকেন", this::askToken);
-        button(bar, "📝 স্ক্রিপ্ট", this::loadScript);
-        button(bar, "🔨 বিল্ড", this::build);
-        button(bar, "📊 অবস্থা", this::buildStatus);
-        button(bar, "⟳ আনুন", this::reload);
-        button(bar, "💾 সেভ", this::saveToPhone);
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.addView(bar);
-        page.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(page);
-        reload();
+        addChip(bar, "🔑 টোকেন", CARD, v -> askToken());
+        addChip(bar, "📝 স্ক্রিপ্ট", CARD, v -> loadScript());
+        addChip(bar, "🔨 বিল্ড", CARD, v -> build());
+        addChip(bar, "📊 অবস্থা", CARD, v -> buildStatus());
+        tools = new HorizontalScrollView(this);
+        tools.addView(bar);
+        side.addView(tools);
+        root.addView(stage);
+        root.addView(side);
+        setContentView(root);
+        arrange();
     }
 
-    private void button(LinearLayout bar, String text, Runnable action) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setOnClickListener(v -> action.run());
-        bar.addView(b);
+    /** wide screen: list beside the player; tall screen: list under it */
+    private void arrange() {
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        stage.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, full ? 1f : 2f) : new LinearLayout.LayoutParams(-1, 0, full ? 1f : 2f));
+        side.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, 1f) : new LinearLayout.LayoutParams(-1, 0, 3f));
+        side.setVisibility(full ? View.GONE : View.VISIBLE);
+        getWindow().getDecorView().setSystemUiVisibility(full ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
     }
 
-    private void reload() {
-        if (loading) return;
-        loading = true;
-        video.stopPlayback();
+    private void setFull(boolean on) {
+        full = on;
+        setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+        arrange();
+    }
+
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); arrange(); }
+
+    @Override public void onBackPressed() { if (full) setFull(false); else super.onBackPressed(); }
+
+    private void toggle() {
+        if (current.isEmpty()) return;
+        if (video.isPlaying()) video.pause(); else video.start();
+        playBtn.setText(video.isPlaying() ? "❚❚" : "▶");
+    }
+
+    private static String clock(int ms) { return String.format(java.util.Locale.US, "%d:%02d", ms / 60000, ms / 1000 % 60); }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (closed) return;
+            if (!current.isEmpty()) {
+                if (!dragging) seek.setProgress(video.getCurrentPosition());
+                time.setText(clock(video.getCurrentPosition()) + " / " + clock(Math.max(0, video.getDuration())));
+                playBtn.setText(video.isPlaying() ? "❚❚" : "▶");
+            }
+            ui.postDelayed(this, 500);
+        }
+    };
+
+    // ---- library ----
+
+    private void addLocal() {
+        File[] files = local("x").getParentFile().listFiles();
+        if (files != null) for (File f : files)
+            if (!f.getName().endsWith(".part") && !videos.containsKey(f.getName())) videos.put(f.getName(), new long[]{0, f.length()});
+    }
+
+    private void refresh() {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(API + "/releases/tags/ytp-video").openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                if (!token().isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token());
+                if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+                ByteArrayOutputStream all = new ByteArrayOutputStream();
+                try (InputStream in = c.getInputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) all.write(buf, 0, n);
+                }
+                JSONArray a = new JSONObject(all.toString("UTF-8")).getJSONArray("assets");
+                Map<String, long[]> found = new LinkedHashMap<>();
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    String n = o.getString("name");
+                    if (n.matches("(?i)[^/]+\\.(mp4|mkv|webm|3gp|mov)")) found.put(n, new long[]{o.getLong("id"), o.getLong("size")});
+                }
+                ui.post(() -> { videos.clear(); videos.putAll(found); addLocal(); draw(); });
+            } catch (Exception e) {
+                ui.post(() -> toast("তালিকা আনা গেল না: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private boolean outdated(String name) {
+        long id = videos.get(name)[0];
+        return id != 0 && getSharedPreferences("ytp_video", MODE_PRIVATE).getLong("id_" + name, 0) != id;
+    }
+
+    private void draw() {
+        list.removeAllViews();
+        for (String name : videos.keySet()) {
+            boolean has = local(name).exists();
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 6));
+            card.setBackground(Ui.round(this, name.equals(current) ? 0xFF3A2020 : CARD, 14));
+            TextView title = new TextView(this);
+            title.setText(name);
+            title.setTextColor(Color.WHITE);
+            title.setTextSize(15);
+            card.addView(title);
+            TextView info = new TextView(this);
+            info.setText(String.format(java.util.Locale.US, "%.1f MB · %s", videos.get(name)[1] / 1048576.0,
+                    !has ? "অনলাইনে" : outdated(name) ? "নতুন সংস্করণ আছে" : "ফোনে আছে ✓"));
+            info.setTextColor(MUTED);
+            info.setTextSize(12);
+            card.addView(info);
+            LinearLayout row = new LinearLayout(this);
+            addChip(row, "▶ চালান", RED, v -> { if (local(name).exists()) play(name); else fetch(name, true); });
+            if (!has || outdated(name)) addChip(row, "⬇ রাখুন", 0xFF333333, v -> fetch(name, false));
+            if (videos.get(name)[0] != 0) addChip(row, "💾", 0xFF333333, v -> saveToPhone(name));
+            if (has) addChip(row, "🗑", 0xFF333333, v -> remove(name));
+            card.addView(row);
+            card.setOnClickListener(v -> { if (local(name).exists()) play(name); else fetch(name, true); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.setMargins(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
+            list.addView(card, p);
+        }
+    }
+
+    private void play(String name) {
+        current = name;
         position = 0;
-        status.setText("ভিডিও আনা হচ্ছে…");
-        new Thread(() -> { fetch(); loading = false; }).start();
+        status.setText("");
+        video.setVideoPath(local(name).getAbsolutePath());
+        video.start();
+        draw();
     }
 
-    private void saveToPhone() {
+    private void remove(String name) {
+        new AlertDialog.Builder(this).setMessage("ফোন থেকে " + name + " মুছবেন?")
+                .setPositiveButton("মুছুন", (d, w) -> {
+                    if (name.equals(current)) { video.stopPlayback(); video.setVideoURI(null); current = ""; seek.setProgress(0); time.setText(""); playBtn.setText("▶"); }
+                    local(name).delete();
+                    if (videos.get(name) != null && videos.get(name)[0] == 0) videos.remove(name);
+                    draw();
+                }).setNegativeButton("বাতিল", null).show();
+    }
+
+    private void fetch(String name, boolean thenPlay) {
+        if (!busyName.isEmpty()) { toast("আরেকটি ডাউনলোড চলছে"); return; }
+        busyName = name;
+        long id = videos.get(name)[0];
+        new Thread(() -> {
+            File part = local(name + ".part");
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(BASE + Uri.encode(name)).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+                long total = c.getContentLength(), done = 0;
+                int shown = -1;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        if (closed) return;
+                        out.write(buf, 0, n);
+                        done += n;
+                        int pct = total > 0 ? (int) (done * 100 / total) : 0;
+                        if (pct != shown) { shown = pct; ui.post(() -> status.setText("ডাউনলোড হচ্ছে… " + pct + "%")); }
+                    }
+                }
+                if (total > 0 && done != total) throw new Exception("অসম্পূর্ণ");
+                if (!part.renameTo(local(name))) throw new Exception("সেভ হয়নি");
+                getSharedPreferences("ytp_video", MODE_PRIVATE).edit().putLong("id_" + name, id).apply();
+                ui.post(() -> { busyName = ""; status.setText(""); if (closed) return; if (thenPlay) play(name); else draw(); });
+            } catch (Exception e) {
+                part.delete();
+                ui.post(() -> { busyName = ""; status.setText(""); toast("ডাউনলোড হলো না: " + e.getMessage()); });
+            }
+        }).start();
+    }
+
+    private void saveToPhone(String name) {
         try {
-            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(BASE + "presentation.mp4"));
-            r.setTitle("presentation.mp4");
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(BASE + Uri.encode(name)));
+            r.setTitle(name);
             r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            if (Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "presentation.mp4");
-            else r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "presentation.mp4");
+            if (Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            else r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name);
             ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
-            toast("ডাউনলোড শুরু হয়েছে");
+            toast("Downloads-এ নামছে");
         } catch (Exception e) {
             toast("সেভ হলো না: " + e.getMessage());
         }
+    }
+
+    // ---- upload a video from the phone to the release ----
+
+    private void pick() {
+        if (token().isEmpty()) { askToken(); return; }
+        if (uploading) { toast("আপলোড চলছে"); return; }
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), PICK);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        String name = "";
+        long size = -1;
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                name = c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME));
+                size = c.getLong(c.getColumnIndexOrThrow(OpenableColumns.SIZE));
+            }
+        } catch (Exception ignored) { }
+        if (size <= 0) { toast("ফাইলটি পড়া গেল না"); return; }
+        name = name.replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^[.-]+", "");
+        if (!name.matches("(?i).+\\.(mp4|mkv|webm|3gp|mov)")) name = "video-" + System.currentTimeMillis() + ".mp4";
+        String finalName = name;
+        long length = size;
+        new AlertDialog.Builder(this).setTitle("আপলোড করবেন?")
+                .setMessage(name + "\nরিপোটি public, তাই ভিডিওটি যে কেউ দেখতে ও ডাউনলোড করতে পারবে।")
+                .setPositiveButton("আপলোড", (d, w) -> upload(uri, finalName, length))
+                .setNegativeButton("বাতিল", null).show();
+    }
+
+    private void upload(Uri uri, String name, long size) {
+        uploading = true;
+        status.setText("আপলোড হচ্ছে… 0%");
+        new Thread(() -> {
+            try {
+                long release = new JSONObject(api("GET", "/releases/tags/ytp-video", null)).getLong("id");
+                HttpURLConnection c = (HttpURLConnection) new URL("https://uploads.github.com/repos/" + REPO + "/releases/" + release + "/assets?name=" + name).openConnection();
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Authorization", "Bearer " + token());
+                c.setRequestProperty("Content-Type", "application/octet-stream");
+                c.setFixedLengthStreamingMode(size);
+                try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = c.getOutputStream()) {
+                    byte[] buf = new byte[65536];
+                    long done = 0;
+                    int n, shown = -1;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        int pct = (int) (done * 100 / size);
+                        if (pct != shown) { shown = pct; ui.post(() -> status.setText("আপলোড হচ্ছে… " + pct + "%")); }
+                    }
+                }
+                int code = c.getResponseCode();
+                if (code == 422) throw new Exception("এই নামে ভিডিও আগেই আছে");
+                if (code != 201) throw new Exception("HTTP " + code);
+                ui.post(() -> { uploading = false; status.setText(""); toast("আপলোড হয়েছে"); refresh(); });
+            } catch (Exception e) {
+                ui.post(() -> { uploading = false; status.setText(""); toast("আপলোড হলো না: " + e.getMessage()); });
+            }
+        }).start();
     }
 
     // ---- GitHub control: the token stays on this phone only (not in backups) ----
@@ -234,67 +554,9 @@ public class VideoActivity extends Activity {
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
-    private static HttpURLConnection open(String name) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(BASE + name).openConnection();
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(30000);
-        if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
-        return c;
-    }
+    @Override protected void onPause() { super.onPause(); position = video.getCurrentPosition(); video.pause(); }
 
-    private void fetch() {
-        File file = new File(getFilesDir(), "presentation.mp4");
-        String have = getSharedPreferences("ytp_video", MODE_PRIVATE).getString("version", "");
-        try {
-            String latest;
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(open("video-version.txt").getInputStream()))) {
-                latest = r.readLine().trim();
-            }
-            if (!file.exists() || !latest.equals(have)) {
-                File part = new File(getFilesDir(), "presentation.part");
-                HttpURLConnection c = open("presentation.mp4");
-                long total = c.getContentLength(), done = 0;
-                int shown = -1;
-                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
-                    byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        if (closed) return;
-                        out.write(buf, 0, n);
-                        done += n;
-                        int pct = total > 0 ? (int) (done * 100 / total) : 0;
-                        if (pct != shown) {
-                            shown = pct;
-                            runOnUiThread(() -> status.setText("ডাউনলোড হচ্ছে… " + pct + "%"));
-                        }
-                    }
-                }
-                if (total > 0 && done != total) throw new Exception("incomplete");
-                if (!part.renameTo(file)) throw new Exception("save failed");
-                getSharedPreferences("ytp_video", MODE_PRIVATE).edit().putString("version", latest).apply();
-            }
-        } catch (Exception e) {
-            if (!file.exists()) {
-                runOnUiThread(() -> status.setText("ভিডিও আনা গেল না। ইন্টারনেট দেখে আবার খুলুন।\n" + e.getMessage()));
-                return;
-            }
-        }
-        runOnUiThread(() -> play(file));
-    }
-
-    private void play(File file) {
-        if (closed) return;
-        status.setText("");
-        MediaController controls = new MediaController(this);
-        controls.setAnchorView(video);
-        video.setMediaController(controls);
-        video.setVideoPath(file.getAbsolutePath());
-        video.start();
-    }
-
-    @Override protected void onPause() { super.onPause(); position = video.getCurrentPosition(); }
-
-    @Override protected void onResume() { super.onResume(); if (position > 0) { video.seekTo(position); video.start(); } }
+    @Override protected void onResume() { super.onResume(); if (position > 0 && !current.isEmpty()) video.seekTo(position); }
 
     @Override protected void onDestroy() { closed = true; super.onDestroy(); }
 }
