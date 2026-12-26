@@ -237,6 +237,7 @@ public class AiChatActivity extends Activity {
             if (fab != null) fab.setVisibility(hasTurns && !atEnd(160) ? View.VISIBLE : View.GONE);
         });
         banner = new TextView(this);
+        banner.setTypeface(ChatFonts.sans);
         banner.setTextColor(0xFFFFE9DF);
         banner.setTextSize(14);
         banner.setBackground(Ui.round(this, 0xFF5A3A2E, 14));
@@ -283,6 +284,7 @@ public class AiChatActivity extends Activity {
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sub = new TextView(this);
+        sub.setTypeface(ChatFonts.sans);
         sub.setTextColor(MUTED);
         sub.setTextSize(12);
         mid.addView(title);
@@ -518,6 +520,7 @@ public class AiChatActivity extends Activity {
                 f.addView(im, new FrameLayout.LayoutParams(dp(72), dp(72)));
             } else {
                 TextView t = new TextView(this);
+                t.setTypeface(ChatFonts.sans);
                 t.setText(a.name);
                 t.setTextColor(TEXT);
                 t.setTextSize(12);
@@ -880,6 +883,7 @@ public class AiChatActivity extends Activity {
         LinearLayout items = new LinearLayout(this);
         items.setOrientation(LinearLayout.VERTICAL);
         EditText find = new EditText(this);
+        find.setTypeface(ChatFonts.sans);
         find.setHint("চ্যাট খুঁজুন");
         find.setHintTextColor(MUTED);
         find.setTextColor(TEXT);
@@ -941,6 +945,7 @@ public class AiChatActivity extends Activity {
         hi.setPadding(0, dp(8), 0, dp(4));
         welcomeBox.addView(hi, new LinearLayout.LayoutParams(-1, -2));
         TextView note = new TextView(this);
+        note.setTypeface(ChatFonts.sans);
         note.setText("সেটিংসে যে AI বাছা আছে তার উত্তর সব কিছু সহ এখানে দেখা যাবে");
         note.setTextColor(MUTED);
         note.setTextSize(13.5f);
@@ -951,6 +956,7 @@ public class AiChatActivity extends Activity {
                 {"🌐  অনুবাদ করো", "এটা অনুবাদ করো: "}, {"📚  বুঝিয়ে বলো", "সহজ করে বুঝিয়ে বলো: "}};
         for (final String[] c : chips) {
             TextView t = new TextView(this);
+            t.setTypeface(ChatFonts.sans);
             t.setText(c[0]);
             t.setTextColor(TEXT);
             t.setTextSize(15);
@@ -1323,6 +1329,7 @@ public class AiChatActivity extends Activity {
             }
             if (sb.length() == 0) return new View(this);
             TextView t = new TextView(this);
+            t.setTypeface(ChatFonts.sans);
             t.setText(Md.clean(sb.toString()));
             t.setTextColor(TEXT);
             t.setTextSize(16 * fs);
@@ -1398,6 +1405,7 @@ public class AiChatActivity extends Activity {
 
     private TextView action(String label, View.OnClickListener l) {
         TextView t = new TextView(this);
+        t.setTypeface(ChatFonts.sans);
         t.setText(label);
         t.setTextColor(MUTED);
         t.setTextSize(13);
@@ -1458,10 +1466,11 @@ public class AiChatActivity extends Activity {
     private void words(LinearLayout col, String md) {
         if (md.trim().isEmpty()) return;
         TextView t = new TextView(this);
+        t.setTypeface(ChatFonts.sans);
         t.setText(Md.render(this, md, LINK));
         t.setTextColor(TEXT);
-        t.setTextSize(16.5f * fs);
-        t.setLineSpacing(0, 1.25f);
+        t.setTextSize(15.5f * fs);
+        t.setLineSpacing(0, 1.12f);
         t.setTypeface(ChatFonts.serif);
         t.setLinkTextColor(LINK);
         t.setTextIsSelectable(true);
@@ -1552,6 +1561,7 @@ public class AiChatActivity extends Activity {
             if (r % 2 == 0) tr.setBackgroundColor(0x22FFFFFF);
             for (int c = 0; c < cells.length(); c++) {
                 TextView t = new TextView(this);
+                t.setTypeface(ChatFonts.sans);
                 t.setText(Md.render(this, cells.optString(c), LINK));
                 t.setTextColor(TEXT);
                 t.setTextSize(14 * fs);
@@ -1680,6 +1690,7 @@ public class AiChatActivity extends Activity {
 
     private TextView chip(String s) {
         TextView t = new TextView(this);
+        t.setTypeface(ChatFonts.sans);
         t.setText(Md.clean(s));
         t.setTextColor(TEXT);
         t.setTextSize(14.5f);
@@ -1692,6 +1703,7 @@ public class AiChatActivity extends Activity {
 
     private TextView note(String s) {
         TextView t = new TextView(this);
+        t.setTypeface(ChatFonts.sans);
         t.setText(s);
         t.setTextColor(MUTED);
         t.setTextSize(14);

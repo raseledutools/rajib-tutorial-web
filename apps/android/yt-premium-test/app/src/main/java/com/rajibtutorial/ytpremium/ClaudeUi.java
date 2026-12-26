@@ -89,6 +89,8 @@ final class ClaudeUi {
 
     static TextView row(Context c, String text, int color, float size) {
         TextView t = new TextView(c);
+        ChatFonts.load(c);
+        t.setTypeface(ChatFonts.sans);
         t.setText(text);
         t.setTextColor(color);
         t.setTextSize(size);
