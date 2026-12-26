@@ -28,6 +28,8 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.view.ViewGroup;
+import android.widget.ProgressBar;
 import android.widget.VideoView;
 
 import org.json.JSONArray;
@@ -45,39 +47,49 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Video library of the release "ytp-video": play, keep offline, upload, and control the Actions build. */
+/** Videos, script editor and GitHub Actions control for the release "ytp-video". */
 public class VideoActivity extends Activity {
     private static final String REPO = "raseledutools/rajib-tutorial-web";
     private static final String API = "https://api.github.com/repos/" + REPO;
     private static final String BASE = "https://github.com/" + REPO + "/releases/download/ytp-video/";
-    private static final String SCRIPT = "/contents/apps/android/yt-premium-test/video/narration.txt";
-    private static final int PICK = 7;
-    private static final int BG = 0xFF0F0F0F, CARD = 0xFF212121, RED = 0xFFE53935, MUTED = 0xFFAAAAAA;
+    private static final String DIR = "/contents/apps/android/yt-premium-test/video/";
+    private static final String RUNS = "/actions/workflows/build-ytp-video.yml/runs?per_page=1";
+    private static final int PICK = 7, DARK = android.R.style.Theme_Material_Dialog_Alert;
+    private static final int BG = 0xFF0F0F0F, CARD = 0xFF1C1C1E, FIELD = 0xFF2A2A2D, RED = 0xFFE53935,
+            GREEN = 0xFF2E7D32, BLUE = 0xFF1E5AA8, MUTED = 0xFFA8A8A8;
 
-    /** name -> {asset id, size}; files that are only on the phone have id 0 */
     private final Map<String, long[]> videos = new LinkedHashMap<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private LinearLayout root, stage, side, list;
-    private HorizontalScrollView tools;
+    private LinearLayout root, tabs, videoPage, stage, side, list, scriptPage, scriptChips, fields, githubPage;
+    private ScrollView fieldScroll, githubScroll;
+    private final View[] pages = new View[3];
+    private final TextView[] tabViews = new TextView[3];
     private VideoView video;
     private SeekBar seek;
-    private TextView time, playBtn, status;
-    private String current = "", busyName = "";
-    private boolean full, dragging, uploading;
+    private TextView time, playBtn, status, scriptState, account, buildState, buildSteps;
+    private ProgressBar buildBar;
+    private EditText tokenBox;
+    private final List<EditText> boxes = new ArrayList<>();
+    private String current = "", busyName = "", scriptPath = "narration.txt", scriptSha = "", scriptText = "";
+    private int scriptLines;
+    private boolean full, dragging, uploading, polling;
     private volatile boolean closed;
-    private int position;
+    private int position, tab;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        build_ui();
+        buildScreen();
         File old = new File(getFilesDir(), "presentation.mp4");
         if (old.exists()) old.renameTo(local("presentation.mp4"));
         addLocal();
         draw();
         refresh();
+        show(0);
         ui.post(tick);
     }
 
@@ -87,13 +99,22 @@ public class VideoActivity extends Activity {
         return new File(dir, name);
     }
 
-    private TextView chip(String text, int color, View.OnClickListener l) {
+    // ---- small view helpers (every colour is explicit, so no theme can make text invisible) ----
+
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    private TextView label(String text, int size, int color) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(14);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private TextView chip(String text, int color, View.OnClickListener l) {
+        TextView t = label(text, 14, Color.WHITE);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(Ui.dp(this, 14), Ui.dp(this, 9), Ui.dp(this, 14), Ui.dp(this, 9));
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
         t.setBackground(Ui.round(this, color, 20));
         t.setOnClickListener(l);
         return t;
@@ -101,31 +122,98 @@ public class VideoActivity extends Activity {
 
     private void addChip(LinearLayout row, String text, int color, View.OnClickListener l) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.setMargins(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        p.setMargins(dp(4), dp(4), dp(4), dp(4));
         row.addView(chip(text, color, l), p);
     }
 
-    private void build_ui() {
-        root = new LinearLayout(this);
-        root.setBackgroundColor(BG);
-        stage = new LinearLayout(this);
-        stage.setOrientation(LinearLayout.VERTICAL);
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        return l;
+    }
 
+    private LinearLayout card(LinearLayout parent, String title) {
+        LinearLayout c = column();
+        c.setBackground(Ui.round(this, CARD, 16));
+        c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        if (title != null) {
+            TextView t = label(title, 16, Color.WHITE);
+            t.setPadding(0, 0, 0, dp(8));
+            c.addView(t);
+        }
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(dp(10), dp(6), dp(10), dp(6));
+        parent.addView(c, p);
+        return c;
+    }
+
+    private EditText field(String hint) {
+        EditText e = new EditText(this);
+        e.setTextColor(Color.WHITE);
+        e.setHintTextColor(MUTED);
+        e.setHint(hint);
+        e.setTextSize(15);
+        e.setBackground(Ui.round(this, FIELD, 12));
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        return e;
+    }
+
+    private void buildScreen() {
+        root = column();
+        root.setBackgroundColor(BG);
+        FrameLayout holder = new FrameLayout(this);
+        buildVideoPage();
+        buildScriptPage();
+        buildGithubPage();
+        pages[0] = videoPage;
+        pages[1] = scriptPage;
+        pages[2] = githubScroll;
+        for (View p : pages) holder.addView(p, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
+        tabs = new LinearLayout(this);
+        tabs.setBackgroundColor(CARD);
+        String[] names = {"▶ ভিডিও", "📝 স্ক্রিপ্ট", "⚙ GitHub"};
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            tabViews[i] = label(names[i], 14, MUTED);
+            tabViews[i].setGravity(Gravity.CENTER);
+            tabViews[i].setPadding(0, dp(14), 0, dp(14));
+            tabViews[i].setOnClickListener(v -> show(k));
+            tabs.addView(tabViews[i], new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        root.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
+        arrange();
+    }
+
+    private void show(int k) {
+        tab = k;
+        for (int i = 0; i < 3; i++) {
+            pages[i].setVisibility(i == k ? View.VISIBLE : View.GONE);
+            tabViews[i].setTextColor(i == k ? RED : MUTED);
+        }
+        if (k != 0 && video.isPlaying()) video.pause();
+        if (k == 1 && boxes.isEmpty()) loadScript(scriptPath);
+        if (k == 2) checkAccount();
+    }
+
+    // ---- videos tab ----
+
+    private void buildVideoPage() {
+        videoPage = new LinearLayout(this);
+        stage = column();
         FrameLayout screen = new FrameLayout(this);
         screen.setBackgroundColor(Color.BLACK);
         video = new VideoView(this);
         screen.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        status = new TextView(this);
-        status.setTextColor(MUTED);
+        status = label("তালিকা থেকে একটি ভিডিও বাছুন", 14, MUTED);
         status.setGravity(Gravity.CENTER);
-        status.setText("তালিকা থেকে একটি ভিডিও বাছুন");
         screen.addView(status, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         screen.setOnClickListener(v -> toggle());
         video.setOnPreparedListener(m -> { seek.setMax(video.getDuration()); status.setText(""); });
         video.setOnCompletionListener(m -> playBtn.setText("▶"));
-        video.setOnErrorListener((m, a, b) -> { status.setText("ভিডিওটি চালানো গেল না"); return true; });
+        video.setOnErrorListener((m, a, b) -> { status.setText("চালানো গেল না। ⬇ দিয়ে নামিয়ে চালান।"); return true; });
         stage.addView(screen, new LinearLayout.LayoutParams(-1, 0, 1f));
-
         seek = new SeekBar(this);
         seek.getProgressDrawable().setTint(RED);
         seek.getThumb().setTint(RED);
@@ -135,61 +223,43 @@ public class VideoActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar b) { dragging = false; }
         });
         stage.addView(seek, new LinearLayout.LayoutParams(-1, -2));
-
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 6));
+        controls.setPadding(dp(8), 0, dp(8), dp(4));
         addChip(controls, "−10", CARD, v -> video.seekTo(Math.max(0, video.getCurrentPosition() - 10000)));
         playBtn = chip("▶", RED, v -> toggle());
-        controls.addView(playBtn, new LinearLayout.LayoutParams(Ui.dp(this, 58), -2));
+        controls.addView(playBtn, new LinearLayout.LayoutParams(dp(58), -2));
         addChip(controls, "+10", CARD, v -> video.seekTo(video.getCurrentPosition() + 10000));
-        time = new TextView(this);
-        time.setTextColor(MUTED);
-        time.setTextSize(12);
+        time = label("", 12, MUTED);
         time.setGravity(Gravity.CENTER);
         controls.addView(time, new LinearLayout.LayoutParams(0, -2, 1f));
         addChip(controls, "⛶", CARD, v -> setFull(!full));
         stage.addView(controls, new LinearLayout.LayoutParams(-1, -2));
 
-        side = new LinearLayout(this);
-        side.setOrientation(LinearLayout.VERTICAL);
+        side = column();
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView head = new TextView(this);
-        head.setText("ভিডিও");
-        head.setTextColor(Color.WHITE);
-        head.setTextSize(19);
-        head.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        TextView head = label("আমার ভিডিও", 18, Color.WHITE);
+        head.setPadding(dp(14), 0, 0, 0);
         top.addView(head, new LinearLayout.LayoutParams(0, -2, 1f));
         addChip(top, "⟳", CARD, v -> refresh());
-        addChip(top, "⬆ আপলোড", RED, v -> pick());
+        addChip(top, "＋ ভিডিও", RED, v -> addVideo());
         side.addView(top);
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
+        list = column();
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
         side.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout bar = new LinearLayout(this);
-        addChip(bar, "🔑 টোকেন", CARD, v -> askToken());
-        addChip(bar, "📝 স্ক্রিপ্ট", CARD, v -> loadScript());
-        addChip(bar, "🔨 বিল্ড", CARD, v -> build());
-        addChip(bar, "📊 অবস্থা", CARD, v -> buildStatus());
-        tools = new HorizontalScrollView(this);
-        tools.addView(bar);
-        side.addView(tools);
-        root.addView(stage);
-        root.addView(side);
-        setContentView(root);
-        arrange();
+        videoPage.addView(stage);
+        videoPage.addView(side);
     }
 
-    /** wide screen: list beside the player; tall screen: list under it */
     private void arrange() {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        videoPage.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         stage.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, full ? 1f : 2f) : new LinearLayout.LayoutParams(-1, 0, full ? 1f : 2f));
         side.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, -1, 1f) : new LinearLayout.LayoutParams(-1, 0, 3f));
         side.setVisibility(full ? View.GONE : View.VISIBLE);
+        if (tabs != null) tabs.setVisibility(full ? View.GONE : View.VISIBLE);
         getWindow().getDecorView().setSystemUiVisibility(full ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
     }
 
@@ -201,7 +271,13 @@ public class VideoActivity extends Activity {
 
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); arrange(); }
 
-    @Override public void onBackPressed() { if (full) setFull(false); else super.onBackPressed(); }
+    @Override
+    public void onBackPressed() {
+        if (full) setFull(false);
+        else if (dirty()) new AlertDialog.Builder(this, DARK).setMessage("স্ক্রিপ্টের বদল সেভ হয়নি। বের হবেন?")
+                .setPositiveButton("বের হই", (d, w) -> finish()).setNegativeButton("থাকি", null).show();
+        else super.onBackPressed();
+    }
 
     private void toggle() {
         if (current.isEmpty()) return;
@@ -222,8 +298,6 @@ public class VideoActivity extends Activity {
             ui.postDelayed(this, 500);
         }
     };
-
-    // ---- library ----
 
     private void addLocal() {
         File[] files = local("x").getParentFile().listFiles();
@@ -264,61 +338,60 @@ public class VideoActivity extends Activity {
         return id != 0 && getSharedPreferences("ytp_video", MODE_PRIVATE).getLong("id_" + name, 0) != id;
     }
 
+    private void addVideo() {
+        new AlertDialog.Builder(this, DARK).setTitle("নতুন ভিডিও যোগ করুন")
+                .setItems(new String[]{"স্ক্রিপ্ট থেকে বানান (GitHub)", "ফোন থেকে আপলোড"}, (d, w) -> {
+                    if (w == 0) newScript(); else pick();
+                }).show();
+    }
+
     private void draw() {
         list.removeAllViews();
+        if (videos.isEmpty()) list.addView(label("   এখনো কোনো ভিডিও নেই", 14, MUTED));
         for (String name : videos.keySet()) {
-            boolean has = local(name).exists();
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 6));
-            card.setBackground(Ui.round(this, name.equals(current) ? 0xFF3A2020 : CARD, 14));
-            TextView title = new TextView(this);
-            title.setText(name);
-            title.setTextColor(Color.WHITE);
-            title.setTextSize(15);
-            card.addView(title);
-            TextView info = new TextView(this);
-            info.setText(String.format(java.util.Locale.US, "%.1f MB · %s", videos.get(name)[1] / 1048576.0,
-                    !has ? "অনলাইনে" : outdated(name) ? "নতুন সংস্করণ আছে" : "ফোনে আছে ✓"));
-            info.setTextColor(MUTED);
-            info.setTextSize(12);
-            card.addView(info);
+            boolean has = local(name).exists(), online = videos.get(name)[0] != 0;
+            LinearLayout c = card(list, null);
+            if (name.equals(current)) c.setBackground(Ui.round(this, 0xFF3A2020, 16));
+            c.addView(label(name.replaceAll("\\.[^.]+$", ""), 16, Color.WHITE));
+            c.addView(label(String.format(java.util.Locale.US, "%.1f MB · %s", videos.get(name)[1] / 1048576.0,
+                    !has ? "অনলাইন" : outdated(name) ? "নতুন সংস্করণ আছে" : "অ্যাপে ডাউনলোড করা ✓"), 12, MUTED));
             LinearLayout row = new LinearLayout(this);
-            addChip(row, "▶ চালান", RED, v -> { if (local(name).exists()) play(name); else fetch(name, true); });
-            if (!has || outdated(name)) addChip(row, "⬇ রাখুন", 0xFF333333, v -> fetch(name, false));
-            if (videos.get(name)[0] != 0) addChip(row, "💾", 0xFF333333, v -> saveToPhone(name));
-            if (has) addChip(row, "🗑", 0xFF333333, v -> remove(name));
-            card.addView(row);
-            card.setOnClickListener(v -> { if (local(name).exists()) play(name); else fetch(name, true); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-            p.setMargins(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4));
-            list.addView(card, p);
+            addChip(row, "▶ চালান", RED, v -> play(name));
+            if (online && (!has || outdated(name))) addChip(row, has ? "⬇ আপডেট" : "⬇ ডাউনলোড", BLUE, v -> fetch(name));
+            if (online) addChip(row, "ফোনে সেভ", FIELD, v -> saveToPhone(name));
+            if (has) addChip(row, "🗑", FIELD, v -> remove(name));
+            HorizontalScrollView h = new HorizontalScrollView(this);
+            h.addView(row);
+            c.addView(h);
         }
     }
 
+    /** plays the downloaded copy if there is one, otherwise streams: nothing is saved without the download button */
     private void play(String name) {
         current = name;
         position = 0;
-        status.setText("");
-        video.setVideoPath(local(name).getAbsolutePath());
+        status.setText("লোড হচ্ছে…");
+        if (local(name).exists()) video.setVideoPath(local(name).getAbsolutePath());
+        else video.setVideoURI(Uri.parse(BASE + Uri.encode(name)));
         video.start();
         draw();
     }
 
     private void remove(String name) {
-        new AlertDialog.Builder(this).setMessage("ফোন থেকে " + name + " মুছবেন?")
+        new AlertDialog.Builder(this, DARK).setMessage("ডাউনলোড করা " + name + " মুছবেন?")
                 .setPositiveButton("মুছুন", (d, w) -> {
-                    if (name.equals(current)) { video.stopPlayback(); video.setVideoURI(null); current = ""; seek.setProgress(0); time.setText(""); playBtn.setText("▶"); }
+                    if (name.equals(current)) { video.stopPlayback(); current = ""; seek.setProgress(0); time.setText(""); playBtn.setText("▶"); }
                     local(name).delete();
                     if (videos.get(name) != null && videos.get(name)[0] == 0) videos.remove(name);
                     draw();
                 }).setNegativeButton("বাতিল", null).show();
     }
 
-    private void fetch(String name, boolean thenPlay) {
+    private void fetch(String name) {
         if (!busyName.isEmpty()) { toast("আরেকটি ডাউনলোড চলছে"); return; }
         busyName = name;
         long id = videos.get(name)[0];
+        toast("ডাউনলোড শুরু হলো");
         new Thread(() -> {
             File part = local(name + ".part");
             try {
@@ -342,7 +415,7 @@ public class VideoActivity extends Activity {
                 if (total > 0 && done != total) throw new Exception("অসম্পূর্ণ");
                 if (!part.renameTo(local(name))) throw new Exception("সেভ হয়নি");
                 getSharedPreferences("ytp_video", MODE_PRIVATE).edit().putLong("id_" + name, id).apply();
-                ui.post(() -> { busyName = ""; status.setText(""); if (closed) return; if (thenPlay) play(name); else draw(); });
+                ui.post(() -> { busyName = ""; status.setText(""); toast("ডাউনলোড শেষ"); draw(); });
             } catch (Exception e) {
                 part.delete();
                 ui.post(() -> { busyName = ""; status.setText(""); toast("ডাউনলোড হলো না: " + e.getMessage()); });
@@ -367,7 +440,7 @@ public class VideoActivity extends Activity {
     // ---- upload a video from the phone to the release ----
 
     private void pick() {
-        if (token().isEmpty()) { askToken(); return; }
+        if (token().isEmpty()) { show(2); toast("আগে টোকেন দিন"); return; }
         if (uploading) { toast("আপলোড চলছে"); return; }
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), PICK);
     }
@@ -390,7 +463,7 @@ public class VideoActivity extends Activity {
         if (!name.matches("(?i).+\\.(mp4|mkv|webm|3gp|mov)")) name = "video-" + System.currentTimeMillis() + ".mp4";
         String finalName = name;
         long length = size;
-        new AlertDialog.Builder(this).setTitle("আপলোড করবেন?")
+        new AlertDialog.Builder(this, DARK).setTitle("আপলোড করবেন?")
                 .setMessage(name + "\nরিপোটি public, তাই ভিডিওটি যে কেউ দেখতে ও ডাউনলোড করতে পারবে।")
                 .setPositiveButton("আপলোড", (d, w) -> upload(uri, finalName, length))
                 .setNegativeButton("বাতিল", null).show();
@@ -429,7 +502,173 @@ public class VideoActivity extends Activity {
         }).start();
     }
 
-    // ---- GitHub control: the token stays on this phone only (not in backups) ----
+    // ---- script tab: one box per slide ----
+
+    private void buildScriptPage() {
+        scriptPage = column();
+        scriptChips = new LinearLayout(this);
+        scriptChips.setPadding(dp(6), dp(6), dp(6), 0);
+        HorizontalScrollView h = new HorizontalScrollView(this);
+        h.addView(scriptChips);
+        scriptPage.addView(h);
+        scriptState = label("", 13, MUTED);
+        scriptState.setPadding(dp(14), dp(4), dp(14), dp(4));
+        scriptPage.addView(scriptState);
+        fields = column();
+        fieldScroll = new ScrollView(this);
+        fieldScroll.addView(fields);
+        scriptPage.addView(fieldScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER);
+        addChip(bar, "⟳ আবার আনুন", FIELD, v -> { if (!dirty()) loadScript(scriptPath); else new AlertDialog.Builder(this, DARK).setMessage("না-সেভ করা বদল বাদ যাবে?")
+                .setPositiveButton("হ্যাঁ", (d, w) -> loadScript(scriptPath)).setNegativeButton("না", null).show(); });
+        addChip(bar, "＋ নতুন ভিডিও", FIELD, v -> newScript());
+        addChip(bar, "✔ সেভ ও বিল্ড", GREEN, v -> saveScript());
+        scriptPage.addView(bar);
+    }
+
+    private String edited() {
+        StringBuilder b = new StringBuilder();
+        for (EditText e : boxes) b.append(e.getText().toString().replaceAll("\\s+", " ").trim()).append('\n');
+        return b.toString().trim();
+    }
+
+    private boolean dirty() { return !boxes.isEmpty() && !edited().equals(scriptText); }
+
+    private void loadScript(String path) {
+        boxes.clear();
+        fields.removeAllViews();
+        scriptPath = path;
+        if (token().isEmpty()) { scriptState.setText("স্ক্রিপ্ট বদলাতে আগে ⚙ GitHub ট্যাবে টোকেন দিন।"); return; }
+        scriptState.setText("স্ক্রিপ্ট আনা হচ্ছে…");
+        new Thread(() -> {
+            try {
+                List<String> paths = new ArrayList<>();
+                paths.add("narration.txt");
+                try {
+                    JSONArray a = new JSONArray(api("GET", DIR + "scripts?ref=main", null));
+                    for (int i = 0; i < a.length(); i++) paths.add("scripts/" + a.getJSONObject(i).getString("name"));
+                } catch (Exception ignored) { }          // no extra scripts yet
+                JSONObject f = new JSONObject(api("GET", DIR + path + "?ref=main", null));
+                String text = new String(Base64.decode(f.getString("content"), Base64.DEFAULT), "UTF-8").trim();
+                String sha = f.getString("sha");
+                ui.post(() -> {
+                    if (!path.equals(scriptPath)) return;
+                    showScript(paths, text, sha);
+                });
+            } catch (Exception e) {
+                ui.post(() -> scriptState.setText("আনা গেল না: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private String videoName(String path) {
+        return path.equals("narration.txt") ? "presentation" : path.substring(8, path.length() - 4);
+    }
+
+    private void showScript(List<String> paths, String text, String sha) {
+        scriptChips.removeAllViews();
+        for (String p : paths) addChip(scriptChips, videoName(p), p.equals(scriptPath) ? RED : FIELD, v -> {
+            if (dirty()) toast("আগে সেভ করুন, অথবা ⟳ দিয়ে বদল বাদ দিন");
+            else loadScript(p);
+        });
+        boxes.clear();
+        fields.removeAllViews();
+        String[] lines = text.split("\\r?\\n");
+        scriptLines = lines.length;
+        for (int i = 0; i < lines.length; i++) {
+            LinearLayout c = card(fields, "স্লাইড " + (i + 1));
+            EditText e = field("এই স্লাইডে যা বলা হবে");
+            e.setText(lines[i].trim());
+            e.setGravity(Gravity.TOP);
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            c.addView(e, new LinearLayout.LayoutParams(-1, -2));
+            boxes.add(e);
+        }
+        scriptSha = sha;
+        scriptText = edited();
+        scriptState.setText(videoName(scriptPath) + " · " + scriptLines + " স্লাইড · বদলে নিচের ✔ চাপুন");
+    }
+
+    private void saveScript() {
+        if (boxes.isEmpty()) { toast("আগে স্ক্রিপ্ট আনুন"); return; }
+        for (int i = 0; i < boxes.size(); i++)
+            if (boxes.get(i).getText().toString().trim().isEmpty()) { toast("স্লাইড " + (i + 1) + " ফাঁকা"); return; }
+        if (!dirty()) { toast("কিছু বদলায়নি"); return; }
+        String text = edited(), path = scriptPath, sha = scriptSha;
+        scriptState.setText("সেভ হচ্ছে…");
+        new Thread(() -> {
+            try {
+                JSONObject r = new JSONObject(api("PUT", DIR + path, new JSONObject().put("message", "video: script edited from app").put("branch", "main").put("sha", sha)
+                        .put("content", Base64.encodeToString((text + "\n").getBytes("UTF-8"), Base64.NO_WRAP))));
+                String next = r.getJSONObject("content").getString("sha");
+                ui.post(() -> {
+                    scriptSha = next;
+                    scriptText = text;
+                    scriptState.setText("সেভ হয়েছে ✓ বিল্ড শুরু হচ্ছে");
+                    show(2);
+                    watchSoon();
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    scriptState.setText("সেভ হয়নি: " + e.getMessage());
+                    new AlertDialog.Builder(this, DARK).setTitle("সেভ হয়নি").setMessage(e.getMessage()).setPositiveButton("ঠিক আছে", null).show();
+                });
+            }
+        }).start();
+    }
+
+    private void newScript() {
+        if (token().isEmpty()) { show(2); toast("আগে টোকেন দিন"); return; }
+        EditText name = field("ইংরেজিতে নাম, যেমন practice-2");
+        name.setSingleLine(true);
+        new AlertDialog.Builder(this, DARK).setTitle("নতুন ভিডিওর নাম (মূল স্ক্রিপ্টের কপি হবে)").setView(name)
+                .setPositiveButton("বানান", (d, w) -> {
+                    String n = name.getText().toString().trim().replaceAll("\\s+", "-");
+                    if (!n.matches("[A-Za-z0-9_-]{1,40}") || n.equals("presentation")) { toast("শুধু ইংরেজি অক্ষর, সংখ্যা, - বা _ দিন"); return; }
+                    github(() -> {
+                        JSONObject f = new JSONObject(api("GET", DIR + "narration.txt?ref=main", null));
+                        api("PUT", DIR + "scripts/" + n + ".txt", new JSONObject().put("message", "video: new script " + n).put("branch", "main")
+                                .put("content", f.getString("content").replaceAll("\\s", "")));
+                        ui.post(() -> { show(1); loadScript("scripts/" + n + ".txt"); toast("তৈরি হয়েছে। স্ক্রিপ্ট বদলে সেভ করুন।"); });
+                    });
+                }).setNegativeButton("বাতিল", null).show();
+    }
+
+    // ---- GitHub tab ----
+
+    private void buildGithubPage() {
+        githubPage = column();
+        githubScroll = new ScrollView(this);
+        githubScroll.addView(githubPage);
+        LinearLayout a = card(githubPage, "১. সংযোগ");
+        account = label("", 14, MUTED);
+        a.addView(account);
+        tokenBox = field("Personal access token এখানে পেস্ট করুন");
+        tokenBox.setSingleLine(true);
+        tokenBox.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        a.addView(tokenBox, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout row = new LinearLayout(this);
+        addChip(row, "সংযুক্ত করুন", GREEN, v -> saveToken());
+        addChip(row, "টোকেন মুছুন", FIELD, v -> { tokenFile().delete(); tokenBox.setText(""); checkAccount(); });
+        a.addView(row);
+        a.addView(label("দরকারি অনুমতি: শুধু এই রিপোতে Contents ও Actions → Read and write", 12, MUTED));
+
+        LinearLayout b = card(githubPage, "২. ভিডিও বিল্ড");
+        buildState = label("অবস্থা জানা নেই", 18, Color.WHITE);
+        b.addView(buildState);
+        buildBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        buildBar.setIndeterminate(true);
+        buildBar.setVisibility(View.GONE);
+        b.addView(buildBar, new LinearLayout.LayoutParams(-1, -2));
+        buildSteps = label("", 13, MUTED);
+        buildSteps.setPadding(0, dp(8), 0, dp(8));
+        b.addView(buildSteps);
+        LinearLayout row2 = new LinearLayout(this);
+        addChip(row2, "🔨 নতুন বিল্ড", RED, v -> build());
+        addChip(row2, "⟳ অবস্থা", FIELD, v -> watch());
+        b.addView(row2);
+    }
 
     private File tokenFile() { return new File(getNoBackupFilesDir(), "gh_token"); }
 
@@ -441,115 +680,130 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private void askToken() {
-        EditText in = new EditText(this);
-        in.setSingleLine(true);
-        in.setHint(token().isEmpty() ? "github_pat_…" : "টোকেন সেভ আছে; বদলাতে নতুনটা দিন");
-        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(this).setTitle("GitHub Personal access token").setView(in)
-                .setPositiveButton("সেভ", (d, w) -> {
-                    String t = in.getText().toString().trim();
-                    if (t.isEmpty()) return;
-                    try (OutputStream out = new FileOutputStream(tokenFile())) {
-                        out.write(t.getBytes("UTF-8"));
-                        toast("সেভ হয়েছে");
-                    } catch (Exception e) { toast("সেভ হলো না"); }
-                })
-                .setNeutralButton("মুছুন", (d, w) -> { tokenFile().delete(); toast("মুছে ফেলা হয়েছে"); })
-                .setNegativeButton("বাতিল", null).show();
+    private void saveToken() {
+        String t = tokenBox.getText().toString().trim();
+        if (t.isEmpty()) { toast("টোকেন পেস্ট করুন"); return; }
+        try (OutputStream out = new FileOutputStream(tokenFile())) {
+            out.write(t.getBytes("UTF-8"));
+        } catch (Exception e) { toast("রাখা গেল না"); return; }
+        tokenBox.setText("");
+        checkAccount();
+        watch();
+    }
+
+    private void checkAccount() {
+        if (token().isEmpty()) { account.setText("● সংযুক্ত নয়"); account.setTextColor(0xFFE8A06A); return; }
+        account.setText("যাচাই হচ্ছে…");
+        account.setTextColor(MUTED);
+        new Thread(() -> {
+            try {
+                JSONObject p = new JSONObject(api("GET", "", null)).optJSONObject("permissions");
+                boolean write = p != null && p.optBoolean("push");
+                ui.post(() -> {
+                    account.setText(write ? "● সংযুক্ত: " + REPO : "● টোকেন চলছে, কিন্তু লেখার অনুমতি নেই");
+                    account.setTextColor(write ? 0xFF7BC47F : 0xFFE8A06A);
+                    if (write) watch();
+                });
+            } catch (Exception e) {
+                ui.post(() -> { account.setText("● " + e.getMessage()); account.setTextColor(RED); });
+            }
+        }).start();
     }
 
     private String api(String method, String path, JSONObject body) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(API + path).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
+        c.setUseCaches(false);
         c.setRequestMethod(method);
-        c.setRequestProperty("Authorization", "Bearer " + token());
+        if (!token().isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token());
         c.setRequestProperty("Accept", "application/vnd.github+json");
         if (body != null) {
             c.setDoOutput(true);
             try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes("UTF-8")); }
         }
         int code = c.getResponseCode();
-        if (code == 401) throw new Exception("টোকেন ভুল বা মেয়াদ শেষ");
-        if (code == 403 || code == 404) throw new Exception("টোকেনের অনুমতি নেই (HTTP " + code + ")");
-        if (code >= 300) throw new Exception("HTTP " + code);
         ByteArrayOutputStream all = new ByteArrayOutputStream();
-        if (code != 204) try (InputStream in = c.getInputStream()) {
+        InputStream stream = code >= 400 ? c.getErrorStream() : code == 204 ? null : c.getInputStream();
+        if (stream != null) try (InputStream in = stream) {
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) all.write(buf, 0, n);
         }
-        return all.toString("UTF-8");
+        String text = all.toString("UTF-8");
+        if (code == 401) throw new Exception("টোকেন ভুল বা মেয়াদ শেষ");
+        if (code == 409) throw new Exception("ফাইলটি অন্য জায়গা থেকে বদলেছে। ⟳ দিয়ে আবার আনুন।");
+        if (code >= 300) {
+            String why = "";
+            try { why = new JSONObject(text).optString("message"); } catch (Exception ignored) { }
+            throw new Exception((code == 403 || code == 404 ? "টোকেনের অনুমতি নেই। " : "") + "HTTP " + code + " " + why);
+        }
+        return text;
     }
 
     private interface Job { void run() throws Exception; }
 
     private void github(Job job) {
-        if (token().isEmpty()) { askToken(); return; }
+        if (token().isEmpty()) { show(2); toast("আগে টোকেন দিন"); return; }
         new Thread(() -> {
             try { job.run(); }
-            catch (Exception e) { runOnUiThread(() -> toast("হলো না: " + e.getMessage())); }
+            catch (Exception e) { ui.post(() -> toast("হলো না: " + e.getMessage())); }
         }).start();
     }
 
     private void build() {
         github(() -> {
             api("POST", "/actions/workflows/build-ytp-video.yml/dispatches", new JSONObject().put("ref", "main"));
-            runOnUiThread(() -> toast("বিল্ড শুরু হয়েছে। কয়েক মিনিট পর 📊 অবস্থা দেখুন।"));
+            ui.post(this::watchSoon);
         });
     }
 
-    private void buildStatus() {
-        github(() -> {
-            JSONArray runs = new JSONObject(api("GET", "/actions/workflows/build-ytp-video.yml/runs?per_page=1", null)).getJSONArray("workflow_runs");
-            if (runs.length() == 0) { runOnUiThread(() -> toast("কোনো বিল্ড নেই")); return; }
-            JSONObject run = runs.getJSONObject(0);
-            String state = !"completed".equals(run.getString("status")) ? "চলছে…"
-                    : "success".equals(run.getString("conclusion")) ? "সফল। ⟳ আনুন চাপুন।" : "ব্যর্থ (" + run.getString("conclusion") + ")";
-            String msg = "বিল্ড #" + run.getInt("run_number") + ": " + state;
-            runOnUiThread(() -> toast(msg));
-        });
+    /** a new run takes a few seconds to appear on GitHub */
+    private void watchSoon() {
+        buildState.setText("⏳ শুরু হচ্ছে…");
+        buildBar.setVisibility(View.VISIBLE);
+        buildSteps.setText("");
+        ui.removeCallbacks(watcher);
+        ui.postDelayed(watcher, 8000);
     }
 
-    private void loadScript() {
-        github(() -> {
-            JSONObject f = new JSONObject(api("GET", SCRIPT + "?ref=main", null));
-            String text = new String(Base64.decode(f.getString("content"), Base64.DEFAULT), "UTF-8").trim();
-            String sha = f.getString("sha");
-            runOnUiThread(() -> editScript(text, sha, text.split("\n").length));
-        });
-    }
+    private final Runnable watcher = this::watch;
 
-    private void editScript(String text, String sha, int slides) {
-        if (closed) return;
-        EditText in = new EditText(this);
-        in.setText(text);
-        in.setGravity(Gravity.TOP);
-        in.setTextSize(14);
-        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        AlertDialog d = new AlertDialog.Builder(this).setTitle("প্রতি লাইনে একটি স্লাইড (" + slides + ")").setView(in)
-                .setPositiveButton("সেভ ও বিল্ড", null).setNegativeButton("বাতিল", null).create();
-        d.setCanceledOnTouchOutside(false);
-        d.show();
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String edited = in.getText().toString().trim();
-            String[] lines = edited.split("\n");
-            boolean blank = false;
-            for (String l : lines) if (l.trim().isEmpty()) blank = true;
-            if (blank || lines.length != slides) { toast("ঠিক " + slides + " লাইন লাগবে, ফাঁকা লাইন ছাড়া"); return; }
-            if (edited.equals(text)) { toast("কিছু বদলায়নি"); return; }
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            new Thread(() -> {
-                try {
-                    api("PUT", SCRIPT, new JSONObject().put("message", "video: script edited from app").put("branch", "main").put("sha", sha)
-                            .put("content", Base64.encodeToString((edited + "\n").getBytes("UTF-8"), Base64.NO_WRAP)));
-                    runOnUiThread(() -> { d.dismiss(); toast("সেভ হয়েছে, বিল্ড নিজে থেকেই শুরু হবে"); });
-                } catch (Exception e) {
-                    runOnUiThread(() -> { d.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); toast("সেভ হলো না: " + e.getMessage()); });
+    private void watch() {
+        if (closed || token().isEmpty() || polling) return;
+        polling = true;
+        ui.removeCallbacks(watcher);
+        new Thread(() -> {
+            try {
+                JSONArray runs = new JSONObject(api("GET", RUNS, null)).getJSONArray("workflow_runs");
+                if (runs.length() == 0) { ui.post(() -> { polling = false; buildState.setText("এখনো কোনো বিল্ড নেই"); }); return; }
+                JSONObject run = runs.getJSONObject(0);
+                boolean done = "completed".equals(run.getString("status"));
+                String result = run.optString("conclusion");
+                StringBuilder steps = new StringBuilder();
+                JSONArray jobs = new JSONObject(api("GET", "/actions/runs/" + run.getLong("id") + "/jobs", null)).getJSONArray("jobs");
+                if (jobs.length() > 0) {
+                    JSONArray all = jobs.getJSONObject(0).getJSONArray("steps");
+                    for (int i = 0; i < all.length(); i++) {
+                        JSONObject s = all.getJSONObject(i);
+                        String c = s.optString("conclusion"), st = s.optString("status");
+                        steps.append("success".equals(c) ? "✅ " : "failure".equals(c) ? "❌ " : "in_progress".equals(st) ? "⏳ " : "○ ")
+                                .append(s.getString("name")).append('\n');
+                    }
                 }
-            }).start();
-        });
+                String title = "#" + run.getInt("run_number") + " " + (!done ? "⏳ চলছে (প্রায় ৪ মিনিট)" : "success".equals(result) ? "✅ সফল" : "cancelled".equals(result) ? "বাতিল" : "❌ ব্যর্থ");
+                ui.post(() -> {
+                    polling = false;
+                    buildState.setText(title);
+                    buildSteps.setText(steps.toString().trim());
+                    buildBar.setVisibility(done ? View.GONE : View.VISIBLE);
+                    if (!done) ui.postDelayed(watcher, 10000);
+                    else if ("success".equals(result)) refresh();
+                });
+            } catch (Exception e) {
+                ui.post(() -> { polling = false; buildState.setText("জানা গেল না"); buildSteps.setText(e.getMessage()); buildBar.setVisibility(View.GONE); });
+            }
+        }).start();
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
@@ -558,5 +812,5 @@ public class VideoActivity extends Activity {
 
     @Override protected void onResume() { super.onResume(); if (position > 0 && !current.isEmpty()) video.seekTo(position); }
 
-    @Override protected void onDestroy() { closed = true; super.onDestroy(); }
+    @Override protected void onDestroy() { closed = true; ui.removeCallbacksAndMessages(null); super.onDestroy(); }
 }

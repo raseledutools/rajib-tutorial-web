@@ -41,6 +41,6 @@ jobs:
           tag_name: ytp-video
           name: "YouTube Premium video"
           files: |
-            apps/android/yt-premium-test/video/presentation.mp4
+            apps/android/yt-premium-test/video/out/*.mp4
             apps/android/yt-premium-test/video/video-version.txt
           make_latest: false
