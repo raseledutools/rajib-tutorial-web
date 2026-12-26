@@ -1,3 +1,4 @@
+• AI কিবোর্ড: উপরে ফোর ডট, AI chat, তারপর clipboard বাটন; GitHub token এখন clipboard-এ জমা থাকে
 • AI Chat: সাইডবার Claude app-এর সাজে (Recents, View all, নিচে New chat)
 • AI Chat: নতুন সাইডবার (তারা, নাম বদলানো, আজ/গতকাল, Projects/Artifacts) আর মসৃণ animation
 • AI Chat: ভয়েস বাটনে ChatGPT / Claude-এর আসল লাইভ ভয়েস মোড খোলে; পড়ে শোনানো শুধু Gemini API key থাকলে

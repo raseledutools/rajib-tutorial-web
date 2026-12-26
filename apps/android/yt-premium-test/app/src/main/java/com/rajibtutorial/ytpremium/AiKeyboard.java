@@ -397,13 +397,16 @@ public class AiKeyboard extends InputMethodService {
     private void saveClip() {
         ClipboardManager m = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         ClipData d = m.getPrimaryClip();
-        if (d == null || d.getItemCount() == 0 || secret()) return;
+        if (d == null || d.getItemCount() == 0) return;
+        CharSequence first = d.getItemAt(0).getUri() == null ? d.getItemAt(0).getText() : null;
+        boolean token = first != null && first.toString().trim().matches("(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}");
+        if (secret() && !token) return;
         android.net.Uri iu = d.getItemAt(0).getUri();
         String it = iu == null ? null : getContentResolver().getType(iu);
         if (it != null && it.startsWith("image/")) { showImage(iu, it); return; }       // an image, not text: preview it
         hideImage();
         android.os.PersistableBundle ex = d.getDescription() == null ? null : d.getDescription().getExtras();
-        if (ex != null && ex.getBoolean("android.content.extra.IS_SENSITIVE")) return;
+        if (!token && ex != null && ex.getBoolean("android.content.extra.IS_SENSITIVE")) return;
         CharSequence t = d.getItemAt(0).coerceToText(this);
         if (t == null || t.toString().trim().isEmpty() || t.length() > 2000) return;
         java.util.List<String> h = history();
@@ -411,6 +414,7 @@ public class AiKeyboard extends InputMethodService {
         h.add(0, t.toString());
         store().edit().putString("clips", android.text.TextUtils.join(SEP, h.subList(0, Math.min(10, h.size())))).apply();
         showText(t.toString());
+        if (token && imgBar != null) imgNote.setText("GitHub token ••••" + t.toString().trim().substring(t.toString().trim().length() - 4));
     }
 
     private void drawClips() {
@@ -781,6 +785,10 @@ public class AiKeyboard extends InputMethodService {
         chat.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), -1));
         chat.setBackground(null);
         chat.setTextSize(20);
+        TextView clip = key(bar, "📋", 1f, v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });   // always visible, after the chat button
+        clip.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 42), -1));
+        clip.setBackground(null);
+        clip.setTextSize(18);
         barBox = new FrameLayout(this);
         bar.addView(barBox, new LinearLayout.LayoutParams(0, -1, 1f));
         micKey = (Key) key(bar, "", 1f, v -> voice());          // tap: voice typing, hold: the AI site's own voice mode
@@ -819,12 +827,8 @@ public class AiKeyboard extends InputMethodService {
         tool(tools, "📎 ফাইল", v -> startActivity(new android.content.Intent(this, AttachActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
         TextView undo = tool(tools, "↩ Undo", v -> undoAi());
         undo.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 72), -1));
-        TextView clip = tool(tools, "📋", v -> { finishWord(); saveClip(); clips = !clips; emoji = false; draw(); });
-        clip.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
         TextView set = tool(tools, "⚙", v -> startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
         set.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 46), -1));
-        tools.removeView(clip);
-        tools.addView(clip, 1);
         set.setOnClickListener(v -> startActivity(new android.content.Intent(this, ReplySettingsActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)));
         set.setOnLongClickListener(v -> { startActivity(new android.content.Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return true; });
         bossBtn = tool(tools, "👔 Boss", v -> run(0, "BOSS"));
