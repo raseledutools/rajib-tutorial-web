@@ -371,7 +371,7 @@ public class AiChatActivity extends Activity {
         card.setBackground(pill);
         card.setPadding(dp(8), dp(6), dp(8), dp(8));
         input = new EditText(this);
-        input.setHint("উত্তর লিখুন…");
+        input.setHint("কিছু জিজ্ঞাসা করুন…");
         input.setHintTextColor(MUTED);
         input.setTextColor(TEXT);
         input.setTextSize(17);
@@ -385,7 +385,7 @@ public class AiChatActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         ImageView plus = ClaudeUi.button(this, ClaudeUi.PLUS, TEXT, v -> pickAttachment());
         plus.setBackground(Ui.round(this, BUBBLE, 22));
-        row.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(plus, new LinearLayout.LayoutParams(dp(40), dp(40)));
         modelChip = new TextView(this);
         modelChip.setTextColor(TEXT);
         modelChip.setTextSize(14.5f);
@@ -394,28 +394,28 @@ public class AiChatActivity extends Activity {
         modelChip.setEllipsize(android.text.TextUtils.TruncateAt.END);
         modelChip.setGravity(Gravity.CENTER);
         modelChip.setBackground(Ui.round(this, BUBBLE, 22));
-        modelChip.setPadding(dp(16), 0, dp(16), 0);
-        modelChip.setMaxWidth(dp(118));
+        modelChip.setPadding(dp(12), 0, dp(12), 0);
         modelChip.setOnClickListener(v -> chooseAi());
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, dp(44));
-        cp.leftMargin = dp(8);
-        row.addView(modelChip, cp);
-        row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        FrameLayout room = new FrameLayout(this);
+        room.addView(modelChip, new FrameLayout.LayoutParams(-2, dp(40), Gravity.START));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        cp.leftMargin = cp.rightMargin = dp(6);
+        row.addView(room, cp);
         wave = ClaudeUi.button(this, "4,10 4,14;8,7 8,17;12,4 12,20;16,8 16,16;20,10 20,14", TEXT, v -> toggleTalk());
         wave.setContentDescription("ভয়েস কথা");
         wave.setBackground(Ui.round(this, BUBBLE, 22));
-        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(44), dp(44));
-        wp.rightMargin = dp(8);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        wp.rightMargin = dp(6);
         row.addView(wave, wp);
         ImageView mic = ClaudeUi.button(this, ClaudeUi.MIC, TEXT, v -> listen());
         mic.setBackground(Ui.round(this, BUBBLE, 22));
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(44), dp(44));
-        mp.rightMargin = dp(8);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        mp.rightMargin = dp(6);
         row.addView(mic, mp);
         sendBtn = new TextView(this);
         sendBtn.setGravity(Gravity.CENTER);
         sendBtn.setOnClickListener(v -> { if (busy) stop(); else send(); });
-        row.addView(sendBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(sendBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -1232,34 +1232,37 @@ public class AiChatActivity extends Activity {
         hi.setGravity(Gravity.CENTER);
         hi.setPadding(0, dp(8), 0, dp(4));
         welcomeBox.addView(hi, new LinearLayout.LayoutParams(-1, -2));
-        TextView note = new TextView(this);
-        note.setTypeface(ChatFonts.sans);
-        note.setText("সেটিংসে যে AI বাছা আছে তার উত্তর সব কিছু সহ এখানে দেখা যাবে");
-        note.setTextColor(MUTED);
-        note.setTextSize(13.5f);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(dp(28), dp(0), dp(28), dp(18));
-        welcomeBox.addView(note, new LinearLayout.LayoutParams(-1, -2));
-        String[][] chips = {{"✍  কিছু লিখে দাও", "আমাকে একটা সুন্দর "}, {"💡  আইডিয়া দাও", "আমাকে কিছু আইডিয়া দাও: "}, {"🧩  কোড লিখে দাও", "আমাকে কোড লিখে দাও: "},
-                {"🌐  অনুবাদ করো", "এটা অনুবাদ করো: "}, {"📚  বুঝিয়ে বলো", "সহজ করে বুঝিয়ে বলো: "}};
-        for (final String[] c : chips) {
+        hi.setPadding(0, dp(8), 0, dp(20));
+        String[][] chips = {{"লেখো", "আমাকে একটা সুন্দর "}, {"আইডিয়া", "আমাকে কিছু আইডিয়া দাও: "}, {"কোড", "আমাকে কোড লিখে দাও: "},
+                {"অনুবাদ", "এটা অনুবাদ করো: "}, {"বুঝিয়ে বলো", "সহজ করে বুঝিয়ে বলো: "}};
+        LinearLayout line = null;
+        for (int i = 0; i < chips.length; i++) {
+            final String[] c = chips[i];
+            if (i == 0 || i == 3) {
+                line = new LinearLayout(this);
+                line.setGravity(Gravity.CENTER);
+                welcomeBox.addView(line, new LinearLayout.LayoutParams(-1, -2));
+            }
             TextView t = new TextView(this);
             t.setTypeface(ChatFonts.sans);
             t.setText(c[0]);
             t.setTextColor(TEXT);
-            t.setTextSize(15);
-            t.setGravity(Gravity.CENTER_VERTICAL);
-            t.setBackground(Ui.round(this, SURFACE, 20));
-            t.setPadding(dp(18), 0, dp(18), 0);
+            t.setTextSize(14);
+            t.setSingleLine(true);
+            t.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable pill = Ui.round(this, BG, 18);
+            pill.setStroke(dp(1), EDGE);
+            t.setBackground(pill);
+            t.setPadding(dp(16), 0, dp(16), 0);
             t.setOnClickListener(v -> {
                 input.setText(c[1]);
                 input.setSelection(input.length());
                 input.requestFocus();
                 ((android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(input, 0);
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(42));
-            lp.topMargin = dp(8);
-            welcomeBox.addView(t, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
+            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            line.addView(t, lp);
         }
         if (sentOnce) {                                            // sent something but nothing shows: let the page structure be reported
             TextView r = new TextView(this);
