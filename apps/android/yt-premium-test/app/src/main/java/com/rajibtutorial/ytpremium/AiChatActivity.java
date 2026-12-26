@@ -144,10 +144,85 @@ public class AiChatActivity extends Activity {
             if (!pageMode && now - lastLimitCheck > 2500) { lastLimitCheck = now; checkLimit(); }
             if (pendingHandoff != null) tryHandoff(now);
             if (now - lastHeader > 1000) { lastHeader = now; header(); if (!pageMode && !viaApi()) noteChat(); }
+            if (!pageMode && now - lastAsk > 1200) { lastAsk = now; checkAsk(); }
             thinking();
             UI.postDelayed(this, 200);
         }
     };
+
+    // ---------- questions and permission requests from the AI's page ----------
+
+    private LinearLayout askCard;
+    private String askJs, askShown = "";
+    private long lastAsk;
+
+    private void checkAsk() {
+        ChatGptWeb.Site s = viaApi() ? null : ai.site(id);
+        if (s == null || s.web == null) { showAsk(""); return; }
+        if (askJs == null) {
+            try (java.io.InputStream in = getAssets().open("ai_ask.js")) {
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+                askJs = o.toString("UTF-8").trim();
+            } catch (Exception e) { return; }
+        }
+        final String asked = id;
+        s.web.evaluateJavascript(askJs + "(-1,'')", v -> { if (!released && asked.equals(id) && askCard != null) showAsk(AiFiles.str(v)); });
+    }
+
+    private void showAsk(String json) {
+        if (json == null || "null".equals(json)) json = "";
+        if (json.equals(askShown)) return;
+        askShown = json;
+        askCard.removeAllViews();
+        askCard.setVisibility(View.GONE);
+        try {
+            if (json.isEmpty()) return;
+            JSONObject a = new JSONObject(json);
+            JSONArray opts = a.getJSONArray("o");
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            android.graphics.drawable.GradientDrawable back = Ui.round(this, SURFACE, 18);
+            back.setStroke(dp(1), ACCENT);
+            col.setBackground(back);
+            col.setPadding(dp(6), dp(6), dp(6), dp(6));
+            if (!a.optString("q").isEmpty()) col.addView(ClaudeUi.row(this, a.optString("q"), TEXT, 14.5f));
+            for (int i = 0; i < opts.length(); i++) {
+                final int pick = i;
+                final String label = opts.getJSONObject(i).getString("t");
+                TextView t = ClaudeUi.row(this, (opts.getJSONObject(i).optBoolean("on") ? "✓  " : "") + label, TEXT, 15);
+                t.setBackground(Ui.round(this, BUBBLE, 12));
+                t.setOnClickListener(v -> answerAsk(pick, label));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                p.topMargin = dp(6);
+                col.addView(t, p);
+            }
+            TextView page = ClaudeUi.row(this, "আসল পেজে দেখুন / নিজে লিখুন  ›", MUTED, 13.5f);
+            page.setOnClickListener(v -> pageMode());
+            col.addView(page);
+            final int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.42f);
+            ScrollView sv = new ScrollView(this) {
+                @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST)); }
+            };
+            sv.addView(col);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(dp(10), dp(4), dp(10), 0);
+            askCard.addView(sv, lp);
+            askCard.setVisibility(View.VISIBLE);
+        } catch (Exception ignored) { }
+    }
+
+    /** only your tap presses anything on the page */
+    private void answerAsk(int pick, String label) {
+        ChatGptWeb.Site s = ai.site(id);
+        if (s == null || s.web == null || askJs == null) return;
+        s.web.evaluateJavascript(askJs + "(" + pick + "," + JSONObject.quote(label) + ")", v -> {
+            if (!"ok".equals(AiFiles.str(v))) toast("পেজ বদলে গেছে, আবার দেখুন");
+            askShown = "?";
+            UI.postDelayed(this::checkAsk, 400);
+        });
+    }
 
     private void watch(final long now) {
         if (scanning) return;
@@ -423,6 +498,10 @@ public class AiChatActivity extends Activity {
             @Override public void afterTextChanged(Editable e) { updateSendBtn(); }
         });
         outer.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        askCard = new LinearLayout(this);                        // the AI's questions and permission requests
+        askCard.setOrientation(LinearLayout.VERTICAL);
+        askCard.setVisibility(View.GONE);
+        screen.addView(askCard, new LinearLayout.LayoutParams(-1, -2));
         screen.addView(outer, new LinearLayout.LayoutParams(-1, -2));
         header();                                                // puts the AI's name on the button
         updateSendBtn();
