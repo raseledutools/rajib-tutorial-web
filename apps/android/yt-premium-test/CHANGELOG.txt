@@ -1,3 +1,4 @@
+• AI Chat: নিচের বক্স নতুন করে সাজানো (AI বাছার বাটনসহ), code-এর সাদা বাক্স বাদ, ভেতরের কাজের ছবি আর উত্তরে আসবে না
 • AI Chat: ক্যামেরা, একসাথে অনেক ছবি/ফাইল, চ্যাট খোঁজা, সময় অনুযায়ী শুভেচ্ছা, আর উত্তর আসতে কত সেকেন্ড হলো দেখায়
 • AI Chat: new look: thinking / running-step rows, new fonts, new input box and icons
 • Ras AI Keyboard: Gemini error 400 handled, and the full error message is now shown

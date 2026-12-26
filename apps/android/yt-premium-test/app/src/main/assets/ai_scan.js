@@ -106,8 +106,13 @@ all.slice(-30).forEach(function(e){
   main.concat(steps).sort(function(a,b){return a===b?0:(a.compareDocumentPosition(b)&4?-1:1);}).forEach(function(b){
     if(steps.indexOf(b)>=0)stepOf(b,add);else blocks(b,add);});
   e.querySelectorAll('pre').forEach(function(p){var c=p.querySelector('code'),x=(c||p).textContent.replace(/\n+$/,'');if(x.trim()&&!seen['code'+x.slice(0,300)])add({t:'code',x:x.slice(0,60000),lang:''});});
-  e.querySelectorAll('img').forEach(function(i){img(i,add);});
-  e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200){try{add({t:'img',u:c.toDataURL()});}catch(x){}}});
+  var boxes=steps.map(function(s){
+    if(!s.matches('button'))return s;
+    var id=s.getAttribute('aria-controls'),x=(id&&document.getElementById(id))||s.nextElementSibling;
+    return x&&!x.matches(BODY)&&!x.querySelector(BODY)?x:s;});
+  function hidden(el){return !me&&(!!el.closest('details,model-thoughts,.thoughts-container,[data-testid*="thinking"]')||boxes.some(function(x){return x.contains(el);}));}
+  e.querySelectorAll('img').forEach(function(i){if(!hidden(i))img(i,add);});
+  e.querySelectorAll('canvas').forEach(function(c){if(c.width>=200&&!hidden(c)){try{add({t:'img',u:c.toDataURL()});}catch(x){}}});
   files(e.closest('[data-testid^="conversation-turn-"],[data-test-render-count]')||e,add);
   if(e.querySelector('iframe,.artifact-block-cell'))add({t:'card',u:'',n:'চার্ট / আর্টিফ্যাক্ট'});
   if(parts.length)out.push({me:me,b:parts});

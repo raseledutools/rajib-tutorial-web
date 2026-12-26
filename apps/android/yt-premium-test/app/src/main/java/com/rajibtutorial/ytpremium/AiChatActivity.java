@@ -84,7 +84,7 @@ public class AiChatActivity extends Activity {
     private final List<String> sigs = new ArrayList<>();           // what each drawn turn looked like: only changed turns are redrawn
     private LinearLayout footer, welcomeBox;
     private LinearLayout typing;
-    private TextView fab;
+    private ImageView fab;
     private ObjectAnimator pulse;
     private boolean busy;                                    // the AI is writing right now (its own stop button is on the page)
     private long lastBusyCheck;
@@ -225,12 +225,8 @@ public class AiChatActivity extends Activity {
         list.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         welcomeBox = new LinearLayout(this);
         stage.addView(welcomeBox, new FrameLayout.LayoutParams(-1, -1));
-        fab = new TextView(this);
-        fab.setText("↓");
-        fab.setTextColor(TEXT);
-        fab.setTextSize(20);
-        fab.setGravity(Gravity.CENTER);
-        fab.setBackground(Ui.round(this, 0xFF4A4945, 22));
+        fab = ClaudeUi.button(this, "12,5 12,19;6,13 12,19 18,13", TEXT, null);
+        fab.setBackground(Ui.round(this, 0xF22C2C2C, 22));
         fab.setElevation(dp(4));
         fab.setVisibility(View.GONE);
         fab.setOnClickListener(v -> scroll.smoothScrollTo(0, list.getHeight()));
@@ -326,14 +322,11 @@ public class AiChatActivity extends Activity {
         attScroll.setVisibility(View.GONE);
         outer.addView(attScroll, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.BOTTOM);
+        card.setOrientation(LinearLayout.VERTICAL);
         android.graphics.drawable.GradientDrawable pill = Ui.round(this, SURFACE, 30);
         pill.setStroke(dp(1), 0xFF3A3A3A);
         card.setBackground(pill);
-        card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        ImageView plus = ClaudeUi.button(this, ClaudeUi.PLUS, TEXT, v -> pickAttachment());
-        plus.setBackground(Ui.round(this, BUBBLE, 22));
-        card.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        card.setPadding(dp(8), dp(6), dp(8), dp(8));
         input = new EditText(this);
         input.setHint("উত্তর লিখুন…");
         input.setHintTextColor(MUTED);
@@ -341,20 +334,40 @@ public class AiChatActivity extends Activity {
         input.setTextSize(17);
         input.setTypeface(ChatFonts.sans);
         input.setMaxLines(6);
-        input.setMinHeight(dp(44));
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setBackground(null);
-        input.setPadding(dp(12), dp(9), dp(8), dp(9));
-        card.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        input.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView plus = ClaudeUi.button(this, ClaudeUi.PLUS, TEXT, v -> pickAttachment());
+        plus.setBackground(Ui.round(this, BUBBLE, 22));
+        row.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        modelChip = new TextView(this);
+        modelChip.setTextColor(TEXT);
+        modelChip.setTextSize(14.5f);
+        modelChip.setTypeface(ChatFonts.sans);
+        modelChip.setSingleLine(true);
+        modelChip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        modelChip.setGravity(Gravity.CENTER);
+        modelChip.setBackground(Ui.round(this, BUBBLE, 22));
+        modelChip.setPadding(dp(16), 0, dp(16), 0);
+        modelChip.setMaxWidth(dp(170));
+        modelChip.setOnClickListener(v -> chooseAi());
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, dp(44));
+        cp.leftMargin = dp(8);
+        row.addView(modelChip, cp);
+        row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         ImageView mic = ClaudeUi.button(this, ClaudeUi.MIC, TEXT, v -> listen());
         mic.setBackground(Ui.round(this, BUBBLE, 22));
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(44), dp(44));
         mp.rightMargin = dp(8);
-        card.addView(mic, mp);
+        row.addView(mic, mp);
         sendBtn = new TextView(this);
         sendBtn.setGravity(Gravity.CENTER);
         sendBtn.setOnClickListener(v -> { if (busy) stop(); else send(); });
-        card.addView(sendBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(sendBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -362,6 +375,7 @@ public class AiChatActivity extends Activity {
         });
         outer.addView(card, new LinearLayout.LayoutParams(-1, -2));
         screen.addView(outer, new LinearLayout.LayoutParams(-1, -2));
+        header();                                                // puts the AI's name on the button
         updateSendBtn();
     }
 
@@ -372,8 +386,6 @@ public class AiChatActivity extends Activity {
                 Ui.round(this, busy || !empty ? ACCENT : 0xFF55544F, 22), ClaudeUi.icon(busy ? ClaudeUi.STOP : ClaudeUi.UP, Color.WHITE)});
         bg.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
         sendBtn.setBackground(bg);
-        float sc = busy || !empty ? 1.08f : 1f;
-        sendBtn.animate().scaleX(sc).scaleY(sc).setDuration(120).start();
     }
 
     private void checkBusy() {
