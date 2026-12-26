@@ -1,11 +1,27 @@
 """slides/*.jpg + narration.txt (one line per slide) + presenter.jpg (still) -> out/presentation.mp4; each scripts/<name>.txt -> out/<name>.mp4"""
 import glob, os, subprocess, numpy as np, soundfile as sf
-from kokoro_onnx import Kokoro
+import re
+import sherpa_onnx as so
 from PIL import Image, ImageDraw, ImageFont
 
 photo = Image.open('presenter.jpg')
 font = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', s)
-tts = Kokoro('kokoro-v1.0.onnx', 'voices-v1.0.bin')
+M = 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11/'
+tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(num_threads=4, supertonic=so.OfflineTtsSupertonicModelConfig(
+    duration_predictor=M + 'duration_predictor.int8.onnx', text_encoder=M + 'text_encoder.int8.onnx',
+    vector_estimator=M + 'vector_estimator.int8.onnx', vocoder=M + 'vocoder.int8.onnx', tts_json=M + 'tts.json',
+    unicode_indexer=M + 'unicode_indexer.bin', voice_style=M + 'voice.bin'))))
+
+
+def speak(line):
+    """sentence by sentence, so long slides are never cut"""
+    g = so.GenerationConfig()
+    g.sid, g.num_steps, g.speed, g.extra = 7, 12, 1.0, {'lang': 'en'}
+    out = []
+    for sentence in re.split(r'(?<=[.!?;])\s+', line.strip()):
+        r = tts.generate(sentence, g)
+        out += [np.array(r.samples, dtype=np.float32), np.zeros(int(r.sample_rate * .25), dtype=np.float32)]
+    return np.concatenate(out), r.sample_rate
 
 
 def make(name, script, voice_dir):
@@ -14,10 +30,10 @@ def make(name, script, voice_dir):
     for i, line in enumerate(text, 1):
         mine = sorted(glob.glob(f'{voice_dir}/{i:02d}.*'))      # your own recording of this slide, if present
         if mine:
-            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mine[0], '-ac', '1', '-ar', '24000', 'mine.wav'], check=True)
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mine[0], '-ac', '1', '-ar', '44100', 'mine.wav'], check=True)
             a, sr = sf.read('mine.wav')
         else:
-            a, sr = tts.create(line, voice='am_michael', speed=0.95, lang='en-us')
+            a, sr = speak(line)
         a = np.concatenate([np.zeros(int(sr * .4)), a, np.zeros(int(sr * .7))])
         sf.write(f'a{i}.wav', a, sr)
         frame = Image.new('RGB', (1920, 1080), (25, 28, 34))
