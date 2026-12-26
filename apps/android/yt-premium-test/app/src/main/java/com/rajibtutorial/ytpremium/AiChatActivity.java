@@ -1948,8 +1948,11 @@ public class AiChatActivity extends Activity {
         l.setTextSize(12.5f);
         head.addView(l, new LinearLayout.LayoutParams(0, -2, 1f));
         String lw = lang.toLowerCase();
-        if (lw.equals("html") || lw.equals("svg") || (lw.isEmpty() && src.trim().toLowerCase().startsWith("<!doctype html"))) {
-            TextView pv = action("▶ প্রিভিউ", v -> preview(src, lw.equals("svg")));
+        // the page does not always say what the code is, so look at how it starts too
+        String start = src.trim().toLowerCase();
+        final boolean isSvg = lw.equals("svg") || start.startsWith("<svg");
+        if (isSvg || lw.equals("html") || start.startsWith("<!doctype html") || start.startsWith("<html")) {
+            TextView pv = action("▶ প্রিভিউ", v -> preview(src, isSvg));
             pv.setTextColor(ACCENT);
             head.addView(pv, new LinearLayout.LayoutParams(-2, dp(38)));
         }
@@ -1992,17 +1995,40 @@ public class AiChatActivity extends Activity {
         }
     }
 
+    /** the code running as a page, full screen; it cannot read files and its links do not leave the preview */
     private void preview(String src, boolean svg) {
-        WebView wv = new WebView(this);
+        final WebView wv = new WebView(this);
         wv.getSettings().setJavaScriptEnabled(true);
+        wv.getSettings().setDomStorageEnabled(true);
         wv.getSettings().setAllowFileAccess(false);
+        wv.getSettings().setAllowContentAccess(false);
         wv.setBackgroundColor(Color.WHITE);
-        String page = svg ? "<html><body style='margin:0;background:#fff'>" + src + "</body></html>" : src;
+        wv.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) { return true; }
+        });
+        wv.setWebChromeClient(new android.webkit.WebChromeClient());          // alert() and confirm() work
+        final String page = svg ? "<html><head><meta name='viewport' content='width=device-width'></head><body style='margin:0;background:#fff'>" + src + "</body></html>" : src;
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(BG);
+        col.setFitsSystemWindows(true);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView back = ClaudeUi.button(this, ClaudeUi.BACK, TEXT, v -> d.dismiss());
+        back.setContentDescription("বন্ধ");
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView name = ClaudeUi.row(this, "প্রিভিউ", TEXT, 17);
+        bar.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView again = ClaudeUi.button(this, ClaudeUi.RETRY, TEXT, v -> wv.loadDataWithBaseURL("https://preview.local/", page, "text/html", "UTF-8", null));
+        again.setContentDescription("আবার চালাও");
+        bar.addView(again, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        col.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        d.setContentView(col);
+        d.setOnDismissListener(x -> { col.removeView(wv); wv.destroy(); });
         wv.loadDataWithBaseURL("https://preview.local/", page, "text/html", "UTF-8", null);
-        AlertDialog d = new AlertDialog.Builder(this).setTitle("প্রিভিউ").setView(wv).setPositiveButton("বন্ধ", null).create();
-        d.setOnDismissListener(x -> wv.destroy());
         d.show();
-        if (d.getWindow() != null) d.getWindow().setLayout(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.8f));
     }
 
     private void table(LinearLayout col, JSONArray rows) {
