@@ -65,8 +65,9 @@ import java.util.Map;
 public class AiChatActivity extends Activity {
 
     // Claude-app look
-    private static final int BG = 0xFF1A1A1A, SURFACE = 0xFF212121, BUBBLE = 0xFF2C2C2C, TEXT = 0xFFF0EEE6, MUTED = 0xFF9C9A92,
-            ACCENT = 0xFFD97757, CODE_BG = 0xFF1B1B1A, CODE_HEAD = 0xFF2B2B29, LINK = 0xFF7FB4E8;
+    private static int BG, SURFACE, BUBBLE, TEXT, MUTED, LINK, EDGE;          // set by applyColours()
+    private static final int ACCENT = 0xFFD97757, CODE_BG = 0xFF1B1B1A, CODE_HEAD = 0xFF2B2B29;
+    private boolean light;
 
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
@@ -98,9 +99,11 @@ public class AiChatActivity extends Activity {
     private HorizontalScrollView attScroll;
     private static File shot;                                 // the photo the camera is writing
     private TextView doing;                                   // "writing… 12s"
+    private TextView steps;                                   // opened by tapping that line
+    private boolean stepsOpen;
     private long workStart;
     private float fs = 1f;                                   // text size
-    private static final int REQ_FILE = 71, REQ_VOICE = 72, REQ_CAMERA = 73, REQ_CAMERA_PERM = 74;
+    private static final int REQ_FILE = 71, REQ_VOICE = 72, REQ_CAMERA = 73, REQ_CAMERA_PERM = 74, REQ_TALK = 75;
     private String limitJs;
     private long lastLimitCheck, limitShownAt, lastSwitch;
     private String handoffTo = "";
@@ -169,6 +172,7 @@ public class AiChatActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        applyColours();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -221,12 +225,22 @@ public class AiChatActivity extends Activity {
         typing.addView(writing);
         typing.setPadding(0, dp(14), 0, dp(4));
         typing.setVisibility(View.GONE);
+        steps = new TextView(this);
+        steps.setTextColor(MUTED);
+        steps.setTextSize(13.5f);
+        steps.setTypeface(ChatFonts.sans);
+        steps.setBackground(Ui.round(this, BUBBLE, 12));
+        steps.setPadding(dp(14), dp(10), dp(14), dp(10));
+        steps.setVisibility(View.GONE);
+        typing.setOnClickListener(v -> { stepsOpen = !stepsOpen; thinking(); });
+        footer.setOrientation(LinearLayout.VERTICAL);
         footer.addView(typing);
+        footer.addView(steps, new LinearLayout.LayoutParams(-1, -2));
         list.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         welcomeBox = new LinearLayout(this);
         stage.addView(welcomeBox, new FrameLayout.LayoutParams(-1, -1));
         fab = ClaudeUi.button(this, "12,5 12,19;6,13 12,19 18,13", TEXT, null);
-        fab.setBackground(Ui.round(this, 0xF22C2C2C, 22));
+        fab.setBackground(Ui.round(this, BUBBLE, 22));
         fab.setElevation(dp(4));
         fab.setVisibility(View.GONE);
         fab.setOnClickListener(v -> scroll.smoothScrollTo(0, list.getHeight()));
@@ -265,6 +279,33 @@ public class AiChatActivity extends Activity {
     }
 
     // ---------- pieces of the screen ----------
+
+    /** 0 = like the phone, 1 = light, 2 = dark */
+    private void applyColours() {
+        int choice = getSharedPreferences("ytp", MODE_PRIVATE).getInt("chat_theme", 0);
+        boolean night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        light = choice == 1 || choice == 0 && !night;
+        BG = light ? 0xFFFAF9F5 : 0xFF1A1A1A;
+        SURFACE = light ? 0xFFFFFFFF : 0xFF212121;
+        BUBBLE = light ? 0xFFF0EEE6 : 0xFF2C2C2C;
+        TEXT = light ? 0xFF1F1E1D : 0xFFF0EEE6;
+        MUTED = light ? 0xFF73726C : 0xFF9C9A92;
+        LINK = light ? 0xFF2462A8 : 0xFF7FB4E8;
+        EDGE = light ? 0xFFDEDCD1 : 0xFF3A3A3A;
+        Md.light = ClaudeUi.light = light;
+        int flags = 0;                                          // dark status bar icons on the light page
+        if (light && android.os.Build.VERSION.SDK_INT >= 23) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (light && android.os.Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    private void themeMenu() {
+        final int now = main.getInt("chat_theme", 0);
+        String[] names = {"ফোনের মতো", "লাইট", "ডার্ক"};
+        names[now >= 0 && now < 3 ? now : 0] += "   ✓";
+        ClaudeUi.sheet(this, "থিম", names, (d, w) -> { main.edit().putInt("chat_theme", w).apply(); recreate(); });
+    }
 
     private void buildHeader() {
         LinearLayout bar = new LinearLayout(this);
@@ -326,7 +367,7 @@ public class AiChatActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         android.graphics.drawable.GradientDrawable pill = Ui.round(this, SURFACE, 30);
-        pill.setStroke(dp(1), 0xFF3A3A3A);
+        pill.setStroke(dp(1), EDGE);
         card.setBackground(pill);
         card.setPadding(dp(8), dp(6), dp(8), dp(8));
         input = new EditText(this);
@@ -354,12 +395,18 @@ public class AiChatActivity extends Activity {
         modelChip.setGravity(Gravity.CENTER);
         modelChip.setBackground(Ui.round(this, BUBBLE, 22));
         modelChip.setPadding(dp(16), 0, dp(16), 0);
-        modelChip.setMaxWidth(dp(170));
+        modelChip.setMaxWidth(dp(118));
         modelChip.setOnClickListener(v -> chooseAi());
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, dp(44));
         cp.leftMargin = dp(8);
         row.addView(modelChip, cp);
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        wave = ClaudeUi.button(this, "4,10 4,14;8,7 8,17;12,4 12,20;16,8 16,16;20,10 20,14", TEXT, v -> toggleTalk());
+        wave.setContentDescription("ভয়েস কথা");
+        wave.setBackground(Ui.round(this, BUBBLE, 22));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        wp.rightMargin = dp(8);
+        row.addView(wave, wp);
         ImageView mic = ClaudeUi.button(this, ClaudeUi.MIC, TEXT, v -> listen());
         mic.setBackground(Ui.round(this, BUBBLE, 22));
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(44), dp(44));
@@ -385,7 +432,7 @@ public class AiChatActivity extends Activity {
     private void updateSendBtn() {
         boolean empty = input.getText().toString().trim().isEmpty() && atts.isEmpty();
         android.graphics.drawable.LayerDrawable bg = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                Ui.round(this, busy || !empty ? ACCENT : 0xFF55544F, 22), ClaudeUi.icon(busy ? ClaudeUi.STOP : ClaudeUi.UP, Color.WHITE)});
+                Ui.round(this, busy || !empty ? ACCENT : light ? 0xFFCFCCC2 : 0xFF55544F, 22), ClaudeUi.icon(busy ? ClaudeUi.STOP : ClaudeUi.UP, Color.WHITE)});
         bg.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
         sendBtn.setBackground(bg);
     }
@@ -566,6 +613,15 @@ public class AiChatActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REQ_CAMERA) {
             if (res == RESULT_OK && shot != null && shot.length() > 0) takePhoto(shot);
+            return;
+        }
+        if (req == REQ_TALK) {
+            ArrayList<String> r = res == RESULT_OK && data != null ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
+            if (!talking || r == null || r.isEmpty()) { endTalk(); return; }
+            answerBefore = lastAnswer();
+            input.setText(r.get(0));
+            waitingAnswer = true;
+            send();
             return;
         }
         if (res != RESULT_OK || data == null) return;
@@ -795,13 +851,14 @@ public class AiChatActivity extends Activity {
     // ---------- the ⋮ menu: old chats, text size, report ----------
 
     private void menu() {
-        ClaudeUi.sheet(this, null, new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🏠  হোম স্ক্রিনে শর্টকাট", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি"}, (d, w) -> {
+        ClaudeUi.sheet(this, null, new String[]{"🕘  পুরনো চ্যাট", "↪  অন্য AI-তে নিয়ে যাও", "🔁  অটো সুইচ (লিমিট শেষ হলে)", "🏠  হোম স্ক্রিনে শর্টকাট", "🔠  লেখার সাইজ", "🌐  আসল পেজ", "🔧  রিপোর্ট কপি", "🌓  থিম (লাইট / ডার্ক)"}, (d, w) -> {
             if (w == 0) openDrawer();
             else if (w == 1) pickHandoff();
             else if (w == 2) rotationMenu();
             else if (w == 3) pinShortcut();
             else if (w == 4) sizeMenu();
             else if (w == 5) pageMode();
+            else if (w == 7) themeMenu();
             else report();
         });
     }
@@ -874,7 +931,7 @@ public class AiChatActivity extends Activity {
         drawer.setOnClickListener(v -> closeDrawer());
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(CODE_BG);
+        panel.setBackgroundColor(light ? 0xFFF5F4ED : CODE_BG);
         panel.setClickable(true);
         TextView fresh = ClaudeUi.row(this, "＋  নতুন চ্যাট", ACCENT, 17);
         fresh.setOnClickListener(v -> { closeDrawer(); newChat(); });
@@ -1302,15 +1359,87 @@ public class AiChatActivity extends Activity {
     }
 
     /** the "writing…" sign: while a message is going out or the answer is still changing */
+    /** the steps of the answer being written, as far as the AI page shows them */
+    private String currentSteps() {
+        StringBuilder sb = new StringBuilder("AI: " + nameOf(id));
+        JSONObject t = cur == null || cur.length() == 0 ? null : cur.optJSONObject(cur.length() - 1);
+        JSONArray b = t == null || t.optBoolean("me") ? null : t.optJSONArray("b");
+        for (int i = 0; b != null && i < b.length(); i++) {
+            JSONObject o = b.optJSONObject(i);
+            if (o != null && "step".equals(o.optString("t"))) sb.append("\n• ").append(o.optString("x"));
+        }
+        return sb.toString();
+    }
+
+    // ---------- voice talk: you speak, it is sent, the answer is read aloud, then it listens again ----------
+
+    private boolean talking, waitingAnswer;
+    private String answerBefore = "";
+    private android.speech.tts.TextToSpeech tts;
+    private ImageView wave;
+
+    private String lastAnswer() {
+        int n = cur == null ? 0 : cur.length();
+        JSONObject t = n == 0 ? null : cur.optJSONObject(n - 1);
+        return t == null || t.optBoolean("me") ? "" : wholeOf(n - 1);
+    }
+
+    private void toggleTalk() {
+        if (talking) { endTalk(); toast("ভয়েস কথা বন্ধ"); return; }
+        talking = true;
+        wave.setBackground(Ui.round(this, ACCENT, 22));
+        if (tts == null) tts = new android.speech.tts.TextToSpeech(getApplicationContext(), status -> { });
+        talkListen();
+    }
+
+    private void talkListen() {
+        if (!talking || released) return;
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "বলুন…");
+        try { startActivityForResult(i, REQ_TALK); } catch (ActivityNotFoundException e) { endTalk(); toast("ভয়েস টাইপিং এই ফোনে নেই"); }
+    }
+
+    private void endTalk() {
+        talking = waitingAnswer = false;
+        if (tts != null) tts.stop();
+        if (wave != null) wave.setBackground(Ui.round(this, BUBBLE, 22));
+    }
+
+    private void speakAnswer() {
+        if (!waitingAnswer || tts == null) return;
+        String full = lastAnswer();
+        if (full.isEmpty() || full.equals(answerBefore)) return;
+        waitingAnswer = false;
+        String say = Md.clean(full.replaceAll("(?s)```.*?```", " ").replaceAll("[*#`>|_]", ""));
+        if (say.length() > 3500) say = say.substring(0, 3500);
+        tts.setLanguage(say.matches("(?s).*[\\u0980-\\u09FF].*") ? new java.util.Locale("bn", "BD") : java.util.Locale.US);
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+            @Override public void onStart(String u) { }
+            @Override public void onDone(String u) { UI.post(() -> talkListen()); }
+            @Override public void onError(String u) { UI.post(() -> endTalk()); }
+        });
+        java.util.HashMap<String, String> p = new java.util.HashMap<>();
+        p.put(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, "answer");
+        if (say.isEmpty() || tts.speak(say, android.speech.tts.TextToSpeech.QUEUE_FLUSH, p) != android.speech.tts.TextToSpeech.SUCCESS) talkListen();
+    }
+
     private void thinking() {
         boolean on = sending || busy || (hasTurns && System.currentTimeMillis() - lastChange < 2800);
         if (on && typing.getChildCount() > 0) typing.getChildAt(0).invalidate();
         if (on) {
             if (typing.getVisibility() != View.VISIBLE) workStart = System.currentTimeMillis();
             long sec = (System.currentTimeMillis() - workStart) / 1000;
-            String line = (sending ? "পাঠানো হচ্ছে" : busy ? "উত্তর তৈরি হচ্ছে" : "লিখছে") + "  " + (sec < 60 ? sec + "s" : sec / 60 + "m " + sec % 60 + "s");
+            String line = (sending ? "পাঠানো হচ্ছে" : busy ? "উত্তর তৈরি হচ্ছে" : "লিখছে") + "  " + (sec < 60 ? sec + "s" : sec / 60 + "m " + sec % 60 + "s") + (stepsOpen ? "  ⌄" : "  ›");
             if (!line.contentEquals(doing.getText())) doing.setText(line);
         }
+        steps.setVisibility(on && stepsOpen ? View.VISIBLE : View.GONE);
+        if (on && stepsOpen) {
+            String d = currentSteps();
+            if (!d.contentEquals(steps.getText())) steps.setText(d);
+        }
+        if (!on) speakAnswer();
         if (on == (typing.getVisibility() == View.VISIBLE)) return;
         typing.setVisibility(on ? View.VISIBLE : View.GONE);
         if (on) {
@@ -1746,6 +1875,7 @@ public class AiChatActivity extends Activity {
     protected void onDestroy() {
         released = true;
         UI.removeCallbacks(poll);
+        if (tts != null) tts.shutdown();
         AiChatHost.detach(webLayer);
         AiChatHost.detach(popupLayer);
         AiChatHost.owned = false;

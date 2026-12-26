@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 final class Md {
     private Md() { }
 
+    static boolean light;   // the chat screen's theme
+
     /** the AI sites draw some icons with private-use characters that no phone font has: they show as broken boxes */
     static String clean(String s) {
         return s == null ? "" : s.replaceAll("[\\uE000-\\uF8FF\\uFFFD\\u200B-\\u200F\\uFEFF]", "").replaceAll("[ \\t]{2,}", " ").trim();
@@ -42,11 +44,11 @@ final class Md {
             } else if (l.startsWith("> ")) {
                 inline(out, l.substring(2), linkColor);
                 out.setSpan(new LeadingMarginSpan.Standard(Ui.dp(c, 14)), start, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                out.setSpan(new ForegroundColorSpan(0xFFB7B5AD), start, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(light ? 0xFF5F5E58 : 0xFFB7B5AD), start, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new StyleSpan(Typeface.ITALIC), start, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (l.equals("---")) {
                 out.append("────────────");
-                out.setSpan(new ForegroundColorSpan(0xFF5A5954), start, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(light ? 0xFFCFCCC2 : 0xFF5A5954), start, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else {
                 int indent = 0;
                 while (indent < l.length() && l.charAt(indent) == ' ') indent++;
@@ -79,7 +81,7 @@ final class Md {
             } else if (m.group(2) != null) {
                 out.append(m.group(2));
                 out.setSpan(new TypefaceSpan("monospace"), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                out.setSpan(new ForegroundColorSpan(0xFFF2B8A2), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(light ? 0xFFA8442A : 0xFFF2B8A2), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new RelativeSizeSpan(0.92f), from, out.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else if (m.group(3) != null) {
                 out.append(m.group(3));

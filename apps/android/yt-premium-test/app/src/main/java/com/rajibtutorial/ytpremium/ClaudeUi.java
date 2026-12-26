@@ -12,6 +12,8 @@ import android.widget.*;
 final class ClaudeUi {
     private ClaudeUi() { }
 
+    static boolean light;   // the chat screen's theme, used by the bottom sheets
+
     /** strokes on a 24x24 grid: strokes split by ';', points by space */
     static final String MENU = "4,9 19,9;4,15 14,15",
             EDIT = "12,4 6,4 4,6 4,18 6,20 18,20 20,18 20,12;9,15 10,11 18,3 21,6 13,14 9,15",
@@ -68,16 +70,16 @@ final class ClaudeUi {
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(Ui.dp(c, 8), Ui.dp(c, 12), Ui.dp(c, 8), Ui.dp(c, 16));
-        if (title != null) col.addView(row(c, title, 0xFF9C9A92, 14));
+        if (title != null) col.addView(row(c, title, light ? 0xFF73726C : 0xFF9C9A92, 14));
         for (int i = 0; i < items.length; i++) {
             final int w = i;
-            TextView t = row(c, items[i], 0xFFF0EEE6, 16);
+            TextView t = row(c, items[i], light ? 0xFF1F1E1D : 0xFFF0EEE6, 16);
             t.setOnClickListener(v -> { d.dismiss(); l.onClick(d, w); });
             col.addView(t);
         }
         ScrollView s = new ScrollView(c);
         s.addView(col);
-        s.setBackground(Ui.round(c, 0xFF30302E, 24));
+        s.setBackground(Ui.round(c, light ? 0xFFFFFFFF : 0xFF30302E, 24));
         d.setContentView(s);
         d.show();
         Window w = d.getWindow();
