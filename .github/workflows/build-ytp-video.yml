@@ -8,6 +8,10 @@ on:
       - '.github/workflows/build-ytp-video.yml'
   workflow_dispatch:
 
+concurrency:
+  group: ytp-video
+  cancel-in-progress: true
+
 jobs:
   video:
     runs-on: ubuntu-latest
