@@ -1199,7 +1199,7 @@ public class AiKeyboard extends InputMethodService {
 
     private LinearLayout row(LinearLayout parent) {
         LinearLayout r = new LinearLayout(this);
-        parent.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(this, 51)));
+        parent.addView(r, new LinearLayout.LayoutParams(-1, Ui.dp(this, 43)));      // flatter rows
         return r;
     }
 
@@ -1207,7 +1207,7 @@ public class AiKeyboard extends InputMethodService {
         TextView t = new Key(this);
         t.setText(label);
         t.setTextColor(Color.WHITE);
-        t.setTextSize(label.length() > 1 ? 15 : 23);
+        t.setTextSize(label.length() > 1 ? 15 : 22);
         t.setGravity(Gravity.CENTER);
         t.setBackground(face(0xFF3C3D40, 7));
         t.setOnClickListener(l);
@@ -1235,7 +1235,7 @@ public class AiKeyboard extends InputMethodService {
     }
 
     private android.graphics.drawable.Drawable face(int color, int radius) {
-        return new android.graphics.drawable.InsetDrawable(Ui.round(this, color, radius), Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3));
+        return new android.graphics.drawable.InsetDrawable(Ui.round(this, color, radius), Ui.dp(this, 1), Ui.dp(this, 3), Ui.dp(this, 1), Ui.dp(this, 3));      // wider keys: a thinner gap on the sides
     }
 
     // 4. fast typing: when the next key goes down before the last one is lifted, type the last one first
