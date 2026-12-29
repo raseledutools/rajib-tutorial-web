@@ -1074,21 +1074,55 @@ ipcMain.handle('net:log', (e) => trusted(e) ? netLogRead() : '');
    ("SharedAccess") service and the Wi-Fi adapter, which is the actual networking refresh a full reboot gives. */
 const NETFIX_TASK = 'RajibTutorialNetFix';
 function netFixScriptPath() { return path.join(app.getPath('userData'), 'netfix.ps1'); }
+function netFixResultPath() { return path.join(app.getPath('userData'), 'netfix-result.txt'); }
 function netFixSetup(e) {
   if (!trusted(e)) return Promise.resolve(false);
   return new Promise((resolve) => {
     try {
       fs.writeFileSync(netFixScriptPath(), [
+        '$log = {}',
         'Set-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters" -Name DefaultTTL -Value 65 -Type DWord -Force',
         'try { Restart-Service SharedAccess -Force -ErrorAction SilentlyContinue } catch {}',
         'try { Get-NetAdapter | Where-Object { $_.InterfaceDescription -match "Wireless|Wi-Fi|AC 3165" } | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue } catch {}',
+        /* The real fix: the broadband (PPPoE) connection never shows up as a modern "connection profile", so the
+           built-in Mobile Hotspot can only bind to Ethernet (no real internet there) — explicitly share the
+           broadband connection with classic ICS instead, same as the old "Sharing" tab checkbox, onto the Wi-Fi
+           Direct virtual adapter Mobile Hotspot itself creates (never the physical Wi-Fi station adapter, so this
+           never touches the PC's own Wi-Fi connection). */
+        'try {',
+        '  $share = New-Object -ComObject HNetCfg.HNetShare',
+        '  $found = @()',
+        '  $pub = $null; $priv = $null',
+        '  foreach ($c in $share.EnumEveryConnection) {',
+        '    $p = $share.NetConnectionProps($c)',
+        '    $found += ($p.Name + " / " + $p.DeviceName)',
+        '    if ($p.Name -eq "Broadband Connection") { $pub = $c }',
+        '    if ($p.DeviceName -match "Wi-Fi Direct Virtual|Hosted Network|Virtual.*Wi-Fi") { $priv = $c }',
+        '  }',
+        '  $msg = "ICS candidates: " + ($found -join "; ")',
+        '  if ($pub -and $priv) {',
+        '    $cp = $share.INetSharingConfigurationForINetConnection($pub)',
+        '    if (-not $cp.SharingEnabled) { $cp.EnableSharing(0) }',
+        '    $cr = $share.INetSharingConfigurationForINetConnection($priv)',
+        '    if (-not $cr.SharingEnabled) { $cr.EnableSharing(1) }',
+        '    $msg += " | ICS শেয়ার করা হলো: Broadband Connection -> " + $priv.Name',
+        '  } else { $msg += " | public বা private পাওয়া যায়নি (pub=" + [bool]$pub + ", priv=" + [bool]$priv + ")" }',
+        '  Set-Content -Path ' + psLit(netFixResultPath()) + ' -Value $msg -Encoding UTF8',
+        '} catch { Set-Content -Path ' + psLit(netFixResultPath()) + ' -Value ("ICS error: " + $_.Exception.Message) -Encoding UTF8 }',
       ].join('\n'), 'utf8');
     } catch (_) { return resolve(false); }
     const ps = 'schtasks /Create /TN "' + NETFIX_TASK + '" /TR "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"' + netFixScriptPath() + '\\"" /SC ONCE /ST 00:00 /RL HIGHEST /RU SYSTEM /F; schtasks /Run /TN "' + NETFIX_TASK + '"';
     const enc = Buffer.from(ps, 'utf16le').toString('base64');
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       'Start-Process powershell -Verb RunAs -WindowStyle Hidden -ArgumentList \'-NoProfile\',\'-EncodedCommand\',\'' + enc + '\' -Wait'],
-      { windowsHide: true, timeout: 30000 }, (err) => { netLog('Net fix setup ' + (err ? 'cancel/error হয়েছে' : 'হয়ে গেছে, এখন থেকে restart লাগবে না')); resolve(!err); });
+      { windowsHide: true, timeout: 30000 }, (err) => {
+        netLog('Net fix setup ' + (err ? 'cancel/error হয়েছে' : 'হয়ে গেছে, এখন থেকে restart লাগবে না'));
+        if (err) return resolve(false);
+        setTimeout(() => {
+          try { netLog(fs.readFileSync(netFixResultPath(), 'utf8').trim()); } catch (_) {}
+          resolve(true);
+        }, 4000);
+      });
   });
 }
 /* Silent, no UAC, no reboot: just re-trigger the already-registered SYSTEM task. Does nothing (fails quietly)
@@ -1096,7 +1130,14 @@ function netFixSetup(e) {
 function netFixRun() {
   return new Promise((resolve) => {
     execFile('schtasks.exe', ['/Run', '/TN', NETFIX_TASK], { windowsHide: true, timeout: 15000 },
-      (err) => { netLog('network refresh (SYSTEM task) ' + (err ? 'এখনো setup করা হয়নি বা error' : 'চালানো হলো')); resolve(!err); });
+      (err) => {
+        netLog('network refresh (SYSTEM task) ' + (err ? 'এখনো setup করা হয়নি বা error' : 'চালানো হলো'));
+        if (err) return resolve(false);
+        setTimeout(() => {
+          try { netLog(fs.readFileSync(netFixResultPath(), 'utf8').trim()); } catch (_) {}
+          resolve(true);
+        }, 4000);   // give the SYSTEM task a moment to finish and write its result
+      });
   });
 }
 ipcMain.handle('net:fixTtl', (e) => netFixSetup(e));
