@@ -691,7 +691,7 @@ ipcMain.handle('wifi:name', (e) => new Promise((resolve) => {
 
 // IPC: sidebar "Wi-Fi Hotspot" button → Windows Mobile Hotspot (state / on / off). Main window only.
 // Uses the WinRT NetworkOperatorTetheringManager through Windows PowerShell (no extra install needed).
-function hotspotRun(action) {
+function hotspotRun(action, preferName) {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve({ ok: false, reason: 'unsupported' });
     const ps = [
@@ -703,7 +703,14 @@ function hotspotRun(action) {
       'function Await($op,$t){$m=$asTask.MakeGenericMethod($t);$k=$m.Invoke($null,@($op));$k.Wait(-1)|Out-Null;$k.Result}',
       '[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]|Out-Null',
       '[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]|Out-Null',
-      '$cp=[Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()',
+      /* Windows' own "default internet connection" pick (GetInternetConnectionProfile) is what the hotspot binds
+         to, and it can pick a different adapter than the one actually carrying internet (which is how a PC with
+         working internet ends up with a hotspot that routes nowhere). If we know which connection it should be
+         (the broadband entry), explicitly look for that profile among ALL profiles first and use it instead. */
+      '$all=[Windows.Networking.Connectivity.NetworkInformation]::GetConnectionProfiles()',
+      '$cp=$null',
+      (preferName ? '$cp=$all|Where-Object{$_.ProfileName -eq ' + psLit(preferName) + ' -and $_.GetNetworkConnectivityLevel() -eq [Windows.Networking.Connectivity.NetworkConnectivityLevel]::InternetAccess}|Select-Object -First 1' : ''),
+      'if($cp -eq $null){$cp=[Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()}',
       'if($cp -eq $null){Write-Output (@{ok=$false;reason="noconnection"}|ConvertTo-Json -Compress);exit}',
       '$mgr=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($cp)',
       '$act="' + action + '"',
@@ -723,11 +730,12 @@ function hotspotRun(action) {
       });
   });
 }
-ipcMain.handle('hotspot:state', (e) => trusted(e) ? hotspotRun('state') : null);
+function preferredBroadbandName() { const es = broadbandEntries(); return es.length ? es[0].name : undefined; }
+ipcMain.handle('hotspot:state', (e) => trusted(e) ? hotspotRun('state', preferredBroadbandName()) : null);
 ipcMain.handle('hotspot:toggle', (e, on) => {
   if (!trusted(e)) return null;
   if (!on) writePrefs({ ...readPrefs(), netHotspot: false });
-  return hotspotRun(on ? 'on' : 'off');
+  return hotspotRun(on ? 'on' : 'off', preferredBroadbandName());
 });
 
 /* PC Internet page: dial the Windows broadband (PPPoE) entry with rasdial, using the sign-in Windows has saved.
@@ -957,16 +965,16 @@ async function hotspotRebind() {
   if (hotRebinding) return;
   hotRebinding = true;
   try {
-    const st = await hotspotRun('state');
+    const st = await hotspotRun('state', preferredBroadbandName());
     if (st.ok && st.on) {
       netLog('hotspot rebind করা হচ্ছে (internet connection বদলেছে)');
       await netFixRun();   // no-op/silent until the one-time setup has been done
-      await hotspotRun('off');
+      await hotspotRun('off', preferredBroadbandName());
       await new Promise((res) => setTimeout(res, 2500));
-      let on2 = await hotspotRun('on');
-      if (!on2.ok) { await new Promise((res) => setTimeout(res, 3000)); on2 = await hotspotRun('on'); }   // connection profile may need a moment to appear
+      let on2 = await hotspotRun('on', preferredBroadbandName());
+      if (!on2.ok) { await new Promise((res) => setTimeout(res, 3000)); on2 = await hotspotRun('on', preferredBroadbandName()); }   // connection profile may need a moment to appear
       if (on2.ok) hotBound = on2.profile || '';
-      netLog(on2.ok ? 'hotspot rebind সফল' : 'hotspot rebind error: ' + on2.reason);
+      netLog(on2.ok ? ('hotspot rebind সফল, bound to: ' + (on2.profile || '?')) : 'hotspot rebind error: ' + on2.reason);
     } else {
       hotspotKeep().catch(() => {});
     }
@@ -978,7 +986,7 @@ async function hotspotKeep() {
   if (hotBusy || !pref('netHotspot', false)) return;
   hotBusy = true;
   try {
-    let h = await hotspotRun('state');
+    let h = await hotspotRun('state', preferredBroadbandName());
     if (h.ok && h.on) {
       hotLastError = '';
       /* Hotspot is on, but if the internet connection it was bound to is gone/replaced (PPPoE redial, Wi-Fi switch,
@@ -988,8 +996,8 @@ async function hotspotKeep() {
       return;
     }
     if (!pref('netHotspot', false)) return;   // switched off while we were checking
-    h = await hotspotRun('on');
-    if (h.ok) { hotLastError = ''; hotBound = h.profile || ''; netLog('hotspot বন্ধ ছিল, auto on করা হলো'); }
+    h = await hotspotRun('on', preferredBroadbandName());
+    if (h.ok) { hotLastError = ''; hotBound = h.profile || ''; netLog('hotspot বন্ধ ছিল, auto on করা হলো, bound to: ' + (h.profile || '?')); }
     else if (h.reason !== hotLastError) { hotLastError = h.reason; netLog('hotspot error: ' + h.reason); }   // log a repeating error once
   } finally { hotBusy = false; }
 }
@@ -1000,7 +1008,7 @@ async function hotspotKeep() {
 let lastPeriodicRebind = 0;
 async function hotspotPeriodicRebind() {
   if (!pref('netHotspot', false) || Date.now() - lastPeriodicRebind < 14 * 60000) return;
-  const st = await hotspotRun('state');
+  const st = await hotspotRun('state', preferredBroadbandName());
   if (!st.ok || !st.on) return;
   if (!(await netOnline())) return;
   lastPeriodicRebind = Date.now();
