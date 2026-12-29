@@ -708,17 +708,20 @@ function hotspotRun(action, preferName) {
          working internet ends up with a hotspot that routes nowhere). If we know which connection it should be
          (the broadband entry), explicitly look for that profile among ALL profiles first and use it instead. */
       '$all=[Windows.Networking.Connectivity.NetworkInformation]::GetConnectionProfiles()',
+      '$diag=($all|ForEach-Object{try{$_.ProfileName+":"+[string]$_.GetNetworkConnectivityLevel()}catch{$_.ProfileName+":?"}}) -join ", "',
       '$cp=$null',
-      (preferName ? '$cp=$all|Where-Object{$_.ProfileName -eq ' + psLit(preferName) + ' -and $_.GetNetworkConnectivityLevel() -eq [Windows.Networking.Connectivity.NetworkConnectivityLevel]::InternetAccess}|Select-Object -First 1' : ''),
+      /* Name match only (no connectivity-level filter — that enum check was silently excluding the real
+         connection), case-insensitive and trimmed; PowerShell -eq already ignores case. */
+      (preferName ? '$cp=$all|Where-Object{$_.ProfileName.Trim() -eq ' + psLit(preferName.trim()) + '}|Select-Object -First 1' : ''),
       'if($cp -eq $null){$cp=[Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()}',
-      'if($cp -eq $null){Write-Output (@{ok=$false;reason="noconnection"}|ConvertTo-Json -Compress);exit}',
+      'if($cp -eq $null){Write-Output (@{ok=$false;reason="noconnection";diag=$diag}|ConvertTo-Json -Compress);exit}',
       '$mgr=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($cp)',
       '$act="' + action + '"',
       '$err=""',
       'if($act -eq "on" -and $mgr.TetheringOperationalState -ne 1){$r=Await ($mgr.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
       'if($act -eq "off" -and $mgr.TetheringOperationalState -eq 1){$r=Await ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
       '$cfg=$mgr.GetCurrentAccessPointConfiguration()',
-      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;clients=$mgr.ClientCount;profile=[string]$cp.ProfileName}|ConvertTo-Json -Compress)',
+      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;clients=$mgr.ClientCount;profile=[string]$cp.ProfileName;diag=$diag}|ConvertTo-Json -Compress)',
       '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
     ].join('\n');
     const enc = Buffer.from(ps, 'utf16le').toString('base64');
@@ -974,6 +977,7 @@ async function hotspotRebind() {
       let on2 = await hotspotRun('on', preferredBroadbandName());
       if (!on2.ok) { await new Promise((res) => setTimeout(res, 3000)); on2 = await hotspotRun('on', preferredBroadbandName()); }   // connection profile may need a moment to appear
       if (on2.ok) hotBound = on2.profile || '';
+      if (on2.diag) netLog('available profiles: ' + on2.diag);
       netLog(on2.ok ? ('hotspot rebind সফল, bound to: ' + (on2.profile || '?')) : 'hotspot rebind error: ' + on2.reason);
     } else {
       hotspotKeep().catch(() => {});
