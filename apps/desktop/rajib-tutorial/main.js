@@ -979,6 +979,7 @@ async function hotspotRebind() {
       if (on2.ok) hotBound = on2.profile || '';
       if (on2.diag) netLog('available profiles: ' + on2.diag);
       netLog(on2.ok ? ('hotspot rebind সফল, bound to: ' + (on2.profile || '?')) : 'hotspot rebind error: ' + on2.reason);
+      netDiagSnapshot('post-rebind').catch(() => {});
     } else {
       hotspotKeep().catch(() => {});
     }
@@ -1020,6 +1021,45 @@ async function hotspotPeriodicRebind() {
   await netFixRun();
   await hotspotRebind();
 }
+/* Read-only: what classic ICS currently thinks every connection's sharing role is (public/private/none), never
+   changes anything. Used only to show the full picture in the Log — netFixRun is what actually sets it up. */
+function icsQuery() {
+  return new Promise((resolve) => {
+    const ps = [
+      '$ErrorActionPreference="Stop"', '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8', 'try{',
+      '$share=New-Object -ComObject HNetCfg.HNetShare', '$rows=@()',
+      'foreach($c in $share.EnumEveryConnection){',
+      '$p=$share.NetConnectionProps($c)', '$cfg=$share.INetSharingConfigurationForINetConnection($c)',
+      '$kind="none"', 'if($cfg.SharingEnabled){$kind=if($cfg.SharingConnectionType -eq 0){"public"}else{"private"}}',
+      '$rows+=($p.Name+"("+$p.DeviceName+")="+$kind)',
+      '}', 'Write-Output (@{ok=$true;ics=($rows -join ", ")}|ConvertTo-Json -Compress)',
+      '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
+    ].join('\n');
+    const enc = Buffer.from(ps, 'utf16le').toString('base64');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', enc],
+      { windowsHide: true, timeout: 15000, encoding: 'utf8' }, (err, out) => {
+        if (err && !out) return resolve({ ok: false, reason: 'unavailable' });
+        try { resolve(JSON.parse(String(out || '').trim().split(/\r?\n/).pop())); }
+        catch (_) { resolve({ ok: false, reason: 'unavailable' }); }
+      });
+  });
+}
+/* One line with the whole picture at once — broadband, real connectivity, hotspot binding/clients, ICS sharing
+   — so a single Log entry (tagged by when it was taken) shows everything needed to diagnose "phone has no
+   internet" without guessing which separate check to run. Read-only, safe to call anytime. */
+async function netDiagSnapshot(tag) {
+  try {
+    const s = await netState();
+    const online = await netOnline();
+    const hot = await hotspotRun('state', preferredBroadbandName());
+    const ics = await icsQuery();
+    netLog('[diag:' + tag + '] broadband=' + (s.connected ? 'connected' : 'disconnected') +
+      ', internet=' + (online ? 'আছে' : 'নেই') +
+      ', hotspot=' + (hot.on ? 'on' : 'off') + ' bound_to=' + (hot.profile || '?') + ' clients=' + (hot.clients ?? '?') +
+      (ics.ok ? ' | ICS: ' + ics.ics : ' | ICS query ব্যর্থ: ' + ics.reason));
+  } catch (e) { netLog('[diag:' + tag + '] error: ' + e.message); }
+}
+ipcMain.handle('net:diag', (e) => trusted(e) ? netDiagSnapshot('manual').then(() => true) : null);
 let healthBusy = false;
 /* A PPPoE session can go dead while Windows still shows "Connected" (no LCP/link-down signal) — the interface
    check alone misses this, which is why problems can start hours into a session rather than at startup. Every
@@ -1030,6 +1070,7 @@ async function netHealthCheck() {
   if (healthBusy || !pref('netAuto', true) || Date.now() < netWaitUntil) return;
   healthBusy = true;
   try {
+    await netDiagSnapshot('5min');
     const s = await netState();
     if (!s.entry || !s.connected) return;
     if (await netOnline()) return;
@@ -1043,6 +1084,7 @@ async function netHealthCheck() {
 function netAutoStart() {
   if (process.platform !== 'win32') return;
   netLog('app চালু, auto connect ' + (pref('netAuto', true) ? 'on' : 'off'));
+  setTimeout(() => netDiagSnapshot('startup').catch(() => {}), 8000);
   const tick = () => { if (pref('netAuto', true) && Date.now() >= netWaitUntil) netConnect().catch((e) => netLog('app error: ' + e.message)); };
   tick();
   setInterval(tick, 30000);

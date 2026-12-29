@@ -152,6 +152,7 @@ contextBridge.exposeInMainWorld('ElectronShell', {
     set: (k, v) => ipcRenderer.invoke('net:set', String(k), !!v),
     log: () => ipcRenderer.invoke('net:log'),
     fixTtl: () => ipcRenderer.invoke('net:fixTtl'),
+    diag: () => ipcRenderer.invoke('net:diag'),
     login: (u, p) => ipcRenderer.invoke('net:login', String(u), String(p)),
   },
   focus: {
