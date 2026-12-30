@@ -1134,6 +1134,15 @@ function netFixSetup(e) {
       fs.writeFileSync(netFixScriptPath(), [
         '$log = {}',
         'Set-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters" -Name DefaultTTL -Value 65 -Type DWord -Force',
+        /* Windows turns the hotspot off by itself after ~5 min with no device connected (a power-saving default) —
+           this is why it kept showing as "off" needing our auto-on to catch it. Disabling it here means it never
+           turns off on its own at all. */
+        'try {',
+        '  $icsPath = "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\icssvc\\Settings"',
+        '  if (-not (Test-Path $icsPath)) { New-Item -Path $icsPath -Force | Out-Null }',
+        '  Set-ItemProperty -Path $icsPath -Name PeerlessTimeoutEnabled -Value 0 -Type DWord -Force',
+        '  Restart-Service icssvc -Force -ErrorAction SilentlyContinue',
+        '} catch {}',
         'try { Restart-Service SharedAccess -Force -ErrorAction SilentlyContinue } catch {}',
         'try { Get-NetAdapter | Where-Object { $_.InterfaceDescription -match "Wireless|Wi-Fi|AC 3165" } | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue } catch {}',
         /* The real fix: the broadband (PPPoE) connection never shows up as a modern "connection profile", so the
