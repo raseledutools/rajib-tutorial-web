@@ -1132,17 +1132,26 @@ function netFixSetup(e) {
            Direct virtual adapter Mobile Hotspot itself creates (never the physical Wi-Fi station adapter, so this
            never touches the PC's own Wi-Fi connection). */
         'try {',
+        '  $hn = (netsh wlan show drivers) -join " "',
+        '  $hnSup = if ($hn -match "Hosted network supported\\s*:\\s*Yes") { "yes" } elseif ($hn -match "Hosted network supported") { "no" } else { "?" }',
         '  $share = New-Object -ComObject HNetCfg.HNetShare',
-        '  $found = @()',
+        '  $found = @(); $cfgs = @{}',
         '  $pub = $null; $priv = $null',
         '  foreach ($c in $share.EnumEveryConnection) {',
         '    $p = $share.NetConnectionProps($c)',
-        '    $found += ($p.Name + " / " + $p.DeviceName)',
+        '    $cfg = $share.INetSharingConfigurationForINetConnection($c)',
+        '    $kind = "none"; if ($cfg.SharingEnabled) { $kind = if ($cfg.SharingConnectionType -eq 0) {"public"} else {"private"} }',
+        '    $found += ($p.Name + " / " + $p.DeviceName + " [" + $kind + "]")',
         '    if ($p.Name -eq "Broadband Connection") { $pub = $c }',
         '    if ($p.DeviceName -match "Wi-Fi Direct Virtual|Hosted Network|Virtual.*Wi-Fi") { $priv = $c }',
+        '    if ($kind -eq "public" -and $p.Name -ne "Broadband Connection") { $cfgs[$p.Name] = $cfg }',
         '  }',
-        '  $msg = "ICS candidates: " + ($found -join "; ")',
+        '  $msg = "hostednetwork_supported=" + $hnSup + " | ICS candidates: " + ($found -join "; ")',
         '  if ($pub -and $priv) {',
+        /* ICS allows only one PUBLIC connection sharing to a given private adapter — if Windows' own Mobile
+           Hotspot already auto-bound a different connection (e.g. Ethernet) as public, our Broadband Connection
+           setting can silently lose to it. Switch every other public connection off first. */
+        '    foreach ($name in $cfgs.Keys) { try { $cfgs[$name].DisableSharing(); $msg += " | disabled old public sharing on: " + $name } catch { $msg += " | couldnt disable " + $name + ": " + $_.Exception.Message } }',
         '    $cp = $share.INetSharingConfigurationForINetConnection($pub)',
         '    if (-not $cp.SharingEnabled) { $cp.EnableSharing(0) }',
         '    $cr = $share.INetSharingConfigurationForINetConnection($priv)',
