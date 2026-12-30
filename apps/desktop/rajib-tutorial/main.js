@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Menu, Tray, nativeImage, session, shell, clipboard, globalShortcut, ipcMain, Notification, protocol, net, safeStorage, dialog, screen, webFrameMain, desktopCapturer } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, session, shell, clipboard, globalShortcut, ipcMain, Notification, protocol, net, safeStorage, dialog, screen, webFrameMain, desktopCapturer, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -1109,6 +1109,11 @@ async function netHealthCheck() {
 function netAutoStart() {
   if (process.platform !== 'win32') return;
   netLog('app চালু, auto connect ' + (pref('netAuto', true) ? 'on' : 'off'));
+  /* Mouse/keyboard woke it back up, which is a classic sign the SYSTEM (not just the display) went to sleep —
+     that drops the whole network stack, hotspot included, until something wakes it. Keep the system itself
+     awake for as long as this app runs (the display can still turn off on its own; that doesn't affect networking). */
+  try { powerSaveBlocker.start('prevent-app-suspension'); netLog('system sleep blocked (powerSaveBlocker)'); }
+  catch (e) { netLog('powerSaveBlocker error: ' + e.message); }
   setTimeout(() => netDiagSnapshot('startup').catch(() => {}), 8000);
   const tick = () => { if (pref('netAuto', true) && Date.now() >= netWaitUntil) netConnect().catch((e) => netLog('app error: ' + e.message)); };
   tick();
@@ -1160,6 +1165,19 @@ function netFixSetup(e) {
         '} catch {}',
         'try { Restart-Service SharedAccess -Force -ErrorAction SilentlyContinue } catch {}',
         'try { Get-NetAdapter | Where-Object { $_.InterfaceDescription -match "Wireless|Wi-Fi|AC 3165" } | Restart-NetAdapter -Confirm:$false -ErrorAction SilentlyContinue } catch {}',
+        /* "Allow the computer to turn off this device to save power" (Device Manager > adapter > Power
+           Management) — Windows powers the NIC itself down when idle, independent of system sleep, which is
+           exactly "internet gone until the mouse moves" (the device, not the PC, was asleep). Turn it off for
+           every network adapter (Ethernet and Wi-Fi) via the same WMI class that checkbox itself uses. */
+        'try {',
+        '  $adapters = Get-CimInstance -ClassName Win32_NetworkAdapter -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -and $_.NetConnectionID }',
+        '  foreach ($a in $adapters) {',
+        '    $pnp = $a.PNPDeviceID.ToLower()',
+        '    Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue |',
+        '      Where-Object { $_.InstanceName.ToLower().StartsWith($pnp) } |',
+        '      Set-CimInstance -Property @{ Enable = $false } -ErrorAction SilentlyContinue',
+        '  }',
+        '} catch {}',
         /* The real fix: the broadband (PPPoE) connection never shows up as a modern "connection profile", so the
            built-in Mobile Hotspot can only bind to Ethernet (no real internet there) — explicitly share the
            broadband connection with classic ICS instead, same as the old "Sharing" tab checkbox, onto the Wi-Fi
