@@ -701,6 +701,8 @@ function hotspotRun(action, preferName) {
       'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
       '$asTask=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq \'IAsyncOperation`1\'})[0]',
       'function Await($op,$t){$m=$asTask.MakeGenericMethod($t);$k=$m.Invoke($null,@($op));$k.Wait(-1)|Out-Null;$k.Result}',
+      '$asTaskAction=([System.WindowsRuntimeSystemExtensions].GetMethods()|Where-Object{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "IAsyncAction"})[0]',
+      'function AwaitAction($op){$k=$asTaskAction.Invoke($null,@($op));$k.Wait(-1)|Out-Null}',
       '[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]|Out-Null',
       '[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]|Out-Null',
       /* Windows' own "default internet connection" pick (GetInternetConnectionProfile) is what the hotspot binds
@@ -718,10 +720,23 @@ function hotspotRun(action, preferName) {
       '$mgr=[Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($cp)',
       '$act="' + action + '"',
       '$err=""',
-      'if($act -eq "on" -and $mgr.TetheringOperationalState -ne 1){$r=Await ($mgr.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
+      /* Default band is often 2.4GHz-only (for old-device compatibility), which is much slower than the PC's
+         own connection speed — this adapter is dual-band, so allow 5GHz too (Auto still falls back to 2.4GHz
+         for any phone that doesn't support 5GHz, so nothing stops connecting). Only touched while off, since
+         reconfiguring a live access point can itself bounce it. */
+      'if($act -eq "on" -and $mgr.TetheringOperationalState -ne 1){',
+      '  try{',
+      '    $bandCfg=$mgr.GetCurrentAccessPointConfiguration()',
+      '    if($bandCfg.Band -ne [Windows.Networking.NetworkOperators.TetheringWiFiBand]::Auto){',
+      '      $bandCfg.Band=[Windows.Networking.NetworkOperators.TetheringWiFiBand]::Auto',
+      '      AwaitAction ($mgr.ConfigureAccessPointAsync($bandCfg))',
+      '    }',
+      '  }catch{}',
+      '  $r=Await ($mgr.StartTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}',
+      '}',
       'if($act -eq "off" -and $mgr.TetheringOperationalState -eq 1){$r=Await ($mgr.StopTetheringAsync()) ([Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult]);if($r.Status -ne 0){$err=[string]$r.Status}}',
       '$cfg=$mgr.GetCurrentAccessPointConfiguration()',
-      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;clients=$mgr.ClientCount;profile=[string]$cp.ProfileName;diag=$diag}|ConvertTo-Json -Compress)',
+      'Write-Output (@{ok=($err -eq "");reason=$err;on=($mgr.TetheringOperationalState -eq 1);ssid=$cfg.Ssid;band=[string]$cfg.Band;clients=$mgr.ClientCount;profile=[string]$cp.ProfileName;diag=$diag}|ConvertTo-Json -Compress)',
       '}catch{Write-Output (@{ok=$false;reason=[string]$_.Exception.Message}|ConvertTo-Json -Compress)}',
     ].join('\n');
     const enc = Buffer.from(ps, 'utf16le').toString('base64');
@@ -1065,7 +1080,7 @@ async function netDiagSnapshot(tag) {
     const ics = await icsQuery();
     netLog('[diag:' + tag + '] broadband=' + (s.connected ? 'connected' : 'disconnected') +
       ', internet=' + (online ? 'আছে' : 'নেই') +
-      ', hotspot=' + (hot.on ? 'on' : 'off') + ' bound_to=' + (hot.profile || '?') + ' clients=' + (hot.clients ?? '?') +
+      ', hotspot=' + (hot.on ? 'on' : 'off') + ' bound_to=' + (hot.profile || '?') + ' band=' + (hot.band || '?') + ' clients=' + (hot.clients ?? '?') +
       (ics.ok ? ' | ICS: ' + ics.ics : ' | ICS query ব্যর্থ: ' + ics.reason));
   } catch (e) { netLog('[diag:' + tag + '] error: ' + e.message); }
 }
