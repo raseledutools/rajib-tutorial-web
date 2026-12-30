@@ -972,10 +972,20 @@ async function hotspotRebind() {
     if (st.ok && st.on) {
       netLog('hotspot rebind করা হচ্ছে (internet connection বদলেছে)');
       await netFixRun();   // no-op/silent until the one-time setup has been done
-      await hotspotRun('off', preferredBroadbandName());
+      const want = preferredBroadbandName();
+      await hotspotRun('off', want);
       await new Promise((res) => setTimeout(res, 2500));
-      let on2 = await hotspotRun('on', preferredBroadbandName());
-      if (!on2.ok) { await new Promise((res) => setTimeout(res, 3000)); on2 = await hotspotRun('on', preferredBroadbandName()); }   // connection profile may need a moment to appear
+      let on2 = await hotspotRun('on', want);
+      /* Right after a fresh PPPoE dial, Windows can take a minute or two before "Broadband Connection" shows up
+         as a connection profile at all — the very first retry here always finds only Ethernet (no real internet)
+         and binds to that instead. Keep retrying (not just once) until it actually binds to the broadband name,
+         rather than settling for whatever bound on the first attempt. */
+      for (let i = 0; i < 5 && want && on2.profile !== want; i++) {
+        await new Promise((res) => setTimeout(res, 20000));
+        await hotspotRun('off', want);
+        await new Promise((res) => setTimeout(res, 1500));
+        on2 = await hotspotRun('on', want);
+      }
       if (on2.ok) hotBound = on2.profile || '';
       if (on2.diag) netLog('available profiles: ' + on2.diag);
       netLog(on2.ok ? ('hotspot rebind সফল, bound to: ' + (on2.profile || '?')) : 'hotspot rebind error: ' + on2.reason);
