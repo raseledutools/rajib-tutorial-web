@@ -407,7 +407,7 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (view != V_DISCUSS) Glass.clear(v, 3);
         content.addView(v, new FrameLayout.LayoutParams(MATCH, MATCH));
         titleTv.setText(title);
-        homeChrome(view == V_HOME || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || view == V_PKGD || view == V_EXAMD || view == V_NOTICE || view == V_LB || view == V_RQB || view == V_RQBD || (view == V_LIVE && liveExam));
+        homeChrome(view == V_HOME || view == V_COURSE || view == V_COURSES || view == V_SEARCH || view == V_PACKAGES || view == V_PKGD || view == V_EXAMD || view == V_NOTICE || view == V_LB || view == V_RQB || view == V_RQBD || (view == V_LIVE && liveExam));
         updateNav(view);
         refreshSecureFlag(view);
         applySplitGuard();
