@@ -588,6 +588,8 @@ public class NativeHomeActivity extends AppCompatActivity {
         if (!show) return;
         boolean dk = PinkHomeScreen.isDark(this);
         int bg = dk ? 0xFF1E1620 : Color.WHITE, muted = dk ? 0xFFB9A4AC : 0xFF8A737B, soft = dk ? 0xFF2B1D25 : 0xFFFFF1F4;
+        int accent = PinkHomeScreen.PINK;
+        if (view == V_COURSES) { accent = Ui.GREEN; soft = dk ? 0xFF1F3A30 : 0xFFDDEFE6; }   // Courses tab uses the green theme
         int sel = view == V_HOME ? 0 : view == V_COURSES ? 1 : view == V_LIVE ? 2 : view == V_BOOKS ? 3
             : (view == V_MORE || view == V_RES || view == V_INFO || view == V_SETTINGS) ? 4 : -1;
         navBar.setBackgroundColor(dk ? 0xB31E1620 : 0xB3FFFFFF);      // frosted
@@ -604,10 +606,10 @@ public class NativeHomeActivity extends AppCompatActivity {
             it.setGravity(Gravity.CENTER);
             FrameLayout pill = new FrameLayout(this);
             if (on) pill.setBackground(Ui.bg(this, soft, 16, 0));
-            pill.addView(navIcon(res[i], 22, on ? PinkHomeScreen.PINK : muted),
+            pill.addView(navIcon(res[i], 22, on ? accent : muted),
                 new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.CENTER));
             it.addView(pill, new LinearLayout.LayoutParams(Ui.dp(this, 54), Ui.dp(this, 30)));
-            it.addView(Ui.tv(this, names[i], 11, on ? PinkHomeScreen.PINK : muted, on), Ui.lpm(this, WRAP, WRAP, 0, 2, 0, 0));
+            it.addView(Ui.tv(this, names[i], 11, on ? accent : muted, on), Ui.lpm(this, WRAP, WRAP, 0, 2, 0, 0));
             Ui.pressFx(it);
             it.setOnClickListener(v -> {
                 if (k == 0) goHome();
