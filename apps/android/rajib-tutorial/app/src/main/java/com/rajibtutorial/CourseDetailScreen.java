@@ -142,7 +142,7 @@ final class CourseDetailScreen extends Screen {
         LinearLayout stats = new LinearLayout(a);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setBackground(Ui.bg(a, card, 16, 0));
-        stats.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12));
+        stats.setPadding(Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12));
         stat(stats, R.drawable.ic_c_play, c.videos.size() + " videos");
         stat(stats, R.drawable.ic_c_quiz, count("quiz") + " quizzes");
         stat(stats, R.drawable.ic_c_doc, count("note") + " documents");
@@ -360,8 +360,12 @@ final class CourseDetailScreen extends Screen {
     private void stat(LinearLayout row, int res, String text) {
         LinearLayout s = new LinearLayout(a);
         s.setGravity(Gravity.CENTER);
-        s.addView(icon(res, ink), Ui.lpm(a, Ui.dp(a, 16), Ui.dp(a, 16), 0, 0, 6, 0));
-        s.addView(Ui.tv(a, text, 12.5f, ink, false));
+        s.addView(icon(res, ink), Ui.lpm(a, Ui.dp(a, 14), Ui.dp(a, 14), 0, 0, 4, 0));
+        TextView t = Ui.tv(a, text, 12f, ink, false);
+        t.setSingleLine(true);                        // always one line: shrink the text instead of wrapping
+        t.setEllipsize(null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) t.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        s.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
         row.addView(s, new LinearLayout.LayoutParams(0, WRAP, 1f));
     }
 
