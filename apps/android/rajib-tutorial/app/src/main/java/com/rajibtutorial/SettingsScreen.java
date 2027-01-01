@@ -285,8 +285,7 @@ final class SettingsScreen extends Screen {
                     .setMessage("নতুন আপডেট পাওয়া গেছে। ডাউনলোড করবেন?")
                     .setNegativeButton("পরে", null)
                     .setPositiveButton("Download", (d, w) -> {
-                        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))); }
-                        catch (Exception e) { a.toast("খোলা যায়নি"); }
+                        a.updater.download(apkUrl, version);
                     }).show());
             }
 

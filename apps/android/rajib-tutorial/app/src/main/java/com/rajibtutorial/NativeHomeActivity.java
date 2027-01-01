@@ -34,6 +34,8 @@ public class NativeHomeActivity extends AppCompatActivity {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     static final String EXTRA_OPEN = "open";
+    static final String EXTRA_SPLASH = "splash";
+    AppUpdater updater;
     static final int V_HOME = 0, V_COURSE = 1, V_LIVE = 2, V_MANAGE = 3, V_MEMBERS = 4, V_NOTIFY = 5, V_DISCUSS = 6, V_INBOX = 7, V_RES = 8, V_OFFLINE = 9, V_QB = 10, V_FEEDBACK = 11, V_SETTINGS = 12, V_SERVER = 13, V_BOOKS = 14, V_MORE = 15, V_INFO = 16, V_SEARCH = 17, V_COURSES = 18, V_ADMIN = 19, V_PACKAGES = 20, V_EXAM = 21, V_SUBS = 22, V_PKGD = 23, V_EXAMD = 24, V_NOTICE = 25, V_LB = 26, V_RQB = 27, V_RQBD = 28;
     String resType = "";
 
@@ -153,6 +155,12 @@ public class NativeHomeActivity extends AppCompatActivity {
         navBar.setVisibility(View.GONE);
         root.addView(navBar, new LinearLayout.LayoutParams(MATCH, Ui.dp(this, 66)));
         setContentView(root);
+        if (b == null && getIntent().getBooleanExtra(EXTRA_SPLASH, false)) showSplash();
+
+        updater = new AppUpdater(this);
+        AppLock.ensureService(this);   // keep Apps Lock watching after app restart
+        CrashLog.showIfAny(this);      // shows the stack trace if the app crashed last time
+        updater.checkAtLaunch();
 
         renderUser();
         goHome();
@@ -160,7 +168,28 @@ public class NativeHomeActivity extends AppCompatActivity {
         handleOpenIntent(getIntent());
     }
 
+    /** Full logo on a soft background for a moment after launch, then fades away. */
+    private void showSplash() {
+        final FrameLayout s = new FrameLayout(this);
+        s.setBackgroundResource(R.drawable.splash_bg);
+        s.setClickable(true);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.splash_logo);
+        logo.setAdjustViewBounds(true);
+        s.addView(logo, new FrameLayout.LayoutParams(
+            Math.round(getResources().getDisplayMetrics().widthPixels * 0.72f), WRAP, Gravity.CENTER));
+        final ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+        decor.addView(s, new ViewGroup.LayoutParams(MATCH, MATCH));
+        s.postDelayed(() -> s.animate().alpha(0f).setDuration(250).withEndAction(() -> decor.removeView(s)), 1200);
+    }
+
     private void handleOpenIntent(Intent i) {
+        String apkUrl = i == null ? null : i.getStringExtra(UpdateChecker.EXTRA_APK_URL);
+        if (apkUrl != null && !apkUrl.isEmpty()) {          // "update available" notification tapped
+            String ver = i.getStringExtra(UpdateChecker.EXTRA_VERSION);
+            i.removeExtra(UpdateChecker.EXTRA_APK_URL);
+            updater.download(apkUrl, ver == null ? "" : ver);
+        }
         if (i != null && "discussion".equals(i.getStringExtra(EXTRA_OPEN))) {
             i.removeExtra(EXTRA_OPEN);
             openDiscussion();
@@ -820,6 +849,7 @@ public class NativeHomeActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        updater.onResume();
         applySplitGuard();
         if (screen != null && !(inMultiWindow() && (currentView == V_COURSE || currentView == V_LIVE))) screen.onResume();
         OfflineGuard.checkIfDue(this);       // daily internet check that keeps offline lessons unlocked
@@ -833,6 +863,7 @@ public class NativeHomeActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        updater.onPause();
         if (screen != null) screen.onPause();
         stopPoll();
         super.onPause();
@@ -1074,6 +1105,11 @@ public class NativeHomeActivity extends AppCompatActivity {
         nav.addView(menuRow(R.drawable.ic_h_book, 0xFF0E9F8E, "E-Book", ink, () -> openBooks(true)));
         nav.addView(menuRow(R.drawable.ic_h_job, 0xFFDB2777, "Job Circular", ink, () -> openResources(Store.R_CIRCULAR)));
         nav.addView(menuRow(R.drawable.ic_h_learn, 0xFF0E8A55, "Study Tools", ink, () -> { closeDrawer(); startActivity(new Intent(this, StudyToolsActivity.class)); }));
+        nav.addView(menuRow(R.drawable.ic_m_shield, 0xFF2563EB, "Focus Mode", ink, () -> { closeDrawer(); startActivity(new Intent(this, FocusActivity.class)); }));
+        nav.addView(menuRow(R.drawable.ic_h_apps, 0xFF7C3AED, "Phone Mode", ink, () -> { closeDrawer(); PhoneMode.showSetup(this); }));
+        nav.addView(menuRow(R.drawable.ic_m_shield, 0xFFDB2777, "Apps Lock", ink, () -> { closeDrawer(); startActivity(new Intent(this, AppsLockActivity.class)); }));
+        nav.addView(menuRow(R.drawable.ic_m_phone, 0xFF0E9F8E, "Telephone", ink, () -> { closeDrawer(); startActivity(new Intent(this, MessengerActivity.class)); }));
+        nav.addView(menuRow(R.drawable.ic_m_link, 0xFF17915A, "GitHub", ink, () -> { closeDrawer(); startActivity(new Intent(this, GitHubActivity.class)); }));
         nav.addView(menuRow(R.drawable.ic_m_blog, 0xFF17915A, "Blogs", ink, () -> openResources(Store.R_BLOG)));
         nav.addView(menuRow(R.drawable.ic_h_faq, 0xFF2563EB, "FAQ", ink, () -> openInfo("faq")));
         nav.addView(menuRow(R.drawable.ic_m_info, 0xFF7C3AED, "About Rajib E-Face", ink, () -> openInfo("about")));
