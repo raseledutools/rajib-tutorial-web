@@ -54,7 +54,7 @@ final class Store {
     static volatile Map<String, List<String>> courseMenu = new java.util.HashMap<>();
     /** Built-in entries used until the admin creates their own for a category. */
     static String[] defaultMenu(String cat) {
-        if ("job".equals(cat)) return new String[]{"Volume 1", "Volume 2", "VIVA", "Subject Based", "Question Bank Based"};
+        if ("job".equals(cat)) return new String[]{"Subject Based", "Question Bank Based", "Viva Based"};
         if ("duet".equals(cat)) return new String[]{"Non Department", "Department"};
         return new String[]{"Electrical", "Electronics", "Computer", "Civil", "Mechanical", "Power", "Non Tech"};
     }
