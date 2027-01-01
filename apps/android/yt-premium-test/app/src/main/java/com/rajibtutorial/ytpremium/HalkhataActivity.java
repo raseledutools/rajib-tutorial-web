@@ -16,6 +16,8 @@ public class HalkhataActivity extends Activity {
     private static final String[] TABS = {"হিসাব", "অ্যাকাউন্ট", "ইসলামিক", "খাবার", "রুটিন", "ডায়েরি", "ব্যাকআপ"};
     private static final int INK = 0xFFF2F2F2;
     private static final int DIM = 0xFF9A9A9A;
+    private Runnable changed = () -> { };
+    private boolean oldDiary;
     private JSONObject db;
     private LinearLayout body;
     private String tab = TABS[0], day;
@@ -83,7 +85,7 @@ public class HalkhataActivity extends Activity {
         for (String n : names) {
             CheckBox c = new CheckBox(this);
             c.setText(n); c.setTextColor(INK); c.setChecked(d.optBoolean(n));
-            c.setOnCheckedChangeListener((v, on) -> { put(d, n, on); save(); });
+            c.setOnCheckedChangeListener((v, on) -> { put(d, n, on); save(); changed.run(); });
             body.addView(c);
         }
     }
@@ -108,6 +110,7 @@ public class HalkhataActivity extends Activity {
         body.setPadding(p, p, p, p);
         sv.addView(body); page.addView(sv);
         setContentView(page);
+        changed = () -> { };
 
         if (!tab.equals(TABS[1]) && !tab.equals(TABS[6])) button("📅 " + day, () -> {
             String[] d = day.split("-");
@@ -139,31 +142,56 @@ public class HalkhataActivity extends Activity {
                 String a = n.getText().toString().trim();
                 if (!a.isEmpty() && !obj("acc").has(a)) { put(obj("acc"), a, 0); save(); draw(); }
             });
-        } else if (tab.equals(TABS[2])) checks("islam", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "কোরআন তিলাওয়াত", "মোনাজাত");
+        } else if (tab.equals(TABS[2])) {
+            TextView count = text("", 17);
+            changed = () -> {
+                int n = 0;
+                for (String w : new String[]{"ফজর", "যোহর", "আসর", "মাগরিব", "এশা"}) if (obj("islam").optJSONObject(day).optBoolean(w)) n++;
+                count.setText("নামাজ: ৫ ওয়াক্তের মধ্যে " + n + " ওয়াক্ত");
+            };
+            checks("islam", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা", "কোরআন তিলাওয়াত", "মোনাজাত");
+            changed.run();
+        }
         else if (tab.equals(TABS[3])) {
             for (String m : new String[]{"সকাল", "দুপুর", "বিকেল", "রাত"}) {
                 JSONObject all = obj("meals");
                 watch(field(m + "ে কী খেলেন?", all.optString(day + " " + m), words), all, day + " " + m);
             }
+            boolean on = WaterReminder.isOn(this);
+            button(on ? "⏰ পানির রিমাইন্ডার চালু আছে (বন্ধ করুন)" : "⏰ প্রতি ঘণ্টায় পানির রিমাইন্ডার চালু করুন", () -> {
+                if (!on && android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 9);
+                WaterReminder.set(this, !on); draw();
+            });
+            text("সকাল ৮টা থেকে রাত ১০টা", 13);
             int w = obj("water").optInt(day);
             button("পানি +১ (আজ " + w + " গ্লাস)", () -> { put(obj("water"), day, w + 1); save(); draw(); });
             button("এক গ্লাস কমান", () -> { put(obj("water"), day, Math.max(0, w - 1)); save(); draw(); });
-            checks("food", "ডিম", "দুধ", "মধু", "লেবু", "অলিভ অয়েল", "কিশমিশ", "কাঠ বাদাম", "কাজু বাদাম", "চীনা বাদাম", "আখরোট",
-                    "লাল চাল/আটা", "ওটস", "ছোলা/ডাল", "মাছ/মাংস", "টক দই", "শাকসবজি", "ফল", "চিয়া/তিসি/কুমড়ার বীজ");
+            String[] good = {"ডিম", "দুধ", "মধু", "লেবু", "অলিভ অয়েল", "কিশমিশ", "কাঠ বাদাম", "কাজু বাদাম", "চীনা বাদাম", "আখরোট","লাল চাল/আটা", "ওটস", "ছোলা/ডাল", "মাছ/মাংস", "টক দই", "শাকসবজি", "ফল", "চিয়া/তিসি/কুমড়ার বীজ"};
+            TextView miss = text("", 14);
+            changed = () -> {
+                List<String> left = new ArrayList<>();
+                for (String g : good) if (!obj("food").optJSONObject(day).optBoolean(g)) left.add(g);
+                miss.setText(left.isEmpty() ? "তালিকার সব খাওয়া হয়েছে।" : "এখনো খাওয়া হয়নি: " + TextUtils.join(", ", left));
+            };
+            checks("food", good);
+            changed.run();
             text("আজ খেয়েছি কি? (কম রাখবেন)", 17);
             checks("food", "কোমল পানীয়", "ভাজাপোড়া", "প্যাকেটের খাবার", "বাড়তি চিনি/লবণ");
         } else if (tab.equals(TABS[4])) checks("routine", "৭–৮ ঘণ্টা ঘুম", "৩০ মিনিট ব্যায়াম", "৩০ মিনিট পড়া/শেখা", "আজকের ৩টা কাজ",
                 "সোশ্যাল মিডিয়া কম", "পরিবার/বন্ধুর খোঁজ", "পরিচ্ছন্নতা", "সঞ্চয়");
         else if (tab.equals(TABS[5])) {
             JSONObject all = obj("diary");
+            button(oldDiary ? "✍ লিখুন" : "📖 আগের লেখা", () -> { oldDiary = !oldDiary; draw(); });
+            if (!oldDiary) {
             EditText e = field("আজকের দিনটা কেমন গেল?", all.optString(day), words);
             e.setMinLines(8); e.setGravity(Gravity.TOP); watch(e, all, day);
-            text("আগের লেখা", 17);
+            return;
+            }
             List<String> keys = new ArrayList<>();
             for (Iterator<String> it = all.keys(); it.hasNext(); ) keys.add(it.next());
             Collections.sort(keys, Collections.reverseOrder());
             for (String k : keys) if (!all.optString(k).trim().isEmpty())
-                text(k + "\n" + all.optString(k), 15).setOnClickListener(v -> { day = k; draw(); });
+                text(k + "\n" + all.optString(k), 15).setOnClickListener(v -> { day = k; oldDiary = false; draw(); });
         } else {
             text("সেভ করার সময় ফোন বা Google Drive বেছে নিতে পারবেন।", 15);
             button("টেক্সট ফাইল সেভ করুন", () -> create("halkhata-" + day + ".txt", "text/plain", 1));
