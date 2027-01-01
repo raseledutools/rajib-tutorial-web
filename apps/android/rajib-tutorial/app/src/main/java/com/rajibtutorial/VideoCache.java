@@ -239,15 +239,16 @@ final class VideoCache {
                 }
                 if (audio != null) {
                     // separate video + audio (like yt-dlp on the exe): download both, then merge into one mp4 on the phone
-                    fetch(appCtx, videoId, src, vTmp, false, true, 0L, 0, 80);
-                    fetch(appCtx, videoId, audio, aTmp, false, true, vTmp.length(), 80, 92);
+                    fetchYt(appCtx, videoId, src, vTmp, 0L, 0, 80);
+                    fetchYt(appCtx, videoId, audio, aTmp, vTmp.length(), 80, 92);
                     setPct(videoId, 93);
                     try { merge(vTmp, aTmp, tmpFile, videoId); }
                     catch (CancelledException ce) { throw ce; }
                     catch (Exception me) { throw new IOException("could not merge video+audio (" + me + ")"); }
                 } else {
                     keepTmp = !yt;                                    // direct files keep their partial file for resume
-                    fetch(appCtx, videoId, src, tmpFile, !yt, yt, 0L, 0, 99);
+                    if (yt) fetchYt(appCtx, videoId, src, tmpFile, 0L, 0, 99);
+                    else fetch(appCtx, videoId, src, tmpFile, true, false, 0L, 0, 99);
                 }
                 File dst = cacheFile(appCtx, videoId);
                 setPct(videoId, 99);
@@ -304,7 +305,7 @@ final class VideoCache {
 
     /** Copies `in` to `out`, reporting progress mapped onto p0..p1 percent (or MB when the size is unknown). */
     private static void pump(InputStream in, FileOutputStream out, String id, long baseBytes, long done0, long total, int p0, int p1) throws IOException {
-        byte[] buf = new byte[32768];
+        byte[] buf = new byte[131072];
         long done = done0, lastPing = done0;
         int n, lastPct = -1;
         while ((n = in.read(buf)) != -1) {
@@ -349,6 +350,106 @@ final class VideoCache {
             return c;
         }
         throw new IOException("Too many redirects");
+    }
+
+    /**
+     * YouTube download: several 8 MB range= pieces at once (a single plain stream is throttled by YouTube and slow).
+     * Falls back to the old single-connection path if the size is unknown or the parallel run fails.
+     */
+    private static void fetchYt(Context ctx, String id, String src, File file, long baseBytes, int p0, int p1) throws Exception {
+        final long total = YtResolver.contentLength(src);
+        if (total <= 0) { fetch(ctx, id, src, file, false, true, baseBytes, p0, p1); return; }
+        try {
+            fetchParallel(ctx, id, src, file, total, baseBytes, p0, p1);
+        } catch (CancelledException ce) {
+            throw ce;
+        } catch (Exception e) {
+            checkCancel(id);
+            fetch(ctx, id, src, file, false, true, baseBytes, p0, p1);
+        }
+    }
+
+    private static void fetchParallel(Context ctx, final String id, final String src, File file, final long total, long baseBytes, int p0, int p1) throws Exception {
+        checkSpace(ctx, total, 0);
+        if (file.exists()) file.delete();
+        final long chunk = 8L * 1024 * 1024;
+        final int workers = 4;
+        final java.util.concurrent.atomic.AtomicLong next = new java.util.concurrent.atomic.AtomicLong(0);
+        final java.util.concurrent.atomic.AtomicLong done = new java.util.concurrent.atomic.AtomicLong(0);
+        final java.util.concurrent.atomic.AtomicReference<Throwable> err = new java.util.concurrent.atomic.AtomicReference<>();
+        final java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "rw");
+        final java.util.concurrent.ExecutorService pool = Executors.newFixedThreadPool(workers);
+        try {
+            raf.setLength(total);
+            final java.nio.channels.FileChannel ch = raf.getChannel();
+            java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<>();
+            for (int w = 0; w < workers; w++) {
+                fs.add(pool.submit(() -> {
+                    byte[] buf = new byte[131072];
+                    try {
+                        while (err.get() == null) {
+                            long pos = next.getAndAdd(chunk);
+                            if (pos >= total) break;
+                            long end = Math.min(total, pos + chunk) - 1;
+                            int tries = 0;
+                            while (true) {
+                                checkCancel(id);
+                                long at = pos, before = 0;
+                                HttpURLConnection conn = null;
+                                try {
+                                    conn = connectFollow(src + "&range=" + pos + "-" + end, true, null);
+                                    int code = conn.getResponseCode();
+                                    if (code != 200 && code != 206) throw new HttpStatus(code);
+                                    try (InputStream in = conn.getInputStream()) {
+                                        int n;
+                                        while ((n = in.read(buf)) != -1) {
+                                            checkCancel(id);
+                                            ch.write(java.nio.ByteBuffer.wrap(buf, 0, n), at);
+                                            at += n;
+                                            done.addAndGet(n);
+                                        }
+                                    }
+                                    if (at <= end) throw new IOException("Connection lost");
+                                    break;
+                                } catch (CancelledException ce) {
+                                    throw ce;
+                                } catch (IOException e) {
+                                    done.addAndGet(-(at - pos));          // this piece is fetched again from its start
+                                    if (++tries >= 3) throw e;
+                                } finally {
+                                    if (conn != null) conn.disconnect();
+                                }
+                            }
+                        }
+                    } catch (Throwable t) {
+                        err.compareAndSet(null, t);
+                    }
+                }));
+            }
+            int lastPct = -1;
+            while (true) {
+                boolean allDone = true;
+                for (java.util.concurrent.Future<?> f : fs) if (!f.isDone()) { allDone = false; break; }
+                long d = Math.max(0, done.get());
+                sBytes.put(id, baseBytes + d);
+                int pct = (int) Math.min(p1, p0 + (p1 - p0) * d / total);
+                if (pct != lastPct) { lastPct = pct; setPct(id, pct); }
+                if (err.get() != null || allDone) break;
+                if (Boolean.TRUE.equals(sCancel.get(id))) { err.compareAndSet(null, new CancelledException()); break; }
+                try { Thread.sleep(150); } catch (InterruptedException ie) { err.compareAndSet(null, ie); break; }
+            }
+            pool.shutdownNow();
+            Throwable t = err.get();
+            if (t != null) {
+                if (t instanceof CancelledException) throw (CancelledException) t;
+                if (t instanceof Exception) throw (Exception) t;
+                throw new IOException(String.valueOf(t));
+            }
+            if (done.get() < total) throw new IOException("Connection lost, tap again");
+        } finally {
+            pool.shutdownNow();
+            try { raf.close(); } catch (Exception ignored) { }
+        }
     }
 
     /** Downloads one URL into `file`. Direct videos resume; a YouTube link that answers 403 is retried in small range= chunks. */
