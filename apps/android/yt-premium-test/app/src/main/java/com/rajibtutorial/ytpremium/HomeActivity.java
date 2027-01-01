@@ -37,6 +37,8 @@ public class HomeActivity extends Activity {
         card(page, "f", "Facebook", "Feed, videos and reels", 0xFF1877F2, this::facebook);
         card(page, "W", "WhatsApp", "WhatsApp Web", 0xFF128C4A, () -> web("WhatsApp", "https://web.whatsapp.com/", true, "whatsapp.com,whatsapp.net"));
         card(page, "✈", "Telegram", "Telegram Web", 0xFF1E7FB0, () -> web("Telegram", "https://web.telegram.org/k/", false, "telegram.org,t.me"));
+        section(page, "My life");
+        card(page, "📒", "হালখাতা", "হিসাব, রুটিন, খাবার ও ডায়েরি", 0xFFA3182F, () -> open(HalkhataActivity.class));
         section(page, "Study & focus");
         card(page, "🧰", "Study Tools", "PDF, photo and QR tools, offline", 0xFF6A4BC4, () -> open(StudyToolsActivity.class));
         card(page, "🎯", "Focus Mode", "App limits and study sessions", 0xFF00796B, () -> open(FocusActivity.class));
