@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adult_watch_label">Rajib E-Face — Adult Block</string>
+    <style name="Theme.RajibTutorial" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">#0F1923</item>
+        <item name="android:navigationBarColor">#0F1923</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <string name="adult_watch_desc">অন্য ব্রাউজারে এবং যেকোনো অ্যাপের ভেতরের ওয়েব পাতায় (WebView) অ্যাডাল্ট সাইট বা সার্চ খুললে সেটি বন্ধ করে Focus পর্দা দেখায়। শুধু ঠিকানা-বার, পাতার শিরোনাম ও ওয়েব সার্চ বক্স দেখা হয়; চ্যাট বা অন্য লেখা পড়া হয় না, কোনো তথ্য সেভ বা পাঠানো হয় না।</string>
+</resources>

@@ -73,6 +73,11 @@ android {
 }
 
 dependencies {
+    // Study Tools / Focus / Phone mode / GitHub ported from Rajib Tutorial
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'   // keyboard voice typing (Gemini live WebSocket)
     implementation 'androidx.webkit:webkit:1.11.0'

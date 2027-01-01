@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
+    <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
@@ -42,7 +47,7 @@
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
 
-        <activity android:name=".HomeActivity" android:exported="false" />
+        <activity android:name=".HomeActivity" android:theme="@style/Theme.RajibTutorial" android:exported="false" />
         <activity android:name=".AccountActivity" android:exported="false" />
         <activity android:name=".FacebookActivity" android:exported="false" android:taskAffinity="com.rajibtutorial.ytpremium.facebook" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WebAppActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode" android:windowSoftInputMode="adjustResize" />
@@ -207,5 +212,49 @@
         <activity android:name=".MicPermActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <provider android:name=".KbImageProvider" android:authorities="${applicationId}.kbimage" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".AttachActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:theme="@style/Theme.RajibTutorial"
+            android:name=".rt.GitHubActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
+        <activity android:theme="@style/Theme.RajibTutorial"
+            android:name=".rt.StudyToolsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".rt.FocusActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.RajibTutorial" />
+        <activity
+            android:name=".rt.PhoneLauncherActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:stateNotNeeded="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.RajibTutorial" />
+        <service
+            android:name=".rt.FocusOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="focus_mode_overlay" />
+        </service>
+        <service
+            android:name=".rt.AdultWatchService"
+            android:exported="true"
+            android:label="@string/adult_watch_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/adult_watch_config" />
+        </service>
     </application>
 </manifest>
