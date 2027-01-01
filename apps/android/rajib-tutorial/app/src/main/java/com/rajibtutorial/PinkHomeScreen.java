@@ -102,9 +102,8 @@ final class PinkHomeScreen extends Screen {
 
     private final NativeHomeActivity a;
     private ScrollView sv;
-    private TextView greetTv, liveTitle, liveSub;
+    private TextView greetTv;
     private LinearLayout adBox, sections;
-    private View liveBanner;
 
     PinkHomeScreen(NativeHomeActivity host) { a = host; }
 
@@ -198,25 +197,7 @@ final class PinkHomeScreen extends Screen {
         // ad / offer banners (website: Admin → Ad Offers)
         adBox = new LinearLayout(a);
         adBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(adBox, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 0));
-
-        // banner (live class from the control panel)
-        LinearLayout banner = new LinearLayout(a);
-        banner.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{PINK, CORAL});
-        bg.setCornerRadius(Ui.dp(a, 18));
-        banner.setBackground(bg);
-        banner.setPadding(Ui.dp(a, 18), Ui.dp(a, 16), Ui.dp(a, 18), Ui.dp(a, 16));
-        banner.setElevation(Ui.dp(a, 3));
-        banner.addView(Ui.pill(a, "LIVE", Ui.WHITE, 0x40FFFFFF));
-        liveTitle = Ui.tv(a, "Live Class", 20, Ui.WHITE, true);
-        banner.addView(liveTitle, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
-        liveSub = Ui.tv(a, "Join the class", 13, 0xE6FFFFFF, false);
-        banner.addView(liveSub, Ui.lpm(a, MATCH, WRAP, 0, 3, 0, 0));
-        Ui.pressFx(banner);
-        banner.setOnClickListener(v -> a.openLive(false));
-        liveBanner = banner;
-        root.addView(banner, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 18));
+        root.addView(adBox, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 14));
 
         sections = new LinearLayout(a);
         sections.setOrientation(LinearLayout.VERTICAL);
@@ -334,6 +315,9 @@ final class PinkHomeScreen extends Screen {
         return m;
     }
 
+    /** Banner photo shape — admin uploads images of this ratio (e.g. 1100 x 400 px). */
+    private static final int AD_W = 11, AD_H = 4;
+
     private void renderAds() {
         if (adBox == null) return;
         if (adTick != null) adBox.removeCallbacks(adTick);
@@ -343,7 +327,7 @@ final class PinkHomeScreen extends Screen {
             for (Object o : (List<?>) Store.live.ads) {
                 if (!(o instanceof Map) || list.size() >= 6) continue;
                 Map<?, ?> m = (Map<?, ?>) o;
-                if (!Boolean.FALSE.equals(m.get("on")) && !str(m, "t").isEmpty()) list.add(m);
+                if (!Boolean.FALSE.equals(m.get("on")) && (!str(m, "t").isEmpty() || !Store.safeUrl(str(m, "i")).isEmpty())) list.add(m);
             }
         if (list.isEmpty()) {
             list.add(builtIn("Our Courses", "Job preparation · DUET admission · Academic support", "See courses", 0, a::openCoursesTab));
@@ -359,11 +343,39 @@ final class PinkHomeScreen extends Screen {
         out.setDuration(350);
         flip.setInAnimation(in);
         flip.setOutAnimation(out);
-        FrameLayout frame = new FrameLayout(a);
+        final Runnable[] swipeNext = new Runnable[1], swipePrev = new Runnable[1];
+        FrameLayout frame = new FrameLayout(a) {
+            float x0, y0;
+            boolean swiping;
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+                int act = e.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_DOWN) { x0 = e.getX(); y0 = e.getY(); swiping = false; }
+                else if (act == android.view.MotionEvent.ACTION_MOVE && !swiping) {
+                    float dx = e.getX() - x0, dy = e.getY() - y0;
+                    if (Math.abs(dx) > Ui.dp(a, 24) && Math.abs(dx) > Math.abs(dy) * 1.5f) {
+                        swiping = true;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                        return true;
+                    }
+                }
+                return false;
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+                if (!swiping) return super.onTouchEvent(e);
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) {
+                    Runnable r = e.getX() < x0 ? swipeNext[0] : swipePrev[0];
+                    if (r != null) r.run();
+                    swiping = false;
+                } else if (e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) swiping = false;
+                return true;
+            }
+        };
         frame.setBackground(Ui.grad(a, PINK, CORAL, 20));
         frame.setPadding(Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3), Ui.dp(a, 3));
         frame.addView(flip, new FrameLayout.LayoutParams(MATCH, MATCH));
-        adBox.addView(frame, new LinearLayout.LayoutParams(MATCH, Ui.dp(a, 144)));
+        // banner height follows the photo shape (AD_W : AD_H), so the uploaded design is never cropped oddly
+        int adH = Math.round((a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 32)) * (float) AD_H / AD_W);
+        adBox.addView(frame, new LinearLayout.LayoutParams(MATCH, adH));
 
         final TextView dots = Ui.tv(a, "", 14, PINK, true);
         dots.setGravity(Gravity.CENTER);
@@ -382,17 +394,8 @@ final class PinkHomeScreen extends Screen {
             dots.setText(b.toString().trim());
         };
         paint.run();
-        for (final int step : new int[]{-1, 1}) {
-            TextView arrow = Ui.tv(a, step < 0 ? "‹" : "›", 22, PINK, true);
-            arrow.setGravity(Gravity.CENTER);
-            arrow.setBackground(Ui.circle(0xF2FFFFFF));
-            arrow.setOnClickListener(v -> {
-                if (step < 0) flip.showPrevious(); else flip.showNext();
-                paint.run();
-            });
-            frame.addView(arrow, new FrameLayout.LayoutParams(Ui.dp(a, 34), Ui.dp(a, 34),
-                Gravity.CENTER_VERTICAL | (step < 0 ? Gravity.START : Gravity.END)));
-        }
+        swipeNext[0] = () -> { flip.setInAnimation(in); flip.setOutAnimation(out); flip.showNext(); paint.run(); };
+        swipePrev[0] = () -> { flip.showPrevious(); paint.run(); };
         adTick = new Runnable() {
             @Override public void run() {
                 flip.showNext();
@@ -406,8 +409,8 @@ final class PinkHomeScreen extends Screen {
     private View adSlide(Map<?, ?> m) {
         int c = m.get("c") instanceof Number ? ((Number) m.get("c")).intValue() : 0;
         if (c < 0 || c >= AD_THEMES.length) c = 0;
-        if (str(m, "d").isEmpty() && str(m, "b").isEmpty() && !Store.safeUrl(str(m, "i")).isEmpty()) {
-            View full = HomeCards.cover(a, str(m, "t"), str(m, "i"), AD_THEMES[c][0], AD_THEMES[c][1]);
+        if (!Store.safeUrl(str(m, "i")).isEmpty()) {     // photo banner: only the uploaded image is shown
+            View full = HomeCards.cover(a, "", str(m, "i"), AD_THEMES[c][0], AD_THEMES[c][1]);
             final String link = Store.safeUrl(str(m, "u"));
             if (!link.isEmpty()) full.setOnClickListener(v -> { if (!Links.open(a, link)) a.toast("Could not open the link"); });
             return full;
@@ -485,11 +488,6 @@ final class PinkHomeScreen extends Screen {
         Store.Member m = Store.curMember();
         String name = m != null && m.name != null ? m.name.trim() : "";
         greetTv.setText(name.isEmpty() ? "Hello" : "Hello, " + name);
-        String ct = Store.live.classTitle;
-        liveTitle.setText(ct != null && !ct.trim().isEmpty() ? ct : "Live Class");
-        String ctime = Store.live.classTime;
-        liveSub.setText(ctime != null && !ctime.trim().isEmpty() ? ctime : "Tap to join the class");
-        liveBanner.setVisibility(Store.safeUrl(Store.live.classUrl).isEmpty() ? View.GONE : View.VISIBLE);
         renderAds();
         renderSections();
     }

@@ -1044,6 +1044,70 @@ public class NativeHomeActivity extends AppCompatActivity {
         return row;
     }
 
+    /** Round profile picture: the member's uploaded photo, or a person icon. */
+    View profileAvatar(int sizeDp, boolean signed, final Runnable onTap) {
+        FrameLayout box = new FrameLayout(this);
+        FrameLayout inner = new FrameLayout(this);
+        inner.setBackground(Ui.circle(0x33FFFFFF));
+        inner.setClipToOutline(true);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_c_person);
+        icon.setColorFilter(Color.WHITE);
+        icon.setPadding(Ui.dp(this, sizeDp / 5), Ui.dp(this, sizeDp / 5), Ui.dp(this, sizeDp / 5), Ui.dp(this, sizeDp / 5));
+        inner.addView(icon, new FrameLayout.LayoutParams(MATCH, MATCH));
+        Store.Member m = Store.curMember();
+        if (signed && m != null && !Store.safeUrl(m.photo).isEmpty()) {
+            ImageView pic = new ImageView(this);
+            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            inner.addView(pic, new FrameLayout.LayoutParams(MATCH, MATCH));
+            HomeCards.load(pic, m.photo);
+        }
+        int ring = Ui.dp(this, 3);
+        box.setBackground(ringDrawable());
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(MATCH, MATCH);
+        ip.setMargins(ring, ring, ring, ring);
+        box.addView(inner, ip);
+        if (signed) {
+            TextView cam = Ui.tv(this, "\uD83D\uDCF7", 10, Color.BLACK, false);
+            cam.setGravity(Gravity.CENTER);
+            cam.setBackground(Ui.circle(Color.WHITE));
+            box.addView(cam, new FrameLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22), Gravity.BOTTOM | Gravity.END));
+        }
+        box.setOnClickListener(v -> { if (signed) onTap.run(); else { closeDrawer(); dialogs.memberLogin(); } });
+        return box;
+    }
+
+    private android.graphics.drawable.GradientDrawable ringDrawable() {
+        android.graphics.drawable.GradientDrawable g = Ui.circle(0x22000000);
+        g.setStroke(Ui.dp(this, 2), 0xE6FFFFFF);
+        return g;
+    }
+
+    /** Member picks a photo, it is uploaded, and saved on their account so it shows in the sidebar. */
+    void changeProfilePhoto(final Runnable after) {
+        final String mobile = Store.sessionMobile;
+        final Store.Member me = Store.curMember();
+        if (mobile == null || me == null) { toast("Sign in first"); return; }
+        pickFile("image/*", uri -> {
+            toast("Uploading photo…");
+            final android.content.Context app = getApplicationContext();
+            Store.async(() -> {
+                Cloud.Meta meta = Cloud.meta(app, uri);
+                if (meta.size > 10L * 1024 * 1024) throw new Exception("Photo is too large (max 10 MB)");
+                Cloud.Result r = Cloud.upload(app, uri, meta, pct -> { });
+                java.util.Map<String, Object> u = new java.util.LinkedHashMap<>();
+                u.put("photo", r.url);
+                Fs.update("_member_" + mobile, u);
+                return r;
+            }, (Cloud.Result r, Exception e) -> {
+                if (e != null || r == null) { toast(e != null && e.getMessage() != null && e.getMessage().startsWith("Photo") ? e.getMessage() : "Could not upload the photo"); return; }
+                me.photo = r.url;
+                toast("Profile photo updated");
+                if (after != null) after.run();
+            });
+        });
+    }
+
     void showDrawer() {
         closeDrawer();
         final Dialog d = new Dialog(this) {
@@ -1080,15 +1144,25 @@ public class NativeHomeActivity extends AppCompatActivity {
         sideLogo.setBackground(Ui.bg(this, Color.WHITE, 12, 0));
         sideLogo.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
         top.addView(sideLogo, Ui.lpm(this, Ui.dp(this, 170), Ui.dp(this, 70), 0, 0, 0, 0));
-        Store.Member m = Store.curMember();
-        boolean signed = Store.sessionMobile != null && m != null;
+        final Store.Member m = Store.curMember();
+        final boolean signed = Store.sessionMobile != null && m != null;
         String who = signed && !m.name.trim().isEmpty() ? m.name.trim() : signed ? "Member" : "Sign in";
-        TextView sign = Ui.tv(this, "👤  " + who, 14, PinkHomeScreen.PINK, true);
-        sign.setBackground(Ui.bg(this, Color.WHITE, 22, 0));
-        sign.setPadding(Ui.dp(this, 18), Ui.dp(this, 9), Ui.dp(this, 18), Ui.dp(this, 9));
-        Ui.pressFx(sign);
-        sign.setOnClickListener(v -> { if (signed) openMore(); else { closeDrawer(); dialogs.memberLogin(); } });
-        top.addView(sign, Ui.lpm(this, WRAP, WRAP, 0, 12, 0, 0));
+        LinearLayout prof = new LinearLayout(this);
+        prof.setOrientation(LinearLayout.HORIZONTAL);
+        prof.setGravity(Gravity.CENTER_VERTICAL);
+        // avatar: uploaded photo if there is one, otherwise a person icon; tap it to change the photo
+        prof.addView(profileAvatar(64, signed, () -> changeProfilePhoto(() -> { if (drawer != null) showDrawer(); })),
+            new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64)));
+        LinearLayout who2 = new LinearLayout(this);
+        who2.setOrientation(LinearLayout.VERTICAL);
+        who2.addView(Ui.ellipsized(this, who, 18, Ui.WHITE, true, 1));
+        TextView sub = Ui.tv(this, signed ? Store.sessionMobile : "Tap to sign in", 13.5f, 0xE6FFFFFF, false);
+        who2.addView(sub, Ui.lpm(this, WRAP, WRAP, 0, 2, 0, 0));
+        Ui.pressFx(who2);
+        who2.setOnClickListener(v -> { if (signed) openMore(); else { closeDrawer(); dialogs.memberLogin(); } });
+        prof.addView(who2, Ui.lpm(this, 0, WRAP, 14, 0, 0, 0));
+        ((LinearLayout.LayoutParams) who2.getLayoutParams()).weight = 1;
+        top.addView(prof, Ui.lpm(this, MATCH, WRAP, 0, 16, 0, 0));
         col.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         ScrollView sv = new ScrollView(this);

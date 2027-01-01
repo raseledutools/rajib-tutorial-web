@@ -1511,9 +1511,9 @@ final class Dialogs {
         if (idx < 0 && list.size() >= 6) { a.toast("Only 6 banners are allowed. Delete one first."); return; }
         final Map<String, Object> old = idx < 0 ? new LinkedHashMap<String, Object>() : list.get(idx);
         final Ui.Modal m = new Ui.Modal(a, idx < 0 ? "Add Banner" : "Edit Banner",
-            "Shown on the home page. Upload a photo; leave Details and Button text empty to show the photo as a full-size banner.");
+            "Shown on the home page. Upload the banner photo (best size 1100 x 400 px) — only the photo is shown inside the frame. Headline is optional and is used only if no photo is uploaded.");
         final String[] keys = {"t", "d", "b", "u"};
-        final String[] names = {"Headline *", "Details (optional)", "Button text", "Link (optional)"};
+        final String[] names = {"Headline (optional with photo)", "Details (no photo only)", "Button text (no photo only)", "Link (optional)"};
         final Ui.Field[] f = new Ui.Field[keys.length];
         for (int k = 0; k < keys.length; k++) {
             f[k] = Ui.field(a, names[k], k == 3 ? "https://…" : "", k == 3 ? Ui.IN_URL : Ui.IN_TEXT);
@@ -1535,7 +1535,7 @@ final class Dialogs {
         if (idx >= 0) m.col("Delete banner", Ui.B_GHOST, v -> { list.remove(idx); saveBanners(list, m); });
         m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
             if (busy[0] > 0) { a.toast("Please wait — photo is still uploading"); return; }
-            if (f[0].text().isEmpty()) { a.toast("Enter a headline"); return; }
+            if (f[0].text().isEmpty() && image.text().isEmpty()) { a.toast("Upload a banner photo (or enter a headline)"); return; }
             if (!f[3].text().isEmpty() && Store.safeUrl(f[3].text()).isEmpty()) { a.toast("Link must start with http:// or https://"); return; }
             for (int k = 0; k < keys.length; k++) old.put(keys[k], f[k].text());
             old.put("i", Store.safeUrl(image.text()));

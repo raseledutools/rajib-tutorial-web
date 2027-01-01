@@ -142,10 +142,9 @@ final class MoreScreen extends Screen {
         Store.Member m = Store.curMember();
         if (Store.sessionMobile != null && m != null) {
             String name = m.name != null && !m.name.trim().isEmpty() ? m.name.trim() : "Member";
-            TextView av = Ui.tv(a, name.substring(0, 1).toUpperCase(), 24, Ui.WHITE, true);
-            av.setGravity(Gravity.CENTER);
+            View av = a.profileAvatar(72, true, () -> a.changeProfilePhoto(this::render));
             av.setBackground(Ui.circle(Ui.TEAL2));
-            c.addView(av, new LinearLayout.LayoutParams(Ui.dp(a, 56), Ui.dp(a, 56)));
+            c.addView(av, new LinearLayout.LayoutParams(Ui.dp(a, 72), Ui.dp(a, 72)));
             c.addView(Ui.tv(a, name, 18, Ui.TEXT, true), Ui.lpm(a, WRAP, WRAP, 0, 8, 0, 0));
             c.addView(Ui.tv(a, Store.sessionMobile, 13, Ui.SUB, false), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 8));
             if (Store.isPremium()) c.addView(Ui.pill(a, "⭐ PRO", Ui.ACCENT2, Ui.ACCENT_SOFT), Ui.lpm(a, WRAP, WRAP, 0, 0, 0, 10));

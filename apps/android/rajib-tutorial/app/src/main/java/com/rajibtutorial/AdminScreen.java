@@ -256,7 +256,7 @@ final class AdminScreen extends Screen {
             final int k = i;
             Map<String, Object> m = ads.get(i);
             String off = Boolean.FALSE.equals(m.get("on")) ? "  (hidden)" : "";
-            root.addView(Ui.btn(a, "Edit: " + m.get("t") + off, Ui.B_GHOST, v -> a.dialogs.banner(k)),
+            root.addView(Ui.btn(a, "Edit: " + (m.get("t") == null || String.valueOf(m.get("t")).trim().isEmpty() ? "Photo banner " + (k + 1) : m.get("t")) + off, Ui.B_GHOST, v -> a.dialogs.banner(k)),
                 Ui.lpm(a, -1, -2, 0, 0, 0, 6));
         }
 

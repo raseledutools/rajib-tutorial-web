@@ -91,7 +91,7 @@ final class Store {
     }
 
     static final class Member {
-        String id = "", name = "", mobile = "", expiry = "", batch = "";
+        String id = "", name = "", mobile = "", expiry = "", batch = "", photo = "";
         boolean isMember = false;
         Boolean allCourses = null;          // null = field not set
         List<String> courseIds = null;      // null = field not set
@@ -285,6 +285,7 @@ final class Store {
         Member m = new Member();
         m.id = d.id;
         m.name = str(d.data, "name");
+        m.photo = str(d.data, "photo");
         m.passHash = str(d.data, "passHash");
         m.mobile = str(d.data, "mobile");
         m.expiry = str(d.data, "expiry");
