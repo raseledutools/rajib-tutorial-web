@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Set;
 
 /** Phone Mode state, allowed-app logic and the setup dialogs. */
-final class PhoneMode {
+public final class PhoneMode {
     private PhoneMode() {}
 
     static final int MODE_TIMER = 1, MODE_PASSWORD = 2, MODE_BOTH = 3;
@@ -288,7 +288,7 @@ final class PhoneMode {
     }
 
     // ── Setup dialogs (called from the home page) ────────────
-    static void showSetup(final Activity a) {
+    public static void showSetup(final Activity a) {
         if (isActive(a)) { begin(a); return; }
         String[] items = {"⏱   Time Duration", "🔒   Password Lock", "⏱🔒   Time + Password"};
         new AlertDialog.Builder(a)
