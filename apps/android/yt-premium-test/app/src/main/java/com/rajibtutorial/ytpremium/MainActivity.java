@@ -283,12 +283,21 @@ public class MainActivity extends Activity {
 
         String start = Kids.on(this) ? Kids.homeUrl(this) : HOME;
         Intent in = getIntent();
+        if (b == null && in != null && in.hasCategory(Intent.CATEGORY_LAUNCHER))
+            getSharedPreferences("ytp", MODE_PRIVATE).edit().putBoolean("fbMode", false).apply();
         if (in != null && in.getData() != null && String.valueOf(in.getData()).startsWith("https://")) start = in.getData().toString();
         honorOpenExtra(in);
         if (fbModeOn() && (in == null || in.getData() == null)) { needYtLoad = true; hideSkeleton(); openFacebook(); }   // Facebook mode: the app opens as Facebook
         else if (HOME.equals(start) && feedEnabled()) { feed.showHome(); hideSkeleton(); }   // native Home: the web page is loaded only when a web tab needs it (less data and CPU at start)
         else web.loadUrl(start);
         handleIntent(in);
+        if (b == null) showGateway(in);
+    }
+
+    /** opened from the app icon: show the gateway page on top (not for links, widgets, notifications or Kids mode) */
+    private void showGateway(Intent in) {
+        if (in == null || !in.hasCategory(Intent.CATEGORY_LAUNCHER) || Kids.on(this)) return;
+        startActivity(new Intent(this, HomeActivity.class));
     }
 
     @Override
@@ -2319,6 +2328,7 @@ public class MainActivity extends Activity {
             drawerItem("⚙   Settings (parent PIN)", v -> startActivity(new Intent(this, SettingsActivity.class)), true);
             return;
         }
+        drawerItem("🧩   Gateway", v -> startActivity(new Intent(this, HomeActivity.class)), true);
         drawerItem("🏠   Home", v -> web.loadUrl(HOME), true);
         drawerItem("📁   Library (saved videos)", v -> startActivity(new Intent(this, SavedActivity.class)), true);
         drawerItem("🕘   Watch history", v -> startActivity(new Intent(this, HistoryActivity.class)), true);
@@ -2628,6 +2638,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(in);
         setIntent(in);
         honorOpenExtra(in);
+        showGateway(in);
         Uri d = in == null ? null : in.getData();
         if (d != null && "https".equals(d.getScheme()) && d.getHost() != null
             && (d.getHost().endsWith("youtube.com") || d.getHost().equals("youtu.be"))) {
