@@ -218,22 +218,6 @@ final class PinkHomeScreen extends Screen {
         liveBanner = banner;
         root.addView(banner, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 18));
 
-        // YouTube Premium Test APK: latest build from the fixed "ytp-latest" release
-        TextView ytp = Ui.tv(a, "⬇ YouTube Premium Test APK", 16, Ui.WHITE, true);
-        ytp.setGravity(Gravity.CENTER);
-        ytp.setBackground(Ui.grad(a, PINK, CORAL, 14));
-        ytp.setPadding(0, Ui.dp(a, 14), 0, Ui.dp(a, 14));
-        Ui.pressFx(ytp);
-        ytp.setOnClickListener(v -> {
-            try {
-                a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
-                        "https://github.com/raseledutools/rajib-tutorial-web/releases/download/ytp-latest/YouTubePremiumTest.apk")));
-            } catch (android.content.ActivityNotFoundException e) {
-                android.widget.Toast.makeText(a, "No browser found", android.widget.Toast.LENGTH_SHORT).show();
-            }
-        });
-        root.addView(ytp, Ui.lpm(a, MATCH, WRAP, 16, 0, 16, 18));
-
         sections = new LinearLayout(a);
         sections.setOrientation(LinearLayout.VERTICAL);
         root.addView(sections, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 84));
