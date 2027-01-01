@@ -10,51 +10,64 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseArtProfile
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:expandReleaseL8ArtProfileWildcards FROM-CACHE
 > Task :app:buildKotlinToolingMetadata
 > Task :app:generateReleaseResValues FROM-CACHE
 > Task :app:processReleaseGoogleServices FROM-CACHE
+> Task :app:expandReleaseL8ArtProfileWildcards
 > Task :app:checkReleaseAarMetadata
 > Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources FROM-CACHE
-> Task :app:mergeReleaseResources FROM-CACHE
-> Task :app:packageReleaseResources FROM-CACHE
-> Task :app:parseReleaseLocalResources FROM-CACHE
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease FROM-CACHE
+> Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease FROM-CACHE
-> Task :app:desugarReleaseFileDependencies FROM-CACHE
-> Task :app:mergeExtDexRelease FROM-CACHE
+> Task :app:desugarReleaseFileDependencies
+> Task :app:processReleaseManifestForPackage
+> Task :app:processReleaseResources
+> Task :app:mergeExtDexRelease
 > Task :app:mergeReleaseShaders FROM-CACHE
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
-> Task :app:processReleaseManifestForPackage
 > Task :app:compressReleaseAssets
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:processReleaseResources
 > Task :app:optimizeReleaseResources
+> Task :app:writeReleaseSigningConfigVersions
 
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/chat/ServerActivity.kt:116:62 'onBackPressed(): Unit' is deprecated. Deprecated in Java
 
 > Task :app:compileReleaseJavaWithJavac
-/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/AiChatActivity.java:1303: error: incompatible types: View cannot be converted to TextView
-            TextView pv = action("▶ প্রিভিউ", v -> preview(src, lw.equals("svg")));
-                                ^
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/rt/OfficeReaderDialog.java:157: error: method async in class Store cannot be applied to given types;
+        Store.async(() -> {
+             ^
+  required: Runnable
+  found:    ()->{ Clou[...]rl; },(String ur[...]b); }
+  reason: actual and formal argument lists differ in length
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/HomeActivity.java:43: error: cannot find symbol
+        card(page, "📞", "Phone Mode", "Only phone and messages", 0xFF8D5A18, () -> PhoneMode.showSetup(this));
+                                                                                    ^
+  symbol:   variable PhoneMode
+  location: class HomeActivity
+/home/runner/work/rajib-tutorial-web/rajib-tutorial-web/apps/android/yt-premium-test/app/src/main/java/com/rajibtutorial/ytpremium/HomeActivity.java:51: error: cannot find symbol
+        row(side, "📞   Phone Mode", () -> PhoneMode.showSetup(this));
+                                           ^
+  symbol:   variable PhoneMode
+  location: class HomeActivity
 Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
-1 error
+3 errors
 
 > Task :app:compileReleaseJavaWithJavac FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1798211834986.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_6-1798795725646.json
 
 FAILURE: Build failed with an exception.
 
@@ -66,5 +79,5 @@ Execution failed for task ':app:compileReleaseJavaWithJavac'.
 > Run with --info option to get more log output.
 > Run with --scan to get full insights.
 
-BUILD FAILED in 38s
-34 actionable tasks: 21 executed, 13 from cache
+BUILD FAILED in 1m 38s
+34 actionable tasks: 28 executed, 6 from cache
