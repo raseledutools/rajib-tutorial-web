@@ -45,7 +45,12 @@ final class Store {
         "1st Semester", "2nd Semester", "3rd Semester", "4th Semester",
         "5th Semester", "6th Semester", "7th Semester", "8th Semester"
     };
+    // Course filter / group options shown in the Courses tab menu (☰)
+    static final String[] COURSE_GROUPS = {
+        "Subject Based Preparation (Volume i)", "Question Bank Solution (Volume ii)", "VIVA Preparation", "Non Department"
+    };
     static final String[] SUBJECTS = {
+        "Subject Based Preparation (Volume i)", "Question Bank Solution (Volume ii)", "VIVA Preparation", "Non Department",
         "Basic Electricity", "Electrical Circuits", "Electronics", "Digital Electronics",
         "Electrical Machines", "Power Systems", "Power Electronics", "Control Systems",
         "Microprocessor & Microcontroller", "Measurement & Instrumentation",

@@ -128,9 +128,9 @@ final class CoursesScreen extends Screen {
 
     private void pickSubject() {
         final List<String> subs = new ArrayList<>();
+        for (String d : Store.COURSE_GROUPS) subs.add(d);
         for (Store.Course c : Store.courses)
             if (cat.equals(c.category) && !c.subject.isEmpty() && !subs.contains(c.subject)) subs.add(c.subject);
-        if (subs.isEmpty()) { a.toast("No subjects yet"); return; }
         final android.app.Dialog dlg = new android.app.Dialog(a);
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout sheet = new LinearLayout(a);
@@ -143,11 +143,16 @@ final class CoursesScreen extends Screen {
         sheet.setBackground(g);
         sheet.setPadding(Ui.dp(a, 20), Ui.dp(a, 14), Ui.dp(a, 20), Ui.dp(a, 24));
         for (final String sName : subs) {
-            TextView t = Ui.tv(a, sName, 17, ink, sName.equals(subject));
-            t.setPadding(0, Ui.dp(a, 16), 0, Ui.dp(a, 16));
-            Ui.pressFx(t);
-            t.setOnClickListener(v -> { subject = sName; dlg.dismiss(); render(); });
-            sheet.addView(t, new LinearLayout.LayoutParams(MATCH, WRAP));
+            boolean sel = sName.equals(subject);
+            LinearLayout item = new LinearLayout(a);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(0, Ui.dp(a, 16), 0, Ui.dp(a, 16));
+            TextView t = Ui.tv(a, sName, 17, ink, sel);
+            item.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
+            if (sel) item.addView(Ui.tv(a, "✓", 20, ink, true), new LinearLayout.LayoutParams(WRAP, WRAP));
+            Ui.pressFx(item);
+            item.setOnClickListener(v -> { subject = sName; dlg.dismiss(); render(); });
+            sheet.addView(item, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
         ScrollView sc = new ScrollView(a);
         sc.addView(sheet);
