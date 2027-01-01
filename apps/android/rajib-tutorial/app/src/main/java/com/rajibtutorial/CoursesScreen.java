@@ -42,7 +42,7 @@ final class CoursesScreen extends Screen {
         sv.setBackground(Ui.grad(a, dk ? 0xFF241B27 : 0xFFEADCE2, dk ? 0xFF17121A : 0xFFFFFFFF, 0));
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(Ui.dp(a, 18), Ui.dp(a, 16), Ui.dp(a, 18), Ui.dp(a, 24));
+        root.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 20));
         sv.addView(root, new ScrollView.LayoutParams(MATCH, WRAP));
         render();
         return sv;
@@ -79,21 +79,12 @@ final class CoursesScreen extends Screen {
     private void render() {
         root.removeAllViews();
 
-        // ── Header: titles on the left, search + menu vertically centred on the right ──
+        // ── Header (compact): title on the left, search + menu on the right ──
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout titles = new LinearLayout(a);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        TextView eyebrow = Ui.tv(a, "EXPLORE & LEARN", 11.5f, muted, true);
-        eyebrow.setLetterSpacing(0.12f);
-        titles.addView(eyebrow);
-        titles.addView(Ui.tv(a, "Courses", 28, ink, true), Ui.lpm(a, WRAP, WRAP, 0, 2, 0, 0));
-        TextView sub = Ui.tv(a, "Learn new skills and boost your future", 13.5f, muted, false);
-        sub.setMaxWidth(Ui.dp(a, 230));
-        titles.addView(sub, Ui.lpm(a, WRAP, WRAP, 0, 4, 0, 0));
-        head.addView(titles, new LinearLayout.LayoutParams(0, WRAP, 1f));
-        head.addView(iconBtn(R.drawable.ic_h_search, v -> a.openSearch()), new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
-        head.addView(iconBtn(R.drawable.ic_h_menu, v -> pickSubject()), new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
+        head.addView(Ui.tv(a, "Courses", 24, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        head.addView(iconBtn(R.drawable.ic_h_search, v -> a.openSearch()), new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
+        head.addView(iconBtn(R.drawable.ic_h_menu, v -> pickSubject()), new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
         root.addView(head);
 
         // ── Three care tabs: equal width, icon above label, icons on one line ──
@@ -105,35 +96,35 @@ final class CoursesScreen extends Screen {
             LinearLayout v = new LinearLayout(a);
             v.setOrientation(LinearLayout.VERTICAL);
             v.setGravity(Gravity.CENTER);
-            v.setBackground(Ui.bg(a, on ? DARK : glass, 22, 0));
-            v.addView(icon(TAB_ICONS[i], fg, 24));
-            TextView lb = centered(t[1], 13, fg, on);
-            lb.setMinLines(2);
-            v.addView(lb, Ui.lpm(a, WRAP, WRAP, 0, 6, 0, 0));
+            v.setBackground(Ui.bg(a, on ? DARK : glass, 18, 0));
+            v.addView(icon(TAB_ICONS[i], fg, 20));
+            TextView lb = centered(t[1].replace("\n", " "), 12, fg, on);
+            lb.setSingleLine(true);
+            v.addView(lb, Ui.lpm(a, WRAP, WRAP, 0, 4, 0, 0));
             Ui.pressFx(v);
             v.setOnClickListener(x -> { cat = t[0]; subject = ""; render(); });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(a, 92), 1f);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(a, 62), 1f);
             p.setMargins(i == 0 ? 0 : Ui.dp(a, 5), 0, i == TABS.length - 1 ? 0 : Ui.dp(a, 5), 0);
             tabs.addView(v, p);
         }
-        root.addView(tabs, Ui.lpm(a, MATCH, WRAP, 0, 18, 0, 16));
+        root.addView(tabs, Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 10));
 
         // ── Filter row: "All" chip + subject dropdown, same height and baseline ──
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         boolean allOn = subject.isEmpty();
-        TextView all = centered("All", 15, allOn ? onDark : ink, true);
+        TextView all = centered("All", 14, allOn ? onDark : ink, true);
         all.setBackground(Ui.bg(a, allOn ? DARK : glass, 22, 0));
         Ui.pressFx(all);
         all.setOnClickListener(v -> { subject = ""; render(); });
-        row.addView(all, Ui.lpm(a, Ui.dp(a, 64), Ui.dp(a, 44), 0, 0, 10, 0));
+        row.addView(all, Ui.lpm(a, Ui.dp(a, 58), Ui.dp(a, 38), 0, 0, 8, 0));
         LinearLayout sel = new LinearLayout(a);
         sel.setGravity(Gravity.CENTER_VERTICAL);
         sel.setPadding(Ui.dp(a, 16), 0, Ui.dp(a, 14), 0);
         sel.setBackground(Ui.bg(a, allOn ? glass : DARK, 22, 0));
         int sf = allOn ? ink : onDark;
         sel.addView(icon(R.drawable.ic_h_qbank, sf, 18));
-        TextView st = Ui.tv(a, allOn ? "Select subject" : subject, 15, sf, true);
+        TextView st = Ui.tv(a, allOn ? "Select subject" : subject, 14, sf, true);
         st.setSingleLine(true);
         st.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sel.addView(st, new LinearLayout.LayoutParams(0, WRAP, 1f));
@@ -141,19 +132,19 @@ final class CoursesScreen extends Screen {
         sel.addView(Ui.tv(a, "▾", 15, sf, false));
         Ui.pressFx(sel);
         sel.setOnClickListener(v -> pickSubject());
-        row.addView(sel, new LinearLayout.LayoutParams(0, Ui.dp(a, 44), 1f));
-        root.addView(row, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
+        row.addView(sel, new LinearLayout.LayoutParams(0, Ui.dp(a, 38), 1f));
+        root.addView(row, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
         // ── Buy all courses: full-width dark pill with bag icon ──
         LinearLayout buy = new LinearLayout(a);
         buy.setGravity(Gravity.CENTER);
-        buy.setBackground(Ui.bg(a, DARK, 28, 0));
+        buy.setBackground(Ui.bg(a, DARK, 22, 0));
         buy.addView(icon(R.drawable.ic_h_bag, onDark, 20));
-        buy.addView(Ui.tv(a, "Buy all courses", 16, onDark, true), Ui.lpm(a, WRAP, WRAP, 10, 0, 0, 0));
+        buy.addView(Ui.tv(a, "Buy all courses", 15, onDark, true), Ui.lpm(a, WRAP, WRAP, 10, 0, 0, 0));
         Ui.pressFx(buy);
         buy.setOnClickListener(v -> a.dialogs.pay());
-        root.addView(buy, Ui.lpm(a, MATCH, Ui.dp(a, 54), 0, 0, 0, 16));
-        if (Store.adminIn) root.addView(AdminEdit.addBtn(a, "+ Add new course", () -> a.dialogs.course(null)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 14));
+        root.addView(buy, Ui.lpm(a, MATCH, Ui.dp(a, 42), 0, 0, 0, 10));
+        if (Store.adminIn) root.addView(AdminEdit.addBtn(a, "+ Add new course", () -> a.dialogs.course(null)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
 
         List<Store.Course> list = new ArrayList<>();
         for (Store.Course c : Store.courses)
@@ -170,7 +161,7 @@ final class CoursesScreen extends Screen {
                 p.setMargins(Ui.dp(a, 5), 0, Ui.dp(a, 5), 0);
                 r.addView(cell, p);
             }
-            root.addView(r, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 16));
+            root.addView(r, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
         }
     }
 
