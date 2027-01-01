@@ -49,6 +49,20 @@ final class Store {
     static final String[] COURSE_GROUPS = {
         "Subject Based Preparation (Volume i)", "Question Bank Solution (Volume ii)", "VIVA Preparation", "Non Department"
     };
+    /** Admin-managed three-line (☰) menu of the Courses tab: category -> list of entries, kept in this one document. */
+    static final String MENU_DOC = "_course_menu";
+    static volatile Map<String, List<String>> courseMenu = new java.util.HashMap<>();
+    /** Built-in entries used until the admin creates their own for a category. */
+    static String[] defaultMenu(String cat) {
+        if ("job".equals(cat)) return new String[]{"Volume 1", "Volume 2", "VIVA", "Subject Based", "Question Bank Based"};
+        if ("duet".equals(cat)) return new String[]{"Non Department", "Department"};
+        return new String[]{"Electrical", "Electronics", "Computer", "Civil", "Mechanical", "Power", "Non Tech"};
+    }
+    /** Entries shown in the ☰ menu of a category (admin list if one was saved, otherwise the built-ins). */
+    static List<String> menuFor(String cat) {
+        List<String> l = courseMenu.get(cat);
+        return l != null ? new ArrayList<>(l) : new ArrayList<>(java.util.Arrays.asList(defaultMenu(cat)));
+    }
     static final String[] SUBJECTS = {
         "Subject Based Preparation (Volume i)", "Question Bank Solution (Volume ii)", "VIVA Preparation", "Non Department",
         "Basic Electricity", "Electrical Circuits", "Electronics", "Digital Electronics",
@@ -463,6 +477,7 @@ final class Store {
         List<Member> members = new ArrayList<>();
         List<Resource> resources = new ArrayList<>();
         Live live = new Live();
+        Map<String, List<String>> menu = new java.util.HashMap<>();
     }
 
     @SuppressWarnings("unchecked")
@@ -470,6 +485,16 @@ final class Store {
         async(() -> {
             Loaded r = new Loaded();
             for (Fs.Doc d : Fs.list()) {
+                if (MENU_DOC.equals(d.id)) {
+                    for (String k : new String[]{"job", "duet", "diploma"}) {
+                        Object lo = d.data.get(k);
+                        if (!(lo instanceof List)) continue;
+                        List<String> items = new ArrayList<>();
+                        for (Object o : (List<Object>) lo) if (o instanceof String && !((String) o).trim().isEmpty()) items.add(((String) o).trim());
+                        r.menu.put(k, items);
+                    }
+                    continue;
+                }
                 if (INFO_DOC.equals(d.id)) {
                     Map<String, List<String[]>> ip = new java.util.HashMap<>();
                     for (String k : new String[]{"about", "terms", "privacy", "refund", "faq"}) {
@@ -560,6 +585,7 @@ final class Store {
             resources = r.resources;
             java.util.Collections.sort(resources, (x, y) -> Long.compare(y.at, x.at));   // newest first
             live = r.live;
+            courseMenu = r.menu;
             String vm = validateSession();
             if (vm != null) pendingToast = vm;
             OfflineCache.saveMain(appCtx);      // keep a local copy so the app also works offline

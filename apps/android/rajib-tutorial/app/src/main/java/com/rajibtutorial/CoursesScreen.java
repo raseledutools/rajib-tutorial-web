@@ -175,10 +175,10 @@ final class CoursesScreen extends Screen {
     }
 
     private void pickSubject() {
-        final List<String> subs = new ArrayList<>();
-        for (String d : Store.COURSE_GROUPS) subs.add(d);
+        final List<String> subs = Store.menuFor(cat);
         for (Store.Course c : Store.courses)
-            if (cat.equals(c.category) && !c.subject.isEmpty() && !subs.contains(c.subject)) subs.add(c.subject);
+            if (cat.equals(c.category) && !c.subject.isEmpty() && !subs.contains(c.subject) && !isOtherMenu(c.subject)) subs.add(c.subject);
+        final List<String> menu = Store.menuFor(cat);   // the entries the admin can rename / delete
         final android.app.Dialog dlg = new android.app.Dialog(a);
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout sheet = new LinearLayout(a);
@@ -197,10 +197,27 @@ final class CoursesScreen extends Screen {
             TextView t = Ui.tv(a, sName, 17, ink, sel);
             item.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
             if (sel) item.addView(Ui.tv(a, "✓", 20, ink, true), new LinearLayout.LayoutParams(WRAP, WRAP));
+            final int mi = menu.indexOf(sName);
+            if (Store.adminIn && mi >= 0) {
+                item.addView(AdminEdit.round(a, "✎", 0xE62563EB, () -> { dlg.dismiss(); a.dialogs.courseMenuItem(cat, menu, mi, () -> render()); }),
+                    Ui.lpm(a, Ui.dp(a, 32), Ui.dp(a, 32), 10, 0, 6, 0));
+                item.addView(AdminEdit.round(a, "🗑", 0xE6E11D48, () -> {
+                    dlg.dismiss();
+                    a.dialogs.confirm("Delete menu option?", "\"" + sName + "\" will be removed from this menu. Courses keep their subject.", () -> {
+                        List<String> next = new ArrayList<>(menu);
+                        next.remove(mi);
+                        if (sName.equals(subject)) subject = "";
+                        a.dialogs.saveCourseMenu(cat, next, () -> render());
+                    });
+                }), new LinearLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)));
+            }
             Ui.pressFx(item);
             item.setOnClickListener(v -> { subject = sName; dlg.dismiss(); render(); });
             sheet.addView(item, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
+        if (Store.adminIn)
+            sheet.addView(AdminEdit.addBtn(a, "+ Create menu option", () -> { dlg.dismiss(); a.dialogs.courseMenuItem(cat, menu, -1, () -> render()); }),
+                Ui.lpm(a, MATCH, WRAP, 0, 8, 0, 0));
         ScrollView sc = new ScrollView(a);
         sc.addView(sheet);
         dlg.setContentView(sc);
@@ -211,5 +228,11 @@ final class CoursesScreen extends Screen {
             w.setGravity(Gravity.BOTTOM);
         }
         dlg.show();
+    }
+
+    /** True when the subject belongs to another category's menu (so it is not listed in this one). */
+    private boolean isOtherMenu(String s) {
+        for (String k : new String[]{"job", "duet", "diploma"}) if (!k.equals(cat) && Store.menuFor(k).contains(s)) return true;
+        return false;
     }
 }

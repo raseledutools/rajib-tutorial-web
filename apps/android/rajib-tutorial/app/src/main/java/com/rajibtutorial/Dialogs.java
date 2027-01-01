@@ -530,7 +530,8 @@ final class Dialogs {
         final Spinner semSp = Ui.spinner(a, sems, ec == null || ec.className.isEmpty() ? "Select semester" : ec.className);
         final List<String> subs = new ArrayList<>();
         subs.add("Select subject");
-        for (String s : Store.SUBJECTS) subs.add(s);
+        for (String s : Store.SUBJECTS) if (!subs.contains(s)) subs.add(s);
+        for (String k : new String[]{"job", "duet", "diploma"}) for (String s : Store.menuFor(k)) if (!subs.contains(s)) subs.add(s);
         if (ec != null && !ec.subject.isEmpty() && !subs.contains(ec.subject)) subs.add(ec.subject);
         final Spinner subSp = Ui.spinner(a, subs, ec == null || ec.subject.isEmpty() ? "Select subject" : ec.subject);
         final Ui.Field price = Ui.field(a, "Price (৳) — shown to students when buying", "e.g. 500 (leave empty = no price)", Ui.IN_PHONE);
@@ -885,6 +886,38 @@ final class Dialogs {
             a.toast("Page saved");
             a.reload();
         });
+    }
+
+    /** Admin: save the ☰ menu entries of one Courses category (null = back to the built-in list). */
+    void saveCourseMenu(final String cat, final List<String> items, final Runnable after) {
+        final Map<String, List<String>> all = new java.util.HashMap<>(Store.courseMenu);
+        if (items == null) all.remove(cat); else all.put(cat, items);
+        final Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("isSettings", Boolean.TRUE);
+        for (Map.Entry<String, List<String>> e : all.entrySet()) doc.put(e.getKey(), new ArrayList<Object>(e.getValue()));
+        run(() -> { Fs.set(Store.MENU_DOC, doc); return Boolean.TRUE; }, () -> {
+            Store.courseMenu = all;
+            a.toast("Menu saved");
+            if (after != null) after.run();
+        });
+    }
+
+    /** Admin: create (idx < 0) or rename one ☰ menu entry of a Courses category. */
+    void courseMenuItem(final String cat, final List<String> items, final int idx, final Runnable after) {
+        final Ui.Modal m = new Ui.Modal(a, idx < 0 ? "Add menu option" : "Edit menu option", "Shown in the ☰ menu of this Courses tab.");
+        final Ui.Field f = Ui.field(a, "Name *", "e.g. Non Department", Ui.IN_TEXT);
+        if (idx >= 0) f.et.setText(items.get(idx));
+        m.add(f.root);
+        m.actions("Cancel", "Save", Ui.B_PRIMARY, () -> {
+            String n = f.text().trim();
+            if (n.isEmpty()) { a.toast("Please enter a name"); return; }
+            List<String> next = new ArrayList<>(items);
+            for (int i = 0; i < next.size(); i++) if (i != idx && next.get(i).equalsIgnoreCase(n)) { a.toast("This option already exists"); return; }
+            if (idx < 0) next.add(n); else next.set(idx, n);
+            m.dismiss();
+            saveCourseMenu(cat, next, after);
+        });
+        m.show();
     }
 
     /** Add (idx < 0) or edit one section of an info page (a question + answer for the FAQ). */
