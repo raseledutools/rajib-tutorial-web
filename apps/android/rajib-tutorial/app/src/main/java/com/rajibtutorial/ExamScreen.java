@@ -111,18 +111,25 @@ final class ExamScreen extends Screen {
     // ── screen ──
     private void render() {
         root.removeAllViews();
-        List<ExamData.Exam> all = ExamData.exams();
+        List<ExamData.Exam> all = ExamFilter.apply(ExamData.exams());
 
         // title row
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(Ui.tv(a, "Live Exam", 22, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
         String[] glyphs = {"⚙", "📢", "🏆"};
-        for (final String g : glyphs) {
-            TextView t = Ui.tv(a, g, 20, muted, false);
-            t.setAlpha(0.45f);
+        for (int gi = 0; gi < glyphs.length; gi++) {
+            final int which = gi;
+            TextView t = Ui.tv(a, glyphs[gi], 20, muted, false);
+            t.setAlpha(which == 2 ? 0.45f : 0.9f);
             t.setGravity(Gravity.CENTER);
-            t.setOnClickListener(v -> a.toast("Coming soon"));
+            if (which == 0 && ExamFilter.active()) t.setBackground(Ui.circle(dk ? 0x33FFFFFF : 0xFFD7EFEA));   // filter is on
+            Ui.pressFx(t);
+            t.setOnClickListener(v -> {
+                if (which == 0) ExamFilter.show(a, dk, this::render);
+                else if (which == 1) a.openNoticeAll();
+                else a.toast("Coming soon");
+            });
             top.addView(t, new LinearLayout.LayoutParams(Ui.dp(a, 40), Ui.dp(a, 40)));
         }
         root.addView(top, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 10));
@@ -131,6 +138,19 @@ final class ExamScreen extends Screen {
             new String[]{"+ Package", "+ Question paper", "⚙ Live settings"},
             new Runnable[]{() -> a.dialogs.examPackage(null), () -> a.dialogs.recentPaper(null), () -> a.dialogs.liveSettings()});
         if (adminBar != null) root.addView(adminBar, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+
+        if (ExamFilter.active()) {
+            LinearLayout fb = new LinearLayout(a);
+            fb.setGravity(Gravity.CENTER_VERTICAL);
+            fb.setBackground(Ui.bg(a, dk ? 0x2234D399 : 0xFFE3F4EF, 16, 0));
+            fb.setPadding(Ui.dp(a, 14), Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10));
+            fb.addView(Ui.tv(a, "Filter is on — " + all.size() + " exam" + (all.size() == 1 ? "" : "s") + " match", 13.5f, ink, true), new LinearLayout.LayoutParams(0, WRAP, 1f));
+            TextView x = Ui.tv(a, "Clear  ✕", 13, 0xFF145A4E, true);
+            x.setPadding(Ui.dp(a, 10), Ui.dp(a, 4), Ui.dp(a, 10), Ui.dp(a, 4));
+            x.setOnClickListener(v -> { ExamFilter.clear(); render(); });
+            fb.addView(x);
+            root.addView(fb, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
+        }
 
         // exam sections (top of the page, where the big banner used to be)
         LinearLayout secs = new LinearLayout(a);
@@ -196,15 +216,18 @@ final class ExamScreen extends Screen {
             l.setMaxLines(1);
             t.addView(n);
             t.addView(l);
+            final int tabNo = i;
+            Ui.pressFx(t);
+            t.setOnClickListener(v -> a.openExamList(tabNo));     // counters: Live / Upcoming / Previous / Free
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(a, 80), 1f);
             p.setMargins(Ui.dp(a, 3), 0, Ui.dp(a, 3), 0);
             counts.addView(t, p);
         }
         root.addView(counts, Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 6));
 
-        section(0, "Live exams", "📡", 0xFFF472B6, 0xFFE11D74, all, ExamData.LIVE, "No exams right now.");
-        section(1, "Upcoming exams", "🗓", 0xFF38BDF8, 0xFF2563EB, all, ExamData.UPCOMING, "No upcoming exams.");
-        section(2, "Previous exams", "🕘", 0xFFA78BFA, 0xFF6D5BD0, all, ExamData.PREVIOUS, "No previous exams.");
+        section(0, "Live exams", "📡", 0xFFF472B6, 0xFFE11D74, all, ExamData.LIVE, (ExamFilter.active() ? "No exams match the filter." : "No exams right now."));
+        section(1, "Upcoming exams", "🗓", 0xFF38BDF8, 0xFF2563EB, all, ExamData.UPCOMING, (ExamFilter.active() ? "No exams match the filter." : "No upcoming exams."));
+        section(2, "Previous exams", "🕘", 0xFFA78BFA, 0xFF6D5BD0, all, ExamData.PREVIOUS, (ExamFilter.active() ? "No exams match the filter." : "No previous exams."));
     }
 
     private void section(final int key, String name, String glyph, int c1, int c2, List<ExamData.Exam> all, int status, String emptyText) {
@@ -219,16 +242,16 @@ final class ExamScreen extends Screen {
         head.addView(ic, new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 44)));
         head.addView(Ui.tv(a, name, 21, heading, true), Ui.lpm(a, 0, WRAP, 12, 0, 0, 0));
         ((LinearLayout.LayoutParams) head.getChildAt(1).getLayoutParams()).weight = 1f;
-        final boolean more = items.size() > 3;
-        if (more) {
-            TextView sa = Ui.tv(a, expanded.contains(key) ? "Show less  ‹" : "See all  ›", 14, ink, true);
-            sa.setOnClickListener(v -> { if (!expanded.remove(key)) expanded.add(key); render(); });
+        if (!items.isEmpty()) {
+            TextView sa = Ui.tv(a, "See all  ›", 14, ink, true);
+            sa.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8));
+            sa.setOnClickListener(v -> a.openExamList(key));      // key 0/1/2 = Live / Upcoming / Archive tab
             head.addView(sa);
         }
         root.addView(head, Ui.lpm(a, MATCH, WRAP, 0, 22, 0, 10));
 
         if (items.isEmpty()) { root.addView(Ui.tv(a, emptyText, 13.5f, muted, false)); return; }
-        int shown = more && !expanded.contains(key) ? 3 : items.size();
+        int shown = Math.min(3, items.size());
         for (int i = 0; i < shown; i++) root.addView(examCard(items.get(i)), Ui.lpm(a, MATCH, WRAP, 0, 0, 0, 12));
     }
 

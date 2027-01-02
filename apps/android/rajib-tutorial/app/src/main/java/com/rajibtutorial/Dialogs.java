@@ -1075,6 +1075,8 @@ final class Dialogs {
         final Ui.Field title = Ui.field(a, "Exam Title *", "e.g. Weekly Model Test 05", Ui.IN_TEXT);
         final Ui.Field sub = Ui.field(a, "Subtitle (optional)", "e.g. Chapter 1–3", Ui.IN_TEXT);
         final Ui.Field time = Ui.field(a, "Schedule", "e.g. Saturday, 9:00 PM", Ui.IN_TEXT);
+        final Ui.Field subj = Ui.field(a, "Subject (for the Live Exam filter)", "e.g. Circuit Theory", Ui.IN_TEXT);
+        final Ui.Field topc = Ui.field(a, "Topic (for the Live Exam filter)", "e.g. Kirchhoff's laws", Ui.IN_TEXT);
         final Ui.Field mins = Ui.field(a, "Duration (minutes) — MCQ auto-submits when time ends", "e.g. 30", Ui.IN_NUM);
         final Ui.Field total = Ui.field(a, "Total marks", "e.g. 40", Ui.IN_NUM);
         final Ui.Field pass = Ui.field(a, "Pass marks", "e.g. 20", Ui.IN_NUM);
@@ -1248,6 +1250,7 @@ final class Dialogs {
 
         if (ex != null) {
             title.et.setText(ex.title); sub.et.setText(ex.subtitle); time.et.setText(ex.time);
+            subj.et.setText(ex.subject); topc.et.setText(ex.topic);
             if (ex.minutes > 0) mins.et.setText(String.valueOf(ex.minutes));
             url.et.setText(ex.url);
             if (ex.questions > 0) qs.et.setText(String.valueOf(ex.questions));
@@ -1269,7 +1272,7 @@ final class Dialogs {
         });
         showType.run();
 
-        m.add(title.root).add(sub.root).add(Ui.labeled(a, "Exam type", tySp));
+        m.add(title.root).add(sub.root).add(subj.root).add(topc.root).add(Ui.labeled(a, "Exam type", tySp));
         m.addSpaced(startBtn, 8).addSpaced(endBtn, 4);
         m.add(Ui.tv(a, "Pick start & end time → status becomes Live / Upcoming / Previous automatically. Long-press a button to clear it.", 11.5f, Ui.SUB, false));
         m.addSpaced(Ui.labeled(a, "Status (used only when start & end time are not set)", stSp), 10).add(time.root).add(mins.root).add(total.root).add(pass.root).add(notice.root);
@@ -1280,6 +1283,7 @@ final class Dialogs {
             Store.XExam x = new Store.XExam();
             x.id = ex != null ? ex.id : "x" + Long.toString(System.currentTimeMillis(), 36);
             x.title = t; x.subtitle = sub.text(); x.time = time.text();
+            x.subject = subj.text(); x.topic = topc.text();
             x.minutes = Store.parsePrice(mins.text());
             x.status = Math.max(0, stSp.getSelectedItemPosition());
             x.free = free.isChecked();

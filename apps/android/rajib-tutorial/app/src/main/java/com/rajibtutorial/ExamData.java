@@ -13,6 +13,9 @@ final class ExamData {
 
     static final class Exam {
         String id = "", title = "", subtitle = "", category = "", time = "", url = "", pkgId = "", type = "link";
+        String subject = "", topic = "", section = "", dept = "";
+        long startAt = 0, endAt = 0;
+        int total = 0;
         boolean free = true;
         int status = LIVE;
         int minutes = 0, questions = 0;
@@ -44,6 +47,13 @@ final class ExamData {
                 e.pkgId = p.id;
                 e.type = x.type;
                 e.category = p.title;
+                e.section = p.section;
+                e.dept = p.dept;
+                e.startAt = x.startAt;
+                e.endAt = x.endAt;
+                e.total = x.total;
+                e.subject = x.subject;
+                e.topic = x.topic;
                 e.time = x.when();
                 e.url = Store.safeUrl(x.url);
                 e.free = x.free;

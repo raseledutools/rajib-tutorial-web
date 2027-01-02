@@ -358,6 +358,7 @@ final class Store {
         int total = 0, pass = 0;            // total / pass marks shown on the exam page
         long startAt = 0, endAt = 0;        // real start / end time (ms). 0 = not set -> `status` is used
         String notice = "";                 // routine / notice: first line = title, the rest = body
+        String subject = "", topic = "";    // used by the Live Exam filter
         String wq = "";                     // written questions typed by the admin (see wqList)
 
         /** Effective status: from the real start/end time when both are set, else the one the admin picked. */
@@ -404,6 +405,7 @@ final class Store {
         m.put("total", Long.valueOf(x.total)); m.put("pass", Long.valueOf(x.pass));
         m.put("startAt", Long.valueOf(x.startAt)); m.put("endAt", Long.valueOf(x.endAt));
         m.put("notice", x.notice); m.put("wq", x.wq);
+        m.put("subject", x.subject); m.put("topic", x.topic);
         return m;
     }
 
@@ -466,6 +468,7 @@ final class Store {
             x.startAt = em.get("startAt") instanceof Number ? ((Number) em.get("startAt")).longValue() : 0L;
             x.endAt = em.get("endAt") instanceof Number ? ((Number) em.get("endAt")).longValue() : 0L;
             x.notice = str(em, "notice"); x.wq = str(em, "wq");
+            x.subject = str(em, "subject"); x.topic = str(em, "topic");
             r.exams.add(x);
         }
         return r;
